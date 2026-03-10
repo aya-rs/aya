@@ -48,6 +48,8 @@ impl core::convert::From<aya_obj::btf::BtfError> for aya_obj::KsymsError
 pub fn aya_obj::KsymsError::from(aya_obj::btf::BtfError) -> Self
 impl core::convert::From<aya_obj::btf::BtfError> for aya_obj::ParseError
 pub fn aya_obj::ParseError::from(aya_obj::btf::BtfError) -> Self
+impl core::convert::From<aya_obj::btf::BtfError> for aya_obj::maps::StructOpsRelocationError
+pub fn aya_obj::maps::StructOpsRelocationError::from(aya_obj::btf::BtfError) -> Self
 impl core::error::Error for aya_obj::btf::BtfError
 pub fn aya_obj::btf::BtfError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for aya_obj::btf::BtfError
@@ -164,12 +166,12 @@ pub fn aya_obj::btf::BtfType::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::btf::BtfType
 pub fn aya_obj::btf::BtfType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya_obj::btf::BtfType
-impl core::marker::Freeze for aya_obj::btf::BtfType where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfEnum>: core::marker::Freeze, core::marker::PhantomData<BtfMember>: core::marker::Freeze, core::marker::PhantomData<Enum64VariantFallback>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfParam>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::DataSecEntry>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfEnum64>: core::marker::Freeze
+impl core::marker::Freeze for aya_obj::btf::BtfType where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfEnum>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfMember>: core::marker::Freeze, core::marker::PhantomData<Enum64VariantFallback>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfParam>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::DataSecEntry>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfEnum64>: core::marker::Freeze
 impl core::marker::Move for aya_obj::btf::BtfType
 impl core::marker::Send for aya_obj::btf::BtfType where alloc::raw_vec::RawVecInner: core::marker::Send
 impl core::marker::Sync for aya_obj::btf::BtfType where alloc::raw_vec::RawVecInner: core::marker::Sync
 impl core::marker::Unpin for aya_obj::btf::BtfType where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya_obj::btf::BtfType where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfEnum>: core::marker::UnsafeUnpin, core::marker::PhantomData<BtfMember>: core::marker::UnsafeUnpin, core::marker::PhantomData<Enum64VariantFallback>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfParam>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::DataSecEntry>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfEnum64>: core::marker::UnsafeUnpin
+impl core::marker::UnsafeUnpin for aya_obj::btf::BtfType where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfEnum>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfMember>: core::marker::UnsafeUnpin, core::marker::PhantomData<Enum64VariantFallback>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfParam>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::DataSecEntry>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfEnum64>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::btf::BtfType
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::btf::BtfType where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 #[repr(u32)] pub enum aya_obj::btf::FuncLinkage
@@ -268,7 +270,10 @@ pub fn aya_obj::btf::Btf::id_by_type_name_kind(&self, &str, aya_obj::btf::BtfKin
 pub fn aya_obj::btf::Btf::new() -> Self
 pub fn aya_obj::btf::Btf::parse(&[u8], object::endian::Endianness) -> core::result::Result<Self, aya_obj::btf::BtfError>
 pub fn aya_obj::btf::Btf::parse_file<P: core::convert::AsRef<std::path::Path>>(P, object::endian::Endianness) -> core::result::Result<Self, aya_obj::btf::BtfError>
+pub fn aya_obj::btf::Btf::string_at(&self, u32) -> core::result::Result<alloc::borrow::Cow<'_, str>, aya_obj::btf::BtfError>
 pub fn aya_obj::btf::Btf::to_bytes(&self) -> alloc::vec::Vec<u8>
+pub fn aya_obj::btf::Btf::type_by_id(&self, u32) -> core::result::Result<&aya_obj::btf::BtfType, aya_obj::btf::BtfError>
+pub fn aya_obj::btf::Btf::type_name(&self, &aya_obj::btf::BtfType) -> core::result::Result<alloc::borrow::Cow<'_, str>, aya_obj::btf::BtfError>
 impl core::clone::Clone for aya_obj::btf::Btf
 pub fn aya_obj::btf::Btf::clone(&self) -> Self
 impl core::default::Default for aya_obj::btf::Btf
@@ -333,6 +338,23 @@ impl core::marker::Unpin for aya_obj::btf::BtfExt where https://github.com/rust-
 impl core::marker::UnsafeUnpin for aya_obj::btf::BtfExt where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<(u32, alloc::vec::Vec<Relocation>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::btf::BtfExt
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::btf::BtfExt where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::btf::FuncSecInfo>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::btf::LineSecInfo>: core::panic::unwind_safe::UnwindSafe
+#[repr(C)] pub struct aya_obj::btf::BtfMember
+pub aya_obj::btf::BtfMember::btf_type: u32
+pub aya_obj::btf::BtfMember::name_offset: u32
+pub aya_obj::btf::BtfMember::offset: u32
+impl core::clone::Clone for aya_obj::btf::BtfMember
+pub fn aya_obj::btf::BtfMember::clone(&self) -> Self
+impl core::fmt::Debug for aya_obj::btf::BtfMember
+pub fn aya_obj::btf::BtfMember::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya_obj::btf::BtfMember
+impl core::marker::Freeze for aya_obj::btf::BtfMember
+impl core::marker::Move for aya_obj::btf::BtfMember
+impl core::marker::Send for aya_obj::btf::BtfMember
+impl core::marker::Sync for aya_obj::btf::BtfMember
+impl core::marker::Unpin for aya_obj::btf::BtfMember
+impl core::marker::UnsafeUnpin for aya_obj::btf::BtfMember
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::btf::BtfMember
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::btf::BtfMember
 #[repr(C)] pub struct aya_obj::btf::BtfParam
 pub aya_obj::btf::BtfParam::btf_type: u32
 pub aya_obj::btf::BtfParam::name_offset: u32
@@ -627,17 +649,19 @@ impl core::marker::UnsafeUnpin for aya_obj::btf::Restrict
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::btf::Restrict
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::btf::Restrict
 #[repr(C)] pub struct aya_obj::btf::Struct
+pub aya_obj::btf::Struct::members: alloc::vec::Vec<aya_obj::btf::BtfMember>
+pub aya_obj::btf::Struct::size: u32
 impl core::clone::Clone for aya_obj::btf::Struct
 pub fn aya_obj::btf::Struct::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::btf::Struct
 pub fn aya_obj::btf::Struct::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya_obj::btf::Struct
-impl core::marker::Freeze for aya_obj::btf::Struct where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<BtfMember>: core::marker::Freeze
+impl core::marker::Freeze for aya_obj::btf::Struct where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfMember>: core::marker::Freeze
 impl core::marker::Move for aya_obj::btf::Struct
 impl core::marker::Send for aya_obj::btf::Struct where alloc::raw_vec::RawVecInner: core::marker::Send
 impl core::marker::Sync for aya_obj::btf::Struct where alloc::raw_vec::RawVecInner: core::marker::Sync
 impl core::marker::Unpin for aya_obj::btf::Struct where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya_obj::btf::Struct where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<BtfMember>: core::marker::UnsafeUnpin
+impl core::marker::UnsafeUnpin for aya_obj::btf::Struct where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfMember>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::btf::Struct
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::btf::Struct where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_obj::btf::TypeTag
@@ -676,12 +700,12 @@ pub fn aya_obj::btf::Union::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::btf::Union
 pub fn aya_obj::btf::Union::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya_obj::btf::Union
-impl core::marker::Freeze for aya_obj::btf::Union where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<BtfMember>: core::marker::Freeze, core::marker::PhantomData<Enum64VariantFallback>: core::marker::Freeze
+impl core::marker::Freeze for aya_obj::btf::Union where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfMember>: core::marker::Freeze, core::marker::PhantomData<Enum64VariantFallback>: core::marker::Freeze
 impl core::marker::Move for aya_obj::btf::Union
 impl core::marker::Send for aya_obj::btf::Union where alloc::raw_vec::RawVecInner: core::marker::Send
 impl core::marker::Sync for aya_obj::btf::Union where alloc::raw_vec::RawVecInner: core::marker::Sync
 impl core::marker::Unpin for aya_obj::btf::Union where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya_obj::btf::Union where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<BtfMember>: core::marker::UnsafeUnpin, core::marker::PhantomData<Enum64VariantFallback>: core::marker::UnsafeUnpin
+impl core::marker::UnsafeUnpin for aya_obj::btf::Union where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfMember>: core::marker::UnsafeUnpin, core::marker::PhantomData<Enum64VariantFallback>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::btf::Union
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::btf::Union where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_obj::btf::Var
@@ -5202,6 +5226,7 @@ pub mod aya_obj::maps
 pub enum aya_obj::maps::Map
 pub aya_obj::maps::Map::Btf(aya_obj::maps::BtfMap)
 pub aya_obj::maps::Map::Legacy(aya_obj::maps::LegacyMap)
+pub aya_obj::maps::Map::StructOps(aya_obj::maps::StructOpsMap)
 impl aya_obj::maps::Map
 pub fn aya_obj::maps::Map::data(&self) -> &[u8]
 pub fn aya_obj::maps::Map::data_mut(&mut self) -> &mut alloc::vec::Vec<u8>
@@ -5224,14 +5249,14 @@ pub fn aya_obj::maps::Map::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::maps::Map
 pub fn aya_obj::maps::Map::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya_obj::maps::Map
-impl core::marker::Freeze for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Freeze for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::Freeze, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::Freeze, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::Freeze
 impl core::marker::Move for aya_obj::maps::Map
-impl core::marker::Send for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Send
-impl core::marker::Sync for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Sync
-impl core::marker::Unpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Send, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Send, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Sync, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Sync, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<(u32, alloc::string::String)>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::Map
-impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, ExternDesc>: core::panic::unwind_safe::UnwindSafe, alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>: core::panic::unwind_safe::UnwindSafe
 pub enum aya_obj::maps::PinningError
 pub aya_obj::maps::PinningError::Unsupported
 pub aya_obj::maps::PinningError::Unsupported::pinning_type: u32
@@ -5275,6 +5300,26 @@ impl core::marker::Unpin for aya_obj::maps::PinningType
 impl core::marker::UnsafeUnpin for aya_obj::maps::PinningType
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::PinningType
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::PinningType
+pub enum aya_obj::maps::StructOpsRelocationError
+pub aya_obj::maps::StructOpsRelocationError::Btf(aya_obj::btf::BtfError)
+pub aya_obj::maps::StructOpsRelocationError::Invalid(alloc::string::String)
+impl core::convert::From<aya_obj::btf::BtfError> for aya_obj::maps::StructOpsRelocationError
+pub fn aya_obj::maps::StructOpsRelocationError::from(aya_obj::btf::BtfError) -> Self
+impl core::error::Error for aya_obj::maps::StructOpsRelocationError
+pub fn aya_obj::maps::StructOpsRelocationError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for aya_obj::maps::StructOpsRelocationError
+pub fn aya_obj::maps::StructOpsRelocationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for aya_obj::maps::StructOpsRelocationError
+pub fn aya_obj::maps::StructOpsRelocationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya_obj::maps::StructOpsRelocationError
+impl core::marker::Freeze for aya_obj::maps::StructOpsRelocationError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
+impl core::marker::Move for aya_obj::maps::StructOpsRelocationError
+impl core::marker::Send for aya_obj::maps::StructOpsRelocationError where alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::StructOpsRelocationError where alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::StructOpsRelocationError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::StructOpsRelocationError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
+impl !core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::StructOpsRelocationError
+impl !core::panic::unwind_safe::UnwindSafe for aya_obj::maps::StructOpsRelocationError
 pub struct aya_obj::maps::BtfMap
 pub aya_obj::maps::BtfMap::def: aya_obj::maps::BtfMapDef
 impl core::clone::Clone for aya_obj::maps::BtfMap
@@ -5333,6 +5378,59 @@ impl core::marker::Unpin for aya_obj::maps::LegacyMap where https://github.com/r
 impl core::marker::UnsafeUnpin for aya_obj::maps::LegacyMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::LegacyMap
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::LegacyMap where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+pub struct aya_obj::maps::StructOpsMap
+pub aya_obj::maps::StructOpsMap::auto_attach: bool
+pub aya_obj::maps::StructOpsMap::btf: aya_obj::btf::Btf
+pub aya_obj::maps::StructOpsMap::data: alloc::vec::Vec<u8>
+pub aya_obj::maps::StructOpsMap::relocations: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
+pub aya_obj::maps::StructOpsMap::section_index: usize
+pub aya_obj::maps::StructOpsMap::struct_type_id: u32
+pub aya_obj::maps::StructOpsMap::struct_type_name: alloc::string::String
+pub aya_obj::maps::StructOpsMap::symbol_index: usize
+impl aya_obj::maps::StructOpsMap
+pub fn aya_obj::maps::StructOpsMap::relocate(&self, &aya_obj::btf::Btf, u32, u32) -> core::result::Result<aya_obj::maps::StructOpsValue, aya_obj::maps::StructOpsRelocationError>
+impl core::clone::Clone for aya_obj::maps::StructOpsMap
+pub fn aya_obj::maps::StructOpsMap::clone(&self) -> Self
+impl core::fmt::Debug for aya_obj::maps::StructOpsMap
+pub fn aya_obj::maps::StructOpsMap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya_obj::maps::StructOpsMap
+impl core::marker::Freeze for aya_obj::maps::StructOpsMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::Freeze, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::Freeze, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::Freeze
+impl core::marker::Move for aya_obj::maps::StructOpsMap
+impl core::marker::Send for aya_obj::maps::StructOpsMap where alloc::raw_vec::RawVecInner: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Send, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Send, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::StructOpsMap where alloc::raw_vec::RawVecInner: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Sync, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Sync, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::StructOpsMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<(u32, alloc::string::String)>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::StructOpsMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::StructOpsMap
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::StructOpsMap where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, ExternDesc>: core::panic::unwind_safe::UnwindSafe, alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>: core::panic::unwind_safe::UnwindSafe
+pub struct aya_obj::maps::StructOpsProgram
+pub aya_obj::maps::StructOpsProgram::member_index: u32
+pub aya_obj::maps::StructOpsProgram::name: alloc::string::String
+pub aya_obj::maps::StructOpsProgram::offset: usize
+impl core::fmt::Debug for aya_obj::maps::StructOpsProgram
+pub fn aya_obj::maps::StructOpsProgram::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya_obj::maps::StructOpsProgram
+impl core::marker::Freeze for aya_obj::maps::StructOpsProgram where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Move for aya_obj::maps::StructOpsProgram
+impl core::marker::Send for aya_obj::maps::StructOpsProgram where alloc::raw_vec::RawVecInner: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::StructOpsProgram where alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::StructOpsProgram where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::StructOpsProgram where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::StructOpsProgram
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::StructOpsProgram where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+pub struct aya_obj::maps::StructOpsValue
+pub aya_obj::maps::StructOpsValue::data: alloc::vec::Vec<u8>
+pub aya_obj::maps::StructOpsValue::programs: alloc::vec::Vec<aya_obj::maps::StructOpsProgram>
+impl core::fmt::Debug for aya_obj::maps::StructOpsValue
+pub fn aya_obj::maps::StructOpsValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya_obj::maps::StructOpsValue
+impl core::marker::Freeze for aya_obj::maps::StructOpsValue where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<aya_obj::maps::StructOpsProgram>: core::marker::Freeze
+impl core::marker::Move for aya_obj::maps::StructOpsValue
+impl core::marker::Send for aya_obj::maps::StructOpsValue where alloc::raw_vec::RawVecInner: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::StructOpsValue where alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::StructOpsValue where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::StructOpsValue where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::maps::StructOpsProgram>: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::StructOpsValue
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::StructOpsValue where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_obj::maps::bpf_map_def
 pub aya_obj::maps::bpf_map_def::id: u32
 pub aya_obj::maps::bpf_map_def::key_size: u32
@@ -5372,6 +5470,8 @@ pub aya_obj::obj::EbpfSectionKind::License
 pub aya_obj::obj::EbpfSectionKind::Maps
 pub aya_obj::obj::EbpfSectionKind::Program
 pub aya_obj::obj::EbpfSectionKind::Rodata
+pub aya_obj::obj::EbpfSectionKind::StructOps
+pub aya_obj::obj::EbpfSectionKind::StructOpsLink
 pub aya_obj::obj::EbpfSectionKind::Text
 pub aya_obj::obj::EbpfSectionKind::Undefined
 pub aya_obj::obj::EbpfSectionKind::Version
@@ -5497,6 +5597,8 @@ pub aya_obj::obj::ProgramSection::SkSkbStream
 pub aya_obj::obj::ProgramSection::SkSkbStream::kind: aya_obj::programs::sk_skb::SkSkbKind
 pub aya_obj::obj::ProgramSection::SockOps
 pub aya_obj::obj::ProgramSection::SocketFilter
+pub aya_obj::obj::ProgramSection::StructOps
+pub aya_obj::obj::ProgramSection::StructOps::sleepable: bool
 pub aya_obj::obj::ProgramSection::TracePoint
 pub aya_obj::obj::ProgramSection::UProbe
 pub aya_obj::obj::ProgramSection::UProbe::multi: bool
@@ -5593,7 +5695,7 @@ impl<'a> core::marker::Freeze for aya_obj::Object<'a> where &'a core::ffi::c_str
 impl<'a> core::marker::Move for aya_obj::Object<'a>
 impl<'a> core::marker::Send for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::Send, alloc::ffi::c_str::CString: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::maps::Map)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::Program<'a>)>: core::marker::Send, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, (usize, u64), aya_obj::Function, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Send, alloc::boxed::BoxRaw<((usize, u64), aya_obj::Function)>: core::marker::Send, hashbrown::raw::RawTable<(object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>)>: core::marker::Send, hashbrown::raw::RawTable<(usize, Symbol)>: core::marker::Send, hashbrown::raw::RawTable<(object::read::SectionIndex, alloc::vec::Vec<usize>)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, (object::read::SectionIndex, u64))>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, u64)>: core::marker::Send
 impl<'a> core::marker::Sync for aya_obj::Object<'a> where alloc::ffi::c_str::CString: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::maps::Map)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::Program<'a>)>: core::marker::Sync, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, (usize, u64), aya_obj::Function, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Sync, alloc::boxed::BoxRaw<((usize, u64), aya_obj::Function)>: core::marker::Sync, hashbrown::raw::RawTable<(object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>)>: core::marker::Sync, hashbrown::raw::RawTable<(usize, Symbol)>: core::marker::Sync, hashbrown::raw::RawTable<(object::read::SectionIndex, alloc::vec::Vec<usize>)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, (object::read::SectionIndex, u64))>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, u64)>: core::marker::Sync
-impl<'a> core::marker::Unpin for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<((usize, u64), aya_obj::Function)>: core::marker::Unpin
+impl<'a> core::marker::Unpin for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<(u32, alloc::string::String)>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<((usize, u64), aya_obj::Function)>: core::marker::Unpin
 impl<'a> core::marker::UnsafeUnpin for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(u32, alloc::vec::Vec<Relocation>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::maps::Map)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::Program<'a>)>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::boxed::Box<((usize, u64), aya_obj::Function)>>: core::marker::UnsafeUnpin, core::marker::PhantomData<(object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(usize, Symbol)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(object::read::SectionIndex, alloc::vec::Vec<usize>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, (object::read::SectionIndex, u64))>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, u64)>: core::marker::UnsafeUnpin
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya_obj::Object<'a> where alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, ExternDesc>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::btf::FuncSecInfo>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::btf::LineSecInfo>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::maps::Map>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::Program<'a>>: core::panic::unwind_safe::UnwindSafe, alloc::collections::btree::map::BTreeMap<(usize, u64), aya_obj::Function>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<usize, Symbol>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<object::read::SectionIndex, alloc::vec::Vec<usize>>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, (object::read::SectionIndex, u64)>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, u64>: core::panic::unwind_safe::UnwindSafe
@@ -5987,6 +6089,8 @@ pub aya_obj::EbpfSectionKind::License
 pub aya_obj::EbpfSectionKind::Maps
 pub aya_obj::EbpfSectionKind::Program
 pub aya_obj::EbpfSectionKind::Rodata
+pub aya_obj::EbpfSectionKind::StructOps
+pub aya_obj::EbpfSectionKind::StructOpsLink
 pub aya_obj::EbpfSectionKind::Text
 pub aya_obj::EbpfSectionKind::Undefined
 pub aya_obj::EbpfSectionKind::Version
@@ -6049,6 +6153,7 @@ impl !core::panic::unwind_safe::UnwindSafe for aya_obj::KsymsError
 pub enum aya_obj::Map
 pub aya_obj::Map::Btf(aya_obj::maps::BtfMap)
 pub aya_obj::Map::Legacy(aya_obj::maps::LegacyMap)
+pub aya_obj::Map::StructOps(aya_obj::maps::StructOpsMap)
 impl aya_obj::maps::Map
 pub fn aya_obj::maps::Map::data(&self) -> &[u8]
 pub fn aya_obj::maps::Map::data_mut(&mut self) -> &mut alloc::vec::Vec<u8>
@@ -6071,14 +6176,14 @@ pub fn aya_obj::maps::Map::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::maps::Map
 pub fn aya_obj::maps::Map::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya_obj::maps::Map
-impl core::marker::Freeze for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Freeze for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::Freeze, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::Freeze, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::Freeze
 impl core::marker::Move for aya_obj::maps::Map
-impl core::marker::Send for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Send
-impl core::marker::Sync for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Sync
-impl core::marker::Unpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Send, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Send, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Sync, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Sync, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<(u32, alloc::string::String)>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::Map
-impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, ExternDesc>: core::panic::unwind_safe::UnwindSafe, alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>: core::panic::unwind_safe::UnwindSafe
 pub enum aya_obj::ParseError
 pub aya_obj::ParseError::BssAllocation
 pub aya_obj::ParseError::BssAllocation::name: alloc::string::String
@@ -6183,6 +6288,8 @@ pub aya_obj::ProgramSection::SkSkbStream
 pub aya_obj::ProgramSection::SkSkbStream::kind: aya_obj::programs::sk_skb::SkSkbKind
 pub aya_obj::ProgramSection::SockOps
 pub aya_obj::ProgramSection::SocketFilter
+pub aya_obj::ProgramSection::StructOps
+pub aya_obj::ProgramSection::StructOps::sleepable: bool
 pub aya_obj::ProgramSection::TracePoint
 pub aya_obj::ProgramSection::UProbe
 pub aya_obj::ProgramSection::UProbe::multi: bool
@@ -6279,7 +6386,7 @@ impl<'a> core::marker::Freeze for aya_obj::Object<'a> where &'a core::ffi::c_str
 impl<'a> core::marker::Move for aya_obj::Object<'a>
 impl<'a> core::marker::Send for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::Send, alloc::ffi::c_str::CString: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::maps::Map)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::Program<'a>)>: core::marker::Send, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, (usize, u64), aya_obj::Function, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Send, alloc::boxed::BoxRaw<((usize, u64), aya_obj::Function)>: core::marker::Send, hashbrown::raw::RawTable<(object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>)>: core::marker::Send, hashbrown::raw::RawTable<(usize, Symbol)>: core::marker::Send, hashbrown::raw::RawTable<(object::read::SectionIndex, alloc::vec::Vec<usize>)>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, (object::read::SectionIndex, u64))>: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, u64)>: core::marker::Send
 impl<'a> core::marker::Sync for aya_obj::Object<'a> where alloc::ffi::c_str::CString: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::maps::Map)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, aya_obj::Program<'a>)>: core::marker::Sync, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, (usize, u64), aya_obj::Function, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Sync, alloc::boxed::BoxRaw<((usize, u64), aya_obj::Function)>: core::marker::Sync, hashbrown::raw::RawTable<(object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>)>: core::marker::Sync, hashbrown::raw::RawTable<(usize, Symbol)>: core::marker::Sync, hashbrown::raw::RawTable<(object::read::SectionIndex, alloc::vec::Vec<usize>)>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, (object::read::SectionIndex, u64))>: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, u64)>: core::marker::Sync
-impl<'a> core::marker::Unpin for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<((usize, u64), aya_obj::Function)>: core::marker::Unpin
+impl<'a> core::marker::Unpin for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<(u32, alloc::string::String)>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<((usize, u64), aya_obj::Function)>: core::marker::Unpin
 impl<'a> core::marker::UnsafeUnpin for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(u32, alloc::vec::Vec<Relocation>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::btf::FuncSecInfo)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::btf::LineSecInfo)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::maps::Map)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, aya_obj::Program<'a>)>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::boxed::Box<((usize, u64), aya_obj::Function)>>: core::marker::UnsafeUnpin, core::marker::PhantomData<(object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(usize, Symbol)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(object::read::SectionIndex, alloc::vec::Vec<usize>)>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, (object::read::SectionIndex, u64))>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, u64)>: core::marker::UnsafeUnpin
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya_obj::Object<'a> where alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Object<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, ExternDesc>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::btf::FuncSecInfo>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::btf::LineSecInfo>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::maps::Map>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, aya_obj::Program<'a>>: core::panic::unwind_safe::UnwindSafe, alloc::collections::btree::map::BTreeMap<(usize, u64), aya_obj::Function>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<object::read::SectionIndex, std::collections::hash::map::HashMap<u64, Relocation>>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<usize, Symbol>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<object::read::SectionIndex, alloc::vec::Vec<usize>>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, (object::read::SectionIndex, u64)>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, u64>: core::panic::unwind_safe::UnwindSafe
@@ -6304,6 +6411,30 @@ impl<'a> core::marker::Unpin for aya_obj::Program<'a> where &'a core::ffi::c_str
 impl<'a> core::marker::UnsafeUnpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe
+pub struct aya_obj::StructOpsMap
+pub aya_obj::StructOpsMap::auto_attach: bool
+pub aya_obj::StructOpsMap::btf: aya_obj::btf::Btf
+pub aya_obj::StructOpsMap::data: alloc::vec::Vec<u8>
+pub aya_obj::StructOpsMap::relocations: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
+pub aya_obj::StructOpsMap::section_index: usize
+pub aya_obj::StructOpsMap::struct_type_id: u32
+pub aya_obj::StructOpsMap::struct_type_name: alloc::string::String
+pub aya_obj::StructOpsMap::symbol_index: usize
+impl aya_obj::maps::StructOpsMap
+pub fn aya_obj::maps::StructOpsMap::relocate(&self, &aya_obj::btf::Btf, u32, u32) -> core::result::Result<aya_obj::maps::StructOpsValue, aya_obj::maps::StructOpsRelocationError>
+impl core::clone::Clone for aya_obj::maps::StructOpsMap
+pub fn aya_obj::maps::StructOpsMap::clone(&self) -> Self
+impl core::fmt::Debug for aya_obj::maps::StructOpsMap
+pub fn aya_obj::maps::StructOpsMap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya_obj::maps::StructOpsMap
+impl core::marker::Freeze for aya_obj::maps::StructOpsMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::Freeze, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::Freeze, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::Freeze
+impl core::marker::Move for aya_obj::maps::StructOpsMap
+impl core::marker::Send for aya_obj::maps::StructOpsMap where alloc::raw_vec::RawVecInner: core::marker::Send, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Send, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Send, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Send
+impl core::marker::Sync for aya_obj::maps::StructOpsMap where alloc::raw_vec::RawVecInner: core::marker::Sync, hashbrown::raw::RawTable<(alloc::string::String, ExternDesc)>: core::marker::Sync, alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, u32, alloc::string::String, alloc::collections::btree::node::marker::LeafOrInternal>: core::marker::Sync, alloc::boxed::BoxRaw<(u32, alloc::string::String)>: core::marker::Sync
+impl core::marker::Unpin for aya_obj::maps::StructOpsMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<(u32, alloc::string::String)>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::maps::StructOpsMap where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::btf::BtfType>: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::string::String, ExternDesc)>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<(alloc::collections::btree::node::marker::Owned, alloc::collections::btree::node::marker::LeafOrInternal)>: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::boxed::Box<(u32, alloc::string::String)>>: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::StructOpsMap
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::StructOpsMap where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<alloc::string::String, ExternDesc>: core::panic::unwind_safe::UnwindSafe, alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>: core::panic::unwind_safe::UnwindSafe
 pub struct aya_obj::VerifierLog(_)
 impl aya_obj::VerifierLog
 pub const fn aya_obj::VerifierLog::new(alloc::string::String) -> Self

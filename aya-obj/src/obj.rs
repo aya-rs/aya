@@ -25,7 +25,7 @@ use crate::{
         BPF_CALL, BPF_F_RDONLY_PROG, BPF_JMP, BPF_K, bpf_func_id, bpf_insn, bpf_map_info,
         bpf_map_type::BPF_MAP_TYPE_ARRAY,
     },
-    maps::{BtfMap, BtfMapDef, LegacyMap, Map, PinningType, bpf_map_def},
+    maps::{self, BtfMap, BtfMapDef, LegacyMap, Map, PinningType, bpf_map_def},
     programs::{
         CgroupSkbAttachType, CgroupSockAddrAttachType, CgroupSockAttachType,
         CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, XdpAttachType,
@@ -281,6 +281,11 @@ pub enum ProgramSection {
         /// Whether the program is sleepable, parsed from the `.s` suffix.
         sleepable: bool,
     },
+    /// A callback implementing a kernel struct ops interface (`struct_ops`).
+    StructOps {
+        /// Whether the program is sleepable, parsed from the `.s` suffix.
+        sleepable: bool,
+    },
 }
 
 impl FromStr for ProgramSection {
@@ -478,6 +483,8 @@ impl FromStr for ProgramSection {
             }
             "iter" => Self::Iter { sleepable: false },
             "iter.s" => Self::Iter { sleepable: true },
+            "struct_ops" => Self::StructOps { sleepable: false },
+            "struct_ops.s" => Self::StructOps { sleepable: true },
             _ => {
                 return Err(ParseError::InvalidProgramSection {
                     section: section.to_owned(),
@@ -1040,6 +1047,156 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
+    /// Parses a `.struct_ops` or `.struct_ops.link` section into a [`Map::StructOps`] entry.
+    ///
+    /// These sections contain the initializer data for a kernel struct (e.g.,
+    /// `sched_ext_ops`). The struct type name is resolved from BTF by following
+    /// the section's VAR type to its underlying STRUCT type.
+    fn parse_struct_ops_section(&mut self, section: &Section<'_>) -> Result<(), ParseError> {
+        let btf = self.btf.as_ref().ok_or(ParseError::NoBTF)?;
+        let auto_attach = section.kind == EbpfSectionKind::StructOpsLink;
+        // Static variables in different sections may share a name. Prefer the
+        // section's DATASEC membership over an unscoped VAR name lookup.
+        let mut section_vars = None;
+        for ty in btf.types() {
+            if let BtfType::DataSec(datasec) = ty
+                && btf.type_name(ty)? == section.name
+            {
+                section_vars = Some(
+                    datasec
+                        .entries
+                        .iter()
+                        .map(|entry| btf.type_by_id(entry.btf_type))
+                        .collect::<Result<Vec<_>, _>>()?,
+                );
+                break;
+            }
+        }
+        let vars = section_vars.unwrap_or_else(|| btf.types().collect());
+
+        // Find the symbol for this section to get the struct name
+        let syms = self.symbols_by_section.get(&section.index).ok_or_else(|| {
+            ParseError::NoSymbolsForSection {
+                section_name: section.name.to_string(),
+            }
+        })?;
+
+        for symbol_index in syms {
+            let symbol = self
+                .symbol_table
+                .get(symbol_index)
+                .expect("all symbols in symbols_by_section are also in symbol_table");
+
+            let name = match symbol.name.as_ref() {
+                Some(name) if !name.is_empty() && symbol.kind == SymbolKind::Data => name,
+                _ => continue,
+            };
+
+            let invalid_symbol = || ParseError::InvalidSymbol {
+                index: *symbol_index,
+                name: symbol.name.clone(),
+            };
+            let mut struct_type_id = None;
+            for &ty in &vars {
+                if let BtfType::Var(var) = ty
+                    && btf.type_name(ty)? == *name
+                {
+                    if struct_type_id.is_some() {
+                        return Err(ParseError::InvalidMapDefinition { name: name.clone() });
+                    }
+                    struct_type_id = Some(btf.resolve_type(var.btf_type)?);
+                }
+            }
+            let struct_type_id = struct_type_id
+                .ok_or_else(|| ParseError::InvalidMapDefinition { name: name.clone() })?;
+            let struct_type = btf.type_by_id(struct_type_id)?;
+            let BtfType::Struct(local_struct) = struct_type else {
+                return Err(BtfError::UnexpectedBtfType {
+                    type_id: struct_type_id,
+                }
+                .into());
+            };
+            let struct_type_name = btf.type_name(struct_type)?.to_string();
+            if struct_type_name.is_empty() {
+                return Err(ParseError::InvalidMapDefinition { name: name.clone() });
+            }
+
+            // ELF symbol addresses include the section address. Never truncate or
+            // substitute the whole section for a malformed initializer range.
+            let start = symbol
+                .address
+                .checked_sub(section.address)
+                .ok_or_else(invalid_symbol)?;
+            let end = start.checked_add(symbol.size).ok_or_else(invalid_symbol)?;
+            let data = usize::try_from(start)
+                .ok()
+                .zip(usize::try_from(end).ok())
+                .and_then(|(start, end)| section.data.get(start..end))
+                .filter(|_| symbol.size != 0 && symbol.size == u64::from(local_struct.size))
+                .ok_or_else(invalid_symbol)?
+                .to_vec();
+
+            let mut relocations = BTreeMap::new();
+            for rel in &section.relocations {
+                if !(start..end).contains(&rel.offset) {
+                    continue;
+                }
+                // BPF callback pointers occupy eight bytes in the initializer.
+                if rel.size != 64
+                    || rel
+                        .offset
+                        .checked_add(8)
+                        .is_none_or(|end_offset| end_offset > end)
+                {
+                    return Err(invalid_symbol());
+                }
+                let target = self
+                    .symbol_table
+                    .get(&rel.symbol_index)
+                    .ok_or_else(invalid_symbol)?;
+                let target_name = target
+                    .name
+                    .as_ref()
+                    .filter(|name| !name.is_empty())
+                    .filter(|_| {
+                        target.kind == SymbolKind::Text
+                            && target.is_definition
+                            && target.section_index.is_some()
+                    })
+                    .ok_or_else(invalid_symbol)?;
+                let offset =
+                    u32::try_from(rel.offset - start).map_err(|_error| invalid_symbol())?;
+                // We retain callback symbols, not function interior addresses.
+                // A nonzero implicit addend cannot be represented by that model.
+                if data[offset as usize..offset as usize + 8]
+                    .iter()
+                    .any(|&byte| byte != 0)
+                {
+                    return Err(invalid_symbol());
+                }
+                if relocations.insert(offset, target_name.clone()).is_some() {
+                    return Err(invalid_symbol());
+                }
+            }
+
+            self.maps.insert(
+                name.clone(),
+                Map::StructOps(maps::StructOpsMap {
+                    section_index: section.index.0,
+                    symbol_index: *symbol_index,
+                    struct_type_name,
+                    btf: btf.clone(),
+                    struct_type_id,
+                    relocations,
+                    data,
+                    auto_attach,
+                }),
+            );
+        }
+
+        Ok(())
+    }
+
     fn parse_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
         self.section_infos
             .insert(section.name.to_owned(), (section.index, section.size));
@@ -1086,6 +1243,9 @@ impl<'a> Object<'a> {
                             .collect(),
                     );
                 }
+            }
+            EbpfSectionKind::StructOps | EbpfSectionKind::StructOpsLink => {
+                self.parse_struct_ops_section(&section)?;
             }
             EbpfSectionKind::Undefined | EbpfSectionKind::License | EbpfSectionKind::Version => {}
         }
@@ -1230,7 +1390,7 @@ pub enum ParseError {
         /// Name of the map.
         name: String,
         /// The unsupported mode.
-        source: crate::maps::PinningError,
+        source: maps::PinningError,
     },
 
     /// Two or more symbols in the same section share the same address.
@@ -1340,6 +1500,10 @@ pub enum EbpfSectionKind {
     License,
     /// `version`
     Version,
+    /// `.struct_ops`
+    StructOps,
+    /// `.struct_ops.link`
+    StructOpsLink,
 }
 
 impl EbpfSectionKind {
@@ -1364,6 +1528,10 @@ impl EbpfSectionKind {
             Self::Btf
         } else if name == ".BTF.ext" {
             Self::BtfExt
+        } else if name.starts_with(".struct_ops.link") {
+            Self::StructOpsLink
+        } else if name.starts_with(".struct_ops") {
+            Self::StructOps
         } else {
             Self::Undefined
         }
@@ -1411,13 +1579,36 @@ impl<'a> TryFrom<&'a ObjSection<'_, '_>> for Section<'a> {
             relocations: section
                 .relocations()
                 .map(|(offset, r)| {
+                    if matches!(
+                        kind,
+                        EbpfSectionKind::StructOps | EbpfSectionKind::StructOpsLink
+                    ) && r.addend() != 0
+                    {
+                        return Err(ParseError::InvalidMapDefinition {
+                            name: name.to_owned(),
+                        });
+                    }
                     Ok(Relocation {
                         symbol_index: match r.target() {
                             RelocationTarget::Symbol(index) => index.0,
                             _ => return Err(ParseError::UnsupportedRelocationTarget),
                         },
                         offset,
-                        size: r.size(),
+                        // object does not yet decode R_BPF_64_ABS64 (2), which
+                        // clang emits for pointers in struct ops initializers.
+                        size: if matches!(
+                            kind,
+                            EbpfSectionKind::StructOps | EbpfSectionKind::StructOpsLink
+                        ) && matches!(
+                            r.flags(),
+                            object::RelocationFlags::Elf {
+                                r_type: object::elf::RelocationType(2)
+                            }
+                        ) {
+                            64
+                        } else {
+                            r.size()
+                        },
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?,
@@ -3334,5 +3525,350 @@ mod tests {
             assert_eq!(m.def.value_size, 8);
             assert_eq!(m.def.max_entries, 1);
         });
+    }
+
+    #[test]
+    fn test_section_kind_struct_ops() {
+        assert_eq!(
+            EbpfSectionKind::from_name(".struct_ops"),
+            EbpfSectionKind::StructOps
+        );
+        assert_eq!(
+            EbpfSectionKind::from_name(".struct_ops.link"),
+            EbpfSectionKind::StructOpsLink
+        );
+        // .struct_ops.link must be detected before .struct_ops
+        assert_ne!(
+            EbpfSectionKind::from_name(".struct_ops.link"),
+            EbpfSectionKind::StructOps
+        );
+    }
+
+    #[test]
+    fn test_program_section_struct_ops() {
+        assert_matches!(
+            ProgramSection::from_str("struct_ops/enqueue"),
+            Ok(ProgramSection::StructOps { sleepable: false })
+        );
+        assert_matches!(
+            ProgramSection::from_str("struct_ops.s/init"),
+            Ok(ProgramSection::StructOps { sleepable: true })
+        );
+        assert_matches!(
+            ProgramSection::from_str("struct_ops"),
+            Ok(ProgramSection::StructOps { sleepable: false })
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_section() {
+        use crate::btf::{Btf, BtfType, DataSec, DataSecEntry, Struct, Var, VarLinkage};
+
+        let mut obj = fake_obj();
+        // Build a minimal BTF with a VAR pointing to a STRUCT
+        let mut btf = Btf::new();
+
+        let struct_name = btf.add_string("my_ops");
+        let struct_type_id = btf.add_type(BtfType::Struct(Struct::new(struct_name, vec![], 16)));
+
+        let var_name = btf.add_string("_my_ops");
+        let var_type_id = btf.add_type(BtfType::Var(Var::new(
+            var_name,
+            struct_type_id,
+            VarLinkage::Global,
+        )));
+
+        let sec_name = btf.add_string(".struct_ops.link");
+        btf.add_type(BtfType::DataSec(DataSec::new(
+            sec_name,
+            vec![DataSecEntry {
+                btf_type: var_type_id,
+                offset: 0,
+                size: 16,
+            }],
+            16,
+        )));
+
+        obj.btf = Some(btf);
+
+        // Add a symbol for the section
+        let section_index = 5;
+        let sym_idx = 1;
+        obj.symbol_table.insert(
+            sym_idx,
+            Symbol {
+                index: sym_idx,
+                section_index: Some(section_index),
+                name: Some("_my_ops".to_string()),
+                address: 0,
+                size: 16,
+                is_definition: true,
+                is_weak: false,
+                kind: SymbolKind::Data,
+            },
+        );
+        obj.symbols_by_section
+            .entry(SectionIndex(section_index))
+            .or_default()
+            .push(sym_idx);
+
+        let data = vec![0u8; 16];
+        let section = fake_section(
+            EbpfSectionKind::StructOpsLink,
+            ".struct_ops.link",
+            &data,
+            Some(section_index),
+        );
+
+        obj.parse_struct_ops_section(&section).unwrap();
+
+        assert!(obj.maps.contains_key("_my_ops"));
+        let map = &obj.maps["_my_ops"];
+        assert_matches!(map, Map::StructOps(m) => {
+            assert_eq!(m.struct_type_name, "my_ops");
+            assert_eq!(m.struct_type_id, struct_type_id);
+            assert_matches!(m.btf.type_by_id(m.struct_type_id), Ok(BtfType::Struct(_)));
+            assert!(m.auto_attach);
+            assert_eq!(m.data.len(), 16);
+        });
+    }
+
+    fn struct_ops_obj() -> (Object<'static>, u32) {
+        use crate::btf::{Const, Typedef, Var, VarLinkage};
+
+        let mut obj = fake_obj();
+        let mut btf = Btf::new();
+        let name = btf.add_string("my_ops");
+        let struct_id = btf.add_type(BtfType::Struct(Struct::new(name, vec![], 16)));
+        let name = btf.add_string("ops_alias");
+        let alias = btf.add_type(BtfType::Typedef(Typedef::new(name, struct_id)));
+        let qualified = btf.add_type(BtfType::Const(Const::new(alias)));
+        let name = btf.add_string("_my_ops");
+        btf.add_type(BtfType::Var(Var::new(name, qualified, VarLinkage::Global)));
+        obj.btf = Some(btf);
+        fake_sym(&mut obj, 5, 0, "_my_ops", 16);
+        let symbol = obj.symbol_table.get_mut(&1).unwrap();
+        symbol.kind = SymbolKind::Data;
+        symbol.is_definition = true;
+        (obj, struct_id)
+    }
+
+    #[test]
+    fn test_parse_struct_ops_requires_btf() {
+        let mut obj = fake_obj();
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::NoBTF)
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_resolves_qualified_typedef() {
+        let (mut obj, struct_id) = struct_ops_obj();
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[1; 16], Some(5));
+        obj.parse_struct_ops_section(&section).unwrap();
+        assert_matches!(&obj.maps["_my_ops"], Map::StructOps(map) => {
+            assert_eq!(map.struct_type_name, "my_ops");
+            assert_eq!(map.struct_type_id, struct_id);
+            assert_eq!(map.data, [1; 16]);
+            assert!(!map.auto_attach);
+        });
+    }
+
+    #[test]
+    fn test_parse_struct_ops_rejects_missing_var() {
+        let (mut obj, _) = struct_ops_obj();
+        obj.btf = Some(Btf::new());
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::InvalidMapDefinition { .. })
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_scopes_var_by_datasec() {
+        use crate::btf::{DataSec, Var, VarLinkage};
+
+        let (mut obj, struct_id) = struct_ops_obj();
+        let btf = obj.btf.as_mut().unwrap();
+        let name = btf.add_string("_my_ops");
+        // A different section has a same-name variable with the wrong type.
+        btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Static)));
+        let name = btf.add_string(".struct_ops");
+        btf.add_type(BtfType::DataSec(DataSec::new(
+            name,
+            vec![DataSecEntry {
+                btf_type: 4,
+                offset: 0,
+                size: 16,
+            }],
+            16,
+        )));
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        obj.parse_struct_ops_section(&section).unwrap();
+        assert_matches!(&obj.maps["_my_ops"], Map::StructOps(map) => {
+            assert_eq!(map.struct_type_id, struct_id);
+        });
+    }
+
+    #[test]
+    fn test_parse_struct_ops_rejects_ambiguous_var() {
+        use crate::btf::{Var, VarLinkage};
+
+        let (mut obj, struct_id) = struct_ops_obj();
+        let btf = obj.btf.as_mut().unwrap();
+        let name = btf.add_string("_my_ops");
+        btf.add_type(BtfType::Var(Var::new(name, struct_id, VarLinkage::Static)));
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::InvalidMapDefinition { .. })
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_rejects_address_before_section() {
+        let (mut obj, _) = struct_ops_obj();
+        let mut section =
+            fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        section.address = 1;
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::InvalidSymbol { .. })
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_rejects_non_struct_var() {
+        use crate::btf::{Ptr, Var, VarLinkage};
+
+        let (mut obj, _) = struct_ops_obj();
+        let mut btf = Btf::new();
+        let pointer = btf.add_type(BtfType::Ptr(Ptr::new(0, 0)));
+        let name = btf.add_string("_my_ops");
+        btf.add_type(BtfType::Var(Var::new(name, pointer, VarLinkage::Global)));
+        obj.btf = Some(btf);
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::BtfError(BtfError::UnexpectedBtfType { .. }))
+        );
+    }
+
+    #[rstest]
+    #[case(0, 17)]
+    #[case(0, 0)]
+    #[case(0, 8)]
+    #[case(1, 16)]
+    #[case(u64::MAX, 16)]
+    #[case(1, u64::MAX)]
+    fn test_parse_struct_ops_rejects_invalid_initializer(#[case] address: u64, #[case] size: u64) {
+        let (mut obj, _) = struct_ops_obj();
+        let symbol = obj.symbol_table.get_mut(&1).unwrap();
+        symbol.address = address;
+        symbol.size = size;
+        let section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::InvalidSymbol { .. })
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_preserves_initializer_relocations() {
+        let (mut obj, _) = struct_ops_obj();
+        // Two independent initializers share a section, with a nonzero ELF address.
+        obj.symbol_table.get_mut(&1).unwrap().address = 0x1010;
+        let mut second = obj.symbol_table[&1].clone();
+        second.index = 2;
+        second.name = Some("_second_ops".to_string());
+        second.address = 0x1020;
+        obj.symbol_table.insert(2, second);
+        obj.symbols_by_section
+            .get_mut(&SectionIndex(5))
+            .unwrap()
+            .push(2);
+        let btf = obj.btf.as_mut().unwrap();
+        let name = btf.add_string("_second_ops");
+        btf.add_type(BtfType::Var(crate::btf::Var::new(
+            name,
+            1,
+            crate::btf::VarLinkage::Global,
+        )));
+        fake_sym(&mut obj, 7, 0, "callback_one", 8);
+        fake_sym(&mut obj, 7, 8, "callback_two", 8);
+        obj.symbol_table.get_mut(&3).unwrap().is_definition = true;
+        obj.symbol_table.get_mut(&4).unwrap().is_definition = true;
+        let mut data = [42; 48];
+        data[24..40].fill(0);
+        let mut section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &data, Some(5));
+        section.address = 0x1000;
+        section.relocations = vec![
+            Relocation {
+                offset: 24,
+                size: 64,
+                symbol_index: 3,
+            },
+            Relocation {
+                offset: 32,
+                size: 64,
+                symbol_index: 4,
+            },
+        ];
+        obj.parse_struct_ops_section(&section).unwrap();
+        assert_matches!(&obj.maps["_my_ops"], Map::StructOps(map) => {
+            assert_eq!(map.data, data[16..32]);
+            assert_eq!(map.relocations, BTreeMap::from([(8, "callback_one".to_string())]));
+        });
+        assert_matches!(&obj.maps["_second_ops"], Map::StructOps(map) => {
+            assert_eq!(map.relocations, BTreeMap::from([(0, "callback_two".to_string())]));
+        });
+    }
+
+    #[rstest]
+    #[case(15, 64, 2)]
+    #[case(0, 32, 2)]
+    #[case(0, 64, 99)]
+    #[case(0, 64, 1)]
+    fn test_parse_struct_ops_rejects_invalid_relocations(
+        #[case] offset: u64,
+        #[case] size: u8,
+        #[case] symbol_index: usize,
+    ) {
+        let (mut obj, _) = struct_ops_obj();
+        fake_sym(&mut obj, 7, 0, "callback", 8);
+        obj.symbol_table.get_mut(&2).unwrap().is_definition = true;
+        let mut section =
+            fake_section(EbpfSectionKind::StructOps, ".struct_ops", &[0; 16], Some(5));
+        section.relocations.push(Relocation {
+            offset,
+            size,
+            symbol_index,
+        });
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::InvalidSymbol { .. })
+        );
+    }
+
+    #[test]
+    fn test_parse_struct_ops_rejects_callback_addend() {
+        let (mut obj, _) = struct_ops_obj();
+        fake_sym(&mut obj, 7, 0, "callback", 8);
+        obj.symbol_table.get_mut(&2).unwrap().is_definition = true;
+        let mut data = [0; 16];
+        data[0] = 1;
+        let mut section = fake_section(EbpfSectionKind::StructOps, ".struct_ops", &data, Some(5));
+        section.relocations.push(Relocation {
+            offset: 0,
+            size: 64,
+            symbol_index: 2,
+        });
+        assert_matches!(
+            obj.parse_struct_ops_section(&section),
+            Err(ParseError::InvalidSymbol { .. })
+        );
     }
 }
