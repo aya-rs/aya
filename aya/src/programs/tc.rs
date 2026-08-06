@@ -332,6 +332,7 @@ impl SchedClassifier {
         attach: impl Into<TcAttach>,
     ) -> Result<SchedClassifierLinkId, ProgramError> {
         let if_index = interface.into().if_index_for_program()?;
+        let if_index = if_index.get();
         match attach.into() {
             TcAttach::Auto(attach_type) => {
                 if KernelVersion::at_least(6, 6, 0) {
@@ -497,6 +498,7 @@ impl SchedClassifier {
         attach_type: TcAttachType,
     ) -> Result<(u64, Vec<ProgramInfo>), ProgramError> {
         let if_index = interface.into().if_index_for_program()?;
+        let if_index = if_index.get();
 
         let (revision, prog_ids) = query(
             ProgQueryTarget::IfIndex(if_index),

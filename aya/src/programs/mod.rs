@@ -78,6 +78,7 @@ use std::{
     convert::Infallible,
     ffi::{CStr, CString, NulError},
     io,
+    num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
     sync::Arc,
@@ -175,8 +176,8 @@ impl NetworkInterface<'_> {
         }
     }
 
-    pub(crate) fn if_index_for_program(self) -> Result<u32, ProgramError> {
-        self.if_index().map_err(|io_error| {
+    pub(crate) fn if_index_for_program(self) -> Result<NonZeroU32, ProgramError> {
+        let index = self.if_index().map_err(|io_error| {
             match (self, io_error.raw_os_error()) {
                 // if_nametoindex uses SIOCGIFINDEX, which returns ENODEV for a missing interface.
                 // https://github.com/torvalds/linux/blob/ffc253263/net/core/dev_ioctl.c#L138-L169
@@ -186,6 +187,16 @@ impl NetworkInterface<'_> {
                 },
                 _ => ProgramError::IOError(io_error),
             }
+        })?;
+        // BPF_PROG_LOAD skips device lookup for index zero, so a requested binding
+        // could silently become an unbound load.
+        // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/syscall.c#L2771-L2805
+        NonZeroU32::new(index).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "interface index must be nonzero",
+            )
+            .into()
         })
     }
 }
@@ -342,8 +353,8 @@ impl AsFd for ProgramFd {
 pub struct ProgramId(u32);
 
 impl ProgramId {
-    /// Create a new program id.  
-    ///  
+    /// Create a new program id.
+    ///
     /// # Safety
     ///
     /// This method is unsafe since it doesn't check that the given `id` is a
@@ -780,7 +791,7 @@ fn load_program_without_attach_type<T: Link>(
     prog_type: bpf_prog_type,
     data: &mut ProgramData<T>,
 ) -> Result<(), ProgramError> {
-    load_program(prog_type, None, data)
+    load_program(prog_type, None, data, None)
 }
 
 fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
@@ -788,13 +799,14 @@ fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
     expected_attach_type: A,
     data: &mut ProgramData<T>,
 ) -> Result<(), ProgramError> {
-    load_program(prog_type, Some(expected_attach_type.into()), data)
+    load_program(prog_type, Some(expected_attach_type.into()), data, None)
 }
 
 fn load_program<T: Link>(
     prog_type: bpf_prog_type,
     expected_attach_type: Option<bpf_attach_type>,
     data: &mut ProgramData<T>,
+    prog_ifindex: Option<NonZeroU32>,
 ) -> Result<(), ProgramError> {
     let ProgramData {
         name,
@@ -854,6 +866,7 @@ fn load_program<T: Link>(
         kernel_version: target_kernel_version,
         flags: *flags,
         name: prog_name,
+        prog_ifindex,
         expected_attach_type,
         prog_btf_fd: btf_fd.as_ref().map(|f| f.as_fd()),
         func_info_rec_size: *func_info_rec_size,
@@ -1748,8 +1761,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "`if_nametoindex` is not supported by Miri")]
     fn network_interface_resolves_c_string_names(#[case] name: impl AsRef<CStr>) {
         let interface = NetworkInterface::from(&name);
-        let index = interface.if_index_for_program().unwrap();
-        assert_ne!(index, 0);
+        interface.if_index_for_program().unwrap();
     }
 
     #[rstest]
