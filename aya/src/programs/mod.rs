@@ -345,8 +345,8 @@ impl AsFd for ProgramFd {
 pub struct ProgramId(u32);
 
 impl ProgramId {
-    /// Create a new program id.  
-    ///  
+    /// Create a new program id.
+    ///
     /// # Safety
     ///
     /// This method is unsafe since it doesn't check that the given `id` is a
@@ -783,7 +783,7 @@ fn load_program_without_attach_type<T: Link>(
     prog_type: bpf_prog_type,
     data: &mut ProgramData<T>,
 ) -> Result<(), ProgramError> {
-    load_program(prog_type, None, data)
+    load_program(prog_type, None, data, None)
 }
 
 fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
@@ -791,13 +791,14 @@ fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
     expected_attach_type: A,
     data: &mut ProgramData<T>,
 ) -> Result<(), ProgramError> {
-    load_program(prog_type, Some(expected_attach_type.into()), data)
+    load_program(prog_type, Some(expected_attach_type.into()), data, None)
 }
 
 fn load_program<T: Link>(
     prog_type: bpf_prog_type,
     expected_attach_type: Option<bpf_attach_type>,
     data: &mut ProgramData<T>,
+    prog_ifindex: Option<NonZeroU32>,
 ) -> Result<(), ProgramError> {
     let ProgramData {
         name,
@@ -857,6 +858,7 @@ fn load_program<T: Link>(
         kernel_version: target_kernel_version,
         flags: *flags,
         name: prog_name,
+        prog_ifindex,
         expected_attach_type,
         prog_btf_fd: btf_fd.as_ref().map(|f| f.as_fd()),
         func_info_rec_size: *func_info_rec_size,
