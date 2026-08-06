@@ -13,7 +13,7 @@ use aya::{
     maps::{
         Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, XskMap, xdp::XdpMapError,
     },
-    programs::{Xdp, XdpMode},
+    programs::{ProgramError, Xdp, XdpMode},
     sys::is_devmap_prog_id_supported,
     test_helpers::{NetNsGuard, with_netlink_xdp},
     util::KernelVersion,
@@ -58,7 +58,7 @@ fn netlink_attach_to_link_replaces_program() {
         .unwrap()
         .try_into()
         .unwrap();
-    old.load().unwrap();
+    old.load(None).unwrap();
     let old_program_id = old.info().unwrap().id();
     let id = with_netlink_xdp(|| old.attach(if_index, XdpMode::Skb)).unwrap();
     let old_link = old.take_link(id).unwrap();
@@ -70,7 +70,7 @@ fn netlink_attach_to_link_replaces_program() {
         .unwrap()
         .try_into()
         .unwrap();
-    new.load().unwrap();
+    new.load(None).unwrap();
     let new_program_id = new.info().unwrap().id();
     assert_ne!(old_program_id, new_program_id);
     let id = new.attach_to_link(old_link).unwrap();
@@ -121,7 +121,7 @@ async fn run_af_xdp(socks_name: &str, prog_name: &str) {
     let mut socks: XskMap<_> = bpf.take_map(socks_name).unwrap().try_into().unwrap();
 
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
-    xdp.load().unwrap();
+    xdp.load(None).unwrap();
     xdp.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     const SIZE: usize = 2 * 4096;
@@ -298,14 +298,14 @@ fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
             .unwrap()
             .try_into()
             .unwrap();
-        xdp.load().unwrap();
+        xdp.load(None).unwrap();
         xdp.fd().unwrap()
     };
     cpus.set(0, 2048, Some(xdp_chain_fd), 0).unwrap();
 
     // Load the main program
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
-    xdp.load().unwrap();
+    xdp.load(None).unwrap();
     xdp.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     const PAYLOAD: &str = "hello cpumap";
@@ -387,7 +387,7 @@ fn devmap_set(
     // `get` reads `bpf_devmap_val::bpf_prog.id` so it requires program-ID support.
     for prog in [dev_prog, dev_hash_prog] {
         let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
-        xdp.load().unwrap();
+        xdp.load(None).unwrap();
     }
     if !is_devmap_prog_id_supported().unwrap() {
         let kernel_version = KernelVersion::current().unwrap();
@@ -398,7 +398,7 @@ fn devmap_set(
     }
     for prog in [dev_get_prog, dev_hash_get_prog] {
         let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
-        xdp.load().unwrap();
+        xdp.load(None).unwrap();
     }
 }
 
@@ -412,7 +412,55 @@ fn devmap_get_ifindex(#[case] prog_name: &str) {
     let _netns = NetNsGuard::new().unwrap();
     let mut bpf = Ebpf::load(crate::DEV_MAP).unwrap();
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
-    xdp.load().unwrap();
+    xdp.load(None).unwrap();
+}
+
+#[test_log::test]
+fn dev_bound_kfunc() {
+    let _pair = VethPair::new().unwrap();
+
+    let mut bpf = Ebpf::load(crate::XDP_SEC).unwrap();
+    let xdp: &mut Xdp = bpf.program_mut("xdp_plain").unwrap().try_into().unwrap();
+    assert_matches!(xdp.load(Some(0.into())), Err(ProgramError::IOError(err)) => {
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    });
+
+    // Kernels before 6.3 reject the device-bound flag before verification.
+    // https://github.com/torvalds/linux/blob/c9c3395d5/kernel/bpf/syscall.c#L2479-L2485
+    if KernelVersion::current().unwrap() < KernelVersion::new(6, 3, 0) {
+        assert_matches!(xdp.load(Some(c"lo".into())), Err(ProgramError::LoadError { io_error, verifier_log: _ }) => {
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
+        });
+        // A failed bound load must leave the same program usable without binding.
+        xdp.load(None).unwrap();
+        return;
+    }
+
+    let mut bpf = Ebpf::load(crate::KSYMS_XDP_DEV_BOUND_KFUNC).unwrap();
+    let xdp: &mut Xdp = bpf
+        .program_mut("xdp_dev_bound_kfunc")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    // The verifier requires a device for XDP metadata kfuncs.
+    // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/offload.c#L808-L814
+    assert_matches!(xdp.load(None), Err(ProgramError::LoadError { io_error, verifier_log }) => {
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
+        assert!(
+            verifier_log.to_string().contains("metadata kfuncs require device-bound program"),
+            "{verifier_log}",
+        );
+    });
+
+    // Device-bound loading requires ndo_bpf, which loopback does not provide.
+    // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/offload.c#L64-L65
+    assert_matches!(xdp.load(Some(c"lo".into())), Err(ProgramError::LoadError { io_error, verifier_log: _ }) => {
+        assert_eq!(io_error.raw_os_error(), Some(libc::EOPNOTSUPP));
+    });
+
+    // veth implements the RX timestamp kfunc used by this program.
+    // https://github.com/torvalds/linux/blob/457391b03/drivers/net/veth.c#L1692-L1695
+    xdp.load(Some(VethPair::IFACE.into())).unwrap();
 }
 
 #[test_log::test]
@@ -445,7 +493,7 @@ fn devmap_4byte() {
 
     // Supplying a program is rejected with ChainedProgramNotSupported.
     let xdp: &mut Xdp = bpf.program_mut("redirect_dev").unwrap().try_into().unwrap();
-    xdp.load().unwrap();
+    xdp.load(None).unwrap();
     let prog_fd = xdp.fd().unwrap();
 
     assert_matches!(
@@ -474,7 +522,7 @@ fn cpumap_4byte() {
 
     // Supplying a program is rejected with ChainedProgramNotSupported.
     let xdp: &mut Xdp = bpf.program_mut("redirect_cpu").unwrap().try_into().unwrap();
-    xdp.load().unwrap();
+    xdp.load(None).unwrap();
     let prog_fd = xdp.fd().unwrap();
 
     assert_matches!(
