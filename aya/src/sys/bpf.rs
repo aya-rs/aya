@@ -18,10 +18,10 @@ use aya_obj::{
     },
     generated::{
         BPF_ALU64, BPF_DW, BPF_EXIT, BPF_F_REPLACE, BPF_F_TEST_RUN_ON_CPU,
-        BPF_F_UPROBE_MULTI_RETURN, BPF_IMM, BPF_JMP, BPF_K, BPF_LD, BPF_MEM, BPF_MOV,
-        BPF_PSEUDO_MAP_VALUE, BPF_ST, bpf_attach_type, bpf_attr, bpf_attr__bindgen_ty_7,
-        bpf_btf_info, bpf_cmd, bpf_insn, bpf_link_info, bpf_map_info, bpf_map_type, bpf_prog_info,
-        bpf_prog_type, bpf_stats_type,
+        BPF_F_UPROBE_MULTI_RETURN, BPF_F_XDP_DEV_BOUND_ONLY, BPF_IMM, BPF_JMP, BPF_K, BPF_LD,
+        BPF_MEM, BPF_MOV, BPF_PSEUDO_MAP_VALUE, BPF_ST, bpf_attach_type, bpf_attr,
+        bpf_attr__bindgen_ty_7, bpf_btf_info, bpf_cmd, bpf_insn, bpf_link_info, bpf_map_info,
+        bpf_map_type, bpf_prog_info, bpf_prog_type, bpf_stats_type,
     },
     maps::{LegacyMap, bpf_map_def},
 };
@@ -150,6 +150,7 @@ pub(crate) struct EbpfLoadProgramAttrs<'a> {
     pub(crate) kernel_version: u32,
     pub(crate) flags: u32,
     pub(crate) name: Option<CString>,
+    pub(crate) prog_ifindex: Option<NonZeroU32>,
     pub(crate) expected_attach_type: Option<bpf_attach_type>,
     pub(crate) prog_btf_fd: Option<BorrowedFd<'a>>,
     pub(crate) func_info_rec_size: usize,
@@ -173,6 +174,7 @@ pub(crate) fn bpf_load_program(
         kernel_version,
         flags,
         name,
+        prog_ifindex,
         expected_attach_type,
         prog_btf_fd,
         func_info_rec_size,
@@ -195,6 +197,10 @@ pub(crate) fn bpf_load_program(
     }
 
     u.prog_flags = *flags;
+    if let Some(ifindex) = prog_ifindex {
+        u.prog_ifindex = ifindex.get();
+        u.prog_flags |= BPF_F_XDP_DEV_BOUND_ONLY;
+    }
     u.prog_type = *ty as u32;
     if let Some(v) = expected_attach_type {
         u.expected_attach_type = *v as u32;
