@@ -57,11 +57,15 @@ impl Parse for Args {
 
 impl Args {
     pub(crate) fn pop_string(&mut self, name: &str) -> Option<String> {
+        self.pop_string_literal(name).map(|value| value.value())
+    }
+
+    pub(crate) fn pop_string_literal(&mut self, name: &str) -> Option<LitStr> {
         let Self { strings, bools: _ } = self;
         strings
             .iter()
             .position(|name_val| name_val.name == name)
-            .map(|index| strings.swap_remove(index).value.value())
+            .map(|index| strings.swap_remove(index).value)
     }
 
     pub(crate) fn pop_bool(&mut self, name: &str) -> bool {
