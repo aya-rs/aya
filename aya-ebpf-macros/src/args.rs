@@ -1,3 +1,5 @@
+use std::{num::ParseIntError, str::FromStr};
+
 use syn::{
     Error, Ident, LitStr, Result, Token,
     parse::{Parse, ParseStream},
@@ -57,11 +59,16 @@ impl Parse for Args {
 
 impl Args {
     pub(crate) fn pop_string(&mut self, name: &str) -> Option<String> {
+        self.pop_string_literal(name).map(|value| value.value())
+    }
+
+    pub(crate) fn pop_string_literal(&mut self, key: &str) -> Option<LitStr> {
         let Self { strings, bools: _ } = self;
-        strings
+        let index = strings
             .iter()
-            .position(|name_val| name_val.name == name)
-            .map(|index| strings.swap_remove(index).value.value())
+            .position(|NameValue { name, value: _ }| name == key)?;
+        let NameValue { name: _, value } = strings.swap_remove(index);
+        Some(value)
     }
 
     pub(crate) fn pop_bool(&mut self, name: &str) -> bool {
@@ -95,4 +102,10 @@ impl Args {
     pub(crate) fn pop_name(&mut self) -> Option<String> {
         self.pop_string("name")
     }
+}
+
+pub(crate) fn parse_offset<T: FromStr<Err = ParseIntError>>(literal: LitStr) -> Result<T> {
+    literal.value().parse().map_err(|err| {
+        Error::new_spanned(literal, format!("failed to parse `offset` argument: {err}"))
+    })
 }
