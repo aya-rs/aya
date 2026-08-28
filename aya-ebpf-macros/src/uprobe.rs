@@ -4,7 +4,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{ItemFn, spanned::Spanned as _};
 
-use crate::args::Args;
+use crate::args::{Args, parse_offset};
 
 #[derive(Debug, Copy, Clone)]
 pub(crate) enum UProbeKind {
@@ -38,18 +38,13 @@ impl UProbe {
         item: TokenStream,
     ) -> syn::Result<Self> {
         let item = syn::parse2(item)?;
-        let span = attrs.span();
         let mut args: Args = syn::parse2(attrs)?;
         let path = args.pop_string("path");
         let function = args.pop_string("function");
         let offset = args
-            .pop_string("offset")
-            .as_deref()
-            .map(str::parse)
-            .transpose()
-            .map_err(|err| {
-                syn::Error::new(span, format!("failed to parse `offset` argument: {err}"))
-            })?;
+            .pop_string_literal("offset")
+            .map(parse_offset)
+            .transpose()?;
         let sleepable = args.pop_bool("sleepable");
         let multi = args.pop_bool("multi");
         args.into_error()?;
@@ -140,10 +135,10 @@ mod tests {
         r#"path = "/self/proc/exe", function = "trigger_uprobe""#,
         "uprobe/self/proc/exe:trigger_uprobe"
     )]
-    #[case::uprobe_with_path_and_offset(
+    #[case::uprobe_offset_above_u32_max(
         UProbeKind::UProbe,
-        r#"path = "/self/proc/exe", function = "foo", offset = "123""#,
-        "uprobe/self/proc/exe:foo+123"
+        r#"path = "/self/proc/exe", function = "foo", offset = "4294967296""#,
+        "uprobe/self/proc/exe:foo+4294967296"
     )]
     #[case::uretprobe(UProbeKind::URetProbe, "", "uretprobe")]
     #[case::uprobe_multi(UProbeKind::UProbe, "multi", "uprobe.multi")]
