@@ -78,6 +78,29 @@ pub fn map(attrs: TokenStream, item: TokenStream) -> TokenStream {
     }
     .into()
 }
+
+/// Marks a function as a [`KProbe`] eBPF program that runs on entry to a kernel
+/// function.
+///
+/// For a probe that runs when the function returns, use [`macro@kretprobe`].
+///
+/// # Arguments
+///
+/// All arguments are optional.
+///
+/// - `function = "name"`: a nonempty kernel function name containing only ASCII
+///   letters, digits, `_`, and `.`. With `multi`, `*` and `?` are also allowed.
+/// - `offset = "N"`: a byte offset from the function, written as a decimal
+///   `u32` string. Write `function = "foo", offset = "8"` for `foo+8`.
+///   Requires `function` and cannot be combined with `multi`.
+/// - `multi`: enables native multi-kprobe attachment.
+///
+/// The macro encodes `function` and `offset` in the compiled eBPF object's
+/// ELF section name for loaders that support automatic attachment. Aya does
+/// not use these arguments to select the target function or offset; specify
+/// them when calling `aya::programs::KProbe::attach` in userspace.
+///
+/// [`KProbe`]: ../aya/programs/kprobe/struct.KProbe.html
 #[proc_macro_attribute]
 pub fn kprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match KProbe::parse(KProbeKind::KProbe, attrs.into(), item.into()) {
@@ -86,6 +109,14 @@ pub fn kprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     }
     .into()
 }
+
+/// Marks a function as a [`KProbe`] eBPF program that runs when a kernel function
+/// returns.
+///
+/// The `function` and `multi` arguments work as in [`macro@kprobe`].
+/// This macro rejects `offset`, including `offset = "0"`.
+///
+/// [`KProbe`]: ../aya/programs/kprobe/struct.KProbe.html
 #[proc_macro_attribute]
 pub fn kretprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match KProbe::parse(KProbeKind::KRetProbe, attrs.into(), item.into()) {
@@ -94,6 +125,7 @@ pub fn kretprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     }
     .into()
 }
+
 #[proc_macro_attribute]
 pub fn uprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match UProbe::parse(UProbeKind::UProbe, attrs.into(), item.into()) {
