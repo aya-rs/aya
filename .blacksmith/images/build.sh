@@ -16,6 +16,7 @@ if [[ ${INTEGRATION_TEST:-} == 1 ]]; then
     liblzma-dev
     llvm
     musl-tools
+    qemu-system-arm
     qemu-system-x86
   )
 fi
