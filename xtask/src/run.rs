@@ -472,12 +472,15 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
 
             // Fixed VM launch configuration for each supported kernel
             // architecture.
-            let (guest_arch, machine, cpu, console) = match kernel_arch {
+            let (guest_arch, machine, cpu, console, target, multiarch, tcg) = match kernel_arch {
                 KernelArchitecture::Amd64 => (
                     "x86_64",
                     None,
                     cfg!(target_arch = "x86_64").then_some("host"),
                     "ttyS0",
+                    "x86_64-unknown-linux-musl",
+                    "x86_64-linux-gnu",
+                    "tcg,thread=single",
                 ),
                 KernelArchitecture::Arm64 => (
                     "aarch64",
@@ -504,6 +507,33 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     // QEMU bug that broke CI.
                     Some("neoverse-n1"),
                     "ttyAMA0",
+                    "aarch64-unknown-linux-musl",
+                    "aarch64-linux-gnu",
+                    "tcg,thread=single",
+                ),
+                // No supported runner virtualizes 32-bit ARM guests, so these
+                // always run under TCG. Multi-threaded TCG runs each vCPU on
+                // its own host thread:
+                // https://github.com/qemu/qemu/blob/20c0565de/qemu-options.hx#L294-L300
+                // With single-threaded TCG these two-vCPU guests stalled during
+                // boot.
+                KernelArchitecture::Armhf => (
+                    "arm",
+                    Some("virt"),
+                    // Ubuntu Mainline's armhf generic kernels enable
+                    // CONFIG_ARM_LPAE from 6.6 on (see /boot/config-* in their
+                    // linux-modules packages), and such kernels do not run on
+                    // CPUs without LPAE:
+                    // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/mm/Kconfig#L669-L673
+                    // QEMU's cortex-a15 implements the v7 Virtualization
+                    // Extensions, which imply LPAE:
+                    // https://github.com/qemu/qemu/blob/20c0565de/target/arm/tcg/cpu32.c#L441-L447
+                    // https://github.com/qemu/qemu/blob/20c0565de/target/arm/cpu.c#L1504-L1517
+                    Some("cortex-a15"),
+                    "ttyAMA0",
+                    "armv7-unknown-linux-musleabihf",
+                    "arm-linux-gnueabihf",
+                    "tcg,thread=multi",
                 ),
             };
 
@@ -520,8 +550,6 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     }))
             .then_some("hvf");
 
-            let target = format!("{guest_arch}-unknown-linux-musl");
-
             let test_distro_args = [
                 "--package",
                 "test-distro",
@@ -534,7 +562,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     GitHubLogGroup::new(format_args!("Build integration tests for {target}"));
 
                 let test_distro: Vec<(String, PathBuf)> =
-                    build(Some(&target), |cmd| cmd.args(test_distro_args))
+                    build(Some(target), |cmd| cmd.args(test_distro_args))
                         .await
                         .context("building test-distro package failed")?;
 
@@ -546,7 +574,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     const LIBBPF_SYS_EXTRA_CFLAGS: &str = "LIBBPF_SYS_EXTRA_CFLAGS";
                     extra = OsString::new();
                     extra.push(format!(
-                        "-idirafter /usr/include/{guest_arch}-linux-gnu -idirafter /usr/include",
+                        "-idirafter /usr/include/{multiarch} -idirafter /usr/include",
                     ));
                     if guest_arch == "aarch64" {
                         extra.push(" -mno-outline-atomics");
@@ -560,7 +588,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     &[]
                 };
 
-                let binaries = binaries(&package, Some(&target), envs).await?;
+                let binaries = binaries(&package, Some(target), envs).await?;
                 anyhow::Ok((test_distro, binaries))
             };
             // Fetch and unpack the kernels while the tests build.
@@ -722,10 +750,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                         qemu.args(["-cpu", cpu]);
                     }
                     // Match the Bazel VM runner's software-emulation fallback.
-                    for accel in iter::once("kvm")
-                        .chain(hvf)
-                        .chain(iter::once("tcg,thread=single"))
-                    {
+                    for accel in iter::once("kvm").chain(hvf).chain(iter::once(tcg)) {
                         qemu.args(["-accel", accel]);
                     }
                     let console = OsStr::new(console);
