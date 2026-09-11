@@ -1,6 +1,6 @@
 use std::{
     path::Path,
-    process::{Command, Stdio},
+    process::{Command, Output},
 };
 
 use aya::{
@@ -22,7 +22,6 @@ const PROG_NO_COOKIE: &str = "uprobe_multi_trigger_program_no_cookie";
 const PROG_SYMBOL_INVALID: &str = "uprobe_multi_missing_symbol";
 const UPROBE_MULTI: &str = "uprobe_multi";
 const UPROBE_SINGLE: &str = "uprobe_single";
-const UPROBE_SCOPE_CHILD: &str = "AYA_INTEGRATION_TEST_UPROBE_SCOPE_CHILD";
 // Ring buffer sizes are rounded up to a page-sized power-of-two multiple when
 // the object is loaded. Using 512 here therefore yields a one-page ring
 // buffer on supported test systems, which is ample for the handful of `u64`
@@ -65,22 +64,31 @@ fn bpf_cookie_supported() -> bool {
 }
 
 fn run_scope_child() {
-    let status = Command::new(std::env::current_exe().unwrap())
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = Command::new(std::env::current_exe().unwrap())
         .arg("tests::uprobe_multi::uprobe_multi_scope_child")
         .arg("--exact")
-        .env(UPROBE_SCOPE_CHILD, "1")
-        .stdout(Stdio::null())
-        .status()
+        .arg("--ignored")
+        .output()
         .unwrap();
-    assert!(status.success(), "scope test child failed: {status}");
+    let stdout = String::from_utf8_lossy(&stdout);
+    let stderr = String::from_utf8_lossy(&stderr);
+    assert!(
+        status.success(),
+        "scope test child failed: {status}\nstdout: {stdout}\nstderr: {stderr}"
+    );
+    assert!(
+        stdout.contains("running 1 test"),
+        "scope test child did not run: {stdout}"
+    );
 }
 
 #[test]
+#[ignore = "run_scope_child runs this in a separate process"]
 fn uprobe_multi_scope_child() {
-    if std::env::var_os(UPROBE_SCOPE_CHILD).is_none() {
-        return;
-    }
-
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
 }
