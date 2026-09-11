@@ -1,7 +1,4 @@
-use std::{
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{path::Path, process::Command};
 
 use aya::{
     Ebpf, EbpfLoader,
@@ -65,19 +62,30 @@ fn bpf_cookie_supported() -> bool {
 }
 
 fn run_scope_child() {
-    let status = Command::new(std::env::current_exe().unwrap())
+    let output = Command::new(std::env::current_exe().unwrap())
         .arg("tests::uprobe_multi::uprobe_multi_scope_child")
         .arg("--exact")
         .env(UPROBE_SCOPE_CHILD, "1")
-        .stdout(Stdio::null())
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success(), "scope test child failed: {status}");
+    assert!(
+        output.status.success(),
+        "scope test child failed: {}\nstdout: {}\nstderr: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.contains("running 1 test"),
+        "scope test child did not run: {stdout}"
+    );
 }
 
 #[test]
 fn uprobe_multi_scope_child() {
     if std::env::var_os(UPROBE_SCOPE_CHILD).is_none() {
+        run_scope_child();
         return;
     }
 
