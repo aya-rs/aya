@@ -8,6 +8,7 @@ use aya::{
         LinkOrder, ProgramError, ProgramId, SchedClassifier, TcAttach, TcAttachType,
         tc::{NlOptions, qdisc_add_clsact},
     },
+    sys::SyscallError,
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
@@ -114,12 +115,39 @@ fn tcx_attach_does_not_fall_back_to_netlink() {
 #[test_log::test]
 fn tcx_link_order() {
     let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(6, 6, 0) {
-        eprintln!("skipping tcx_link_order test on kernel {kernel_version:?}");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
+
+    let mut default_bpf = Ebpf::load(crate::TCX).unwrap();
+    let default: &mut SchedClassifier = default_bpf
+        .program_mut("tcx_next")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    default.load().unwrap();
+    let attach = default.attach(
+        c"lo",
+        TcAttach::Tcx {
+            attach_type: TcAttachType::Ingress,
+            order: LinkOrder::default(),
+        },
+    );
+    match attach {
+        Ok(_) => {}
+        Err(error) => {
+            // TCX attach types were added in Linux 6.6; older kernels reject
+            // the unknown attach type:
+            // https://github.com/torvalds/linux/blob/v6.1/kernel/bpf/syscall.c#L4553-L4558
+            assert!(
+                kernel_version < KernelVersion::new(6, 6, 0),
+                "TCX attach failed on {kernel_version}: {error}"
+            );
+            assert_matches!(error, ProgramError::SyscallError(SyscallError { call, io_error }) => {
+                assert_eq!(call, "bpf_mprog_attach");
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{io_error}");
+            });
+            return;
+        }
+    }
 
     // We need a dedicated `Ebpf` instance for each program that we load
     // since TCX does not allow the same program ID to be attached multiple
@@ -165,7 +193,6 @@ fn tcx_link_order() {
         };
     }
 
-    attach_program_with_link_order!(default, LinkOrder::default());
     attach_program_with_link_order!(first, LinkOrder::first());
     attach_program_with_link_order!(last, last_link_id, LinkOrder::last());
 

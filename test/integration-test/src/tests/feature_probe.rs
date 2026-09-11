@@ -1,7 +1,5 @@
 //! Test feature probing against kernel version.
 
-use std::io::ErrorKind;
-
 use assert_matches::assert_matches;
 use aya::{
     Btf,
@@ -141,9 +139,6 @@ fn probe_supported_programs() {
             lirc_mode2_config,
             "current={current}"
         );
-        if !lirc_mode2_config {
-            eprintln!("CONFIG_BPF_LIRC_MODE2 required for lirc_mode2 program type");
-        }
     } else {
         assert!(
             !is_supported!(ProgramType::LircMode2),
@@ -206,9 +201,6 @@ fn probe_supported_programs() {
                 lsm_enabled,
                 "current={current}"
             );
-            if !lsm_enabled {
-                eprintln!("CONFIG_BPF_LSM required for lsm program type");
-            }
         } else {
             assert!(
                 !is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
@@ -233,12 +225,6 @@ fn probe_supported_helpers() {
         ($prog_type:expr, $helper:expr) => {
             match is_helper_supported($prog_type, $helper) {
                 Ok(supported) => supported,
-                Err(ProgramError::SyscallError(err))
-                    if err.io_error.kind() == ErrorKind::PermissionDenied =>
-                {
-                    eprintln!("BPF_PROG_LOAD permission required for helper probing");
-                    return;
-                }
                 Err(err) => panic!("unexpected helper probe error: {err:?}"),
             }
         };
@@ -1467,7 +1453,16 @@ fn probe_supported_maps() {
     kernel_assert!(is_supported!(MapType::CgrpStorage), kern_version);
 
     let kern_version = KernelVersion::new(6, 9, 0);
-    kernel_assert!(is_supported!(MapType::Arena), kern_version);
+    // The arena implementation is built only with CONFIG_MMU and CONFIG_64BIT.
+    // https://github.com/gregkh/linux/blob/v6.12.109/kernel/bpf/Makefile#L18-L19
+    let kernel_config = kernel_config().unwrap();
+    let has_arena = ["CONFIG_MMU", "CONFIG_64BIT"]
+        .into_iter()
+        .all(|key| matches!(kernel_config.get(key), Some(procfs::ConfigSetting::Yes)));
+    assert_eq!(
+        is_supported!(MapType::Arena),
+        KernelVersion::current().unwrap() >= kern_version && has_arena
+    );
 
     let kern_version = KernelVersion::new(6, 19, 0);
     kernel_assert!(is_supported!(MapType::InsnArray), kern_version);

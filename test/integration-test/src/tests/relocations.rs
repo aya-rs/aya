@@ -3,7 +3,7 @@ use std::error::Error as _;
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError,
-    programs::{SocketFilter, UProbe, Xdp, uprobe::UProbeScope},
+    programs::{ProgramError, SocketFilter, UProbe, Xdp, uprobe::UProbeScope},
     util::KernelVersion,
 };
 use aya_obj::relocation::RelocationError;
@@ -31,7 +31,12 @@ fn absent_func_info() {
 
 #[test_log::test]
 fn relocations() {
-    let bpf = load_and_attach("test_64_32_call_relocs", crate::RELOCATIONS);
+    let Some(bpf) = super::load_or_expect_unsupported_jit(load_and_attach(
+        "test_64_32_call_relocs",
+        crate::RELOCATIONS,
+    )) else {
+        return;
+    };
 
     trigger_relocations_program();
 
@@ -45,14 +50,36 @@ fn relocations() {
 #[test_log::test]
 fn text_64_64_reloc() {
     let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 13, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, support for bpf_for_each_map_elem was added in 5.13.0; see https://github.com/torvalds/linux/commit/69c087ba6"
-        );
+    let load = load_and_attach("test_text_64_64_reloc", crate::TEXT_64_64_RELOC);
+    let load = if kernel_version < KernelVersion::new(5, 13, 0) {
+        match load {
+            Ok(bpf) => Ok(bpf),
+            Err(error) => {
+                // bpf_for_each_map_elem and its callbacks were added in 5.13.0; see
+                // https://github.com/torvalds/linux/commit/69c087ba6
+                // Older verifiers reject the callback before checking helpers:
+                // its func_info record has no matching subprog, or without
+                // func_info its BPF_PSEUDO_FUNC load is unrecognized.
+                // https://github.com/torvalds/linux/blob/v5.10/kernel/bpf/verifier.c#L8186-L8189
+                // https://github.com/torvalds/linux/blob/v5.10/kernel/bpf/verifier.c#L9837-L9844
+                assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                    let log = verifier_log.to_string();
+                    assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+                    assert!(
+                        log.contains("number of funcs in func_info doesn't match number of subprogs")
+                            || log.contains("unrecognized bpf_ld_imm64 insn"),
+                        "{log}"
+                    );
+                });
+                return;
+            }
+        }
+    } else {
+        load
+    };
+    let Some(mut bpf) = super::load_or_expect_unsupported_jit(load) else {
         return;
-    }
-
-    let mut bpf = load_and_attach("test_text_64_64_reloc", crate::TEXT_64_64_RELOC);
+    };
 
     let mut m = aya::maps::Array::<_, u64>::try_from(bpf.map_mut("RESULTS").unwrap()).unwrap();
     m.set(0, &1, 0).unwrap();
@@ -75,11 +102,11 @@ fn variables_reloc() {
     prog.load().unwrap();
 }
 
-fn load_and_attach(name: &str, bytes: &[u8]) -> Ebpf {
+fn load_and_attach(name: &str, bytes: &[u8]) -> Result<Ebpf, ProgramError> {
     let mut bpf = Ebpf::load(bytes).unwrap();
 
     let prog: &mut UProbe = bpf.program_mut(name).unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    prog.load()?;
 
     prog.attach(
         ["trigger_relocations_program"],
@@ -88,7 +115,7 @@ fn load_and_attach(name: &str, bytes: &[u8]) -> Ebpf {
     )
     .unwrap();
 
-    bpf
+    Ok(bpf)
 }
 
 #[unsafe(no_mangle)]
