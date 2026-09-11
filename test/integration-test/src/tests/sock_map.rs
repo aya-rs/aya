@@ -26,22 +26,32 @@ use rstest::rstest;
 #[test_attr(test_log::test)]
 fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
     let kernel = KernelVersion::current().unwrap();
-    if kernel < KernelVersion::new(5, 18, 0) {
-        eprintln!("skipping sockmap link lifetime test: attachment queries require Linux 5.18");
-        return;
-    }
+    // BPF_PROG_QUERY supports sockmap attach types from 5.18; older kernels
+    // reject them with EINVAL.
+    // https://github.com/torvalds/linux/blob/v5.15/kernel/bpf/syscall.c#L3251-L3283
+    let query_supported = kernel >= KernelVersion::new(5, 18, 0);
 
     let mut bpf = Ebpf::load(crate::SOCK_MAP).unwrap();
     let map = SockMap::try_from(bpf.take_map("SOCKETS_BTF").unwrap()).unwrap();
     let map = map.fd();
-    assert_eq!(attached_program(map, attach_type), None);
+    let assert_attached = |expected: Option<u32>| match attached_program(map, attach_type) {
+        Ok(program_id) => assert_eq!(program_id, expected),
+        Err(error) => {
+            assert!(
+                !query_supported,
+                "sockmap query failed on {kernel}: {error}"
+            );
+            assert_eq!(error.raw_os_error(), Some(libc::EINVAL), "{error}");
+        }
+    };
+    assert_attached(None);
 
     macro_rules! attach {
         ($program:ident) => {{
             $program.load().unwrap();
             let program_id = $program.info().unwrap().id();
             let link_id = $program.attach(map).unwrap();
-            assert_eq!(attached_program(map, attach_type), Some(program_id));
+            assert_attached(Some(program_id));
             let link = $program.take_link(link_id).unwrap();
             (program_id, FdLink::try_from(link))
         }};
@@ -61,7 +71,7 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
         let info = link.info().unwrap();
         assert_eq!(info.program_id(), program_id);
         assert_eq!(info.link_type().unwrap(), LinkType::SockMap);
-        assert_eq!(attached_program(map, attach_type), Some(program_id));
+        assert_attached(Some(program_id));
 
         let directory = tempfile::Builder::new()
             .prefix("sockmap-")
@@ -70,19 +80,19 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
         let path = directory.path().join("link");
         let link = link.pin(&path).unwrap();
         drop(link);
-        assert_eq!(attached_program(map, attach_type), Some(program_id));
+        assert_attached(Some(program_id));
 
         let link = PinnedLink::from_pin(&path).unwrap();
         let link = link.unpin().unwrap();
         assert_eq!(link.info().unwrap().id(), info.id());
-        assert_eq!(attached_program(map, attach_type), Some(program_id));
+        assert_attached(Some(program_id));
         drop(link);
     }
 
-    assert_eq!(attached_program(map, attach_type), None);
+    assert_attached(None);
 }
 
-fn attached_program(map: &SockMapFd, attach_type: bpf_attach_type) -> Option<u32> {
+fn attached_program(map: &SockMapFd, attach_type: bpf_attach_type) -> io::Result<Option<u32>> {
     let mut program_id = 0;
     let mut count = 1;
     // SAFETY: Both output pointers refer to writable values, and count describes
@@ -97,10 +107,12 @@ fn attached_program(map: &SockMapFd, attach_type: bpf_attach_type) -> Option<u32
             &raw mut count,
         )
     };
-    assert_eq!(result, 0, "{}", io::Error::last_os_error());
+    if result != 0 {
+        return Err(io::Error::last_os_error());
+    }
     match count {
-        0 => None,
-        1 => Some(program_id),
+        0 => Ok(None),
+        1 => Ok(Some(program_id)),
         count => panic!("unexpected number of attached programs: {count}"),
     }
 }

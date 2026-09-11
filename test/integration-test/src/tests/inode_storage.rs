@@ -2,7 +2,7 @@ use std::fs::File;
 
 use assert_matches::assert_matches;
 use aya::{
-    Btf, Ebpf, EbpfError,
+    Ebpf, EbpfError,
     maps::{Array, InodeStorage, MapError, MapType},
     programs::{Lsm, LsmAttachType, ProgramError, ProgramType},
     sys::{SyscallError, is_map_supported, is_program_supported},
@@ -51,7 +51,9 @@ fn inode_storage() {
         return;
     }
 
-    let btf = Btf::from_sys_fs().unwrap();
+    let Some(btf) = super::kernel_btf() else {
+        return;
+    };
     let mut bpf = result.unwrap();
     {
         let mut target_tgid: Array<_, u32> =
