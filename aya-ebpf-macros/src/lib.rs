@@ -78,6 +78,80 @@ pub fn map(attrs: TokenStream, item: TokenStream) -> TokenStream {
     }
     .into()
 }
+
+/// Marks a function as a [`KProbe`] eBPF program that runs on entry to a kernel
+/// function.
+///
+/// For a probe that runs when the function returns, use [`macro@kretprobe`].
+///
+/// # Arguments
+///
+/// All arguments are optional:
+///
+/// - `function = "name"`: the target kernel function name.
+/// - `offset = "N"`: a byte offset from the function, written as a decimal
+///   `u64` string. Ignored when `function` is omitted.
+/// - `multi`: enables native multi-kprobe attachment, described below.
+///
+/// The macro encodes `function` and `offset` in the compiled eBPF object's
+/// ELF section name for loaders that support automatic attachment. Aya does
+/// not use these arguments to select the target function or offset; specify
+/// them when calling `aya::programs::KProbe::attach` in userspace.
+///
+/// # Examples
+///
+/// With Aya, use `#[kprobe]` and select the target in userspace:
+///
+/// ```no_run
+/// use aya_ebpf::{macros::kprobe, programs::ProbeContext};
+///
+/// #[kprobe]
+/// pub fn observe(_ctx: ProbeContext) -> u32 {
+///     0
+/// }
+/// ```
+///
+/// Load the program and attach it to `vfs_read`:
+///
+/// ```ignore
+/// let program: &mut aya::programs::KProbe =
+///     bpf.program_mut("observe").unwrap().try_into()?;
+///
+/// program.load()?;
+/// program.attach([c"vfs_read"])?;
+/// ```
+///
+/// # Native multi-kprobe attachment
+///
+/// Add `multi` to attach to multiple kernel functions through one native link:
+///
+/// ```no_run
+/// use aya_ebpf::{macros::kprobe, programs::ProbeContext};
+///
+/// #[kprobe(multi)]
+/// pub fn observe(_ctx: ProbeContext) -> u32 {
+///     0
+/// }
+/// ```
+///
+/// Pass the target functions explicitly to `KProbe::attach` in userspace:
+///
+/// ```ignore
+/// let program: &mut aya::programs::KProbe =
+///     bpf.program_mut("observe").unwrap().try_into()?;
+///
+/// program.load()?;
+/// program.attach([c"vfs_read", c"vfs_write"])?;
+/// ```
+///
+/// With `multi`, `function` can contain a pattern, for example
+/// `#[kprobe(multi, function = "fib_*")]`. This is for loaders that support
+/// automatic attachment; Aya does not expand patterns.
+///
+/// `multi` cannot be combined with `offset`, even `offset = "0"`, or an
+/// offset in `function`, such as `function = "vfs_read+8"`.
+///
+/// [`KProbe`]: ../aya/programs/kprobe/struct.KProbe.html
 #[proc_macro_attribute]
 pub fn kprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match KProbe::parse(KProbeKind::KProbe, attrs.into(), item.into()) {
@@ -86,6 +160,30 @@ pub fn kprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     }
     .into()
 }
+
+/// Marks a function as a [`KProbe`] eBPF program that runs when a kernel function
+/// returns.
+///
+/// It accepts the same arguments and has the same restrictions as
+/// [`macro@kprobe`]. In userspace, load and attach it with [`KProbe`] as shown in the
+/// [`kprobe` examples](macro@kprobe#examples).
+///
+/// # Examples
+///
+/// ```no_run
+/// use aya_ebpf::{macros::kretprobe, programs::RetProbeContext};
+///
+/// #[kretprobe]
+/// pub fn observe(_ctx: RetProbeContext) -> u32 {
+///     0
+/// }
+/// ```
+///
+/// Use `#[kretprobe(multi)]` for native multi-kprobe attachment. See the
+/// [`kprobe` multi example](macro@kprobe#native-multi-kprobe-attachment) for
+/// attaching to an explicit list of functions from Aya.
+///
+/// [`KProbe`]: ../aya/programs/kprobe/struct.KProbe.html
 #[proc_macro_attribute]
 pub fn kretprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match KProbe::parse(KProbeKind::KRetProbe, attrs.into(), item.into()) {
@@ -94,6 +192,7 @@ pub fn kretprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     }
     .into()
 }
+
 #[proc_macro_attribute]
 pub fn uprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match UProbe::parse(UProbeKind::UProbe, attrs.into(), item.into()) {

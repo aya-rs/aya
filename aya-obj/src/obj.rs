@@ -147,7 +147,6 @@ pub struct Function {
 /// - `flow_dissector`: `BPF_PROG_TYPE_FLOW_DISSECTOR`
 /// - `ksyscall+` or `kretsyscall+`
 /// - `usdt+`
-/// - `kprobe.multi+` or `kretprobe.multi+`: `BPF_TRACE_KPROBE_MULTI`
 /// - `lsm_cgroup+`
 /// - `lwt_in`, `lwt_out`, `lwt_seg6local`, `lwt_xmit`
 /// - `raw_tp.w+`, `raw_tracepoint.w+`
@@ -159,9 +158,19 @@ pub struct Function {
 #[derive(Debug, Clone)]
 pub enum ProgramSection {
     /// A kretprobe, fired when a kernel function returns (`kretprobe`).
-    KRetProbe,
+    KRetProbe {
+        /// Whether the section name is `kretprobe.multi`. Such programs are
+        /// loaded with the `BPF_TRACE_KPROBE_MULTI` attach type and attached
+        /// through a `kprobe_multi` link.
+        multi: bool,
+    },
     /// A kprobe, fired when a kernel function is entered (`kprobe`).
-    KProbe,
+    KProbe {
+        /// Whether the section name is `kprobe.multi`. Such programs are
+        /// loaded with the `BPF_TRACE_KPROBE_MULTI` attach type and attached
+        /// through a `kprobe_multi` link.
+        multi: bool,
+    },
     /// A uprobe, fired when a userspace function is entered (`uprobe`).
     UProbe {
         /// Whether the program is sleepable, parsed from the `.s` suffix.
@@ -300,8 +309,10 @@ impl FromStr for ProgramSection {
         let kind = next()?;
 
         Ok(match kind {
-            "kprobe" => Self::KProbe,
-            "kretprobe" => Self::KRetProbe,
+            "kprobe" => Self::KProbe { multi: false },
+            "kretprobe" => Self::KRetProbe { multi: false },
+            "kprobe.multi" => Self::KProbe { multi: true },
+            "kretprobe.multi" => Self::KRetProbe { multi: true },
             "uprobe" => Self::UProbe {
                 sleepable: false,
                 multi: false,
@@ -2167,7 +2178,7 @@ mod tests {
         assert_matches!(prog_foo, Program {
             license,
             kernel_version: None,
-            section: ProgramSection::KProbe,
+            section: ProgramSection::KProbe { multi: false },
             ..
         } => assert_eq!(license.to_str().unwrap(), "GPL"));
 
@@ -2231,7 +2242,7 @@ mod tests {
         assert_matches!(prog_foo, Program {
             license,
             kernel_version: None,
-            section: ProgramSection::KProbe,
+            section: ProgramSection::KProbe { multi: false },
             ..
         } => assert_eq!(license.to_str().unwrap(), "GPL"));
         assert_matches!(
@@ -2249,7 +2260,7 @@ mod tests {
         assert_matches!(prog_bar, Program {
             license,
             kernel_version: None,
-            section: ProgramSection::KProbe ,
+            section: ProgramSection::KProbe { multi: false },
             ..
         } => assert_eq!(license.to_str().unwrap(), "GPL"));
         assert_matches!(
@@ -2402,10 +2413,36 @@ mod tests {
         assert_matches!(
             obj.programs.get("foo"),
             Some(Program {
-                section: ProgramSection::KProbe,
+                section: ProgramSection::KProbe { multi: false },
                 ..
             })
         );
+    }
+
+    #[rstest]
+    #[case::kprobe_bare("kprobe.multi", false)]
+    #[case::kprobe_suffix("kprobe.multi/foo*", false)]
+    #[case::kretprobe_bare("kretprobe.multi", true)]
+    #[case::kretprobe_suffix("kretprobe.multi/foo*", true)]
+    fn test_parse_section_kprobe_multi(#[case] section: &str, #[case] retprobe: bool) {
+        let mut obj = fake_obj();
+        fake_sym(&mut obj, 0, 0, "foo", FAKE_INS_LEN);
+
+        assert_matches!(
+            obj.parse_section(fake_section(
+                EbpfSectionKind::Program,
+                section,
+                bytes_of(&fake_ins()),
+                None
+            )),
+            Ok(())
+        );
+        let program = &obj.programs["foo"];
+        if retprobe {
+            assert_matches!(&program.section, ProgramSection::KRetProbe { multi: true });
+        } else {
+            assert_matches!(&program.section, ProgramSection::KProbe { multi: true });
+        }
     }
 
     #[rstest]
