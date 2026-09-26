@@ -31,7 +31,7 @@ use crate::{
         FdLink, PerfLinkInner, ProgramData, ProgramError, ProgramType, define_link_wrapper,
         load_program_with_attach_type, load_program_without_attach_type,
         probe::{
-            self, OsStringExt as _, Probe, ProbeEventArgs, ProbeKind, ProbeLinkIdInner,
+            self, AttachMode, OsStringExt as _, Probe, ProbeEventArgs, ProbeKind, ProbeLinkIdInner,
             ProbeLinkInner, impl_probe_link,
         },
     },
@@ -66,13 +66,6 @@ pub(crate) struct UProbeAttachTarget<'a> {
     path: &'a OsStr,
     offset: u64,
     pid: Option<u32>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum AttachMode {
-    Single,
-    Multi,
-    Unknown,
 }
 
 /// The location in the target object file to which the uprobe is to be
@@ -626,7 +619,7 @@ impl Probe for UProbe {
         UProbeError::FileError { filename, io_error }
     }
 
-    fn write_offset<W: Write>(w: &mut W, _: ProbeKind, offset: u64) -> fmt::Result {
+    fn write_offset<W: Write>(w: &mut W, offset: u64) -> fmt::Result {
         write!(w, ":{offset:#x}")
     }
 }

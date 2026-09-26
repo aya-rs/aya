@@ -5,21 +5,35 @@
 #![feature(core_intrinsics)]
 
 use aya_ebpf::{
-    EbpfContext as _, Global,
-    macros::{kprobe, map},
+    EbpfContext as _, Global, helpers,
+    macros::{kprobe, kretprobe, map},
     maps::Array,
-    programs::ProbeContext,
+    programs::{ProbeContext, RetProbeContext},
 };
+use integration_common::kprobe::{
+    COOKIE_NONE_INDEX, COOKIE_SET_INDEX, COOKIE_UNEXPECTED_INDEX, EXPECTED_COOKIE, HITS_INDEX,
+};
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
-
-const INDEX: u32 = 0;
 
 #[unsafe(no_mangle)]
 static TARGET_TGID: Global<u32> = Global::new(0);
 
+// Restrict cookie and return-value observations to the test thread.
+#[unsafe(no_mangle)]
+static TARGET_TID: Global<u32> = Global::new(0);
+
 #[map]
 static HITS: Array<u64> = Array::with_max_entries(1, 0);
+
+// Count hits with no cookie, hits with EXPECTED_COOKIE, and unexpected hits separately.
+// Userspace requires both expected counters to increase and no new unexpected hits.
+#[map]
+static COOKIE_HITS: Array<u64> = Array::with_max_entries(3, 0);
+
+#[map]
+static RETURN_VALUE: Array<i64> = Array::with_max_entries(1, 0);
 
 #[inline(always)]
 fn should_count(ctx: &ProbeContext) -> bool {
@@ -32,7 +46,54 @@ fn test_kprobe_trigger(ctx: ProbeContext) -> u32 {
         return 0;
     }
 
-    let Some(hits) = HITS.get_ptr_mut(INDEX) else {
+    increment(&HITS, HITS_INDEX)
+}
+
+#[kprobe(multi)]
+fn test_kprobe_multi_trigger(ctx: ProbeContext) -> u32 {
+    count_cookie(&ctx)
+}
+
+#[kretprobe(multi)]
+fn test_kretprobe_multi_return(ctx: RetProbeContext) -> u32 {
+    if ctx.pid() != TARGET_TID.load() {
+        return 0;
+    }
+
+    if let Some(value) = RETURN_VALUE.get_ptr_mut(0) {
+        unsafe {
+            *value = ctx.ret();
+        }
+    }
+
+    0
+}
+
+#[kprobe]
+fn test_kprobe_cookie_trigger(ctx: ProbeContext) -> u32 {
+    count_cookie(&ctx)
+}
+
+#[inline(always)]
+fn count_cookie(ctx: &ProbeContext) -> u32 {
+    if ctx.pid() != TARGET_TID.load() {
+        return 0;
+    }
+
+    // Userspace checks the cookie counters after each I/O operation separately.
+    let cookie = unsafe { helpers::bpf_get_attach_cookie(ctx.as_ptr()) };
+    let index = match cookie {
+        0 => COOKIE_NONE_INDEX,
+        EXPECTED_COOKIE => COOKIE_SET_INDEX,
+        _ => COOKIE_UNEXPECTED_INDEX,
+    };
+
+    increment(&COOKIE_HITS, index)
+}
+
+#[inline(always)]
+fn increment(hits: &Array<u64>, index: u32) -> u32 {
+    let Some(hits) = hits.get_ptr_mut(index) else {
         return 0;
     };
 
