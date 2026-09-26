@@ -100,6 +100,60 @@ pub fn map(attrs: TokenStream, item: TokenStream) -> TokenStream {
 /// not use these arguments to select the target function or offset; specify
 /// them when calling `aya::programs::KProbe::attach` in userspace.
 ///
+/// # Examples
+///
+/// With Aya, use `#[kprobe]` and select the target in userspace:
+///
+/// ```no_run
+/// use aya_ebpf::{macros::kprobe, programs::ProbeContext};
+///
+/// #[kprobe]
+/// pub fn observe(_ctx: ProbeContext) -> u32 {
+///     0
+/// }
+/// ```
+///
+/// Load the program and attach it to `vfs_read`:
+///
+/// ```ignore
+/// let program: &mut aya::programs::KProbe =
+///     bpf.program_mut("observe").unwrap().try_into()?;
+///
+/// program.load()?;
+/// program.attach([c"vfs_read"])?;
+/// ```
+///
+/// # Native multi-kprobe attachment
+///
+/// Add `multi` to attach to multiple kernel functions through one native link:
+///
+/// ```no_run
+/// use aya_ebpf::{macros::kprobe, programs::ProbeContext};
+///
+/// #[kprobe(multi)]
+/// pub fn observe(_ctx: ProbeContext) -> u32 {
+///     0
+/// }
+/// ```
+///
+/// Pass the target functions explicitly to `KProbe::attach` in userspace:
+///
+/// ```ignore
+/// let program: &mut aya::programs::KProbe =
+///     bpf.program_mut("observe").unwrap().try_into()?;
+///
+/// program.load()?;
+/// program.attach([c"vfs_read", c"vfs_write"])?;
+/// ```
+///
+/// With `multi`, `function` can be a glob pattern, as in
+/// `#[kprobe(multi, function = "vfs_*")]`. During automatic attachment, libbpf
+/// expands the pattern. `*` matches zero or more characters and `?` matches
+/// exactly one. Aya requires explicit function names in `KProbe::attach`.
+///
+/// `multi` cannot be combined with `offset`, even `offset = "0"`, or an
+/// offset in `function`, such as `function = "vfs_read+8"`.
+///
 /// [`KProbe`]: ../aya/programs/kprobe/struct.KProbe.html
 #[proc_macro_attribute]
 pub fn kprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
@@ -115,6 +169,24 @@ pub fn kprobe(attrs: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// The `function` and `multi` arguments work as in [`macro@kprobe`].
 /// This macro rejects `offset`, including `offset = "0"`.
+///
+/// In userspace, load and attach it with [`KProbe`] as shown in the
+/// [`kprobe` examples](macro@kprobe#examples).
+///
+/// # Examples
+///
+/// ```no_run
+/// use aya_ebpf::{macros::kretprobe, programs::RetProbeContext};
+///
+/// #[kretprobe]
+/// pub fn observe(_ctx: RetProbeContext) -> u32 {
+///     0
+/// }
+/// ```
+///
+/// Use `#[kretprobe(multi)]` for native multi-kprobe attachment. See the
+/// [`kprobe` multi example](macro@kprobe#native-multi-kprobe-attachment) for
+/// attaching to an explicit list of functions from Aya.
 ///
 /// [`KProbe`]: ../aya/programs/kprobe/struct.KProbe.html
 #[proc_macro_attribute]
