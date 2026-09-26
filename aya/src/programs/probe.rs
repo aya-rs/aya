@@ -1,6 +1,6 @@
 use std::{
     convert::Infallible,
-    ffi::{OsStr, OsString},
+    ffi::{CStr, OsStr, OsString},
     fmt::{self, Write},
     fs::{self, OpenOptions},
     io::{self, Write as _},
@@ -30,6 +30,13 @@ pub enum ProbeKind {
     Entry,
     /// Probe the return of the function
     Return,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AttachMode {
+    Single,
+    Multi,
+    Unknown,
 }
 
 /// Internal identifier for [`ProbeLinkInner`].
@@ -297,11 +304,11 @@ pub(crate) trait Probe {
 
     type Error: Into<ProgramError>;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>);
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>);
 
     fn file_error(filename: PathBuf, io_error: io::Error) -> Self::Error;
 
-    fn write_offset<W: Write>(w: &mut W, kind: ProbeKind, offset: u64) -> fmt::Result;
+    fn write_offset<W: Write>(w: &mut W, offset: u64) -> fmt::Result;
 }
 
 pub(crate) fn lines(bytes: &[u8]) -> impl Iterator<Item = &OsStr> {
@@ -470,6 +477,8 @@ fn create_as_trace_point<P: Probe>(
     let tracefs = find_tracefs_path()?;
     let (target, offset, pid) = P::into_common_target(target);
 
+    use std::os::unix::ffi::OsStrExt as _;
+    let target = OsStr::from_bytes(target.to_bytes());
     let event = create_probe_event::<P>(tracefs, kind, target, offset)
         .map_err(|(filename, io_error)| P::file_error(filename, io_error).into())?;
 
@@ -528,7 +537,7 @@ fn create_probe_event<P: Probe>(
     probe.push(&event_alias);
     probe.push(" ");
     probe.push(target);
-    P::write_offset(&mut probe, kind, offset).unwrap();
+    P::write_offset(&mut probe, offset).unwrap();
     probe.push("\n");
 
     let events_file_name = tracefs.join(format!("{}_events", P::PMU));

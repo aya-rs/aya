@@ -106,6 +106,7 @@ initramfs(
         args = ["--test-threads=8"],
         initrd = ":vm_initramfs",
         kernel = "//test/kernel:aya_kernel",
+        kernel_args = ["AYA_TEST_REQUIRE_KPROBE_MULTI=1"],
         qemu_system_target = qemu_system_target,
     )
     for qemu_system_target in [
