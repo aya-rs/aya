@@ -30,6 +30,21 @@ cargo xtask integration-test local
 cargo xtask integration-test vm --cache-dir <CACHE_DIR> <KERNEL_ARCHIVES>...
 ```
 
+### Required feature coverage
+
+We build the kernels for Bazel VM tests from source, so we can enable the
+kernel options each test needs. We also test against prebuilt kernels whose
+configuration we cannot control. Tests may skip unsupported features on
+those kernels.
+
+Use `kernel_args` in Bazel VM test targets to tell tests which features
+they must exercise. If a required kernel option is accidentally disabled,
+the affected tests should fail instead of silently skipping that coverage.
+
+Linux passes unrecognized `NAME=value` kernel arguments to PID 1 as
+environment variables when `NAME` contains no dots. The VM's `/init`
+passes these variables on to the test processes.
+
 ### Writing an integration test
 
 Tests should follow these guidelines:
