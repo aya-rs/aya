@@ -1,5 +1,7 @@
 """Hermetic VM helpers for integration tests."""
 
+load("@bazel_skylib//lib:shell.bzl", "shell")
+
 _QEMU_SYSTEM_TOOLCHAIN_TYPE = "@rules_qemu//qemu:exec_toolchain_type"
 
 # Keep the QEMU settings and result protocol synchronized with
@@ -96,7 +98,7 @@ qemu_data_dir="${{TEST_SRCDIR}}/{qemu_data_dir}"
 kernel="${{TEST_SRCDIR}}/{kernel}"
 initrd="${{TEST_SRCDIR}}/{initrd}"
 
-kernel_args="{kernel_args}"
+kernel_args={kernel_args}
 for arg in "$@"; do
   kernel_args="${{kernel_args}} init.arg=${{arg}}"
 done
@@ -200,7 +202,7 @@ esac
 """.format(
             initrd = _rootpath(initrd, ctx.workspace_name),
             kernel = _rootpath(kernel, ctx.workspace_name),
-            kernel_args = guest.kernel_args,
+            kernel_args = shell.quote(" ".join([guest.kernel_args] + ctx.attr.kernel_args)),
             name = ctx.label.name,
             qemu = _rootpath(qemu.qemu_system, ctx.workspace_name),
             qemu_args = " ".join(qemu_args),
@@ -219,6 +221,9 @@ esac
 aya_qemu_vm_test = rule(
     implementation = _aya_qemu_vm_test_impl,
     attrs = {
+        "kernel_args": attr.string_list(
+            doc = "Extra kernel command-line arguments. Undotted NAME=value options become PID 1 environment variables.",
+        ),
         "kernel": attr.label(
             allow_single_file = True,
             cfg = _guest_platform_transition,
