@@ -15,12 +15,25 @@ alias(
     }),
 )
 
-alias(
+# Check the resolved config before packing /boot/config into the initramfs.
+genrule(
     name = "aya_kernel_config",
-    actual = select({
-        "@platforms//cpu:aarch64": "@aya_aarch64_kernel//:config",
-        "@platforms//cpu:x86_64": "@aya_x86_64_kernel//:config",
+    srcs = select({
+        "@platforms//cpu:aarch64": ["@aya_aarch64_kernel//:config"],
+        "@platforms//cpu:x86_64": ["@aya_x86_64_kernel//:config"],
     }),
+    outs = ["aya_kernel.config"],
+    # Some prebuilt kernels lack native multi-kprobe support, so the tests
+    # allow skips. Require support here to preserve coverage.
+    cmd = """
+        for option in CONFIG_64BIT CONFIG_BPF_EVENTS CONFIG_FPROBE; do
+            if ! grep -Fxq "$$option=y" "$<"; then
+                echo "Native multi-kprobes require $$option=y in $<" >&2
+                exit 1
+            fi
+        done
+        cp "$<" "$@"
+    """,
 )
 
 alias(
