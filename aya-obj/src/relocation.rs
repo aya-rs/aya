@@ -593,102 +593,36 @@ impl<'a> FunctionLinker<'a> {
         // traversal and instruction order of the original depth-first linker.
         let mut stack = vec![(fun, 0, 0..fun.instructions.len())];
         while let Some((fun, start_ins, mut instructions)) = stack.pop() {
-            let Function {
-                address: caller_address,
-                name: caller_name,
-                section_index,
-                section_offset,
-                instructions: _,
-                func_info: _,
-                line_info: _,
-                func_info_rec_size: _,
-                line_info_rec_size: _,
-            } = fun;
-            let &SectionIndex(section_number) = section_index;
-            let relocations = section_relocations.get(section_index);
+            let relocations = section_relocations.get(&fun.section_index);
             while let Some(ins_index) = instructions.next() {
-                let ins = program.instructions[ins_index];
-                let is_call = insn_is_call(ins);
-
-                let instruction_offset = (ins_index - start_ins) * INS_SIZE;
-                let section_relocation_offset = (*section_offset + instruction_offset) as u64;
-                let rel = relocations
-                    .and_then(|relocations| relocations.get(&section_relocation_offset))
-                    .and_then(
-                        |&Relocation {
-                             offset: _,
-                             size,
-                             symbol_index,
-                         }| {
-                            let symbol = symbol_table.get(&symbol_index)?;
-                            if symbol.is_extern() {
-                                return None;
-                            }
-                            let &Symbol {
-                                index: _,
-                                section_index,
-                                name: _,
-                                address,
-                                size: _,
-                                is_definition: _,
-                                kind,
-                                is_weak: _,
-                            } = symbol;
-                            let is_text = kind == SymbolKind::Text
-                                || section_index.is_some_and(|section_index| {
-                                    text_sections.contains(&section_index)
-                                });
-                            is_text.then_some((size, section_index, address, kind))
-                        },
-                    );
-
-                // not a call and not a text relocation, we don't need to do anything
-                if !is_call && rel.is_none() {
+                let local_index = ins_index - start_ins;
+                let Some(FunctionRef {
+                    is_call,
+                    is_relocation,
+                    callee: (callee_section_index, callee_address),
+                    section_relocation_offset,
+                }) = function_ref(
+                    fun,
+                    local_index,
+                    program.instructions[ins_index],
+                    relocations,
+                    symbol_table,
+                    text_sections,
+                )?
+                else {
                     continue;
-                }
-
+                };
                 let invalid_offset = || RelocationError::InvalidRelocationOffset {
                     offset: section_relocation_offset,
-                    relocation_number: ins_index - start_ins,
+                    relocation_number: local_index,
                 };
-                let ins_size = INS_SIZE as i64;
-                let call_delta = (i64::from(ins.imm) + 1) * ins_size;
-                let (callee_section_index, callee_address) =
-                    if let Some((size, section_index, address, kind)) = rel {
-                        if !is_call
-                            && (ins.code != (BPF_LD | BPF_DW | BPF_IMM) as u8
-                                || ins_index + 1 >= instructions.end)
-                        {
-                            return Err(invalid_offset());
-                        }
-                        let delta = match (kind, size, is_call) {
-                            (SymbolKind::Text, _, _) => 0,
-                            // R_BPF_64_32: a call to a section-relative symbol.
-                            (SymbolKind::Section, 32, true) => call_delta,
-                            // R_BPF_64_64: an ld_imm64 referencing text.
-                            (SymbolKind::Section, 64, false) => i64::from(ins.imm),
-                            _ => return Err(invalid_offset()),
-                        };
-                        let section = section_index.ok_or_else(invalid_offset)?;
-                        let address = address
-                            .checked_add_signed(delta)
-                            .ok_or_else(invalid_offset)?;
-                        (section, address)
-                    } else {
-                        // A PC-relative call uses the caller's address in the ELF section.
-                        let address = caller_address
-                            .checked_add(instruction_offset as u64)
-                            .and_then(|address| address.checked_add_signed(call_delta))
-                            .ok_or_else(invalid_offset)?;
-                        (section_number, address)
-                    };
 
                 debug!(
                     "relocating {} to callee address {:#x} in section {} ({}) at instruction {ins_index}",
                     if is_call { "call" } else { "reference" },
                     callee_address,
                     callee_section_index,
-                    if rel.is_some() {
+                    if is_relocation {
                         "relocation"
                     } else {
                         "pc-relative"
@@ -701,7 +635,7 @@ impl<'a> FunctionLinker<'a> {
                     .get(&(callee_section_index, callee_address))
                     .ok_or_else(|| RelocationError::UnknownFunction {
                         address: callee_address,
-                        caller_name: caller_name.clone(),
+                        caller_name: fun.name.clone(),
                     })?;
 
                 debug!("callee is `{}`", callee.name);
@@ -765,6 +699,117 @@ impl<'a> FunctionLinker<'a> {
             program.line_info.num_info = program.line_info.line_info.len() as u32;
         }
     }
+}
+
+/// How an instruction refers to another function.
+pub(crate) struct FunctionRef {
+    is_call: bool,
+    is_relocation: bool,
+    pub(crate) callee: (usize, u64),
+    section_relocation_offset: u64,
+}
+
+/// Resolves a pseudo-call or text reference at a function-relative instruction index.
+pub(crate) fn function_ref(
+    fun: &Function,
+    ins_index: usize,
+    ins: bpf_insn,
+    relocations: Option<&HashMap<u64, Relocation>>,
+    symbol_table: &HashMap<usize, Symbol>,
+    text_sections: &HashSet<usize>,
+) -> Result<Option<FunctionRef>, RelocationError> {
+    let Function {
+        address: caller_address,
+        name: _,
+        section_index,
+        section_offset,
+        instructions,
+        func_info: _,
+        line_info: _,
+        func_info_rec_size: _,
+        line_info_rec_size: _,
+    } = fun;
+    let &SectionIndex(section_number) = section_index;
+    let is_call = insn_is_call(ins);
+
+    let instruction_offset = ins_index * INS_SIZE;
+    let section_relocation_offset = (*section_offset + instruction_offset) as u64;
+    let rel = relocations
+        .and_then(|relocations| relocations.get(&section_relocation_offset))
+        .and_then(
+            |&Relocation {
+                 offset: _,
+                 size,
+                 symbol_index,
+             }| {
+                let symbol = symbol_table.get(&symbol_index)?;
+                if symbol.is_extern() {
+                    return None;
+                }
+                let &Symbol {
+                    index: _,
+                    section_index,
+                    name: _,
+                    address,
+                    size: _,
+                    is_definition: _,
+                    kind,
+                    is_weak: _,
+                } = symbol;
+                let is_text = kind == SymbolKind::Text
+                    || section_index
+                        .is_some_and(|section_index| text_sections.contains(&section_index));
+                is_text.then_some((size, section_index, address, kind))
+            },
+        );
+
+    // not a call and not a text relocation, we don't need to do anything
+    if !is_call && rel.is_none() {
+        return Ok(None);
+    }
+
+    let invalid_offset = || RelocationError::InvalidRelocationOffset {
+        offset: section_relocation_offset,
+        relocation_number: ins_index,
+    };
+    let ins_size = INS_SIZE as i64;
+    let call_delta = (i64::from(ins.imm) + 1) * ins_size;
+    let (callee_section_index, callee_address) =
+        if let Some((size, section_index, address, kind)) = rel {
+            if !is_call
+                && (ins.code != (BPF_LD | BPF_DW | BPF_IMM) as u8
+                    || ins_index + 1 >= instructions.len())
+            {
+                return Err(invalid_offset());
+            }
+            let delta = match (kind, size, is_call) {
+                (SymbolKind::Text, _, _) => 0,
+                // R_BPF_64_32: a call to a section-relative symbol.
+                (SymbolKind::Section, 32, true) => call_delta,
+                // R_BPF_64_64: an ld_imm64 referencing text.
+                (SymbolKind::Section, 64, false) => i64::from(ins.imm),
+                _ => return Err(invalid_offset()),
+            };
+            let section = section_index.ok_or_else(invalid_offset)?;
+            let address = address
+                .checked_add_signed(delta)
+                .ok_or_else(invalid_offset)?;
+            (section, address)
+        } else {
+            // A PC-relative call uses the caller's address in the ELF section.
+            let address = caller_address
+                .checked_add(instruction_offset as u64)
+                .and_then(|address| address.checked_add_signed(call_delta))
+                .ok_or_else(invalid_offset)?;
+            (section_number, address)
+        };
+
+    Ok(Some(FunctionRef {
+        is_call,
+        is_relocation: rel.is_some(),
+        callee: (callee_section_index, callee_address),
+        section_relocation_offset,
+    }))
 }
 
 fn insn_is_call(ins: bpf_insn) -> bool {
