@@ -8,13 +8,11 @@ use std::{
 
 use aya_obj::generated::bpf_devmap_val;
 
-use super::XdpMapError;
+use super::{XdpMapError, check_value_layout};
 use crate::{
     Pod,
-    kernel_features::{FEATURES, Feature},
-    maps::{IterableMap, MapData, MapError, check_bounds, check_kv_size},
+    maps::{IterableMap, MapData, MapError, check_bounds, hash_map},
     programs::ProgramFd,
-    sys::{SyscallError, bpf_map_lookup_elem, bpf_map_update_elem},
 };
 
 /// An array of network devices.
@@ -48,14 +46,7 @@ pub struct DevMap<T> {
 
 impl<T: Borrow<MapData>> DevMap<T> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
-        let data = map.borrow();
-
-        if FEATURES.is_supported(Feature::DevMapProgId) {
-            check_kv_size::<u32, bpf_devmap_val>(data)?;
-        } else {
-            check_kv_size::<u32, u32>(data)?;
-        }
-
+        check_value_layout::<bpf_devmap_val>(map.borrow())?;
         Ok(Self { inner: map })
     }
 
@@ -75,31 +66,7 @@ impl<T: Borrow<MapData>> DevMap<T> {
     pub fn get(&self, index: u32, flags: u64) -> Result<DevMapValue, MapError> {
         let data = self.inner.borrow();
         check_bounds(data, index)?;
-        let fd = data.fd().as_fd();
-
-        let value = if FEATURES.is_supported(Feature::DevMapProgId) {
-            bpf_map_lookup_elem::<_, bpf_devmap_val>(fd, &index, flags).map(|value| {
-                value.map(|value| DevMapValue {
-                    if_index: value.ifindex,
-                    // SAFETY: map writes use fd, map reads use id.
-                    // https://github.com/torvalds/linux/blob/2dde18cd1/include/uapi/linux/bpf.h#L6228
-                    prog_id: NonZeroU32::new(unsafe { value.bpf_prog.id }),
-                })
-            })
-        } else {
-            bpf_map_lookup_elem::<_, u32>(fd, &index, flags).map(|value| {
-                value.map(|ifindex| DevMapValue {
-                    if_index: ifindex,
-                    prog_id: None,
-                })
-            })
-        };
-        value
-            .map_err(|io_error| SyscallError {
-                call: "bpf_map_lookup_elem",
-                io_error,
-            })?
-            .ok_or(MapError::KeyNotFound)
+        get(data, index, flags)
     }
 
     /// An iterator over the elements of the array.
@@ -124,9 +91,10 @@ impl<T: BorrowMut<MapData>> DevMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails, [`MapError::ProgIdNotSupported`] if the kernel does not
-    /// support chained programs and one is provided.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
+    /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails,
+    /// [`XdpMapError::ChainedProgramNotSupported`] if a program is provided
+    /// but the map uses a 4-byte value layout (no program-fd slot).
     pub fn set(
         &mut self,
         index: u32,
@@ -136,30 +104,7 @@ impl<T: BorrowMut<MapData>> DevMap<T> {
     ) -> Result<(), XdpMapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;
-        let fd = data.fd().as_fd();
-
-        let res = if FEATURES.is_supported(Feature::DevMapProgId) {
-            let mut value = unsafe { std::mem::zeroed::<bpf_devmap_val>() };
-            value.ifindex = target_if_index;
-            // Default is valid as the kernel will only consider fd > 0:
-            // https://github.com/torvalds/linux/blob/2dde18cd1/kernel/bpf/devmap.c#L866
-            // https://github.com/torvalds/linux/blob/2dde18cd1/kernel/bpf/devmap.c#L918
-            value.bpf_prog.fd = program.map_or_default(|prog| prog.as_fd().as_raw_fd());
-            bpf_map_update_elem(fd, Some(&index), &value, flags)
-        } else {
-            if program.is_some() {
-                return Err(XdpMapError::ChainedProgramNotSupported);
-            }
-            bpf_map_update_elem(fd, Some(&index), &target_if_index, flags)
-        };
-
-        res.map_err(|io_error| {
-            MapError::from(SyscallError {
-                call: "bpf_map_update_elem",
-                io_error,
-            })
-        })
-        .map_err(Into::into)
+        insert(data, index, target_if_index, program, flags)
     }
 }
 
@@ -186,4 +131,44 @@ pub struct DevMapValue {
     pub if_index: u32,
     /// Chained XDP program ID.
     pub prog_id: Option<NonZeroU32>,
+}
+
+pub(super) fn get(data: &MapData, key: u32, flags: u64) -> Result<DevMapValue, MapError> {
+    if data.obj().value_size() as usize == size_of::<bpf_devmap_val>() {
+        let bpf_devmap_val { ifindex, bpf_prog } = hash_map::get(data, &key, flags)?;
+        // SAFETY: map writes use fd, map reads use id.
+        // https://github.com/torvalds/linux/blob/2dde18cd1/include/uapi/linux/bpf.h#L6228
+        Ok(DevMapValue {
+            if_index: ifindex,
+            prog_id: NonZeroU32::new(unsafe { bpf_prog.id }),
+        })
+    } else {
+        let if_index = hash_map::get(data, &key, flags)?;
+        Ok(DevMapValue {
+            if_index,
+            prog_id: None,
+        })
+    }
+}
+
+pub(super) fn insert(
+    data: &mut MapData,
+    key: u32,
+    target_if_index: u32,
+    program: Option<&ProgramFd>,
+    flags: u64,
+) -> Result<(), XdpMapError> {
+    if data.obj().value_size() as usize == size_of::<bpf_devmap_val>() {
+        let mut value = unsafe { std::mem::zeroed::<bpf_devmap_val>() };
+        value.ifindex = target_if_index;
+        // A zero fd leaves the entry without a chained program.
+        value.bpf_prog.fd = program.map_or_default(|prog| prog.as_fd().as_raw_fd());
+        hash_map::insert(data, &key, &value, flags)?;
+    } else {
+        if program.is_some() {
+            return Err(XdpMapError::ChainedProgramNotSupported);
+        }
+        hash_map::insert(data, &key, &target_if_index, flags)?;
+    }
+    Ok(())
 }
