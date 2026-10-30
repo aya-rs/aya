@@ -16,19 +16,27 @@
 
 use std::{
     env,
-    ffi::CStr,
+    ffi::{CStr, CString},
+    fs,
     io::{self, IoSlice, IoSliceMut},
     os::{
         fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd, RawFd},
-        unix::process::CommandExt as _,
+        unix::{ffi::OsStrExt as _, process::CommandExt as _},
     },
     process::{Command, Stdio},
 };
 
-use aya::{sys::SyscallError, token::BpfToken, util::KernelVersion};
+use aya::{
+    maps::MapType,
+    programs::{CgroupSkbAttachType, ProgramType},
+    sys::SyscallError,
+    token::{BpfCommand, BpfToken, BpffsDelegation, create_bpffs_context, mount_delegated_bpffs},
+    util::KernelVersion,
+};
 use nix::{
     errno::Errno,
     fcntl::{OFlag, openat},
+    mount::{MntFlags, umount2},
     sys::{
         socket::{
             AddressFamily, ControlMessage, ControlMessageOwned, MsgFlags, SockFlag, SockType,
@@ -71,55 +79,12 @@ fn in_user_namespace(expected: Result<(), Errno>) -> Result<(), Errno> {
     }
 }
 
-fn syscall_fd(ret: libc::c_long) -> Result<OwnedFd, Errno> {
-    let fd = Errno::result(ret)?;
-    let fd = RawFd::try_from(fd).map_err(|_overflow| Errno::EBADF)?;
-    // SAFETY: the syscall returned a new file descriptor.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
-fn fsopen_bpf() -> Result<OwnedFd, Errno> {
-    syscall_fd(unsafe { libc::syscall(libc::SYS_fsopen, c"bpf".as_ptr(), libc::FSOPEN_CLOEXEC) })
-}
-
-fn fsconfig(
-    fs_fd: BorrowedFd<'_>,
-    cmd: libc::c_uint,
-    key: Option<&CStr>,
-    value: Option<&CStr>,
-) -> Result<(), Errno> {
-    let ret = unsafe {
-        libc::syscall(
-            libc::SYS_fsconfig,
-            fs_fd.as_raw_fd(),
-            cmd,
-            key.map_or(std::ptr::null(), CStr::as_ptr),
-            value.map_or(std::ptr::null(), CStr::as_ptr),
-            0,
-        )
-    };
-    Errno::result(ret).map(drop)
-}
-
-/// Sets the delegation options of a bpffs context, then creates and mounts it.
+/// Opens the root directory of a detached bpffs mount.
 ///
-/// Returns a file descriptor for the root directory of the detached mount.
-fn mount_bpffs(fs_fd: BorrowedFd<'_>, options: &[(&CStr, &CStr)]) -> Result<OwnedFd, Errno> {
-    for (key, value) in options {
-        fsconfig(fs_fd, libc::FSCONFIG_SET_STRING, Some(key), Some(value))?;
-    }
-    fsconfig(fs_fd, libc::FSCONFIG_CMD_CREATE, None, None)?;
-    let mnt_fd = syscall_fd(unsafe {
-        libc::syscall(
-            libc::SYS_fsmount,
-            fs_fd.as_raw_fd(),
-            libc::FSMOUNT_CLOEXEC,
-            0,
-        )
-    })?;
-    // `fsmount` returns an `O_PATH` file descriptor, which `BPF_TOKEN_CREATE` rejects.
+/// `fsmount(2)` returns an `O_PATH` file descriptor, which `BPF_TOKEN_CREATE` rejects.
+fn open_root(mount: OwnedFd) -> Result<OwnedFd, Errno> {
     openat(
-        mnt_fd,
+        mount,
         c".",
         OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC,
         Mode::empty(),
@@ -184,12 +149,13 @@ fn userns_child() {
     // SAFETY: the parent passes the socket at this file descriptor.
     let sock = unsafe { OwnedFd::from_raw_fd(CHILD_SOCK_FD) };
 
-    let fs_fd = fsopen_bpf().unwrap();
+    let fs_fd = create_bpffs_context().unwrap();
     send_fd(sock.as_fd(), fs_fd.as_fd()).unwrap();
     // The parent closes the socket if it can't mount the bpffs instance.
-    let Ok(bpffs) = recv_fd(sock.as_fd()) else {
+    let Ok(mount) = recv_fd(sock.as_fd()) else {
         return;
     };
+    let bpffs = open_root(mount).unwrap();
     // 0 encodes success, so encode `Errno::UnknownErrno` (0) as -1.
     let result: i32 = match op(bpffs) {
         Ok(()) => 0,
@@ -202,9 +168,8 @@ fn userns_child() {
 }
 
 /// Runs the child operation `op` in new user and mount namespaces, on a bpffs
-/// instance owned by the new user namespace and mounted with the delegation
-/// `options`.
-fn with_userns_bpffs(options: &[(&CStr, &CStr)], op: &str) -> Result<(), Errno> {
+/// instance owned by the new user namespace and mounted with `delegation`.
+fn with_userns_bpffs(delegation: &BpffsDelegation, op: &str) -> Result<(), Errno> {
     let (parent_sock, child_sock) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -248,16 +213,16 @@ fn with_userns_bpffs(options: &[(&CStr, &CStr)], op: &str) -> Result<(), Errno> 
     drop(child_sock);
 
     let fs_fd = recv_fd(parent_sock.as_fd()).unwrap();
-    let bpffs = match mount_bpffs(fs_fd.as_fd(), options) {
-        Ok(bpffs) => bpffs,
-        Err(errno) => {
+    let mount = match mount_delegated_bpffs(fs_fd, delegation) {
+        Ok(mount) => mount,
+        Err(err) => {
             drop(parent_sock);
             let status = child.wait().unwrap();
             assert!(status.success(), "child failed: {status}");
-            return Err(errno);
+            return Err(errno(&err));
         }
     };
-    send_fd(parent_sock.as_fd(), bpffs.as_fd()).unwrap();
+    send_fd(parent_sock.as_fd(), mount.as_fd()).unwrap();
 
     let mut result = [0; size_of::<i32>()];
     let read = nix::unistd::read(parent_sock.as_fd(), &mut result).unwrap();
@@ -290,7 +255,7 @@ fn create_token_with_flags(bpffs: OwnedFd) -> Result<(), Errno> {
 #[test_log::test]
 fn create_in_user_namespace() {
     assert_eq!(
-        with_userns_bpffs(&[(c"delegate_cmds", c"any")], "create_token"),
+        with_userns_bpffs(BpffsDelegation::default().all_commands(), "create_token"),
         in_user_namespace(Ok(()))
     );
 }
@@ -300,7 +265,10 @@ fn create_with_unknown_flags_fails() {
     // No flags are defined yet, so any flag is rejected:
     // https://github.com/torvalds/linux/blob/a38297e3f/kernel/bpf/syscall.c#L5614-L5616.
     assert_eq!(
-        with_userns_bpffs(&[(c"delegate_cmds", c"any")], "create_token_with_flags"),
+        with_userns_bpffs(
+            BpffsDelegation::default().all_commands(),
+            "create_token_with_flags"
+        ),
         in_user_namespace(Err(Errno::EINVAL))
     );
 }
@@ -310,15 +278,19 @@ fn create_without_delegation_fails() {
     // A token can only be created from a bpffs instance that delegates something:
     // https://github.com/torvalds/linux/blob/a38297e3f/kernel/bpf/token.c#L165-L172.
     assert_eq!(
-        with_userns_bpffs(&[], "create_token"),
+        with_userns_bpffs(&BpffsDelegation::default(), "create_token"),
         in_user_namespace(Err(Errno::ENOENT))
     );
 }
 
 #[test_log::test]
 fn create_in_init_user_namespace_fails() {
-    let fs_fd = fsopen_bpf().unwrap();
-    let bpffs = mount_bpffs(fs_fd.as_fd(), &[(c"delegate_cmds", c"any")]).unwrap();
+    let mount = mount_delegated_bpffs(
+        create_bpffs_context().unwrap(),
+        BpffsDelegation::default().all_commands(),
+    )
+    .unwrap();
+    let bpffs = open_root(mount).unwrap();
     let expected = if token_supported() {
         // Tokens can't be created in the initial user namespace:
         // https://github.com/torvalds/linux/blob/a38297e3f/kernel/bpf/token.c#L159-L163.
@@ -329,4 +301,90 @@ fn create_in_init_user_namespace_fails() {
         Errno::EINVAL
     };
     assert_eq!(create_token(bpffs), Err(expected));
+}
+
+/// Attaches a detached bpffs mount and returns its super block options.
+fn bpffs_options(mount: BorrowedFd<'_>) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let path = CString::new(dir.path().as_os_str().as_bytes()).unwrap();
+    let ret = unsafe {
+        libc::syscall(
+            libc::SYS_move_mount,
+            mount.as_raw_fd(),
+            c"".as_ptr(),
+            libc::AT_FDCWD,
+            path.as_ptr(),
+            libc::MOVE_MOUNT_F_EMPTY_PATH,
+        )
+    };
+    Errno::result(ret).unwrap();
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo").unwrap();
+    // The caller still holds the mount file descriptor.
+    umount2(dir.path(), MntFlags::MNT_DETACH).unwrap();
+
+    // https://docs.kernel.org/filesystems/proc.html#proc-pid-mountinfo-information-about-mounts
+    let mount_point = dir.path().to_str().unwrap();
+    let line = mountinfo
+        .lines()
+        .find(|line| line.split(' ').nth(4) == Some(mount_point))
+        .unwrap();
+    line.rsplit(' ').next().unwrap().to_owned()
+}
+
+/// Mounts a bpffs instance with `delegation` and checks that the kernel reports
+/// the `expected` delegation options.
+fn assert_delegation_options(delegation: &BpffsDelegation, expected: &[&str]) {
+    let mount = mount_delegated_bpffs(create_bpffs_context().unwrap(), delegation).unwrap();
+    let options = bpffs_options(mount.as_fd());
+    if token_supported() {
+        for expected in expected {
+            assert!(
+                options.split(',').any(|option| option == *expected),
+                "{expected} not in {options}"
+            );
+        }
+    } else {
+        // Older kernels ignore the delegation options, which they don't know:
+        // https://github.com/torvalds/linux/blob/e8f897f4a/kernel/bpf/inode.c#L661-L674.
+        assert!(!options.contains("delegate_"), "{options}");
+    }
+}
+
+#[test_log::test]
+fn delegation_options() {
+    let mut delegation = BpffsDelegation::default();
+    delegation
+        .command(BpfCommand::BPF_MAP_CREATE)
+        .command(BpfCommand::BPF_PROG_LOAD)
+        .map_type(MapType::Array)
+        .program_type(ProgramType::SocketFilter)
+        .attach_type(CgroupSkbAttachType::Ingress);
+    assert_delegation_options(
+        &delegation,
+        &[
+            "delegate_cmds=map_create:prog_load",
+            "delegate_maps=array",
+            "delegate_progs=socket_filter",
+            "delegate_attachs=cgroup_inet_ingress",
+        ],
+    );
+}
+
+#[test_log::test]
+fn delegation_options_any() {
+    let mut delegation = BpffsDelegation::default();
+    delegation
+        .all_commands()
+        .all_map_types()
+        .all_program_types()
+        .all_attach_types();
+    assert_delegation_options(
+        &delegation,
+        &[
+            "delegate_cmds=any",
+            "delegate_maps=any",
+            "delegate_progs=any",
+            "delegate_attachs=any",
+        ],
+    );
 }
