@@ -16,6 +16,7 @@
 
 use std::{
     env,
+    error::Error,
     ffi::CStr,
     io::{self, IoSlice, IoSliceMut},
     os::{
@@ -25,7 +26,13 @@ use std::{
     process::{Command, Stdio},
 };
 
-use aya::{sys::SyscallError, token::BpfToken, util::KernelVersion};
+use aya::{
+    Ebpf, EbpfLoader,
+    maps::CpuMap,
+    programs::{Extension, Xdp},
+    token::BpfToken,
+    util::KernelVersion,
+};
 use nix::{
     errno::Errno,
     fcntl::{OFlag, openat},
@@ -51,6 +58,18 @@ type ChildOp = fn(OwnedFd) -> Result<(), Errno>;
 const CHILD_OPS: &[(&str, ChildOp)] = &[
     ("create_token", create_token),
     ("create_token_with_flags", create_token_with_flags),
+    ("load_pass_with_token", load_pass_with_token),
+    ("load_pass_without_token", load_pass_without_token),
+    ("load_global_data", load_global_data),
+    ("use_cpu_map", use_cpu_map),
+    ("load_extension", load_extension),
+];
+
+const DELEGATE_ANY: &[(&CStr, &CStr)] = &[
+    (c"delegate_cmds", c"any"),
+    (c"delegate_maps", c"any"),
+    (c"delegate_progs", c"any"),
+    (c"delegate_attachs", c"any"),
 ];
 
 /// Returns whether the kernel supports BPF tokens, which were added in 6.9:
@@ -270,9 +289,20 @@ fn with_userns_bpffs(options: &[(&CStr, &CStr)], op: &str) -> Result<(), Errno> 
     }
 }
 
-fn errno(err: &SyscallError) -> Errno {
-    let SyscallError { call: _, io_error } = err;
-    Errno::from_raw(io_error.raw_os_error().unwrap())
+/// Returns the OS error at the root of `err`, printing `err` to help debugging.
+fn errno(err: &(dyn Error + 'static)) -> Errno {
+    eprintln!("{err:?}");
+    let mut source = Some(err);
+    while let Some(err) = source {
+        if let Some(raw) = err
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::raw_os_error)
+        {
+            return Errno::from_raw(raw);
+        }
+        source = err.source();
+    }
+    Errno::UnknownErrno
 }
 
 fn create_token(bpffs: OwnedFd) -> Result<(), Errno> {
@@ -285,6 +315,88 @@ fn create_token_with_flags(bpffs: OwnedFd) -> Result<(), Errno> {
     BpfToken::create(bpffs, 1)
         .map(drop)
         .map_err(|err| errno(&err))
+}
+
+/// Loads an XDP program, which requires `CAP_NET_ADMIN`. The child only holds it
+/// in its user namespace, so loading always goes through the token, whatever
+/// `kernel.unprivileged_bpf_disabled` allows unprivileged processes to do.
+fn load_xdp(mut bpf: Ebpf) -> Result<(), Errno> {
+    let prog: &mut Xdp = bpf.program_mut("pass").unwrap().try_into().unwrap();
+    prog.load().map_err(|err| errno(&err))
+}
+
+fn load_pass_with_token(bpffs: OwnedFd) -> Result<(), Errno> {
+    let token = BpfToken::create(bpffs, 0).map_err(|err| errno(&err))?;
+    let bpf = EbpfLoader::new()
+        .token(&token)
+        .load(crate::PASS)
+        .map_err(|err| errno(&err))?;
+    load_xdp(bpf)
+}
+
+fn load_pass_without_token(_bpffs: OwnedFd) -> Result<(), Errno> {
+    let bpf = Ebpf::load(crate::PASS).map_err(|err| errno(&err))?;
+    load_xdp(bpf)
+}
+
+/// Loads an object whose global variables and BTF are only usable when the
+/// kernel features are probed through the token.
+fn load_global_data(bpffs: OwnedFd) -> Result<(), Errno> {
+    let token = BpfToken::create(bpffs, 0).map_err(|err| errno(&err))?;
+    let mut bpf = EbpfLoader::new()
+        .token(&token)
+        .load(crate::VARIABLES_RELOC)
+        .map_err(|err| errno(&err))?;
+    // Aya skips global data maps when it believes the kernel doesn't support them.
+    for name in [".bss", ".data", ".rodata"] {
+        if bpf.map(name).is_none() {
+            eprintln!("missing global data map {name}");
+            return Err(Errno::ENOENT);
+        }
+    }
+    let prog: &mut Xdp = bpf
+        .program_mut("variables_reloc")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    prog.load().map_err(|err| errno(&err))
+}
+
+/// Uses a map whose layout depends on kernel features probed through the token.
+fn use_cpu_map(bpffs: OwnedFd) -> Result<(), Errno> {
+    let token = BpfToken::create(bpffs, 0).map_err(|err| errno(&err))?;
+    let mut bpf = EbpfLoader::new()
+        .token(&token)
+        .load(crate::CPU_MAP)
+        .map_err(|err| errno(&err))?;
+    let mut cpus = CpuMap::try_from(bpf.take_map("CPUS").unwrap()).map_err(|err| errno(&err))?;
+    cpus.set(0, 2048, None, 0).map_err(|err| errno(&err))?;
+    let value = cpus.get(0, 0).map_err(|err| errno(&err))?;
+    if value.queue_size != 2048 {
+        eprintln!("unexpected CPU map value {value:?}");
+        return Err(Errno::EINVAL);
+    }
+    Ok(())
+}
+
+/// Loads an extension, whose target's BTF is looked up through the token.
+fn load_extension(bpffs: OwnedFd) -> Result<(), Errno> {
+    let token = BpfToken::create(bpffs, 0).map_err(|err| errno(&err))?;
+    let mut bpf = EbpfLoader::new()
+        .token(&token)
+        .load(crate::MAIN)
+        .map_err(|err| errno(&err))?;
+    let pass: &mut Xdp = bpf.program_mut("xdp_pass").unwrap().try_into().unwrap();
+    pass.load().map_err(|err| errno(&err))?;
+    let target = pass.fd().unwrap().try_clone().map_err(|err| errno(&err))?;
+
+    let mut bpf = EbpfLoader::new()
+        .token(&token)
+        .extension("xdp_drop")
+        .load(crate::EXT)
+        .map_err(|err| errno(&err))?;
+    let drop_: &mut Extension = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
+    drop_.load(target, "xdp_pass").map_err(|err| errno(&err))
 }
 
 #[test_log::test]
@@ -329,4 +441,68 @@ fn create_in_init_user_namespace_fails() {
         Errno::EINVAL
     };
     assert_eq!(create_token(bpffs), Err(expected));
+}
+
+#[test_log::test]
+fn load_with_token() {
+    assert_eq!(
+        with_userns_bpffs(DELEGATE_ANY, "load_pass_with_token"),
+        in_user_namespace(Ok(()))
+    );
+}
+
+#[test_log::test]
+fn load_without_token_fails() {
+    assert_eq!(
+        with_userns_bpffs(DELEGATE_ANY, "load_pass_without_token"),
+        in_user_namespace(Err(Errno::EPERM))
+    );
+}
+
+#[test_log::test]
+fn load_global_data_with_token() {
+    assert_eq!(
+        with_userns_bpffs(DELEGATE_ANY, "load_global_data"),
+        in_user_namespace(Ok(()))
+    );
+}
+
+#[test_log::test]
+fn load_with_least_privilege_delegation() {
+    // Delegate what the object needs (XDP programs and the global data array maps) plus what
+    // Aya's feature probes need: socket filters without an expected attach type, which the
+    // kernel checks as attach type 0 (`BPF_CGROUP_INET_INGRESS`).
+    let delegation: &[(&CStr, &CStr)] = &[
+        (c"delegate_cmds", c"btf_load:map_create:prog_load"),
+        (c"delegate_maps", c"array"),
+        (c"delegate_progs", c"socket_filter:xdp"),
+        (c"delegate_attachs", c"cgroup_inet_ingress:xdp"),
+    ];
+    assert_eq!(
+        with_userns_bpffs(delegation, "load_global_data"),
+        in_user_namespace(Ok(()))
+    );
+}
+
+#[test_log::test]
+fn cpu_map_with_token() {
+    assert_eq!(
+        with_userns_bpffs(DELEGATE_ANY, "use_cpu_map"),
+        in_user_namespace(Ok(()))
+    );
+}
+
+#[test_log::test]
+fn load_extension_with_token() {
+    let expected = if KernelVersion::current().unwrap() >= KernelVersion::new(6, 15, 0) {
+        Ok(())
+    } else {
+        // `BPF_BTF_GET_FD_BY_ID` accepts a token since 6.15, and older kernels reject the
+        // token's attribute: https://github.com/torvalds/linux/blob/0ff41df1c/kernel/bpf/syscall.c#L5146-L5170.
+        Err(Errno::EINVAL)
+    };
+    assert_eq!(
+        with_userns_bpffs(DELEGATE_ANY, "load_extension"),
+        in_user_namespace(expected)
+    );
 }
