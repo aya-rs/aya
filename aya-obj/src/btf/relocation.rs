@@ -395,7 +395,7 @@ fn relocate_btf_functions<'target>(
     Ok(())
 }
 
-fn flavorless_name(name: &str) -> &str {
+pub(super) fn flavorless_name(name: &str) -> &str {
     name.split_once("___").map_or(name, |x| x.0)
 }
 
@@ -441,7 +441,7 @@ fn find_candidates<'target>(
         })
     );
 
-    for (type_id, ty) in target_btf.types().enumerate().filter(|(_, ty)| {
+    for (type_id, ty) in target_btf.types_by_name(local_name).filter(|(_, ty)| {
         let candidate_kind = ty.kind();
         candidate_kind == local_kind || (allow_enum_match && candidate_kind == BtfKind::Enum64)
     }) {
@@ -454,7 +454,7 @@ fn find_candidates<'target>(
             name: name.to_owned(),
             btf: target_btf,
             _ty: ty,
-            type_id: type_id as u32,
+            type_id,
         });
     }
 
@@ -1350,5 +1350,82 @@ impl ComputedRelocation {
             size: 0,
             type_id: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use assert_matches::assert_matches;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::btf::{Enum64, Enum64Fallback, Int};
+
+    #[rstest]
+    #[case("foo", &[2, 4, 5, 6])]
+    #[case("foo___local", &[2, 4, 5, 6])]
+    #[case("foo_", &[1])]
+    #[case("foobar", &[3])]
+    #[case("", &[7, 9])]
+    #[case("missing", &[])]
+    fn indexed_candidates_keep_flavors_and_duplicates(
+        #[case] local_name: &str,
+        #[case] expected: &[u32],
+    ) {
+        let mut btf = Btf::new();
+        for name in ["foo_", "foo____x", "foobar", "foo", "foo___v2", "foo", ""] {
+            let name = btf.add_string(name);
+            btf.add_type(BtfType::Struct(Struct::new(name, vec![], 8)));
+        }
+        let name = btf.add_string("foo");
+        btf.add_type(BtfType::Union(Union::new(name, 8, vec![], None)));
+        let name = btf.add_string("");
+        btf.add_type(BtfType::Struct(Struct::new(name, vec![], 8)));
+        let local = BtfType::Struct(Struct::new(0, vec![], 8));
+        let ids: Vec<_> = find_candidates(&local, local_name, &btf)
+            .unwrap()
+            .iter()
+            .map(|candidate| candidate.type_id)
+            .collect();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn indexed_candidates_keep_enum64_fallback() {
+        let mut btf = Btf::new();
+        let name = btf.add_string("value___target");
+        let enum_id = btf.add_type(BtfType::Enum64(Enum64::new(name, false, vec![])));
+        let name = btf.add_string("value");
+        let union_id = btf.add_type(BtfType::Union(Union::new(name, 8, vec![], None)));
+        let local = BtfType::Union(Union::new(
+            0,
+            8,
+            vec![],
+            Some(Enum64Fallback {
+                signed: false,
+                variants: vec![],
+            }),
+        ));
+        let ids: Vec<_> = find_candidates(&local, "value___local", &btf)
+            .unwrap()
+            .iter()
+            .map(|candidate| candidate.type_id)
+            .collect();
+        assert_eq!(ids, [enum_id, union_id]);
+    }
+
+    #[test]
+    fn indexed_candidates_preserve_invalid_name_errors() {
+        let mut btf = Btf::new();
+        btf.add_type(BtfType::Int(Int::new(u32::MAX, 4, IntEncoding::Signed, 0)));
+        let name = btf.add_string("foo");
+        let id = btf.add_type(BtfType::Struct(Struct::new(name, vec![], 8)));
+        let local = BtfType::Struct(Struct::new(0, vec![], 8));
+        assert_eq!(find_candidates(&local, "foo", &btf).unwrap()[0].type_id, id);
+        btf.add_type(BtfType::Struct(Struct::new(u32::MAX, vec![], 8)));
+        assert_matches!(
+            find_candidates(&local, "foo", &btf),
+            Err(BtfError::InvalidStringOffset { .. })
+        );
     }
 }
