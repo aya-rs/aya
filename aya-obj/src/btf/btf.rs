@@ -255,6 +255,15 @@ fn add_type(header: &mut btf_header, types: &mut BtfTypes, btf_type: BtfType) ->
 impl Btf {
     /// Creates a new empty instance with its header initialized
     pub fn new() -> Self {
+        Self::new_with_endianness(Endianness::default())
+    }
+
+    /// Creates a new empty instance that parses and serializes its multi-byte
+    /// fields in the given byte order. Big-endian BPF objects (and any other
+    /// non-host-endian BTF) must use [`Endianness::Big`] so that
+    /// [`to_bytes`](Self::to_bytes) writes the header and type records in the
+    /// object's own byte order.
+    pub fn new_with_endianness(endianness: Endianness) -> Self {
         Self {
             header: btf_header {
                 magic: 0xeb9f,
@@ -268,7 +277,7 @@ impl Btf {
             },
             strings: vec![0],
             types: BtfTypes::default(),
-            endianness: Endianness::default(),
+            endianness,
             externs: ExternCollection::new(),
         }
     }
@@ -286,8 +295,22 @@ impl Btf {
         self.endianness
     }
 
-    pub(crate) fn types(&self) -> impl Iterator<Item = &BtfType> {
+    /// Returns the parsed types in ID order, including the leading
+    /// [`BtfType::Unknown`] placeholder. The `n`-th element of this iterator is
+    /// type ID `n` (so `types().enumerate()` yields `(type_id, type)`), which
+    /// matches [`type_by_id`](Self::type_by_id) exactly. The first element is
+    /// always the ID-0 `Unknown` placeholder and is never a real type.
+    pub fn types(&self) -> impl Iterator<Item = &BtfType> {
         self.types.types.iter()
+    }
+
+    /// Replaces the whole string table with `bytes` and updates the header
+    /// `str_len`. `bytes` must be NUL-prefixed (a valid BTF string table
+    /// starts with the empty string at offset 0). Used when building a merged
+    /// BTF from several inputs whose string tables are concatenated verbatim.
+    pub fn set_strings(&mut self, bytes: Vec<u8>) {
+        self.strings = bytes;
+        self.header.str_len = self.strings.len() as u32;
     }
 
     /// Adds a string to BTF metadata, returning an offset
@@ -385,7 +408,8 @@ impl Btf {
         Ok(types)
     }
 
-    pub(crate) fn string_at(&self, offset: u32) -> Result<Cow<'_, str>, BtfError> {
+    /// Resolves the NUL-terminated string at `offset` in the string table.
+    pub fn string_at(&self, offset: u32) -> Result<Cow<'_, str>, BtfError> {
         let Self {
             header: _,
             strings,

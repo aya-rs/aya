@@ -34,7 +34,7 @@ pub enum BtfType {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Fwd {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
     _unused: u32,
 }
@@ -61,9 +61,9 @@ impl Fwd {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Const {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Const {
@@ -97,9 +97,9 @@ impl Const {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Volatile {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Volatile {
@@ -123,9 +123,9 @@ impl Volatile {
 
 #[derive(Clone, Debug)]
 pub struct Restrict {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     _info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Restrict {
@@ -150,9 +150,9 @@ impl Restrict {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Ptr {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Ptr {
@@ -186,9 +186,9 @@ impl Ptr {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Typedef {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Typedef {
@@ -222,9 +222,9 @@ impl Typedef {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Float {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
+    pub size: u32,
 }
 
 impl Float {
@@ -257,9 +257,9 @@ impl Float {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Func {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 #[repr(u32)]
@@ -321,9 +321,9 @@ impl Func {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct TypeTag {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl TypeTag {
@@ -379,10 +379,10 @@ impl From<u32> for IntEncoding {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Int {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) data: u32,
+    pub size: u32,
+    pub data: u32,
 }
 
 impl Int {
@@ -454,10 +454,10 @@ impl BtfEnum {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Enum {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) variants: Vec<BtfEnum>,
+    pub size: u32,
+    pub variants: Vec<BtfEnum>,
 }
 
 impl Enum {
@@ -519,9 +519,9 @@ impl Enum {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct BtfEnum64 {
-    pub(crate) name_offset: u32,
-    pub(crate) value_low: u32,
-    pub(crate) value_high: u32,
+    pub name_offset: u32,
+    pub value_low: u32,
+    pub value_high: u32,
 }
 
 impl BtfEnum64 {
@@ -537,10 +537,10 @@ impl BtfEnum64 {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Enum64 {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) variants: Vec<BtfEnum64>,
+    pub size: u32,
+    pub variants: Vec<BtfEnum64>,
 }
 
 impl Enum64 {
@@ -609,19 +609,19 @@ impl Enum64 {
 
 #[repr(C)]
 #[derive(Clone, Debug)]
-pub(crate) struct BtfMember {
-    pub(crate) name_offset: u32,
-    pub(crate) btf_type: u32,
-    pub(crate) offset: u32,
+pub struct BtfMember {
+    pub name_offset: u32,
+    pub btf_type: u32,
+    pub offset: u32,
 }
 
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Struct {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) members: Vec<BtfMember>,
+    pub size: u32,
+    pub members: Vec<BtfMember>,
 }
 
 impl Struct {
@@ -696,27 +696,27 @@ impl Struct {
 /// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant
 /// after the type is rewritten into a UNION.
 #[derive(Clone, Debug)]
-pub(crate) struct Enum64VariantFallback {
-    pub(crate) name_offset: u32,
-    pub(crate) value: u64,
+pub struct Enum64VariantFallback {
+    pub name_offset: u32,
+    pub value: u64,
 }
 
 /// Aggregate of the metadata we need to faithfully reconstruct a downgraded
 /// `ENUM64` during CO-RE relocation.
 #[derive(Clone, Debug)]
-pub(crate) struct Enum64Fallback {
-    pub(crate) signed: bool,
-    pub(crate) variants: Vec<Enum64VariantFallback>,
+pub struct Enum64Fallback {
+    pub signed: bool,
+    pub variants: Vec<Enum64VariantFallback>,
 }
 
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Union {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) members: Vec<BtfMember>,
-    pub(crate) enum64_fallback: Option<Enum64Fallback>,
+    pub size: u32,
+    pub members: Vec<BtfMember>,
+    pub enum64_fallback: Option<Enum64Fallback>,
 }
 
 impl Union {
@@ -797,20 +797,20 @@ impl Union {
 
 #[repr(C)]
 #[derive(Clone, Debug)]
-pub(crate) struct BtfArray {
-    pub(crate) element_type: u32,
-    pub(crate) index_type: u32,
-    pub(crate) len: u32,
+pub struct BtfArray {
+    pub element_type: u32,
+    pub index_type: u32,
+    pub len: u32,
 }
 
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Array {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
     _unused: u32,
     #[expect(clippy::struct_field_names, reason = "TODO")]
-    pub(crate) array: BtfArray,
+    pub array: BtfArray,
 }
 
 impl Array {
@@ -872,10 +872,10 @@ pub struct BtfParam {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct FuncProto {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) return_type: u32,
-    pub(crate) params: Vec<BtfParam>,
+    pub return_type: u32,
+    pub params: Vec<BtfParam>,
 }
 
 impl FuncProto {
@@ -945,10 +945,10 @@ impl From<u32> for VarLinkage {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Var {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
-    pub(crate) linkage: VarLinkage,
+    pub btf_type: u32,
+    pub linkage: VarLinkage,
 }
 
 impl Var {
@@ -998,10 +998,10 @@ pub struct DataSecEntry {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct DataSec {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) entries: Vec<DataSecEntry>,
+    pub size: u32,
+    pub entries: Vec<DataSecEntry>,
 }
 
 impl DataSec {
@@ -1058,10 +1058,10 @@ impl DataSec {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct DeclTag {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
-    pub(crate) component_index: i32,
+    pub btf_type: u32,
+    pub component_index: i32,
 }
 
 impl DeclTag {
@@ -1421,6 +1421,114 @@ impl BtfType {
         }
     }
 
+    /// Returns a copy of this type with every type-ID and string-offset
+    /// reference rewritten. `remap_type` rewrites type-ID references (the
+    /// `btf_type`/`element_type`/`index_type`/`return_type` fields and the
+    /// per-member/param/entry type IDs); `remap_str` rewrites string-offset
+    /// references (every `name_offset`). The packed `info` word (kind, vlen,
+    /// linkage, signed flag) and the size/count words are left unchanged.
+    ///
+    /// Both remappers receive the original (input-local) value and return the
+    /// value to store in the result; they must map `0` to `0` (type ID 0 is the
+    /// "no type" marker, offset 0 is the empty string). This is what lets a
+    /// linker merge several self-contained BTF tables into one by re-basing
+    /// each input's references into the combined namespace.
+    pub fn remap(
+        &self,
+        remap_type: impl Fn(u32) -> u32,
+        remap_str: impl Fn(u32) -> u32,
+    ) -> Self {
+        let mut t = self.clone();
+        match &mut t {
+            Self::Unknown => {}
+            Self::Fwd(f) => f.name_offset = remap_str(f.name_offset),
+            Self::Const(c) => {
+                c.name_offset = remap_str(c.name_offset);
+                c.btf_type = remap_type(c.btf_type);
+            }
+            Self::Volatile(v) => {
+                v.name_offset = remap_str(v.name_offset);
+                v.btf_type = remap_type(v.btf_type);
+            }
+            Self::Restrict(r) => {
+                r.name_offset = remap_str(r.name_offset);
+                r.btf_type = remap_type(r.btf_type);
+            }
+            Self::Ptr(p) => {
+                p.name_offset = remap_str(p.name_offset);
+                p.btf_type = remap_type(p.btf_type);
+            }
+            Self::Typedef(d) => {
+                d.name_offset = remap_str(d.name_offset);
+                d.btf_type = remap_type(d.btf_type);
+            }
+            Self::Func(f) => {
+                f.name_offset = remap_str(f.name_offset);
+                f.btf_type = remap_type(f.btf_type);
+            }
+            Self::Int(i) => i.name_offset = remap_str(i.name_offset),
+            Self::Float(f) => f.name_offset = remap_str(f.name_offset),
+            Self::Enum(e) => {
+                e.name_offset = remap_str(e.name_offset);
+                for v in &mut e.variants {
+                    v.name_offset = remap_str(v.name_offset);
+                }
+            }
+            Self::Enum64(e) => {
+                e.name_offset = remap_str(e.name_offset);
+                for v in &mut e.variants {
+                    v.name_offset = remap_str(v.name_offset);
+                }
+            }
+            Self::Array(a) => {
+                a.name_offset = remap_str(a.name_offset);
+                a.array.element_type = remap_type(a.array.element_type);
+                a.array.index_type = remap_type(a.array.index_type);
+            }
+            Self::Struct(s) => {
+                s.name_offset = remap_str(s.name_offset);
+                for m in &mut s.members {
+                    m.name_offset = remap_str(m.name_offset);
+                    m.btf_type = remap_type(m.btf_type);
+                }
+            }
+            Self::Union(u) => {
+                u.name_offset = remap_str(u.name_offset);
+                for m in &mut u.members {
+                    m.name_offset = remap_str(m.name_offset);
+                    m.btf_type = remap_type(m.btf_type);
+                }
+            }
+            Self::FuncProto(f) => {
+                f.name_offset = remap_str(f.name_offset);
+                f.return_type = remap_type(f.return_type);
+                for p in &mut f.params {
+                    p.name_offset = remap_str(p.name_offset);
+                    p.btf_type = remap_type(p.btf_type);
+                }
+            }
+            Self::Var(v) => {
+                v.name_offset = remap_str(v.name_offset);
+                v.btf_type = remap_type(v.btf_type);
+            }
+            Self::DataSec(d) => {
+                d.name_offset = remap_str(d.name_offset);
+                for e in &mut d.entries {
+                    e.btf_type = remap_type(e.btf_type);
+                }
+            }
+            Self::DeclTag(d) => {
+                d.name_offset = remap_str(d.name_offset);
+                d.btf_type = remap_type(d.btf_type);
+            }
+            Self::TypeTag(tg) => {
+                tg.name_offset = remap_str(tg.name_offset);
+                tg.btf_type = remap_type(tg.btf_type);
+            }
+        }
+        t
+    }
+
     pub(crate) const fn size(&self) -> Option<u32> {
         match self {
             Self::Int(t) => Some(t.size),
@@ -1706,6 +1814,58 @@ mod tests {
     use assert_matches::assert_matches;
 
     use super::*;
+
+    /// `remap` must rewrite every type-ID and string-offset reference and leave
+    /// the packed `info` (kind, vlen, linkage), size and count words untouched.
+    #[test]
+    fn test_remap_rewrites_references() {
+        let endianness = Endianness::default();
+
+        // PTR with a name and a type reference.
+        let ptr = BtfType::Ptr(Ptr::new(5, 3));
+        assert_matches!(ptr.remap(|t| t + 10, |s| s + 100), BtfType::Ptr(p) => {
+            assert_eq!(p.name_offset, 105);
+            assert_eq!(p.btf_type, 13);
+            // The info word (kind=Ptr, no vlen/linkage) is unchanged, so the
+            // remapped type serializes to the same byte length as the original.
+            assert_eq!(p.to_bytes(endianness).len(), ptr.to_bytes(endianness).len());
+        });
+
+        // A STRUCT member carries both a name and a type reference; the
+        // struct's own size and member count (vlen) are not remapped.
+        let members = vec![BtfMember { name_offset: 7, btf_type: 4, offset: 8 }];
+        let st = BtfType::Struct(Struct::new(1, members, 16));
+        assert_matches!(st.remap(|t| t * 2, |s| s + 1), BtfType::Struct(s) => {
+            assert_eq!(s.name_offset, 2);
+            assert_eq!(s.size, 16);
+            assert_matches!(*s.members, [BtfMember { name_offset, btf_type, offset }] => {
+                assert_eq!(name_offset, 8);
+                assert_eq!(btf_type, 8);
+                assert_eq!(offset, 8, "member byte offset is not a type ref");
+            });
+        });
+
+        // FUNC_PROTO remaps the return type and each param's name and type.
+        let params = vec![
+            BtfParam { name_offset: 11, btf_type: 12 },
+            BtfParam { name_offset: 0, btf_type: 0 },
+        ];
+        let fp = BtfType::FuncProto(FuncProto::new(params, 9));
+        assert_matches!(fp.remap(|t| if t == 0 { 0 } else { t + 1 }, |s| if s == 0 { 0 } else { s + 20 }), BtfType::FuncProto(f) => {
+            assert_eq!(f.name_offset, 0, "FuncProto::new has an empty name");
+            assert_eq!(f.return_type, 10);
+            assert_matches!(*f.params, [BtfParam { name_offset: 31, btf_type: 13 }, BtfParam { name_offset: 0, btf_type: 0 }]);
+        });
+
+        // A 0 type-ID and 0 string offset must map to 0 (the remappers are the
+        // caller's responsibility, but the common case is identity at 0).
+        let var = BtfType::Var(Var::new(0, 0, VarLinkage::Static));
+        assert_matches!(var.remap(|t| t, |s| s), BtfType::Var(v) => {
+            assert_eq!(v.name_offset, 0);
+            assert_eq!(v.btf_type, 0);
+            assert_eq!(v.linkage, VarLinkage::Static, "linkage (in info) is not a type ref");
+        });
+    }
 
     #[test]
     fn test_read_btf_type_int() {
