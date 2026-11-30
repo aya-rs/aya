@@ -304,6 +304,12 @@ impl Btf {
         self.types.types.iter()
     }
 
+    /// Returns the raw string-table bytes (NUL-prefixed). Used when building a
+    /// merged BTF by concatenating the inputs' tables verbatim.
+    pub fn strings(&self) -> &[u8] {
+        &self.strings
+    }
+
     /// Replaces the whole string table with `bytes` and updates the header
     /// `str_len`. `bytes` must be NUL-prefixed (a valid BTF string table
     /// starts with the empty string at offset 0). Used when building a merged
