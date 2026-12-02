@@ -50,6 +50,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check production targets without dev dependencies
+        # Downstream modules omit dev dependencies and resolve their own lockfile.
+        run: bazel query --config=ci '//aya + //ebpf/aya-ebpf' --ignore_dev_dependency --lockfile_mode=off
+
       - name: Test
         run: |
           set -euo pipefail
