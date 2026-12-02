@@ -3,6 +3,7 @@ use std::{
     cell::OnceCell,
     ffi::{CStr, FromBytesUntilNulError},
     format, mem, ptr,
+    sync::OnceLock,
 };
 
 use bytes::BufMut as _;
@@ -16,7 +17,7 @@ use crate::{
         Enum64, Enum64Fallback, Enum64VariantFallback, FuncInfo, FuncLinkage, Int, IntEncoding,
         LineInfo, Struct, Typedef, Union, Var, VarLinkage,
         info::{FuncSecInfo, LineSecInfo},
-        relocation::Relocation,
+        relocation::{Relocation, flavorless_name},
     },
     extern_types::ExternCollection,
     generated::{bpf_core_relo, bpf_func_info, bpf_line_info, btf_ext_header, btf_header},
@@ -233,14 +234,39 @@ impl<F> BtfFeatureResolver<F> {
 /// Aya automatically loads BTF metadata if you use `Ebpf::load_file`. You
 /// only need to explicitly use this type if you want to load BTF from a non-standard
 /// location or if you are using `Ebpf::load`.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Btf {
     header: btf_header,
     strings: Vec<u8>,
     types: BtfTypes,
+    // Index flavorless names, keeping duplicate IDs in their original order.
+    // Initialize on first named access. A cached None disables indexing for BTF
+    // with invalid names, preserving the linear searches' error behavior.
+    name_index: OnceLock<Option<HashMap<String, Vec<u32>>>>,
     _endianness: Endianness,
     /// Extern symbols parsed from the `.ksyms` section.
     pub(crate) externs: ExternCollection,
+}
+
+impl Clone for Btf {
+    fn clone(&self) -> Self {
+        let Self {
+            header,
+            strings,
+            types,
+            name_index: _,
+            _endianness: endianness,
+            externs,
+        } = self;
+        Self {
+            header: *header,
+            strings: strings.clone(),
+            types: types.clone(),
+            name_index: OnceLock::new(),
+            _endianness: *endianness,
+            externs: externs.clone(),
+        }
+    }
 }
 
 fn add_type(header: &mut btf_header, types: &mut BtfTypes, btf_type: BtfType) -> u32 {
@@ -268,6 +294,7 @@ impl Btf {
             },
             strings: vec![0],
             types: BtfTypes::default(),
+            name_index: OnceLock::new(),
             _endianness: Endianness::default(),
             externs: ExternCollection::new(),
         }
@@ -284,6 +311,7 @@ impl Btf {
 
     /// Adds a string to BTF metadata, returning an offset
     pub fn add_string(&mut self, name: &str) -> u32 {
+        self.name_index.take();
         let str = name.bytes().chain(core::iter::once(0));
         let name_offset = self.strings.len();
         self.strings.extend(str);
@@ -293,6 +321,7 @@ impl Btf {
 
     /// Adds a type to BTF metadata, returning a type id
     pub fn add_type(&mut self, btf_type: BtfType) -> u32 {
+        self.name_index.take();
         add_type(&mut self.header, &mut self.types, btf_type)
     }
 
@@ -339,6 +368,7 @@ impl Btf {
             header,
             strings,
             types,
+            name_index: OnceLock::new(),
             _endianness: endianness,
             externs: ExternCollection::new(),
         })
@@ -375,6 +405,7 @@ impl Btf {
             header: _,
             strings,
             types: _,
+            name_index: _,
             _endianness,
             externs: _,
         } = self;
@@ -403,14 +434,43 @@ impl Btf {
         self.string_at(ty.name_offset()).ok().map(String::from)
     }
 
+    /// Returns potential matches for a name, ignoring CO-RE flavors, in type-ID order.
+    ///
+    /// If any name is invalid, fall back to visiting every type. Callers still check
+    /// names after filtering by kind, preserving the linear searches' error behavior.
+    pub(crate) fn types_by_name(&self, name: &str) -> impl Iterator<Item = (u32, &BtfType)> {
+        let index = self.name_index.get_or_init(|| {
+            let mut index = HashMap::<_, Vec<_>>::new();
+            for (type_id, ty) in self.types().enumerate() {
+                let name = self.type_name(ty).ok()?;
+                index
+                    .entry(flavorless_name(&name).to_owned())
+                    .or_default()
+                    .push(type_id as u32);
+            }
+            Some(index)
+        });
+        let ids = index.as_ref().map(|index| {
+            index
+                .get(flavorless_name(name))
+                .map_or(&[][..], Vec::as_slice)
+        });
+        let types = &self.types.types;
+        let len = ids.map_or(types.len(), <[u32]>::len);
+        (0..len).map(move |i| {
+            let type_id = ids.map_or(i as u32, |ids| ids[i]);
+            (type_id, &types[type_id as usize])
+        })
+    }
+
     /// Returns a type id matching the type name and [`BtfKind`].
     pub fn id_by_type_name_kind(&self, name: &str, kind: BtfKind) -> Result<u32, BtfError> {
-        for (type_id, ty) in self.types().enumerate() {
+        for (type_id, ty) in self.types_by_name(name) {
             if ty.kind() != kind {
                 continue;
             }
             if self.type_name(ty)? == name {
-                return Ok(type_id as u32);
+                return Ok(type_id);
             }
         }
 
@@ -480,6 +540,7 @@ impl Btf {
     where
         F: FnMut(BtfFeature) -> bool,
     {
+        self.name_index.take();
         if !self.externs.is_empty() {
             let datasec_id = self
                 .externs
@@ -807,6 +868,7 @@ impl Btf {
         datasec_id: u32,
         ksym_func_placeholder_id: Option<u32>,
     ) -> Result<(), BtfError> {
+        self.name_index.take();
         // Use the placeholder var's name/type when present; otherwise fall back to a plain
         // 4-byte int for `.ksyms` datasec fixup.
         let (placeholder_name_offset, int_btf_id) =
@@ -1341,6 +1403,162 @@ mod tests {
 
     use super::*;
     use crate::btf::{BtfParam, DeclTag, Float, Func, FuncProto, Ptr, TypeTag};
+
+    #[rstest]
+    #[case("", BtfKind::Unknown, Some(0))]
+    #[case("", BtfKind::Struct, Some(3))]
+    #[case("foo", BtfKind::Typedef, Some(4))]
+    #[case("foo", BtfKind::Struct, Some(5))]
+    #[case("foo___v1", BtfKind::Struct, Some(2))]
+    #[case("foo_", BtfKind::Struct, Some(7))]
+    #[case("foo____x", BtfKind::Struct, Some(8))]
+    #[case("foo", BtfKind::Int, None)]
+    #[case("fo", BtfKind::Struct, None)]
+    #[case("missing", BtfKind::Struct, None)]
+    fn test_indexed_name_lookup(
+        #[case] name: &str,
+        #[case] kind: BtfKind,
+        #[case] expected: Option<u32>,
+    ) {
+        let mut btf = Btf::new();
+        let zzz = btf.add_string("zzz");
+        btf.add_type(BtfType::Int(Int::new(zzz, 4, IntEncoding::Signed, 0)));
+        for name in ["foo___v1", ""] {
+            let name = btf.add_string(name);
+            btf.add_type(BtfType::Struct(Struct::new(name, vec![], 0)));
+        }
+        let foo = btf.add_string("foo");
+        btf.add_type(BtfType::Typedef(Typedef::new(foo, 1)));
+        for name in ["foo", "foo", "foo_", "foo____x", "foo___", "foobar"] {
+            // Equal strings can have different offsets in the string table.
+            let name = btf.add_string(name);
+            btf.add_type(BtfType::Struct(Struct::new(name, vec![], 0)));
+        }
+        let bytes = btf.to_bytes();
+        let btf = Btf::parse(&bytes, Endianness::default()).unwrap();
+        assert!(btf.name_index.get().is_none());
+        match expected {
+            Some(id) => assert_eq!(btf.id_by_type_name_kind(name, kind).unwrap(), id),
+            None => assert_matches!(
+                btf.id_by_type_name_kind(name, kind),
+                Err(BtfError::UnknownBtfTypeName { .. })
+            ),
+        }
+        assert!(btf.name_index.get().unwrap().is_some());
+        assert_eq!(btf.to_bytes(), bytes);
+    }
+
+    #[test]
+    fn test_name_index_clone_and_invalidation() {
+        let mut btf = Btf::new();
+        let name = btf.add_string("old");
+        let id = btf.add_type(BtfType::Int(Int::new(name, 4, IntEncoding::Signed, 0)));
+        assert_eq!(btf.id_by_type_name_kind("old", BtfKind::Int).unwrap(), id);
+        let mut clone = btf.clone();
+        assert!(clone.name_index.get().is_none());
+        assert_eq!(clone.id_by_type_name_kind("old", BtfKind::Int).unwrap(), id);
+        // Appending a type using an existing string must invalidate the index too.
+        let duplicate = clone.add_type(BtfType::Typedef(Typedef::new(name, id)));
+        assert_eq!(
+            clone.id_by_type_name_kind("old", BtfKind::Typedef).unwrap(),
+            duplicate,
+        );
+        assert_matches!(
+            btf.id_by_type_name_kind("old", BtfKind::Typedef),
+            Err(BtfError::UnknownBtfTypeName { .. })
+        );
+        let new_name = clone.add_string("new");
+        let new_id = clone.add_type(BtfType::Int(Int::new(new_name, 4, IntEncoding::Signed, 0)));
+        assert_eq!(
+            clone.id_by_type_name_kind("new", BtfKind::Int).unwrap(),
+            new_id
+        );
+        assert_eq!(btf.id_by_type_name_kind("old", BtfKind::Int).unwrap(), id);
+    }
+
+    #[test]
+    fn test_name_index_sanitized_names_and_kinds() {
+        let mut btf = Btf::new();
+        let name = btf.add_string("float");
+        let id = btf.add_type(BtfType::Float(Float::new(name, 4)));
+        assert_eq!(
+            btf.id_by_type_name_kind("float", BtfKind::Float).unwrap(),
+            id
+        );
+        btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), supports([]))
+            .unwrap();
+        assert_matches!(
+            btf.id_by_type_name_kind("float", BtfKind::Float),
+            Err(BtfError::UnknownBtfTypeName { .. })
+        );
+        assert_eq!(btf.id_by_type_name_kind("", BtfKind::Struct).unwrap(), id);
+    }
+
+    #[test]
+    fn test_name_index_preserves_invalid_name_errors() {
+        let mut btf = Btf::new();
+        let name = btf.add_string("valid");
+        let id = btf.add_type(BtfType::Struct(Struct::new(name, vec![], 0)));
+        btf.add_type(BtfType::Int(Int::new(u32::MAX, 4, IntEncoding::Signed, 0)));
+        // A bad name of another kind must not fail a lookup, and a bad name
+        // after an earlier match must not prevent that match from being returned.
+        assert_eq!(
+            btf.id_by_type_name_kind("valid", BtfKind::Struct).unwrap(),
+            id
+        );
+        assert_matches!(
+            btf.id_by_type_name_kind("missing", BtfKind::Struct),
+            Err(BtfError::UnknownBtfTypeName { .. })
+        );
+        assert_matches!(
+            btf.id_by_type_name_kind("missing", BtfKind::Int),
+            Err(BtfError::InvalidStringOffset { .. })
+        );
+    }
+
+    #[test]
+    fn test_name_index_rebuilt_after_repairing_name() {
+        let mut btf = Btf::new();
+        let offset = btf.strings.len() as u32;
+        let id = btf.add_type(BtfType::Int(Int::new(offset, 4, IntEncoding::Signed, 0)));
+        assert_matches!(
+            btf.id_by_type_name_kind("repaired", BtfKind::Int),
+            Err(BtfError::InvalidStringOffset { .. })
+        );
+        assert_eq!(btf.add_string("repaired"), offset);
+        assert_eq!(
+            btf.id_by_type_name_kind("repaired", BtfKind::Int).unwrap(),
+            id
+        );
+        assert!(btf.name_index.get().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_name_index_lossy_names() {
+        let mut btf = Btf::new();
+        let offset = btf.add_string("x___flavor");
+        btf.strings[offset as usize] = 0xff;
+        let id = btf.add_type(BtfType::Int(Int::new(offset, 4, IntEncoding::Signed, 0)));
+        assert_eq!(
+            btf.id_by_type_name_kind("\u{fffd}___flavor", BtfKind::Int)
+                .unwrap(),
+            id,
+        );
+    }
+
+    #[test]
+    fn test_name_index_nonempty_first_string() {
+        let mut btf = Btf::new();
+        btf.add_string("name");
+        btf.strings[0] = b'x';
+        // Parsing has historically accepted a nonempty first string. Index the
+        // implicit type 0 using that string too, just as a linear lookup would.
+        let btf = Btf::parse(&btf.to_bytes(), Endianness::default()).unwrap();
+        assert_eq!(
+            btf.id_by_type_name_kind("xname", BtfKind::Unknown).unwrap(),
+            0
+        );
+    }
 
     #[test]
     fn test_btf_string_offsets() {
