@@ -1,4 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//bazel:starlark_sources.bzl", "starlark_sources")
+
+starlark_sources()
 
 string_flag(
     name = "bpf_target_arch",

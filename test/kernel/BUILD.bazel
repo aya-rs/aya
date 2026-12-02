@@ -1,6 +1,9 @@
 load("@linux.bzl//:linux.bzl", "linux")
+load("//bazel:starlark_sources.bzl", "starlark_sources")
 
 package(default_visibility = ["//visibility:public"])
+
+starlark_sources()
 
 exports_files([
     "aya_aarch64.config",

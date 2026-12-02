@@ -1,4 +1,7 @@
 load("//bazel:python_lint.bzl", "ruff_test", "ty_test")
+load("//bazel:starlark_sources.bzl", "starlark_sources")
+
+starlark_sources()
 
 filegroup(
     name = "python",
