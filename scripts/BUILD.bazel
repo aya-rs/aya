@@ -1,4 +1,24 @@
-load("//bazel:python_lint.bzl", "ruff_test", "ty_test")
+load("@aspect_rules_lint//format:defs.bzl", "format_multirun")
+load("//bazel:starlark_sources.bzl", "starlark_sources")
+load(":lint.bzl", "buildifier_test", "ruff_test", "ty_test")
+
+format_multirun(
+    name = "format",
+    starlark = "@buildifier_prebuilt//:buildifier",
+    starlark_check_args = [
+        "-mode=check",
+        "-lint=warn",
+    ],
+    starlark_fix_args = [
+        "-mode=fix",
+        "-lint=fix",
+    ],
+)
+
+buildifier_test(
+    name = "format_test",
+    srcs = ["//:starlark_sources"],
+)
 
 filegroup(
     name = "python",
@@ -21,7 +41,10 @@ ty_test(
 test_suite(
     name = "check",
     tests = [
+        ":format_test",
         ":ruff",
         ":ty",
     ],
 )
+
+starlark_sources()
