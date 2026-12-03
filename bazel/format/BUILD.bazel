@@ -2,8 +2,6 @@
 load("@aspect_rules_lint//format:defs.bzl", "format_multirun", "format_test")
 load("//bazel:starlark_sources.bzl", "starlark_sources")
 
-starlark_sources()
-
 _BUILDIFIER = "@buildifier_prebuilt//:buildifier"
 
 _CHECK_ARGS = [
@@ -29,3 +27,5 @@ format_test(
     starlark = _BUILDIFIER,
     starlark_check_args = _CHECK_ARGS,
 )
+
+starlark_sources()

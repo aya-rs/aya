@@ -2,8 +2,6 @@ load("@rules_rust//rust:defs.bzl", "rust_doc_test")
 load("//bazel:rust.bzl", "aya_rust_crate")
 load("//bazel:starlark_sources.bzl", "starlark_sources")
 
-starlark_sources()
-
 aya_rust_crate(
     name = "aya-ebpf",
     ebpf = True,
@@ -17,3 +15,5 @@ rust_doc_test(
         "--test-args=maps::ring_buf::RingBuf",
     ],
 )
+
+starlark_sources()

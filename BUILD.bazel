@@ -2,6 +2,6 @@
 # labels in MODULE.bazel.
 load("//bazel:starlark_sources.bzl", "starlark_sources")
 
-starlark_sources()
-
 exports_files(["pyproject.toml"])
+
+starlark_sources()
