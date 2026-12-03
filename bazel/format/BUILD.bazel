@@ -1,31 +1,37 @@
 # Keep dev-only tooling out of packages used by downstream modules.
-load("@aspect_rules_lint//format:defs.bzl", "format_multirun", "format_test")
+load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
 load("//bazel:starlark_sources.bzl", "starlark_sources")
+load(":defs.bzl", "buildifier_check", "format_sources", "raw_buildifier")
 
-_BUILDIFIER = "@buildifier_prebuilt//:buildifier"
+raw_buildifier(name = "buildifier")
 
-_CHECK_ARGS = [
-    "-mode=check",
-    "-lint=warn",
-]
-
-format_multirun(
-    name = "format",
-    starlark = _BUILDIFIER,
-    starlark_check_args = _CHECK_ARGS,
-    starlark_fix_args = [
-        "-mode=fix",
-        "-lint=fix",
-    ],
+format_sources(
+    name = "format_sources",
+    srcs = ["//:starlark_sources"],
 )
 
-format_test(
-    name = "format_test",
+rust_binary(
+    name = "format",
+    srcs = ["format.rs"],
+    args = [
+        "fix",
+        "$(rootpath :buildifier)",
+        "$(rootpath :format_sources)",
+    ],
+    data = [
+        ":buildifier",
+        ":format_sources",
+    ],
+    edition = "2024",
+)
+
+buildifier_check(
+    name = "format.check",
     srcs = ["//:starlark_sources"],
-    disable_git_attribute_checks = True,
-    fix_target = ":format",
-    starlark = _BUILDIFIER,
-    starlark_check_args = _CHECK_ARGS,
+    # This image has no shell or coreutils. Buildifier must run directly.
+    exec_properties = {
+        "format.container-image": "docker://gcr.io/distroless/cc-debian12@sha256:388145607c79313a1e49b783a7ee71e4ef3df31d87c45adb46bfb9b257b643d1",
+    },
 )
 
 starlark_sources()

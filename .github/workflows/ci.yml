@@ -50,6 +50,54 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Qualify shell-free Starlark formatting
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          flags=(--config=ci --strategy=BuildifierCheck=remote --noremote_local_fallback --modify_execution_info=BuildifierCheck=+no-cache --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true)
+          bazel mod deps --config=ci --lockfile_mode=update --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
+          git diff -- MODULE.bazel.lock
+          sha256sum MODULE.bazel.lock
+
+          sed -i 's/    "\.git",/              ".git",/' REPO.bazel
+          if bazel build "${flags[@]}" //bazel/format:format.check >"$RUNNER_TEMP/format-failure.log" 2>&1; then
+            echo 'The formatter accepted the deliberately malformed file.'
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/format-failure.log"
+          grep -F 'REPO.bazel # reformat' "$RUNNER_TEMP/format-failure.log"
+
+          sed -i 's/^starlark_sources()$/starlark_sources( )/' bazel/BUILD.bazel
+          (cd bazel && bazel run --config=ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true //bazel/format:format -- ../REPO.bazel)
+          git diff --exit-code -- REPO.bazel
+          grep -Fx 'starlark_sources( )' bazel/BUILD.bazel
+          (cd bazel && bazel run --config=ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true //bazel/format:format)
+          git diff --exit-code -- REPO.bazel bazel/BUILD.bazel
+          bazel build "${flags[@]}" --execution_log_json_file="$RUNNER_TEMP/format-exec.json" //bazel/format:format.check
+          python3 - "$RUNNER_TEMP/format-exec.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          stream = Path(sys.argv[1]).read_text().strip()
+          decoder = json.JSONDecoder()
+          actions = []
+          while stream:
+              obj, end = decoder.raw_decode(stream)
+              stream = stream[end:].lstrip()
+              if obj.get("mnemonic") == "BuildifierCheck":
+                  actions.append(obj)
+          assert len(actions) == 1, len(actions)
+          action, = actions
+          props = {p["name"]: p["value"] for p in action["platform"]["properties"]}
+          print("Formatter runner:", action["runner"], "cache hit:", action.get("cacheHit", False))
+          print("Formatter worker image:", props["container-image"])
+          print("Formatter command:", action["commandArgs"])
+          assert action["runner"] == "remote" and not action.get("cacheHit")
+          assert props["container-image"].endswith("sha256:388145607c79313a1e49b783a7ee71e4ef3df31d87c45adb46bfb9b257b643d1")
+          assert "REPO.bazel" in action["commandArgs"]
+          PY
+
       - name: Check production targets without dev dependencies
         # Downstream modules omit dev dependencies and resolve their own lockfile.
         run: >-
