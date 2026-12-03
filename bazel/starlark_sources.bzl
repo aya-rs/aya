@@ -17,6 +17,7 @@ def starlark_sources():
             "**/BUILD",
             "**/BUILD.bazel",
             "**/MODULE.bazel",
+            "**/REPO.bazel",
             "**/Tiltfile",
             "**/WORKSPACE",
             "**/WORKSPACE.bazel",

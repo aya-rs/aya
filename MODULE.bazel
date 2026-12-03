@@ -38,6 +38,13 @@ bazel_lib_toolchains = use_extension("@bazel_lib//lib:extensions.bzl", "toolchai
 bazel_lib_toolchains.copy_to_directory()
 use_repo(bazel_lib_toolchains, "copy_to_directory_toolchains")
 
+# rules_lint 2.7.2 omits REPO.bazel from its Starlark filename filter.
+single_version_override(
+    module_name = "aspect_rules_lint",
+    patch_strip = 1,
+    patches = ["//bazel:rules_lint_repo_bazel.patch"],
+)
+
 # Pin the linux.bzl revision that provides the deterministic C initramfs rule.
 archive_override(
     module_name = "linux.bzl",
