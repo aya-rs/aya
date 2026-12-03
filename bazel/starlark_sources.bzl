@@ -6,6 +6,14 @@ def starlark_sources():
     """Expose this package's Starlark files and its immediate subpackages' files."""
     package = native.package_name()
     prefix = "//" + (package + "/" if package else "")
+
+    # Bazel's globber can report the ignored bazel-<workspace> output symlink
+    # as a package because its target contains the root BUILD file.
+    children = native.subpackages(
+        include = ["**"],
+        exclude = [] if package else ["bazel-*"],
+        allow_empty = True,
+    )
     native.filegroup(
         name = "starlark_sources",
         srcs = native.glob([
@@ -23,7 +31,7 @@ def starlark_sources():
             "**/WORKSPACE.bazel",
         ], allow_empty = True) + [
             prefix + child + ":starlark_sources"
-            for child in native.subpackages(include = ["**"], allow_empty = True)
+            for child in children
         ],
         visibility = ["//:__subpackages__"],
     )

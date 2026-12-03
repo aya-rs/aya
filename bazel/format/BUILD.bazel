@@ -15,14 +15,15 @@ rust_binary(
     srcs = ["format.rs"],
     args = [
         "fix",
-        "$(rootpath :buildifier)",
-        "$(rootpath :format_sources)",
+        "$(rlocationpath :buildifier)",
+        "$(rlocationpath :format_sources)",
     ],
     data = [
         ":buildifier",
         ":format_sources",
     ],
     edition = "2024",
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 buildifier_check(
