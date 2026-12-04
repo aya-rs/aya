@@ -1,7 +1,7 @@
 #![expect(clippy::unused_self, reason = "these APIs are horrible")]
 #![expect(missing_docs, reason = "TODO")]
 
-use std::{fmt::Display, ptr, string::ToString as _};
+use std::{fmt::Display, string::ToString as _};
 
 use object::{Endian as _, Endianness};
 
@@ -34,14 +34,19 @@ pub enum BtfType {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Fwd {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
     _unused: u32,
 }
 
 impl Fwd {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            _unused,
+        } = self;
+        three_words(endianness, *name_offset, *info, *_unused)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -56,14 +61,19 @@ impl Fwd {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Const {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Const {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -87,14 +97,19 @@ impl Const {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Volatile {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Volatile {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -108,14 +123,19 @@ impl Volatile {
 
 #[derive(Clone, Debug)]
 pub struct Restrict {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     _info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Restrict {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            _info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *_info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -130,14 +150,19 @@ impl Restrict {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Ptr {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Ptr {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -161,14 +186,19 @@ impl Ptr {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Typedef {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl Typedef {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -192,14 +222,19 @@ impl Typedef {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Float {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
+    pub size: u32,
 }
 
 impl Float {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            size,
+        } = self;
+        three_words(endianness, *name_offset, *info, *size)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -222,9 +257,9 @@ impl Float {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Func {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 #[repr(u32)]
@@ -248,8 +283,13 @@ impl From<u32> for FuncLinkage {
 }
 
 impl Func {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -281,14 +321,19 @@ impl Func {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct TypeTag {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
+    pub btf_type: u32,
 }
 
 impl TypeTag {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        bytes_of::<Self>(self).to_vec()
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
+        let Self {
+            name_offset,
+            info,
+            btf_type,
+        } = self;
+        three_words(endianness, *name_offset, *info, *btf_type)
     }
 
     pub(crate) const fn kind(&self) -> BtfKind {
@@ -334,14 +379,14 @@ impl From<u32> for IntEncoding {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Int {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) data: u32,
+    pub size: u32,
+    pub data: u32,
 }
 
 impl Int {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -349,10 +394,10 @@ impl Int {
             data,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(size),
-            bytes_of::<u32>(data),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*size),
+            endianness.write_u32(*data),
         ]
         .concat()
     }
@@ -409,14 +454,14 @@ impl BtfEnum {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Enum {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) variants: Vec<BtfEnum>,
+    pub size: u32,
+    pub variants: Vec<BtfEnum>,
 }
 
 impl Enum {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -424,16 +469,15 @@ impl Enum {
             variants,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(size),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*size),
         ]
         .into_iter()
         .chain(variants.iter().flat_map(|BtfEnum { name_offset, value }| {
-            [bytes_of::<u32>(name_offset), bytes_of::<u32>(value)]
+            [endianness.write_u32(*name_offset), endianness.write_u32(*value)]
         }))
         .flatten()
-        .copied()
         .collect()
     }
 
@@ -475,9 +519,9 @@ impl Enum {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct BtfEnum64 {
-    pub(crate) name_offset: u32,
-    pub(crate) value_low: u32,
-    pub(crate) value_high: u32,
+    pub name_offset: u32,
+    pub value_low: u32,
+    pub value_high: u32,
 }
 
 impl BtfEnum64 {
@@ -493,14 +537,14 @@ impl BtfEnum64 {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Enum64 {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) variants: Vec<BtfEnum64>,
+    pub size: u32,
+    pub variants: Vec<BtfEnum64>,
 }
 
 impl Enum64 {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -508,9 +552,9 @@ impl Enum64 {
             variants,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(size),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*size),
         ]
         .into_iter()
         .chain(variants.iter().flat_map(
@@ -520,14 +564,13 @@ impl Enum64 {
                  value_high,
              }| {
                 [
-                    bytes_of::<u32>(name_offset),
-                    bytes_of::<u32>(value_low),
-                    bytes_of::<u32>(value_high),
+                    endianness.write_u32(*name_offset),
+                    endianness.write_u32(*value_low),
+                    endianness.write_u32(*value_high),
                 ]
             },
         ))
         .flatten()
-        .copied()
         .collect()
     }
 
@@ -566,23 +609,23 @@ impl Enum64 {
 
 #[repr(C)]
 #[derive(Clone, Debug)]
-pub(crate) struct BtfMember {
-    pub(crate) name_offset: u32,
-    pub(crate) btf_type: u32,
-    pub(crate) offset: u32,
+pub struct BtfMember {
+    pub name_offset: u32,
+    pub btf_type: u32,
+    pub offset: u32,
 }
 
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Struct {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) members: Vec<BtfMember>,
+    pub size: u32,
+    pub members: Vec<BtfMember>,
 }
 
 impl Struct {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -590,9 +633,9 @@ impl Struct {
             members,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(size),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*size),
         ]
         .into_iter()
         .chain(members.iter().flat_map(
@@ -602,14 +645,13 @@ impl Struct {
                  offset,
              }| {
                 [
-                    bytes_of::<u32>(name_offset),
-                    bytes_of::<u32>(btf_type),
-                    bytes_of::<u32>(offset),
+                    endianness.write_u32(*name_offset),
+                    endianness.write_u32(*btf_type),
+                    endianness.write_u32(*offset),
                 ]
             },
         ))
         .flatten()
-        .copied()
         .collect()
     }
 
@@ -654,27 +696,27 @@ impl Struct {
 /// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant
 /// after the type is rewritten into a UNION.
 #[derive(Clone, Debug)]
-pub(crate) struct Enum64VariantFallback {
-    pub(crate) name_offset: u32,
-    pub(crate) value: u64,
+pub struct Enum64VariantFallback {
+    pub name_offset: u32,
+    pub value: u64,
 }
 
 /// Aggregate of the metadata we need to faithfully reconstruct a downgraded
 /// `ENUM64` during CO-RE relocation.
 #[derive(Clone, Debug)]
-pub(crate) struct Enum64Fallback {
-    pub(crate) signed: bool,
-    pub(crate) variants: Vec<Enum64VariantFallback>,
+pub struct Enum64Fallback {
+    pub signed: bool,
+    pub variants: Vec<Enum64VariantFallback>,
 }
 
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Union {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) members: Vec<BtfMember>,
-    pub(crate) enum64_fallback: Option<Enum64Fallback>,
+    pub size: u32,
+    pub members: Vec<BtfMember>,
+    pub enum64_fallback: Option<Enum64Fallback>,
 }
 
 impl Union {
@@ -695,7 +737,7 @@ impl Union {
         }
     }
 
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -704,9 +746,9 @@ impl Union {
             enum64_fallback: _,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(size),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*size),
         ]
         .into_iter()
         .chain(members.iter().flat_map(
@@ -716,14 +758,13 @@ impl Union {
                  offset,
              }| {
                 [
-                    bytes_of::<u32>(name_offset),
-                    bytes_of::<u32>(btf_type),
-                    bytes_of::<u32>(offset),
+                    endianness.write_u32(*name_offset),
+                    endianness.write_u32(*btf_type),
+                    endianness.write_u32(*offset),
                 ]
             },
         ))
         .flatten()
-        .copied()
         .collect()
     }
 
@@ -756,24 +797,24 @@ impl Union {
 
 #[repr(C)]
 #[derive(Clone, Debug)]
-pub(crate) struct BtfArray {
-    pub(crate) element_type: u32,
-    pub(crate) index_type: u32,
-    pub(crate) len: u32,
+pub struct BtfArray {
+    pub element_type: u32,
+    pub index_type: u32,
+    pub len: u32,
 }
 
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Array {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
     _unused: u32,
     #[expect(clippy::struct_field_names, reason = "TODO")]
-    pub(crate) array: BtfArray,
+    pub array: BtfArray,
 }
 
 impl Array {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -781,11 +822,13 @@ impl Array {
             array,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
             #[expect(clippy::used_underscore_binding, reason = "need them bytes")]
-            bytes_of::<u32>(_unused),
-            bytes_of::<BtfArray>(array),
+            endianness.write_u32(*_unused),
+            endianness.write_u32(array.element_type),
+            endianness.write_u32(array.index_type),
+            endianness.write_u32(array.len),
         ]
         .concat()
     }
@@ -829,14 +872,14 @@ pub struct BtfParam {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct FuncProto {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) return_type: u32,
-    pub(crate) params: Vec<BtfParam>,
+    pub return_type: u32,
+    pub params: Vec<BtfParam>,
 }
 
 impl FuncProto {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -844,19 +887,18 @@ impl FuncProto {
             params,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(return_type),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*return_type),
         ]
         .into_iter()
         .chain(params.iter().flat_map(
             |BtfParam {
                  name_offset,
                  btf_type,
-             }| { [bytes_of::<u32>(name_offset), bytes_of::<u32>(btf_type)] },
+             }| { [endianness.write_u32(*name_offset), endianness.write_u32(*btf_type)] },
         ))
         .flatten()
-        .copied()
         .collect()
     }
 
@@ -881,7 +923,7 @@ impl FuncProto {
 }
 
 #[repr(u32)]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VarLinkage {
     Static,
     Global,
@@ -903,14 +945,14 @@ impl From<u32> for VarLinkage {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct Var {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
-    pub(crate) linkage: VarLinkage,
+    pub btf_type: u32,
+    pub linkage: VarLinkage,
 }
 
 impl Var {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -918,10 +960,10 @@ impl Var {
             linkage,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(btf_type),
-            bytes_of::<VarLinkage>(linkage),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*btf_type),
+            endianness.write_u32(*linkage as u32),
         ]
         .concat()
     }
@@ -956,14 +998,14 @@ pub struct DataSecEntry {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct DataSec {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) size: u32,
-    pub(crate) entries: Vec<DataSecEntry>,
+    pub size: u32,
+    pub entries: Vec<DataSecEntry>,
 }
 
 impl DataSec {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -971,9 +1013,9 @@ impl DataSec {
             entries,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(size),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*size),
         ]
         .into_iter()
         .chain(entries.iter().flat_map(
@@ -983,14 +1025,13 @@ impl DataSec {
                  size,
              }| {
                 [
-                    bytes_of::<u32>(btf_type),
-                    bytes_of::<u32>(offset),
-                    bytes_of::<u32>(size),
+                    endianness.write_u32(*btf_type),
+                    endianness.write_u32(*offset),
+                    endianness.write_u32(*size),
                 ]
             },
         ))
         .flatten()
-        .copied()
         .collect()
     }
 
@@ -1017,14 +1058,14 @@ impl DataSec {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct DeclTag {
-    pub(crate) name_offset: u32,
+    pub name_offset: u32,
     info: u32,
-    pub(crate) btf_type: u32,
-    pub(crate) component_index: i32,
+    pub btf_type: u32,
+    pub component_index: i32,
 }
 
 impl DeclTag {
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         let Self {
             name_offset,
             info,
@@ -1032,10 +1073,10 @@ impl DeclTag {
             component_index,
         } = self;
         [
-            bytes_of::<u32>(name_offset),
-            bytes_of::<u32>(info),
-            bytes_of::<u32>(btf_type),
-            bytes_of::<i32>(component_index),
+            endianness.write_u32(*name_offset),
+            endianness.write_u32(*info),
+            endianness.write_u32(*btf_type),
+            endianness.write_i32(*component_index),
         ]
         .concat()
     }
@@ -1142,30 +1183,46 @@ impl Display for BtfKind {
     }
 }
 
-const unsafe fn read<T>(data: &[u8]) -> Result<T, BtfError> {
-    if size_of::<T>() > data.len() {
+/// Reads three little- or big-endian `u32` words (`[name_offset, info, third]`)
+/// from the start of a BTF type record. BTF is a binary format whose field
+/// byte order is defined by the object file's endianness, so the words must be
+/// converted with `endianness` rather than read in the host's native order.
+fn read_u32_triple(data: &[u8], endianness: Endianness) -> Result<([u32; 3], &[u8]), BtfError> {
+    if size_of::<u32>() * 3 > data.len() {
         return Err(BtfError::InvalidTypeInfo);
     }
-
-    Ok(unsafe { ptr::read_unaligned(data.as_ptr().cast()) })
+    let mut words = [0u32; 3];
+    for (i, chunk) in data[..size_of::<u32>() * 3].chunks_exact(size_of::<u32>()).enumerate() {
+        words[i] = endianness.read_u32(chunk.try_into().unwrap());
+    }
+    Ok((words, &data[size_of::<u32>() * 3..]))
 }
 
-unsafe fn read_array<T>(data: &[u8], len: usize) -> Result<Vec<T>, BtfError> {
-    if size_of::<T>() * len > data.len() {
+/// Reads a single little- or big-endian `u32`.
+fn read_u32(data: &[u8], endianness: Endianness) -> Result<u32, BtfError> {
+    let (chunk, _) = data.split_first_chunk::<4>().ok_or(BtfError::InvalidTypeInfo)?;
+    Ok(endianness.read_u32(*chunk))
+}
+
+/// Reads `count` little- or big-endian `u32` words.
+fn read_u32s(data: &[u8], count: usize, endianness: Endianness) -> Result<Vec<u32>, BtfError> {
+    if size_of::<u32>() * count > data.len() {
         return Err(BtfError::InvalidTypeInfo);
     }
-    let data = &data[0..size_of::<T>() * len];
-    let r = data
-        .chunks(size_of::<T>())
-        .map(|chunk| unsafe { ptr::read_unaligned(chunk.as_ptr().cast()) })
-        .collect();
-    Ok(r)
+    Ok(data[..size_of::<u32>() * count]
+        .chunks_exact(size_of::<u32>())
+        .map(|chunk| endianness.read_u32(chunk.try_into().unwrap()))
+        .collect())
+}
+
+/// Serializes three `u32` words in the BTF record's byte order.
+fn three_words(endianness: Endianness, a: u32, b: u32, c: u32) -> Vec<u8> {
+    [endianness.write_u32(a), endianness.write_u32(b), endianness.write_u32(c)].concat()
 }
 
 impl BtfType {
-    pub(crate) unsafe fn read(data: &[u8], endianness: Endianness) -> Result<Self, BtfError> {
-        let ty = unsafe { read_array::<u32>(data, 3)? };
-        let data = &data[size_of::<u32>() * 3..];
+    pub(crate) fn read(data: &[u8], endianness: Endianness) -> Result<Self, BtfError> {
+        let (ty, data) = read_u32_triple(data, endianness)?;
         let vlen = type_vlen(ty[1]);
         Ok(match type_kind(ty[1])? {
             BtfKind::Unknown => Self::Unknown,
@@ -1224,56 +1281,112 @@ impl BtfType {
                 name_offset: ty[0],
                 info: ty[1],
                 size: ty[2],
-                variants: unsafe { read_array::<BtfEnum>(data, vlen)? },
+                variants: {
+                    let words = read_u32s(data, vlen * 2, endianness)?;
+                    (0..vlen)
+                        .map(|i| BtfEnum::new(words[i * 2], words[i * 2 + 1]))
+                        .collect()
+                },
             }),
             BtfKind::Enum64 => Self::Enum64(Enum64 {
                 name_offset: ty[0],
                 info: ty[1],
                 size: ty[2],
-                variants: unsafe { read_array::<BtfEnum64>(data, vlen)? },
+                variants: {
+                    let words = read_u32s(data, vlen * 3, endianness)?;
+                    (0..vlen)
+                        .map(|i| {
+                            let value = (u64::from(words[i * 3 + 2]) << 32)
+                                | u64::from(words[i * 3 + 1]);
+                            BtfEnum64::new(words[i * 3], value)
+                        })
+                        .collect()
+                },
             }),
             BtfKind::Array => Self::Array(Array {
                 name_offset: ty[0],
                 info: ty[1],
                 _unused: 0,
-                array: unsafe { read(data)? },
+                array: {
+                    let words = read_u32s(data, 3, endianness)?;
+                    BtfArray {
+                        element_type: words[0],
+                        index_type: words[1],
+                        len: words[2],
+                    }
+                },
             }),
             BtfKind::Struct => Self::Struct(Struct {
                 name_offset: ty[0],
                 info: ty[1],
                 size: ty[2],
-                members: unsafe { read_array::<BtfMember>(data, vlen)? },
+                members: {
+                    let words = read_u32s(data, vlen * 3, endianness)?;
+                    (0..vlen)
+                        .map(|i| BtfMember {
+                            name_offset: words[i * 3],
+                            btf_type: words[i * 3 + 1],
+                            offset: words[i * 3 + 2],
+                        })
+                        .collect()
+                },
             }),
             BtfKind::Union => Self::Union(Union {
                 name_offset: ty[0],
                 info: ty[1],
                 size: ty[2],
-                members: unsafe { read_array::<BtfMember>(data, vlen)? },
+                members: {
+                    let words = read_u32s(data, vlen * 3, endianness)?;
+                    (0..vlen)
+                        .map(|i| BtfMember {
+                            name_offset: words[i * 3],
+                            btf_type: words[i * 3 + 1],
+                            offset: words[i * 3 + 2],
+                        })
+                        .collect()
+                },
                 enum64_fallback: None,
             }),
             BtfKind::FuncProto => Self::FuncProto(FuncProto {
                 name_offset: ty[0],
                 info: ty[1],
                 return_type: ty[2],
-                params: unsafe { read_array::<BtfParam>(data, vlen)? },
+                params: {
+                    let words = read_u32s(data, vlen * 2, endianness)?;
+                    (0..vlen)
+                        .map(|i| BtfParam {
+                            name_offset: words[i * 2],
+                            btf_type: words[i * 2 + 1],
+                        })
+                        .collect()
+                },
             }),
             BtfKind::Var => Self::Var(Var {
                 name_offset: ty[0],
                 info: ty[1],
                 btf_type: ty[2],
-                linkage: unsafe { read(data)? },
+                linkage: VarLinkage::from(read_u32(data, endianness)?),
             }),
             BtfKind::DataSec => Self::DataSec(DataSec {
                 name_offset: ty[0],
                 info: ty[1],
                 size: ty[2],
-                entries: unsafe { read_array::<DataSecEntry>(data, vlen)? },
+                entries: {
+                    let words = read_u32s(data, vlen * 3, endianness)?;
+                    (0..vlen)
+                        .map(|i| DataSecEntry {
+                            btf_type: words[i * 3],
+                            offset: words[i * 3 + 1],
+                            size: words[i * 3 + 2],
+                        })
+                        .collect()
+                },
             }),
             BtfKind::DeclTag => Self::DeclTag(DeclTag {
                 name_offset: ty[0],
                 info: ty[1],
                 btf_type: ty[2],
-                component_index: unsafe { read(data)? },
+                component_index: read_u32(data, endianness)? as i32,
             }),
             BtfKind::TypeTag => Self::TypeTag(TypeTag {
                 name_offset: ty[0],
@@ -1283,29 +1396,137 @@ impl BtfType {
         })
     }
 
-    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self, endianness: Endianness) -> Vec<u8> {
         match self {
             Self::Unknown => vec![],
-            Self::Fwd(t) => t.to_bytes(),
-            Self::Const(t) => t.to_bytes(),
-            Self::Volatile(t) => t.to_bytes(),
-            Self::Restrict(t) => t.to_bytes(),
-            Self::Ptr(t) => t.to_bytes(),
-            Self::Typedef(t) => t.to_bytes(),
-            Self::Func(t) => t.to_bytes(),
-            Self::Int(t) => t.to_bytes(),
-            Self::Float(t) => t.to_bytes(),
-            Self::Enum(t) => t.to_bytes(),
-            Self::Enum64(t) => t.to_bytes(),
-            Self::Array(t) => t.to_bytes(),
-            Self::Struct(t) => t.to_bytes(),
-            Self::Union(t) => t.to_bytes(),
-            Self::FuncProto(t) => t.to_bytes(),
-            Self::Var(t) => t.to_bytes(),
-            Self::DataSec(t) => t.to_bytes(),
-            Self::DeclTag(t) => t.to_bytes(),
-            Self::TypeTag(t) => t.to_bytes(),
+            Self::Fwd(t) => t.to_bytes(endianness),
+            Self::Const(t) => t.to_bytes(endianness),
+            Self::Volatile(t) => t.to_bytes(endianness),
+            Self::Restrict(t) => t.to_bytes(endianness),
+            Self::Ptr(t) => t.to_bytes(endianness),
+            Self::Typedef(t) => t.to_bytes(endianness),
+            Self::Func(t) => t.to_bytes(endianness),
+            Self::Int(t) => t.to_bytes(endianness),
+            Self::Float(t) => t.to_bytes(endianness),
+            Self::Enum(t) => t.to_bytes(endianness),
+            Self::Enum64(t) => t.to_bytes(endianness),
+            Self::Array(t) => t.to_bytes(endianness),
+            Self::Struct(t) => t.to_bytes(endianness),
+            Self::Union(t) => t.to_bytes(endianness),
+            Self::FuncProto(t) => t.to_bytes(endianness),
+            Self::Var(t) => t.to_bytes(endianness),
+            Self::DataSec(t) => t.to_bytes(endianness),
+            Self::DeclTag(t) => t.to_bytes(endianness),
+            Self::TypeTag(t) => t.to_bytes(endianness),
         }
+    }
+
+    /// Returns a copy of this type with every type-ID and string-offset
+    /// reference rewritten. `remap_type` rewrites type-ID references (the
+    /// `btf_type`/`element_type`/`index_type`/`return_type` fields and the
+    /// per-member/param/entry type IDs); `remap_str` rewrites string-offset
+    /// references (every `name_offset`). The packed `info` word (kind, vlen,
+    /// linkage, signed flag) and the size/count words are left unchanged.
+    ///
+    /// Both remappers receive the original (input-local) value and return the
+    /// value to store in the result; they must map `0` to `0` (type ID 0 is the
+    /// "no type" marker, offset 0 is the empty string). This is what lets a
+    /// linker merge several self-contained BTF tables into one by re-basing
+    /// each input's references into the combined namespace.
+    pub fn remap(
+        &self,
+        remap_type: impl Fn(u32) -> u32,
+        remap_str: impl Fn(u32) -> u32,
+    ) -> Self {
+        let mut t = self.clone();
+        match &mut t {
+            Self::Unknown => {}
+            Self::Fwd(f) => f.name_offset = remap_str(f.name_offset),
+            Self::Const(c) => {
+                c.name_offset = remap_str(c.name_offset);
+                c.btf_type = remap_type(c.btf_type);
+            }
+            Self::Volatile(v) => {
+                v.name_offset = remap_str(v.name_offset);
+                v.btf_type = remap_type(v.btf_type);
+            }
+            Self::Restrict(r) => {
+                r.name_offset = remap_str(r.name_offset);
+                r.btf_type = remap_type(r.btf_type);
+            }
+            Self::Ptr(p) => {
+                p.name_offset = remap_str(p.name_offset);
+                p.btf_type = remap_type(p.btf_type);
+            }
+            Self::Typedef(d) => {
+                d.name_offset = remap_str(d.name_offset);
+                d.btf_type = remap_type(d.btf_type);
+            }
+            Self::Func(f) => {
+                f.name_offset = remap_str(f.name_offset);
+                f.btf_type = remap_type(f.btf_type);
+            }
+            Self::Int(i) => i.name_offset = remap_str(i.name_offset),
+            Self::Float(f) => f.name_offset = remap_str(f.name_offset),
+            Self::Enum(e) => {
+                e.name_offset = remap_str(e.name_offset);
+                for v in &mut e.variants {
+                    v.name_offset = remap_str(v.name_offset);
+                }
+            }
+            Self::Enum64(e) => {
+                e.name_offset = remap_str(e.name_offset);
+                for v in &mut e.variants {
+                    v.name_offset = remap_str(v.name_offset);
+                }
+            }
+            Self::Array(a) => {
+                a.name_offset = remap_str(a.name_offset);
+                a.array.element_type = remap_type(a.array.element_type);
+                a.array.index_type = remap_type(a.array.index_type);
+            }
+            Self::Struct(s) => {
+                s.name_offset = remap_str(s.name_offset);
+                for m in &mut s.members {
+                    m.name_offset = remap_str(m.name_offset);
+                    m.btf_type = remap_type(m.btf_type);
+                }
+            }
+            Self::Union(u) => {
+                u.name_offset = remap_str(u.name_offset);
+                for m in &mut u.members {
+                    m.name_offset = remap_str(m.name_offset);
+                    m.btf_type = remap_type(m.btf_type);
+                }
+            }
+            Self::FuncProto(f) => {
+                f.name_offset = remap_str(f.name_offset);
+                f.return_type = remap_type(f.return_type);
+                for p in &mut f.params {
+                    p.name_offset = remap_str(p.name_offset);
+                    p.btf_type = remap_type(p.btf_type);
+                }
+            }
+            Self::Var(v) => {
+                v.name_offset = remap_str(v.name_offset);
+                v.btf_type = remap_type(v.btf_type);
+            }
+            Self::DataSec(d) => {
+                d.name_offset = remap_str(d.name_offset);
+                for e in &mut d.entries {
+                    e.btf_type = remap_type(e.btf_type);
+                }
+            }
+            Self::DeclTag(d) => {
+                d.name_offset = remap_str(d.name_offset);
+                d.btf_type = remap_type(d.btf_type);
+            }
+            Self::TypeTag(tg) => {
+                tg.name_offset = remap_str(tg.name_offset);
+                tg.btf_type = remap_type(tg.btf_type);
+            }
+        }
+        t
     }
 
     pub(crate) const fn size(&self) -> Option<u32> {
@@ -1588,26 +1809,70 @@ pub(crate) fn fields_are_compatible(
     Err(BtfError::MaximumTypeDepthReached { type_id: local_id })
 }
 
-const fn bytes_of<T>(val: &T) -> &[u8] {
-    // Safety: all btf types are POD
-    //
-    // TODO: This is a fragile assumption and we should stop doing this. We should also remove
-    // repr(C) from our types, it doesn't make sense to rely on this.
-    unsafe { crate::util::bytes_of(val) }
-}
-
 #[cfg(test)]
 mod tests {
     use assert_matches::assert_matches;
 
     use super::*;
 
+    /// `remap` must rewrite every type-ID and string-offset reference and leave
+    /// the packed `info` (kind, vlen, linkage), size and count words untouched.
+    #[test]
+    fn test_remap_rewrites_references() {
+        let endianness = Endianness::default();
+
+        // PTR with a name and a type reference.
+        let ptr = BtfType::Ptr(Ptr::new(5, 3));
+        assert_matches!(ptr.remap(|t| t + 10, |s| s + 100), BtfType::Ptr(p) => {
+            assert_eq!(p.name_offset, 105);
+            assert_eq!(p.btf_type, 13);
+            // The info word (kind=Ptr, no vlen/linkage) is unchanged, so the
+            // remapped type serializes to the same byte length as the original.
+            assert_eq!(p.to_bytes(endianness).len(), ptr.to_bytes(endianness).len());
+        });
+
+        // A STRUCT member carries both a name and a type reference; the
+        // struct's own size and member count (vlen) are not remapped.
+        let members = vec![BtfMember { name_offset: 7, btf_type: 4, offset: 8 }];
+        let st = BtfType::Struct(Struct::new(1, members, 16));
+        assert_matches!(st.remap(|t| t * 2, |s| s + 1), BtfType::Struct(s) => {
+            assert_eq!(s.name_offset, 2);
+            assert_eq!(s.size, 16);
+            assert_matches!(*s.members, [BtfMember { name_offset, btf_type, offset }] => {
+                assert_eq!(name_offset, 8);
+                assert_eq!(btf_type, 8);
+                assert_eq!(offset, 8, "member byte offset is not a type ref");
+            });
+        });
+
+        // FUNC_PROTO remaps the return type and each param's name and type.
+        let params = vec![
+            BtfParam { name_offset: 11, btf_type: 12 },
+            BtfParam { name_offset: 0, btf_type: 0 },
+        ];
+        let fp = BtfType::FuncProto(FuncProto::new(params, 9));
+        assert_matches!(fp.remap(|t| if t == 0 { 0 } else { t + 1 }, |s| if s == 0 { 0 } else { s + 20 }), BtfType::FuncProto(f) => {
+            assert_eq!(f.name_offset, 0, "FuncProto::new has an empty name");
+            assert_eq!(f.return_type, 10);
+            assert_matches!(*f.params, [BtfParam { name_offset: 31, btf_type: 13 }, BtfParam { name_offset: 0, btf_type: 0 }]);
+        });
+
+        // A 0 type-ID and 0 string offset must map to 0 (the remappers are the
+        // caller's responsibility, but the common case is identity at 0).
+        let var = BtfType::Var(Var::new(0, 0, VarLinkage::Static));
+        assert_matches!(var.remap(|t| t, |s| s), BtfType::Var(v) => {
+            assert_eq!(v.name_offset, 0);
+            assert_eq!(v.btf_type, 0);
+            assert_eq!(v.linkage, VarLinkage::Static, "linkage (in info) is not a type ref");
+        });
+    }
+
     #[test]
     fn test_read_btf_type_int() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Int(Int::new(1, 8, IntEncoding::None, 0));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Int(new @ Int {
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Int(new @ Int {
             name_offset,
             info: _,
             size,
@@ -1616,7 +1881,7 @@ mod tests {
                 assert_eq!(name_offset, 1);
                 assert_eq!(size, 8);
                 assert_eq!(new.bits(), 64);
-                assert_eq!(new.to_bytes(), data);
+                assert_eq!(new.to_bytes(endianness), data);
         });
     }
 
@@ -1624,9 +1889,9 @@ mod tests {
     fn test_read_btf_type_ptr() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Ptr(Ptr::new(0, 0x06));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Ptr(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Ptr(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1634,9 +1899,9 @@ mod tests {
     fn test_read_btf_type_array() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Array(Array::new(0, 1, 0x12, 2));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Array(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Array(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1649,9 +1914,9 @@ mod tests {
             offset: 0,
         }];
         let bpf_type = BtfType::Struct(Struct::new(0, members, 4));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Struct(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Struct(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1664,9 +1929,9 @@ mod tests {
             offset: 0,
         }];
         let bpf_type = BtfType::Union(Union::new(0, 4, members, None));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Union(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Union(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1677,9 +1942,9 @@ mod tests {
         let enum2 = BtfEnum::new(0xcf, 1);
         let variants = vec![enum1, enum2];
         let bpf_type = BtfType::Enum(Enum::new(0, false, variants));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Enum(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Enum(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1692,9 +1957,9 @@ mod tests {
             info,
             _unused: 0,
         });
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Fwd(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Fwd(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1702,9 +1967,9 @@ mod tests {
     fn test_read_btf_type_typedef() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Typedef(Typedef::new(0x31, 0x0b));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Typedef(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Typedef(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1717,9 +1982,9 @@ mod tests {
             info,
             btf_type: 0x24,
         });
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Volatile(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Volatile(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1727,9 +1992,9 @@ mod tests {
     fn test_read_btf_type_const() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Const(Const::new(1));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Const(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Const(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1742,9 +2007,9 @@ mod tests {
             _info: info,
             btf_type: 4,
         });
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Restrict(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Restrict(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1752,9 +2017,9 @@ mod tests {
     fn test_read_btf_type_func() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Func(Func::new(0x000f8b17, 0xe4f0, FuncLinkage::Global));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Func(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Func(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1766,9 +2031,9 @@ mod tests {
             btf_type: 0x12,
         }];
         let bpf_type = BtfType::FuncProto(FuncProto::new(params, 0));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::FuncProto(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::FuncProto(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1777,9 +2042,9 @@ mod tests {
         let endianness = Endianness::default();
         // NOTE: There was no data in /sys/kernell/btf/vmlinux for this type
         let bpf_type = BtfType::Var(Var::new(0, 0xf0, VarLinkage::Static));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Var(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Var(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
@@ -1792,8 +2057,8 @@ mod tests {
             size: 4,
         }];
         let bpf_type = BtfType::DataSec(DataSec::new(0xd9, entries, 0));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::DataSec(DataSec {
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::DataSec(DataSec {
             name_offset: _,
             info: _,
             size,
@@ -1815,14 +2080,15 @@ mod tests {
     fn test_read_btf_type_float() {
         let endianness = Endianness::default();
         let bpf_type = BtfType::Float(Float::new(0x02fd, 8));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Float(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Float(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 
     #[test]
     fn test_write_btf_func_proto() {
+        let endianness = Endianness::default();
         let params = vec![
             BtfParam {
                 name_offset: 1,
@@ -1834,8 +2100,8 @@ mod tests {
             },
         ];
         let func_proto = FuncProto::new(params, 2);
-        let data = func_proto.to_bytes();
-        assert_matches!(unsafe { BtfType::read(&data, Endianness::default()) }.unwrap(), BtfType::FuncProto(FuncProto {
+        let data = func_proto.to_bytes(endianness);
+        assert_matches!(BtfType::read(&data, Endianness::default()).unwrap(), BtfType::FuncProto(FuncProto {
             name_offset: _,
             info: _,
             return_type: _,
@@ -1869,9 +2135,9 @@ mod tests {
         let endianness = Endianness::default();
         let variants = vec![BtfEnum64::new(0, 0xbbbbbbbbaaaaaaaau64)];
         let bpf_type = BtfType::Enum64(Enum64::new(0, false, variants));
-        let data: &[u8] = &bpf_type.to_bytes();
-        assert_matches!(unsafe { BtfType::read(data, endianness) }.unwrap(), BtfType::Enum64(got) => {
-            assert_eq!(got.to_bytes(), data);
+        let data: &[u8] = &bpf_type.to_bytes(endianness);
+        assert_matches!(BtfType::read(data, endianness).unwrap(), BtfType::Enum64(got) => {
+            assert_eq!(got.to_bytes(endianness), data);
         });
     }
 }

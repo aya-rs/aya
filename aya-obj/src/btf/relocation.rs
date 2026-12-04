@@ -4,11 +4,10 @@ use std::{
     format,
     num::ParseIntError,
     ops::Bound::Included,
-    ptr,
     string::ToString as _,
 };
 
-use object::SectionIndex;
+use object::{Endian as _, Endianness, SectionIndex};
 
 use crate::{
     Function, Object,
@@ -200,18 +199,29 @@ pub(crate) struct Relocation {
 }
 
 impl Relocation {
-    pub(crate) unsafe fn parse(data: &[u8], number: usize) -> Result<Self, BtfError> {
+    pub(crate) fn parse(data: &[u8], number: usize, endianness: Endianness) -> Result<Self, BtfError> {
         if size_of::<bpf_core_relo>() > data.len() {
             return Err(BtfError::InvalidRelocationInfo);
         }
 
-        let rel = unsafe { ptr::read_unaligned::<bpf_core_relo>(data.as_ptr().cast()) };
+        // BTF.ext core-relocation records are a binary format: the u32 fields are
+        // stored in the object's byte order, so convert them with `endianness`
+        // rather than reading the struct in the host's native order.
+        let read32 = |off: usize| {
+            let mut b = [0u8; 4];
+            b.copy_from_slice(&data[off..off + 4]);
+            endianness.read_u32(b)
+        };
+        let ins_offset = read32(0);
+        let type_id = read32(4);
+        let access_str_offset = read32(8);
+        let kind = read32(12);
 
         Ok(Self {
-            kind: rel.kind.try_into()?,
-            ins_offset: rel.insn_off as usize,
-            type_id: rel.type_id,
-            access_str_offset: rel.access_str_off,
+            kind: kind.try_into()?,
+            ins_offset: ins_offset as usize,
+            type_id,
+            access_str_offset,
             number,
         })
     }
