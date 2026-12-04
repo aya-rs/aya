@@ -13,7 +13,7 @@ actions:
       - run: bash .github/scripts/ci-bazel.sh query --config=remote
   - name: Bazel (Linux)
     triggers: *triggers
-    # The test graph extracts the Rust compiler sources for BPF targets.
+    # The test graph extracts the Rust standard library sources for BPF targets.
     resource_requests:
       disk: 24GB
       memory: 12GB
