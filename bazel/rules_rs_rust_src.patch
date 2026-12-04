@@ -1,0 +1,181 @@
+diff --git a/rs/private/rust_repository_utils.bzl b/rs/private/rust_repository_utils.bzl
+--- a/rs/private/rust_repository_utils.bzl
++++ b/rs/private/rust_repository_utils.bzl
+@@ -42,6 +42,31 @@
+     if iso_date and version in ("beta", "nightly"):
+         return iso_date + "/" + tool_path
+     return tool_path
++
++def rustc_src_archive(version, iso_date):
++    """Return the archive and vendor layout for building Rust's standard library."""
++    # rust-lang/rust#156196 added vendored dependencies to the rust-src component.
++    if version == "nightly":
++        vendored = iso_date >= "2026-05-19"
++    elif version == "beta":
++        vendored = iso_date >= "2026-05-26"
++    else:
++        core = version.partition("+")[0].partition("-")[0]
++        vendored = tuple([int(part) for part in core.split(".")]) >= (1, 97, 0)
++
++    if vendored:
++        return struct(
++            suburl = produce_tool_suburl("rust-src", None, version, iso_date),
++            strip_prefix = "rust-src-{}/rust-src/lib/rustlib/src/rust".format(version),
++            vendor_root = "library/vendor",
++        )
++
++    path = "rustc-{}-src".format(version)
++    return struct(
++        suburl = iso_date + "/" + path if version in ("beta", "nightly") else path,
++        strip_prefix = path,
++        vendor_root = "vendor",
++    )
+ 
+ def includes_rust_analyzer_proc_macro_srv(version, iso_date):
+     if version == "nightly":
+diff --git a/rs/private/rustc_src_repository.bzl b/rs/private/rustc_src_repository.bzl
+--- a/rs/private/rustc_src_repository.bzl
++++ b/rs/private/rustc_src_repository.bzl
+@@ -13,12 +13,11 @@
+     "workspace_dep_data",
+ )
+ load("//rs/private:repository_utils.bzl", "cargo_build_file_values", "inherit_workspace_package_fields", "render_rust_crate_call")
+-load("//rs/private:rust_repository_utils.bzl", "DEFAULT_STATIC_RUST_URL_TEMPLATES")
++load("//rs/private:rust_repository_utils.bzl", "DEFAULT_STATIC_RUST_URL_TEMPLATES", "rustc_src_archive")
+ load("//rs/private:toml2json.bzl", "run_toml2json")
+ 
+ _SOURCE_ROOT = "src"
+ _CRATES_IO_INDEX = "registry+https://github.com/rust-lang/crates.io-index"
+-_VENDOR_ROOT = "vendor"
+ 
+ _SOURCE_PACKAGE_DIRS = {
+     "backtrace": "library/backtrace",
+@@ -43,18 +42,7 @@
+     ],
+ }
+ 
+-def _rustc_src_tool_path(version):
+-    return "rustc-{}-src".format(version)
+-
+-def _rustc_src_tool_suburl(version, iso_date = None):
+-    path = _rustc_src_tool_path(version)
+-    return iso_date + "/" + path if (iso_date and version in ("beta", "nightly")) else path
+-
+-def _srcs_filegroup(extra_srcs = None):
+-    srcs = 'glob(["**/*"])'
+-    if extra_srcs:
+-        srcs = "%s + %s" % (srcs, repr(extra_srcs))
+-
++def _srcs_filegroup(srcs = 'glob(["**/*"])'):
+     return """\
+ filegroup(
+     name = "srcs",
+@@ -198,7 +186,7 @@
+     cargo = _cargo_build_values(rctx, bazel_package, workspace_cargo_toml, target_name)
+     return _render_crate_build_file(source_root, crate_attr, cargo.values, cargo.bazel_metadata)
+ 
+-def _source_packages(source_root, lock_packages):
++def _source_packages(source_root, vendor_root, lock_packages):
+     packages = []
+     path_source_prefix = "path+source_stdlib/"
+ 
+@@ -209,7 +197,7 @@
+         version = package["version"]
+ 
+         if source == _CRATES_IO_INDEX:
+-            bazel_package = _source_package(source_root, paths.join(_VENDOR_ROOT, "%s-%s" % (name, version)))
++            bazel_package = _source_package(source_root, paths.join(vendor_root, "%s-%s" % (name, version)))
+         elif source and source.startswith(path_source_prefix):
+             bazel_package = _source_package(source_root, source.removeprefix(path_source_prefix))
+         elif source:
+@@ -225,7 +213,7 @@
+ 
+ def _prune_rustc_src(rctx, source_root):
+     for path in rctx.path(source_root).readdir():
+-        if path.basename not in ["library", _VENDOR_ROOT]:
++        if path.basename not in ["library", "vendor"]:
+             rctx.delete(path)
+ 
+ def _workspace_cargo_metadata(cargo_metadata):
+@@ -240,15 +228,15 @@
+     }
+ 
+ def _rustc_src_repository_impl(rctx):
+-    tool_suburl = _rustc_src_tool_suburl(rctx.attr.version, rctx.attr.iso_date)
+-    urls = [url.format(tool_suburl) for url in rctx.attr.urls]
++    archive = rustc_src_archive(rctx.attr.version, rctx.attr.iso_date)
++    urls = [url.format(archive.suburl) for url in rctx.attr.urls]
+ 
+     rctx.download_and_extract(
+         urls,
+         output = _SOURCE_ROOT,
+         sha256 = rctx.attr.sha256,
+         auth = get_auth(rctx, urls),
+-        strip_prefix = _rustc_src_tool_path(rctx.attr.version),
++        strip_prefix = archive.strip_prefix,
+     )
+ 
+     root_build = [
+@@ -274,16 +262,16 @@
+ )
+ """,
+     ]
+-    rustc_srcs = _generate_source_stdlib_build_files(rctx, _SOURCE_ROOT, root_build)
++    rustc_srcs = _generate_source_stdlib_build_files(rctx, _SOURCE_ROOT, archive.vendor_root, root_build)
+     root_build.extend([
+-        _srcs_filegroup(extra_srcs = rustc_srcs),
++        _srcs_filegroup('glob(["**/*"], exclude = ["library/vendor/**"]) + %s' % repr(rustc_srcs)),
+         _rustc_srcs_filegroup(),
+     ])
+     rctx.file(paths.join(_SOURCE_ROOT, "BUILD.bazel"), "\n".join(root_build))
+ 
+     return rctx.repo_metadata(reproducible = True)
+ 
+-def _generate_source_stdlib_build_files(rctx, source_root, root_build):
++def _generate_source_stdlib_build_files(rctx, source_root, vendor_root, root_build):
+     cargo = rctx.path(rctx.attr.cargo)
+     rustc = rctx.path(rctx.attr.rustc)
+     result = rctx.execute(
+@@ -310,7 +298,7 @@
+         repo_root = workspace_root,
+         workspace_package_dir = "library",
+     )
+-    source_packages = _source_packages(source_root, lockfile_package_info.packages)
++    source_packages = _source_packages(source_root, vendor_root, lockfile_package_info.packages)
+     package_metadata_info = resolve_cargo_metadata_packages(
+         source_packages,
+         cargo_metadata,
+diff --git a/rs/toolchains/module_extension.bzl b/rs/toolchains/module_extension.bzl
+--- a/rs/toolchains/module_extension.bzl
++++ b/rs/toolchains/module_extension.bzl
+@@ -16,6 +16,7 @@
+     "rust_archive_extension",
+     "rust_redist_manifest_url",
+     "rust_redist_url_templates",
++    "rustc_src_archive",
+ )
+ load("//rs/private:rust_src_repository.bzl", "rust_src_repository")
+ load("//rs/private:rustc_repository.bzl", "rustc_repository")
+@@ -51,12 +52,8 @@
+ def _archive_path(tool_name, target_triple, version, iso_date, urls):
+     return produce_tool_suburl(tool_name, target_triple, version, iso_date) + rust_archive_extension(urls)
+ 
+-def _rustc_src_tool_suburl(version, iso_date = None):
+-    path = "rustc-{}-src".format(version)
+-    return iso_date + "/" + path if (iso_date and version in ("beta", "nightly")) else path
+-
+ def _rustc_src_archive_path(version, iso_date, urls):
+-    return _rustc_src_tool_suburl(version, iso_date) + rust_archive_extension(urls)
++    return rustc_src_archive(version, iso_date).suburl + rust_archive_extension(urls)
+ 
+ def _urls_for_version(version, iso_date, rust_redist_archives):
+     if not iso_date and version in rust_redist_archives:
+@@ -334,7 +331,7 @@
+ 
+         _request_archive_sha(
+             _rustc_src_archive_path(base_version, iso_date, _urls_for_version(base_version, iso_date, rust_redist_archives)),
+-            _rustc_src_tool_suburl(base_version, iso_date),
++            rustc_src_archive(base_version, iso_date).suburl,
+             base_version,
+             iso_date,
+         )
