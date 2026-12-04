@@ -1,0 +1,22 @@
+actions:
+  - name: Check production targets (Linux)
+    triggers: &triggers
+      pull_request:
+        branches:
+          - "*"
+      push:
+        branches:
+          - "*"
+        tags:
+          - "*"
+      schedule:
+        crons:
+          - "00 4 * * *"
+    steps:
+      - run: >-
+          bazel query --config=remote --ignore_dev_dependency --lockfile_mode=off
+          '//aya + //ebpf/aya-ebpf'
+  - name: Bazel (Linux)
+    triggers: *triggers
+    steps:
+      - run: bazel test --config=remote //...
