@@ -41,9 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
+        os: ${{ fromJSON(github.event.repository.fork && '["ubuntu-latest","macos-latest"]' || '["macos-latest"]') }}
     defaults:
       run:
         shell: bash
