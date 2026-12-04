@@ -41,9 +41,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
+        # Fork repositories need their own BuildBuddy link for push CI.
+        # GitHub Actions supplies Linux CI for fork-owned runs.
+        os: ${{ fromJSON(github.event.repository.fork && '["ubuntu-latest","macos-latest"]' || '["macos-latest"]') }}
     defaults:
       run:
         shell: bash
