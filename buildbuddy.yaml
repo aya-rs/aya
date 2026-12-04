@@ -1,0 +1,23 @@
+actions:
+  - name: Check production targets (Linux)
+    triggers: &triggers
+      pull_request:
+        branches:
+          - "*"
+      push:
+        branches:
+          - "*"
+        tags:
+          - "*"
+      schedule:
+        crons:
+          - "00 4 * * *"
+    steps:
+      - run: bash .github/scripts/ci-bazel.sh query --config=remote
+  - name: Bazel (Linux)
+    triggers: *triggers
+    # The test graph extracts the Rust compiler sources for BPF targets.
+    resource_requests:
+      disk: 24GB
+    steps:
+      - run: bash .github/scripts/ci-bazel.sh test --config=remote
