@@ -9,7 +9,7 @@
 //! that only one instance of open fd refers to the file across the system.
 
 use std::{
-    fs::File,
+    fs::{self, File},
     io::{ErrorKind, Read as _},
     os::unix::fs::OpenOptionsExt as _,
     path::Path,
@@ -74,6 +74,7 @@ async fn bpf_printk<const N: usize>(
         }
     }
 
+    let _lock = super::lock_tracefs("printk");
     let mut ebpf = Ebpf::load(crate::PRINTK_TEST).unwrap();
     let prog: &mut UProbe = ebpf
         .program_mut(bpf_program_name)
@@ -84,12 +85,20 @@ async fn bpf_printk<const N: usize>(
     prog.attach(
         ["trigger_bpf_printk"],
         "/proc/self/exe",
-        UProbeScope::AllProcesses,
+        UProbeScope::CallingProcess,
     )
     .unwrap();
 
     let tracefs_mount = "/sys/kernel/debug/tracing";
     let tracefs_mount = Path::new(tracefs_mount);
+
+    // Loading a program that uses either printk helper schedules a kernel
+    // worker to enable the event. Enable it synchronously before the trigger.
+    // Older kernels write directly to the trace buffer without this event.
+    let enable = tracefs_mount.join("events/bpf_trace/bpf_trace_printk/enable");
+    if enable.try_exists().unwrap() {
+        fs::write(enable, b"1").unwrap();
+    }
 
     // Opening for writing with the O_TRUNC flag clears the buffer: make sure there is no
     // traces emitted by the previous run of this test that might have been left unconsumed
