@@ -16,6 +16,7 @@ actions:
     # The test graph extracts the Rust compiler sources for BPF targets.
     resource_requests: &bazel_test_resources
       disk: 24GB
+      memory: 12GB
     steps:
       - run: bash .github/scripts/ci-bazel.sh test --config=remote
   - name: Nondeterminism check
