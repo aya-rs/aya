@@ -89,7 +89,10 @@ where
 {
     let mut bpf = Ebpf::load(crate::PERF_EVENT_BP).unwrap();
 
-    let map: maps::HashMap<_, u32, u64> = bpf.take_map("READERS").unwrap().try_into().unwrap();
+    let pid = std::process::id();
+    let mut target_tgid = maps::Array::try_from(bpf.map_mut("TARGET_TGID").unwrap()).unwrap();
+    target_tgid.set(0, &pid, 0).unwrap();
+    let mut map: maps::HashMap<_, u32, u64> = bpf.take_map("READERS").unwrap().try_into().unwrap();
 
     let prog: &mut aya::programs::PerfEvent = bpf
         .program_mut("perf_event_bp")
@@ -114,7 +117,6 @@ where
     let mut one_process_scopes = Vec::new();
     let mut all_processes_one_cpu_scopes = Vec::new();
 
-    let pid = std::process::id();
     for cpu in online_cpus().unwrap() {
         calling_process_scopes.push(PerfEventScope::CallingProcess { cpu: Some(cpu) });
         one_process_scopes.push(PerfEventScope::OneProcess {
@@ -179,6 +181,8 @@ where
                 recorded, expected_addr,
                 "{config:?} recorded unexpected address"
             );
+            // Each scope must record its own hit.
+            map.remove(&pid).unwrap();
         } else {
             assert_matches!(lookup.unwrap_err(), maps::MapError::KeyNotFound);
         }
