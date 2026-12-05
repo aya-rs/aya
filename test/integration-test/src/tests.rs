@@ -10,7 +10,7 @@
 
 use std::{
     collections::HashSet,
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
     path::{Path, PathBuf},
 };
@@ -39,7 +39,19 @@ where
     runtime.block_on(test())
 }
 
-// Tests must run serially (--test-threads=1, as configured by xtask and Bazel).
+// Kernel tracing is shared between the test processes in a VM.
+fn lock_tracefs(resource: &str) -> File {
+    let path = std::env::temp_dir().join(format!("aya-integration-{resource}.lock"));
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
 fn check_tracefs_cleanup<L>(pmu: &str, count: usize, attach: impl FnOnce() -> L, finish: fn(L)) {
     fn events(path: &Path) -> HashSet<String> {
         fs::read_to_string(path)
@@ -55,6 +67,7 @@ fn check_tracefs_cleanup<L>(pmu: &str, count: usize, attach: impl FnOnce() -> L,
         .find(|path| path.join(format!("{pmu}_events")).try_exists().unwrap())
         .unwrap();
     let events_path = tracefs.join(format!("{pmu}_events"));
+    let _lock = lock_tracefs(pmu);
     let before = events(&events_path);
     let link = with_tracefs_probes(attach);
     let attached = events(&events_path);

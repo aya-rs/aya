@@ -2,11 +2,13 @@
 #![no_main]
 
 use aya_ebpf::{
+    EbpfContext as _,
     bindings::{bpf_ret_code, xdp_action},
     macros::{
-        cgroup_skb, flow_dissector, kprobe, kretprobe, lsm, lsm_cgroup, tracepoint, uprobe,
+        cgroup_skb, flow_dissector, kprobe, kretprobe, lsm, lsm_cgroup, map, tracepoint, uprobe,
         uretprobe, xdp,
     },
+    maps::Array,
     programs::{
         FlowDissectorContext, LsmContext, ProbeContext, RetProbeContext, SkBuffContext,
         TracePointContext, XdpContext,
@@ -52,9 +54,16 @@ const fn test_flow(_ctx: FlowDissectorContext) -> u32 {
     bpf_ret_code::BPF_FLOW_DISSECTOR_CONTINUE
 }
 
+#[map]
+static LSM_TARGET_TGID: Array<u32> = Array::with_max_entries(1, 0);
+
 #[lsm(hook = "socket_bind")]
-const fn test_lsm(_ctx: LsmContext) -> i32 {
-    -1 // Disallow.
+fn test_lsm(ctx: LsmContext) -> i32 {
+    if LSM_TARGET_TGID.get(0) == Some(&ctx.tgid()) {
+        return -1;
+    }
+    // Preserve the preceding LSM program's result for other processes.
+    ctx.arg(3)
 }
 
 #[lsm_cgroup(hook = "socket_bind")]

@@ -35,31 +35,29 @@ fn test_loaded_programs() {
     prog.load().unwrap();
     let test_prog = prog.info().unwrap();
 
-    // Ensure loaded program doesn't panic
-    let mut programs = loaded_programs().peekable();
-    if let Err(err) = programs.peek().unwrap() {
-        if let ProgramError::SyscallError(err) = &err {
-            // Skip entire test since feature not available
-            if err.io_error.raw_os_error() == Some(EINVAL) {
-                eprintln!("skipping test - `loaded_programs()` not supported");
-                return;
+    let mut programs = loaded_programs();
+    let info = loop {
+        match programs
+            .next()
+            .expect("loaded programs must include our program")
+        {
+            Ok(info) => {
+                if info.id() == test_prog.id() {
+                    break info;
+                }
             }
+            Err(ProgramError::SyscallError(err)) => match err.io_error.raw_os_error() {
+                Some(EINVAL) => {
+                    eprintln!("skipping test - `loaded_programs()` not supported");
+                    return;
+                }
+                // Another test can unload its program after the iterator reads its ID.
+                Some(ENOENT) if err.call == "bpf_prog_get_fd_by_id" => {}
+                _ => panic!("{err}"),
+            },
+            Err(err) => panic!("{err}"),
         }
-        panic!("{err}");
-    }
-
-    // Loaded programs should contain our test program
-    let mut programs = programs.filter_map(Result::ok);
-    kernel_assert!(
-        programs.any(|prog| prog.id() == test_prog.id()),
-        KernelVersion::new(4, 13, 0)
-    );
-
-    // Use loaded programs to find our test program and exercise `from_program_info()`.
-    let info = loaded_programs()
-        .filter_map(Result::ok)
-        .find(|prog| prog.id() == test_prog.id())
-        .unwrap();
+    };
 
     let mut p: UProbe = unsafe {
         UProbe::from_program_info(info, "test_uprobe".into(), aya::programs::ProbeKind::Entry)
@@ -71,7 +69,7 @@ fn test_loaded_programs() {
         .attach(
             ["uprobe_function"],
             "/proc/self/exe",
-            UProbeScope::AllProcesses,
+            UProbeScope::CallingProcess,
         )
         .unwrap();
 
