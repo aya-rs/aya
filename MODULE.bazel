@@ -53,6 +53,14 @@ archive_override(
     urls = ["https://github.com/hermeticbuild/linux.bzl/archive/e18628f3e177022c2ff0cf93a2e5f2d408f7d2fc.tar.gz"],
 )
 
+# TODO(https://github.com/hermeticbuild/rules_rs/pull/390): Drop the backport
+# once rules_rs builds the standard library from the smaller rust-src component.
+single_version_override(
+    module_name = "rules_rs",
+    patch_strip = 1,
+    patches = ["//bazel:rules_rs_rust_src.patch"],
+)
+
 # @rules_rs creates @rules_rust here; generated BUILD files and .bazelrc labels
 # reference @rules_rust directly.
 rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
