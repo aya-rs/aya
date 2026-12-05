@@ -13,7 +13,7 @@ use aya::{
         flow_dissector::{FlowDissectorLink, FlowDissectorLinkId},
         kprobe::{KProbeLink, KProbeLinkId},
         links::{FdLink, LinkError, PinnedLink},
-        loaded_links, loaded_programs,
+        loaded_programs,
         trace_point::{TracePointLink, TracePointLinkId},
         uprobe::{UProbeLink, UProbeLinkId, UProbeScope},
         xdp::{XdpLink, XdpLinkId},
@@ -155,16 +155,6 @@ fn is_loaded(id: u32) -> bool {
 }
 
 #[track_caller]
-fn assert_loaded_and_linked(id: u32) {
-    assert!(
-        poll(|| loaded_links()
-            .filter_map(Result::ok)
-            .any(|link| link.program_id() == id)),
-        "program {id} not linked after {MAX_RETRIES} attempts"
-    );
-}
-
-#[track_caller]
 fn assert_loaded(id: u32) {
     assert!(
         poll(|| is_loaded(id)),
@@ -256,13 +246,13 @@ fn run_unload_program_test<P, F>(
     let link = attach(prog);
     let owned_link: P::OwnedLink = prog.take_link(link).unwrap();
     match owned_link.try_into() {
-        Ok(_fd_link) => {
+        Ok(fd_link) => {
             assert!(
                 expect_fd_link,
                 "{program_name}: unexpectedly obtained an fd-backed link",
             );
             prog.unload().unwrap();
-            assert_loaded_and_linked(id);
+            assert_eq!(fd_link.info().unwrap().program_id(), id);
         }
         Err(err) => {
             assert_matches!(err, LinkError::InvalidLink);
@@ -603,12 +593,11 @@ fn run_pin_program_lifecycle_test<P>(
                 // Unpin the program. It will stay attached since its links were pinned.
                 drop(prog);
 
-                // should still be loaded since link was pinned
-                assert_loaded_and_linked(id);
-
                 // 4. Load a new version of the program, unpin link, and atomically replace old program
                 {
                     let link = PinnedLink::from_pin(link_pin).unwrap().unpin().unwrap();
+                    // The pin kept the link and its program alive after drop(prog).
+                    assert_eq!(link.info().unwrap().program_id(), id);
                     let link: P::OwnedLink = link
                         .try_into()
                         .expect("pinned link should round-trip through FdLink");
