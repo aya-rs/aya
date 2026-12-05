@@ -4,8 +4,8 @@ module(
 )
 
 bazel_dep(name = "aspect_rules_lint", version = "2.9.1", dev_dependency = True)
+bazel_dep(name = "bazel_lib", version = "3.9.0", dev_dependency = True)
 
-bazel_dep(name = "bazel_lib", version = "3.9.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 
 bazel_dep(name = "buildifier_prebuilt", version = "10.2.0", dev_dependency = True)
@@ -20,10 +20,15 @@ bazel_dep(name = "libbpf", version = "1.7.0.bcr.2")
 bazel_dep(name = "llvm", version = "0.8.27")
 
 # CONFIG_DEBUG_INFO_BTF requires pahole when linking the integration VM kernels.
-bazel_dep(name = "pahole", version = "1.31")
+bazel_dep(name = "pahole", version = "1.31", dev_dependency = True)
+
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.29")
-bazel_dep(name = "rules_qemu", version = "0.3.0")
+
+# Linux kernel assembly generators use the static Perl interpreter.
+bazel_dep(name = "rules_perl", version = "2.1.0", dev_dependency = True)
+bazel_dep(name = "rules_qemu", version = "0.4.0", dev_dependency = True)
+
 bazel_dep(name = "rules_rs", version = "0.2.6")
 
 # with_cfg.bzl applies the BPF target settings to Rust and C BPF targets.
@@ -33,8 +38,17 @@ bazel_dep(name = "with_cfg.bzl", version = "1.1.0")
 bazel_dep(name = "xz", version = "5.4.5.bcr.9")
 bazel_dep(name = "zstd", version = "1.6.0")
 
+# TODO(https://github.com/bazelbuild/bazel-central-registry/pull/12113):
+# Drop this override when rules_qemu 0.4.0 reaches the BCR.
+archive_override(
+    module_name = "rules_qemu",
+    integrity = "sha256-jRzY4ZESATdrsDgXfIQCsDwfBw5RQxrbLguWsNWptMY=",
+    strip_prefix = "rules_qemu-0.4.0",
+    urls = ["https://github.com/hermeticbuild/rules_qemu/releases/download/v0.4.0/rules_qemu-v0.4.0.tar.gz"],
+)
+
 # //test/integration-test:bpf_out_dir uses copy_to_directory.
-bazel_lib_toolchains = use_extension("@bazel_lib//lib:extensions.bzl", "toolchains")
+bazel_lib_toolchains = use_extension("@bazel_lib//lib:extensions.bzl", "toolchains", dev_dependency = True)
 bazel_lib_toolchains.copy_to_directory()
 use_repo(bazel_lib_toolchains, "copy_to_directory_toolchains")
 
@@ -49,6 +63,9 @@ single_version_override(
 archive_override(
     module_name = "linux.bzl",
     integrity = "sha256-2gveHVEG4EE5x3N4kDnUftB7ed/6RRFslFwDquObqRg=",
+    patch_strip = 1,
+    # Resolve Perl for the worker that generates assembly for the guest.
+    patches = ["//bazel:linux_perl_exec_toolchain.patch"],
     strip_prefix = "linux.bzl-e18628f3e177022c2ff0cf93a2e5f2d408f7d2fc",
     urls = ["https://github.com/hermeticbuild/linux.bzl/archive/e18628f3e177022c2ff0cf93a2e5f2d408f7d2fc.tar.gz"],
 )
@@ -81,7 +98,7 @@ use_repo(toolchains, "default_rust_toolchains", "stable_rust_toolchains")
 # Each qemu-system toolchain is compatible with the corresponding
 # //bazel:bpf_target_arch value. bazel/vm.bzl transitions that value for each
 # integration VM test.
-qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu")
+qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu", dev_dependency = True)
 qemu.system_toolchain(
     system_target = "aarch64-softmmu",
     target_settings = ["//bazel:bpf_target_arch_aarch64"],
@@ -91,15 +108,19 @@ qemu.system_toolchain(
     target_settings = ["//bazel:bpf_target_arch_x86_64"],
 )
 
-# rules_qemu declares both repositories as root-module direct dependencies;
+# rules_qemu declares these repositories as root-module direct dependencies;
 # Aya registers only qemu_system_toolchains below.
-use_repo(qemu, "qemu_system_toolchains", "qemu_user_toolchains")
+use_repo(qemu, "qemu_prebuilts", "qemu_system_toolchains", "qemu_user_toolchains")
+
+register_toolchains(
+    "@default_rust_toolchains//...",
+    "@llvm//toolchain:all",
+)
 
 register_toolchains(
     "@copy_to_directory_toolchains//:all",
-    "@default_rust_toolchains//...",
-    "@llvm//toolchain:all",
     "@qemu_system_toolchains//:all",
+    dev_dependency = True,
 )
 
 # Generate Cargo dependencies for every Rust execution and target platform used
