@@ -11,7 +11,6 @@ _GUESTS = {
         cpu = "neoverse-n1",  # QEMU "max" has broken aarch64 CI before.
         kernel_args = "console=ttyAMA0 lsm=bpf panic=-1",
         platform = "@rules_rs//rs/platforms:aarch64-unknown-linux-musl",
-        smp = "2",
     ),
     "x86_64": struct(
         cpu = "max",
@@ -19,7 +18,6 @@ _GUESTS = {
         # "IO-APIC + timer doesn't work!" kernel panics.
         kernel_args = "console=ttyS0,115200n8 rdinit=/init lsm=bpf noapic panic=-1",
         platform = "@rules_rs//rs/platforms:x86_64-unknown-linux-musl",
-        smp = "1",
     ),
 }
 
@@ -82,7 +80,7 @@ def _aya_qemu_vm_test_impl(ctx):
         "-m",
         "1024M",
         "-smp",
-        guest.smp,
+        "4",
     ]
 
     ctx.actions.write(
