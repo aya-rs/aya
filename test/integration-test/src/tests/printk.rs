@@ -74,6 +74,7 @@ async fn bpf_printk<const N: usize>(
         }
     }
 
+    let _lock = super::lock_tracefs("printk");
     let mut ebpf = Ebpf::load(crate::PRINTK_TEST).unwrap();
     let prog: &mut UProbe = ebpf
         .program_mut(bpf_program_name)
@@ -84,7 +85,7 @@ async fn bpf_printk<const N: usize>(
     prog.attach(
         ["trigger_bpf_printk"],
         "/proc/self/exe",
-        UProbeScope::AllProcesses,
+        UProbeScope::CallingProcess,
     )
     .unwrap();
 
