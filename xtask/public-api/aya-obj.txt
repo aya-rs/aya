@@ -811,6 +811,30 @@ impl core::marker::Unpin for aya_obj::generated::_bindgen_ty_18
 impl core::marker::UnsafeUnpin for aya_obj::generated::_bindgen_ty_18
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::generated::_bindgen_ty_18
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::_bindgen_ty_18
+#[repr(u32)] pub enum aya_obj::generated::_bindgen_ty_198
+pub aya_obj::generated::_bindgen_ty_198::VETH_INFO_PEER = 1
+pub aya_obj::generated::_bindgen_ty_198::VETH_INFO_UNSPEC = 0
+pub aya_obj::generated::_bindgen_ty_198::__VETH_INFO_MAX = 2
+impl core::clone::Clone for aya_obj::generated::_bindgen_ty_198
+pub fn aya_obj::generated::_bindgen_ty_198::clone(&self) -> Self
+impl core::cmp::Eq for aya_obj::generated::_bindgen_ty_198
+impl core::cmp::PartialEq for aya_obj::generated::_bindgen_ty_198
+pub fn aya_obj::generated::_bindgen_ty_198::eq(&self, &Self) -> bool
+impl core::fmt::Debug for aya_obj::generated::_bindgen_ty_198
+pub fn aya_obj::generated::_bindgen_ty_198::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for aya_obj::generated::_bindgen_ty_198
+pub fn aya_obj::generated::_bindgen_ty_198::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for aya_obj::generated::_bindgen_ty_198
+impl core::marker::StructuralPartialEq for aya_obj::generated::_bindgen_ty_198
+impl core::marker::Forget for aya_obj::generated::_bindgen_ty_198
+impl core::marker::Freeze for aya_obj::generated::_bindgen_ty_198
+impl core::marker::Move for aya_obj::generated::_bindgen_ty_198
+impl core::marker::Send for aya_obj::generated::_bindgen_ty_198
+impl core::marker::Sync for aya_obj::generated::_bindgen_ty_198
+impl core::marker::Unpin for aya_obj::generated::_bindgen_ty_198
+impl core::marker::UnsafeUnpin for aya_obj::generated::_bindgen_ty_198
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::generated::_bindgen_ty_198
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::_bindgen_ty_198
 #[repr(u32)] pub enum aya_obj::generated::_bindgen_ty_20
 pub aya_obj::generated::_bindgen_ty_20::BPF_LOCAL_STORAGE_GET_F_CREATE = 1
 impl core::clone::Clone for aya_obj::generated::_bindgen_ty_20
@@ -4310,6 +4334,26 @@ impl core::marker::Unpin for aya_obj::generated::btf_var_secinfo
 impl core::marker::UnsafeUnpin for aya_obj::generated::btf_var_secinfo
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::generated::btf_var_secinfo
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::btf_var_secinfo
+#[repr(C)] pub struct aya_obj::generated::ifaddrmsg
+pub aya_obj::generated::ifaddrmsg::ifa_family: aya_obj::generated::__u8
+pub aya_obj::generated::ifaddrmsg::ifa_flags: aya_obj::generated::__u8
+pub aya_obj::generated::ifaddrmsg::ifa_index: aya_obj::generated::__u32
+pub aya_obj::generated::ifaddrmsg::ifa_prefixlen: aya_obj::generated::__u8
+pub aya_obj::generated::ifaddrmsg::ifa_scope: aya_obj::generated::__u8
+impl core::clone::Clone for aya_obj::generated::ifaddrmsg
+pub fn aya_obj::generated::ifaddrmsg::clone(&self) -> Self
+impl core::fmt::Debug for aya_obj::generated::ifaddrmsg
+pub fn aya_obj::generated::ifaddrmsg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_obj::generated::ifaddrmsg
+impl core::marker::Forget for aya_obj::generated::ifaddrmsg
+impl core::marker::Freeze for aya_obj::generated::ifaddrmsg
+impl core::marker::Move for aya_obj::generated::ifaddrmsg
+impl core::marker::Send for aya_obj::generated::ifaddrmsg
+impl core::marker::Sync for aya_obj::generated::ifaddrmsg
+impl core::marker::Unpin for aya_obj::generated::ifaddrmsg
+impl core::marker::UnsafeUnpin for aya_obj::generated::ifaddrmsg
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::generated::ifaddrmsg
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::ifaddrmsg
 #[repr(C)] pub struct aya_obj::generated::ifinfomsg
 pub aya_obj::generated::ifinfomsg::__ifi_pad: core::ffi::primitives::c_uchar
 pub aya_obj::generated::ifinfomsg::ifi_change: core::ffi::primitives::c_uint
@@ -4331,6 +4375,28 @@ impl core::marker::Unpin for aya_obj::generated::ifinfomsg
 impl core::marker::UnsafeUnpin for aya_obj::generated::ifinfomsg
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::generated::ifinfomsg
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::ifinfomsg
+#[repr(C)] pub struct aya_obj::generated::ndmsg
+pub aya_obj::generated::ndmsg::ndm_family: aya_obj::generated::__u8
+pub aya_obj::generated::ndmsg::ndm_flags: aya_obj::generated::__u8
+pub aya_obj::generated::ndmsg::ndm_ifindex: aya_obj::generated::__s32
+pub aya_obj::generated::ndmsg::ndm_pad1: aya_obj::generated::__u8
+pub aya_obj::generated::ndmsg::ndm_pad2: aya_obj::generated::__u16
+pub aya_obj::generated::ndmsg::ndm_state: aya_obj::generated::__u16
+pub aya_obj::generated::ndmsg::ndm_type: aya_obj::generated::__u8
+impl core::clone::Clone for aya_obj::generated::ndmsg
+pub fn aya_obj::generated::ndmsg::clone(&self) -> Self
+impl core::fmt::Debug for aya_obj::generated::ndmsg
+pub fn aya_obj::generated::ndmsg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_obj::generated::ndmsg
+impl core::marker::Forget for aya_obj::generated::ndmsg
+impl core::marker::Freeze for aya_obj::generated::ndmsg
+impl core::marker::Move for aya_obj::generated::ndmsg
+impl core::marker::Send for aya_obj::generated::ndmsg
+impl core::marker::Sync for aya_obj::generated::ndmsg
+impl core::marker::Unpin for aya_obj::generated::ndmsg
+impl core::marker::UnsafeUnpin for aya_obj::generated::ndmsg
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::generated::ndmsg
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::ndmsg
 #[repr(C)] pub struct aya_obj::generated::perf_event_attr
 pub aya_obj::generated::perf_event_attr::__bindgen_anon_1: aya_obj::generated::perf_event_attr__bindgen_ty_1
 pub aya_obj::generated::perf_event_attr::__bindgen_anon_2: aya_obj::generated::perf_event_attr__bindgen_ty_2
@@ -5082,6 +5148,8 @@ pub const aya_obj::generated::TC_H_MIN_MASK: u32
 pub const aya_obj::generated::TC_H_MIN_PRIORITY: u32
 pub const aya_obj::generated::TC_H_ROOT: u32
 pub const aya_obj::generated::TC_H_UNSPEC: u32
+pub const aya_obj::generated::VETH_INFO_PEER: aya_obj::generated::_bindgen_ty_198
+pub const aya_obj::generated::VETH_INFO_UNSPEC: aya_obj::generated::_bindgen_ty_198
 pub const aya_obj::generated::XDP_FLAGS_DRV_MODE: u32
 pub const aya_obj::generated::XDP_FLAGS_HW_MODE: u32
 pub const aya_obj::generated::XDP_FLAGS_MASK: u32
@@ -5093,6 +5161,7 @@ pub const aya_obj::generated::__IFLA_XDP_MAX: aya_obj::generated::_bindgen_ty_95
 pub const aya_obj::generated::__MAX_BPF_REG: aya_obj::generated::_bindgen_ty_1
 pub const aya_obj::generated::__TCA_BPF_MAX: aya_obj::generated::_bindgen_ty_164
 pub const aya_obj::generated::__TCA_MAX: aya_obj::generated::_bindgen_ty_192
+pub const aya_obj::generated::__VETH_INFO_MAX: aya_obj::generated::_bindgen_ty_198
 pub type aya_obj::generated::__s16 = core::ffi::primitives::c_short
 pub type aya_obj::generated::__s32 = core::ffi::primitives::c_int
 pub type aya_obj::generated::__s64 = core::ffi::primitives::c_longlong

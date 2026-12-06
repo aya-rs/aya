@@ -16,8 +16,7 @@ use std::{
 
 use aya_obj::generated::{TC_H_MAJ_MASK, TC_H_MIN_MASK};
 use libc::{
-    _SC_PAGESIZE, MAP_FAILED, MAP_PRIVATE, PROT_READ, c_int, c_void, if_nametoindex, off_t,
-    sysconf, uname, utsname,
+    _SC_PAGESIZE, MAP_FAILED, MAP_PRIVATE, PROT_READ, c_int, c_void, off_t, sysconf, uname, utsname,
 };
 use log::warn;
 
@@ -382,15 +381,6 @@ pub fn syscall_prefix() -> Result<&'static str, io::Error> {
         }
     }
     Err(io::ErrorKind::NotFound.into())
-}
-
-pub(crate) fn ifindex_from_ifname(if_name: &CStr) -> Result<u32, io::Error> {
-    // Safety: libc wrapper
-    let if_index = unsafe { if_nametoindex(if_name.as_ptr()) };
-    if if_index == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(if_index)
 }
 
 pub(crate) const fn tc_handler_make(major: u32, minor: u32) -> u32 {

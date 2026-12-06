@@ -1448,9 +1448,9 @@ dependencies = [
 
 [[package]]
 name = "spin"
-version = "0.9.9"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
+checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
 
 [[package]]
 name = "strsim"
@@ -1930,9 +1930,9 @@ dependencies = [
 
 [[package]]
 name = "xdpilone"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3fc16e2de9035359c13bd6a982c1a517ef3e33235dea93a156a34c9c991b175"
+checksum = "efcf122ca6a88a0dedfb573322cd717da774b9252a7aadaaf917e668ef4547c9"
 dependencies = [
  "libc",
  "spin",
