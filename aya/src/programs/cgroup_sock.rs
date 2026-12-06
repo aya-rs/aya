@@ -45,19 +45,19 @@ use crate::{
 /// use aya::programs::{CgroupAttachMode, CgroupSock, CgroupSockAttachType};
 ///
 /// let file = File::open("/sys/fs/cgroup/unified")?;
-/// let bind: &mut CgroupSock = bpf.program_mut("bind").unwrap().try_into()?;
+/// let bind: &mut CgroupSock<'_> = bpf.program_mut("bind").unwrap().try_into()?;
 /// bind.load()?;
 /// bind.attach(file, CgroupAttachMode::Single)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_CGROUP_SOCK")]
-pub struct CgroupSock {
-    pub(crate) data: ProgramData<CgroupSockLink>,
+pub struct CgroupSock<'a> {
+    pub(crate) data: ProgramData<'a, CgroupSockLink>,
     pub(crate) attach_type: CgroupSockAttachType,
 }
 
-impl CgroupSock {
+impl CgroupSock<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::CgroupSock;
 

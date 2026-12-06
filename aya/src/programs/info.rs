@@ -243,7 +243,7 @@ impl ProgramInfo {
 macro_rules! impl_info {
     ($($struct_name:ident),+ $(,)?) => {
         $(
-            impl $struct_name {
+            impl $struct_name<'_> {
                 /// Returns metadata information of this program.
                 ///
                 /// Uses kernel v4.13 features.

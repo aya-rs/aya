@@ -40,7 +40,7 @@ use crate::programs::{
 /// use aya::{Ebpf, programs::Lsm, BtfError, Btf};
 ///
 /// let btf = Btf::from_sys_fs()?;
-/// let program: &mut Lsm = bpf.program_mut("lsm_prog").unwrap().try_into()?;
+/// let program: &mut Lsm<'_> = bpf.program_mut("lsm_prog").unwrap().try_into()?;
 /// program.load("security_bprm_exec", &btf)?;
 /// program.attach()?;
 /// # Ok::<(), LsmError>(())
@@ -49,11 +49,11 @@ use crate::programs::{
 /// [1]: https://github.com/torvalds/linux/blob/8d3ae5928/include/linux/lsm_hook_defs.h
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_LSM")]
-pub struct Lsm {
-    pub(crate) data: ProgramData<LsmLink>,
+pub struct Lsm<'a> {
+    pub(crate) data: ProgramData<'a, LsmLink>,
 }
 
-impl Lsm {
+impl Lsm<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Lsm(LsmAttachType::Mac);
 

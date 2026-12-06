@@ -132,7 +132,7 @@ fn btf_source_is_not_called_when_unneeded() {
 }
 
 fn assert_relocation(mut bpf: Ebpf, expected: u64) {
-    let program: &mut UProbe = bpf.program_mut("program").unwrap().try_into().unwrap();
+    let program: &mut UProbe<'_> = bpf.program_mut("program").unwrap().try_into().unwrap();
     program.load().unwrap();
     program
         .attach(

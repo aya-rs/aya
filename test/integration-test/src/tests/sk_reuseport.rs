@@ -165,7 +165,8 @@ fn sk_reuseport_selects_expected_listener(#[case] socket_map: &str, #[case] sele
 
         {
             // Limit the mutable borrow of `ebpf` from `program_mut()` to this block.
-            let prog: &mut SkReuseport = ebpf.program_mut(select_prog).unwrap().try_into().unwrap();
+            let prog: &mut SkReuseport<'_> =
+                ebpf.program_mut(select_prog).unwrap().try_into().unwrap();
             prog.load().unwrap();
             prog.attach(&first).unwrap();
         }
@@ -223,7 +224,8 @@ fn sk_reuseport_clear_index_changes_selection(#[case] socket_map: &str, #[case] 
 
         {
             // Limit the mutable borrow of `ebpf` from `program_mut()` to this block.
-            let prog: &mut SkReuseport = ebpf.program_mut(clear_prog).unwrap().try_into().unwrap();
+            let prog: &mut SkReuseport<'_> =
+                ebpf.program_mut(clear_prog).unwrap().try_into().unwrap();
             prog.load().unwrap();
             prog.attach(&first).unwrap();
         }
@@ -273,7 +275,7 @@ fn sk_reuseport_stays_attached_until_explicit_detach(#[case] select_prog: &str) 
         let mut ebpf = Ebpf::load(crate::SK_REUSEPORT).unwrap();
         let [first, second] = reuseport_listeners();
 
-        let prog: &mut SkReuseport = ebpf.program_mut(select_prog).unwrap().try_into().unwrap();
+        let prog: &mut SkReuseport<'_> = ebpf.program_mut(select_prog).unwrap().try_into().unwrap();
         prog.load().unwrap();
         prog.attach(&first).unwrap();
         drop(ebpf);
@@ -338,7 +340,8 @@ fn sk_reuseport_migrates_to_expected_listener(
             socket_array.set(index as u32, listener, 0).unwrap();
         }
 
-        let prog: &mut SkReuseport = ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
+        let prog: &mut SkReuseport<'_> =
+            ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
         match prog.load() {
             Ok(()) => {}
             Err(ProgramError::LoadError { io_error, .. })
@@ -356,7 +359,7 @@ fn sk_reuseport_migrates_to_expected_listener(
 
         {
             // Limit the mutable borrow of `ebpf` from `program_mut()` to this block.
-            let prog: &mut SkReuseport =
+            let prog: &mut SkReuseport<'_> =
                 ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
             prog.attach(&listener_a).unwrap();
         }

@@ -38,7 +38,7 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
         target_tgid.set(0, &std::process::id(), 0).unwrap();
     }
     let link_id = {
-        let lsm: &mut Lsm = bpf
+        let lsm: &mut Lsm<'_> = bpf
             .program_mut(prog)
             .unwrap_or_else(|| panic!("missing program {prog}"))
             .try_into()
@@ -79,6 +79,6 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
         assert_eq!(stack_id, 0);
     }
 
-    let lsm: &mut Lsm = bpf.program_mut(prog).unwrap().try_into().unwrap();
+    let lsm: &mut Lsm<'_> = bpf.program_mut(prog).unwrap().try_into().unwrap();
     lsm.detach(link_id).unwrap();
 }

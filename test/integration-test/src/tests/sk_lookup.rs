@@ -32,7 +32,7 @@ impl MapKind {
         }
     }
 
-    fn insert_canary(self, bpf: &mut Ebpf, name: &str, canary: &TcpListener) {
+    fn insert_canary(self, bpf: &mut Ebpf<'_>, name: &str, canary: &TcpListener) {
         match self {
             Self::Hash => {
                 let mut m: SockHash<_, u32> = bpf
@@ -91,7 +91,7 @@ fn redirect_sk_lookup(
 
     kind.insert_canary(&mut bpf, map_name, &canary);
 
-    let prog: &mut SkLookup = bpf
+    let prog: &mut SkLookup<'_> = bpf
         .program_mut(prog_name)
         .unwrap_or_else(|| panic!("missing program {prog_name}"))
         .try_into()
@@ -140,7 +140,7 @@ fn redirect_sk_lookup_miss_propagates_enoent(
 
     let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
 
-    let prog: &mut SkLookup = bpf
+    let prog: &mut SkLookup<'_> = bpf
         .program_mut(prog_name)
         .unwrap_or_else(|| panic!("missing program {prog_name}"))
         .try_into()

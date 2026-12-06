@@ -24,7 +24,7 @@ use scopeguard::defer;
 use tokio::io::{Interest, unix::AsyncFd};
 
 struct RingBufTest {
-    bpf: Ebpf,
+    bpf: Ebpf<'static>,
     ring_buf: RingBuf<MapData>,
     regs: Array<MapData, Registers>,
 }
@@ -78,7 +78,7 @@ impl RingBufTest {
     fn new_with_mutators<'loader>(
         variant: RingBufVariant,
         loader_fn: impl FnOnce(&mut EbpfLoader<'loader>),
-        bpf_fn: impl FnOnce(&mut Ebpf),
+        bpf_fn: impl FnOnce(&mut Ebpf<'_>),
     ) -> Self {
         const RING_BUF_BYTE_SIZE: u32 =
             (RING_BUF_MAX_ENTRIES * (size_of::<u64>() + BPF_RINGBUF_HDR_SZ as usize)) as u32;
@@ -95,7 +95,7 @@ impl RingBufTest {
         let ring_buf = RingBuf::try_from(ring_buf).unwrap();
         let regs = bpf.take_map(variant.regs).unwrap();
         let regs = Array::<_, Registers>::try_from(regs).unwrap();
-        let prog: &mut UProbe = bpf.program_mut(variant.prog).unwrap().try_into().unwrap();
+        let prog: &mut UProbe<'_> = bpf.program_mut(variant.prog).unwrap().try_into().unwrap();
         prog.load().unwrap();
         prog.attach(
             ["ring_buf_trigger_ebpf_program"],
@@ -209,7 +209,7 @@ fn ring_buf_mismatch_size<T>(
     let mut bpf = loader.load(crate::RING_BUF).unwrap();
     let ring_buf = bpf.take_map(map).unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
-    let prog: &mut UProbe = bpf.program_mut(prog).unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut(prog).unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach(
         [trigger_symbol],

@@ -25,7 +25,7 @@ fn mismatched_func_info(#[case] bytes: &[u8]) {
 #[test_log::test]
 fn absent_func_info() {
     let mut bpf = Ebpf::load(crate::FUNC_INFO_ABSENT).unwrap();
-    let program: &mut SocketFilter = bpf.program_mut("entry").unwrap().try_into().unwrap();
+    let program: &mut SocketFilter<'_> = bpf.program_mut("entry").unwrap().try_into().unwrap();
     program.load().unwrap();
 }
 
@@ -67,7 +67,7 @@ fn text_64_64_reloc() {
 #[test_log::test]
 fn variables_reloc() {
     let mut bpf = Ebpf::load(crate::VARIABLES_RELOC).unwrap();
-    let prog: &mut Xdp = bpf
+    let prog: &mut Xdp<'_> = bpf
         .program_mut("variables_reloc")
         .unwrap()
         .try_into()
@@ -75,10 +75,10 @@ fn variables_reloc() {
     prog.load().unwrap();
 }
 
-fn load_and_attach(name: &str, bytes: &[u8]) -> Ebpf {
+fn load_and_attach(name: &str, bytes: &'static [u8]) -> Ebpf<'static> {
     let mut bpf = Ebpf::load(bytes).unwrap();
 
-    let prog: &mut UProbe = bpf.program_mut(name).unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut(name).unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     prog.attach(

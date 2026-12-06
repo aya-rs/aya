@@ -28,7 +28,7 @@ fn test_uprobe_cookie() {
         .unwrap();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
-    let prog: &mut UProbe = bpf
+    let prog: &mut UProbe<'_> = bpf
         .program_mut("uprobe_cookie")
         .unwrap()
         .try_into()
@@ -36,7 +36,7 @@ fn test_uprobe_cookie() {
     prog.load().unwrap();
     const PROG_A: &str = "uprobe_cookie_trigger_ebpf_program_a";
     const PROG_B: &str = "uprobe_cookie_trigger_ebpf_program_b";
-    let attach = |prog: &mut UProbe, fn_name: &str, cookie| {
+    let attach = |prog: &mut UProbe<'_>, fn_name: &str, cookie| {
         prog.attach(
             [UProbeAttachPoint {
                 location: fn_name.into(),

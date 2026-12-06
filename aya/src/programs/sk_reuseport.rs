@@ -130,7 +130,7 @@ pub enum SkReuseportError {
 ///
 /// # #[cfg(target_os = "linux")] {
 /// let listener = reuseport_listener(8080)?;
-/// let program: &mut SkReuseport = bpf.program_mut("select_socket").unwrap().try_into()?;
+/// let program: &mut SkReuseport<'_> = bpf.program_mut("select_socket").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach(&listener)?;
 /// # }
@@ -138,12 +138,12 @@ pub enum SkReuseportError {
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SK_REUSEPORT")]
-pub struct SkReuseport {
-    pub(crate) data: ProgramData<FdLink>,
+pub struct SkReuseport<'a> {
+    pub(crate) data: ProgramData<'a, FdLink>,
     pub(crate) attach_type: SkReuseportAttachType,
 }
 
-impl SkReuseport {
+impl SkReuseport<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SkReuseport;
 

@@ -267,7 +267,7 @@ impl Drop for ProbeEvent {
 }
 
 pub(crate) fn attach<P: Probe, T: Link + From<PerfLinkInner>>(
-    program_data: &mut ProgramData<T>,
+    program_data: &mut ProgramData<'_, T>,
     args: ProbeEventArgs<P::AttachTarget<'_>>,
     cookie: Option<u64>,
 ) -> Result<T::Id, ProgramError> {

@@ -31,7 +31,7 @@ fn tc_attach(#[case] attach: TcAttach, #[case] expected_tcx: Option<TcAttachType
 
     let mut ebpf = Ebpf::load(crate::TCX).unwrap();
     let mut seen: Array<_, u32> = ebpf.take_map("SEEN").unwrap().try_into().unwrap();
-    let prog: &mut SchedClassifier = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
     let link = prog.attach(c"lo", attach).unwrap();
     if KernelVersion::current().unwrap() >= KernelVersion::new(6, 6, 0) {
@@ -81,7 +81,7 @@ fn tcx_attach_does_not_fall_back_to_netlink() {
     qdisc_add_clsact(c"lo").unwrap();
 
     let mut ebpf = Ebpf::load(crate::TCX).unwrap();
-    let prog: &mut SchedClassifier = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     if KernelVersion::current().unwrap() >= KernelVersion::new(6, 6, 0) {
@@ -133,7 +133,7 @@ fn tcx_link_order() {
     macro_rules! attach_program_with_link_order_inner {
         ($program_name:ident, $link_order:expr) => {
             let mut ebpf = Ebpf::load(crate::TCX).unwrap();
-            let $program_name: &mut SchedClassifier =
+            let $program_name: &mut SchedClassifier<'_> =
                 ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
             $program_name.load().unwrap();
         };
