@@ -74,9 +74,9 @@ macro_rules! define_linear_ds_host_test {
             };
             for i in iter {
                 $peek_fn(i);
-                assert_eq!(array.get(&PEEK_INDEX, 0).unwrap(), i);
+                assert_eq!(array.get(&PEEK_INDEX, 0).unwrap().unwrap(), i);
                 $pop_fn(i);
-                assert_eq!(array.get(&POP_INDEX, 0).unwrap(), i);
+                assert_eq!(array.get(&POP_INDEX, 0).unwrap().unwrap(), i);
             }
         }
     };

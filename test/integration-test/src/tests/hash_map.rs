@@ -83,7 +83,7 @@ fn hash_basic(
             0,
         )
         .unwrap();
-        let readback = map.get(&0u32, 0).unwrap();
+        let readback = map.get(&0u32, 0).unwrap().unwrap();
         for (cpu, slot) in readback.iter().enumerate() {
             assert_eq!(*slot, expected_per_cpu[cpu], "per-CPU slot {cpu}");
         }
@@ -104,7 +104,7 @@ fn hash_basic(
     trigger_hash_lookup();
 
     let result: Array<_, u64> = bpf.map(result_map).unwrap().try_into().unwrap();
-    let observed = result.get(&0, 0).unwrap();
+    let observed = result.get(&0, 0).unwrap().unwrap();
     if let Some(range) = per_cpu_range {
         assert!(
             range.contains(&observed),

@@ -64,12 +64,12 @@ fn tc_attach(#[case] attach: TcAttach, #[case] expected_tcx: Option<TcAttachType
     };
 
     round_trip();
-    assert_eq!(seen.get(&0, 0).unwrap(), 1);
+    assert_eq!(seen.get(&0, 0).unwrap().unwrap(), 1);
 
     prog.detach(link).unwrap();
     seen.set(0, &0, 0).unwrap();
     round_trip();
-    assert_eq!(seen.get(&0, 0).unwrap(), 0);
+    assert_eq!(seen.get(&0, 0).unwrap().unwrap(), 0);
 }
 
 #[test_log::test]

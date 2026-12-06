@@ -78,20 +78,20 @@ fn test_array(
     for i in seq.clone() {
         // Assert the value returned by user-space API.
         let expected_value = i.pow(2);
-        let value = array.get(&i, 0).unwrap();
+        let value = array.get(&i, 0).unwrap().unwrap();
         assert_eq!(value, expected_value);
         // Assert the value returned by eBPF in-kernel API.
         get(i);
-        let result = result_array.get(&GET_INDEX, 0).unwrap();
+        let result = result_array.get(&GET_INDEX, 0).unwrap().unwrap();
         assert_eq!(result, expected_value);
         get_ptr(i);
-        let result = result_array.get(&GET_PTR_INDEX, 0).unwrap();
+        let result = result_array.get(&GET_PTR_INDEX, 0).unwrap().unwrap();
         assert_eq!(result, expected_value);
     }
     for i in seq {
         let value = i.pow(2);
         get_ptr_mut(i);
-        let result = result_array.get(&GET_PTR_MUT_INDEX, 0).unwrap();
+        let result = result_array.get(&GET_PTR_MUT_INDEX, 0).unwrap().unwrap();
         assert_eq!(result, value);
     }
 }

@@ -36,10 +36,10 @@ fn relocations() {
     trigger_relocations_program();
 
     let m = aya::maps::Array::<_, u64>::try_from(bpf.map("RESULTS").unwrap()).unwrap();
-    assert_eq!(m.get(&0, 0).unwrap(), 1);
-    assert_eq!(m.get(&1, 0).unwrap(), 2);
-    assert_eq!(m.get(&2, 0).unwrap(), 3);
-    assert_eq!(m.get(&3, 0).unwrap(), 5);
+    assert_eq!(m.get(&0, 0).unwrap().unwrap(), 1);
+    assert_eq!(m.get(&1, 0).unwrap().unwrap(), 2);
+    assert_eq!(m.get(&2, 0).unwrap().unwrap(), 3);
+    assert_eq!(m.get(&3, 0).unwrap().unwrap(), 5);
 }
 
 #[test_log::test]
@@ -60,8 +60,8 @@ fn text_64_64_reloc() {
 
     trigger_relocations_program();
 
-    assert_eq!(m.get(&0, 0).unwrap(), 2);
-    assert_eq!(m.get(&1, 0).unwrap(), 3);
+    assert_eq!(m.get(&0, 0).unwrap().unwrap(), 2);
+    assert_eq!(m.get(&1, 0).unwrap().unwrap(), 3);
 }
 
 #[test_log::test]

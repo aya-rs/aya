@@ -48,7 +48,7 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> HashMap<T, K, V> {
     }
 
     /// Returns a copy of the value associated with the key.
-    pub fn get(&self, key: &K, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: &K, flags: u64) -> Result<Option<V>, MapError> {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
@@ -91,7 +91,7 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> IterableMap<K, V> for HashMap<T, K, V> 
         self.inner.borrow()
     }
 
-    fn get(&self, key: &K) -> Result<V, MapError> {
+    fn get(&self, key: &K) -> Result<Option<V>, MapError> {
         Self::get(self, key, 0)
     }
 }
@@ -294,7 +294,7 @@ mod tests {
         });
         let hm = HashMap::<_, u32, u32>::new(&map).unwrap();
 
-        assert_matches!(hm.get(&1, 0), Err(MapError::KeyNotFound));
+        assert_matches!(hm.get(&1, 0), Ok(None));
     }
 
     fn bpf_key<T: Copy>(attr: &bpf_attr) -> Option<T> {

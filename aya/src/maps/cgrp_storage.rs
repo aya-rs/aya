@@ -40,7 +40,7 @@ impl<T: Borrow<MapData>, V: Pod> CgrpStorage<T, V> {
     }
 
     /// Returns the value associated with `cgroup`.
-    pub fn get(&self, cgroup: &impl AsRawFd, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, cgroup: &impl AsRawFd, flags: u64) -> Result<Option<V>, MapError> {
         hash_map::get(self.inner.borrow(), &cgroup.as_raw_fd(), flags)
     }
 }

@@ -64,17 +64,14 @@ impl<T: Borrow<MapData>, K: Pod, V: FromMapData> HashOfMaps<T, K, V> {
     /// Each call opens a **new file descriptor** to the inner map. The caller
     /// owns the returned map and its FD is closed on drop. Avoid calling this
     /// in a tight loop without dropping previous results.
-    pub fn get(&self, key: &K, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: &K, flags: u64) -> Result<Option<V>, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
         let value: Option<u32> =
             bpf_map_lookup_elem(fd, key, flags).map_err(|io_error| SyscallError {
                 call: "bpf_map_lookup_elem",
                 io_error,
             })?;
-        match value {
-            Some(id) => super::map_from_id(id),
-            None => Err(MapError::KeyNotFound),
-        }
+        value.map(super::map_from_id).transpose()
     }
 }
 
@@ -262,7 +259,7 @@ mod tests {
             _ => sys_error(EFAULT),
         });
 
-        assert_matches!(hm.get(&1u32, 0), Err(MapError::KeyNotFound));
+        assert_matches!(hm.get(&1u32, 0), Ok(None));
     }
 
     #[test]

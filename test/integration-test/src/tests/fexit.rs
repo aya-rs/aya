@@ -92,7 +92,7 @@ fn fexit_reads_args_and_return_values_from_prog_test_run_targets(
     // https://github.com/torvalds/linux/blob/5200f5f49/net/bpf/test_run.c#L706-L735
     prog.test_run(()).unwrap();
 
-    let actual = results.get(&index, 0).unwrap();
+    let actual = results.get(&index, 0).unwrap().unwrap();
     assert_eq!(actual.ran, TEST_RAN, "{target} was not called");
     assert_eq!(
         actual.error,

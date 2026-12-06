@@ -33,8 +33,8 @@ use crate::{
 /// const WAKEUPS: u8 = 2;
 ///
 /// let mut hm = PerCpuHashMap::<_, u8, u32>::try_from(bpf.map_mut("PER_CPU_STORAGE").unwrap())?;
-/// let cpu_ids = unsafe { hm.get(&CPU_IDS, 0)? };
-/// let wakeups = unsafe { hm.get(&WAKEUPS, 0)? };
+/// let cpu_ids = unsafe { hm.get(&CPU_IDS, 0)?.unwrap() };
+/// let wakeups = unsafe { hm.get(&WAKEUPS, 0)?.unwrap() };
 /// for (cpu_id, wakeups) in cpu_ids.iter().zip(wakeups.iter()) {
 ///     println!("cpu {} woke up {} times", cpu_id, wakeups);
 /// }
@@ -59,14 +59,14 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> PerCpuHashMap<T, K, V> {
     }
 
     /// Returns a slice of values - one for each CPU - associated with the key.
-    pub fn get(&self, key: &K, flags: u64) -> Result<PerCpuValues<V>, MapError> {
+    pub fn get(&self, key: &K, flags: u64) -> Result<Option<PerCpuValues<V>>, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
-        let values =
-            bpf_map_lookup_elem_per_cpu(fd, key, flags).map_err(|io_error| SyscallError {
+        bpf_map_lookup_elem_per_cpu(fd, key, flags)
+            .map_err(|io_error| SyscallError {
                 call: "bpf_map_lookup_elem",
                 io_error,
-            })?;
-        values.ok_or(MapError::KeyNotFound)
+            })
+            .map_err(Into::into)
     }
 
     /// An iterator visiting all key-value pairs in arbitrary order. The
@@ -144,7 +144,7 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> IterableMap<K, PerCpuValues<V>>
         self.inner.borrow()
     }
 
-    fn get(&self, key: &K) -> Result<PerCpuValues<V>, MapError> {
+    fn get(&self, key: &K) -> Result<Option<PerCpuValues<V>>, MapError> {
         Self::get(self, key, 0)
     }
 }
@@ -198,6 +198,6 @@ mod tests {
 
         override_syscall(|_| sys_error(ENOENT));
 
-        assert_matches!(map.get(&1, 0), Err(MapError::KeyNotFound));
+        assert_matches!(map.get(&1, 0), Ok(None));
     }
 }

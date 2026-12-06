@@ -53,5 +53,5 @@ fn kprobe_triggers() {
 }
 
 fn read_hits(hits: &Array<MapData, u64>) -> u64 {
-    hits.get(&0, 0).unwrap()
+    hits.get(&0, 0).unwrap().unwrap()
 }

@@ -138,15 +138,21 @@ fn ksyms_typed_strong() {
     let output: Array<_, u64> = Array::try_from(bpf.map("strong_output").unwrap()).unwrap();
 
     // Verify BPF program executed
-    let marker = output.get(&output_keys_strong::MARKER, 0).unwrap();
+    let marker = output.get(&output_keys_strong::MARKER, 0).unwrap().unwrap();
     assert_eq!(marker, 0xBEEFCAFE, "BPF program did not execute");
 
     // bpf_this_cpu_ptr: address should be non-zero
-    let typed_addr = output.get(&output_keys_strong::TYPED_ADDR, 0).unwrap();
+    let typed_addr = output
+        .get(&output_keys_strong::TYPED_ADDR, 0)
+        .unwrap()
+        .unwrap();
     assert!(typed_addr != 0, "strong ksym address should be non-zero");
 
     // bpf_this_cpu_ptr: value should be >= 0 (like libbpf)
-    let typed_value = output.get(&output_keys_strong::TYPED_VALUE, 0).unwrap();
+    let typed_value = output
+        .get(&output_keys_strong::TYPED_VALUE, 0)
+        .unwrap()
+        .unwrap();
     let signed_value = typed_value as i32;
     assert!(
         signed_value >= 0,
@@ -156,6 +162,7 @@ fn ksyms_typed_strong() {
     // bpf_per_cpu_ptr: address should be non-zero
     let per_cpu_addr = output
         .get(&output_keys_strong::PER_CPU_PTR_ADDR, 0)
+        .unwrap()
         .unwrap();
     assert!(
         per_cpu_addr != 0,
@@ -165,6 +172,7 @@ fn ksyms_typed_strong() {
     // bpf_per_cpu_ptr: value should be >= 0
     let per_cpu_value = output
         .get(&output_keys_strong::PER_CPU_PTR_VALUE, 0)
+        .unwrap()
         .unwrap();
     let signed_per_cpu = per_cpu_value as i32;
     assert!(
@@ -202,21 +210,21 @@ fn ksyms_typed_weak() {
     let output: Array<_, u64> = Array::try_from(bpf.map("output").unwrap()).unwrap();
 
     // Verify BPF program executed
-    let marker = output.get(&output_keys::TYPED_MARKER, 0).unwrap();
+    let marker = output.get(&output_keys::TYPED_MARKER, 0).unwrap().unwrap();
     assert_eq!(marker, 0xDEADBEEF, "BPF program did not execute");
 
     // Weak typed ksym (nonexistent) should resolve to 0
-    let weak_typed = output.get(&output_keys::WEAK_TYPED, 0).unwrap();
+    let weak_typed = output.get(&output_keys::WEAK_TYPED, 0).unwrap().unwrap();
     assert_eq!(
         weak_typed, 0,
         "weak nonexistent typed ksym should be 0, got {weak_typed}"
     );
 
     // Kfunc resolution - availability depends on kernel config, not just version
-    let kfunc_addr = output.get(&output_keys::KFUNC_ADDR, 0).unwrap();
-    let kfunc_called = output.get(&output_keys::KFUNC_CALLED, 0).unwrap();
-    let kfunc2_addr = output.get(&output_keys::KFUNC2_ADDR, 0).unwrap();
-    let kfunc2_called = output.get(&output_keys::KFUNC2_CALLED, 0).unwrap();
+    let kfunc_addr = output.get(&output_keys::KFUNC_ADDR, 0).unwrap().unwrap();
+    let kfunc_called = output.get(&output_keys::KFUNC_CALLED, 0).unwrap().unwrap();
+    let kfunc2_addr = output.get(&output_keys::KFUNC2_ADDR, 0).unwrap().unwrap();
+    let kfunc2_called = output.get(&output_keys::KFUNC2_CALLED, 0).unwrap().unwrap();
 
     // Consistency: if resolved, must be callable
     if kfunc_addr != 0 {
@@ -265,11 +273,14 @@ fn ksyms_typeless() {
     let output: Array<_, u64> = Array::try_from(bpf.map("output").unwrap()).unwrap();
 
     // Verify BPF program executed
-    let marker = output.get(&output_keys::TYPELESS_MARKER, 0).unwrap();
+    let marker = output
+        .get(&output_keys::TYPELESS_MARKER, 0)
+        .unwrap()
+        .unwrap();
     assert_eq!(marker, 0xCAFEBABE, "BPF program did not execute");
 
     // Typeless ksym: init_task - cross-verify with kallsyms when available
-    let typeless_addr = output.get(&output_keys::TYPELESS_ADDR, 0).unwrap();
+    let typeless_addr = output.get(&output_keys::TYPELESS_ADDR, 0).unwrap().unwrap();
     if typeless_addr != 0
         && let Some(kallsyms_addr) = expected_addr
     {
@@ -280,7 +291,7 @@ fn ksyms_typeless() {
     }
 
     // Weak typeless ksym (nonexistent) should be 0
-    let weak_typeless = output.get(&output_keys::WEAK_TYPELESS, 0).unwrap();
+    let weak_typeless = output.get(&output_keys::WEAK_TYPELESS, 0).unwrap().unwrap();
     assert_eq!(
         weak_typeless, 0,
         "weak nonexistent typeless ksym should be 0, got {weak_typeless:#x}"

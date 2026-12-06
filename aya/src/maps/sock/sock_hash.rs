@@ -79,7 +79,7 @@ impl<T: Borrow<MapData>, K: Pod> SockHash<T, K> {
     }
 
     /// Returns the fd of the socket stored at the given key.
-    pub fn get(&self, key: &K, flags: u64) -> Result<RawFd, MapError> {
+    pub fn get(&self, key: &K, flags: u64) -> Result<Option<RawFd>, MapError> {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
@@ -133,7 +133,7 @@ impl<T: Borrow<MapData>, K: Pod> IterableMap<K, RawFd> for SockHash<T, K> {
         self.inner.borrow()
     }
 
-    fn get(&self, key: &K) -> Result<RawFd, MapError> {
+    fn get(&self, key: &K) -> Result<Option<RawFd>, MapError> {
         Self::get(self, key, 0)
     }
 }

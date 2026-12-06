@@ -37,7 +37,7 @@ impl<T: Borrow<MapData>, V: Pod> InodeStorage<T, V> {
     }
 
     /// Returns the value associated with `inode`.
-    pub fn get(&self, inode: &impl AsRawFd, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, inode: &impl AsRawFd, flags: u64) -> Result<Option<V>, MapError> {
         hash_map::get(self.inner.borrow(), &inode.as_raw_fd(), flags)
     }
 }

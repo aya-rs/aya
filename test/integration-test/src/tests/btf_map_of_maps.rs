@@ -1,7 +1,7 @@
 use assert_matches::assert_matches;
 use aya::{
     Ebpf,
-    maps::{Array, ArrayOfMaps, HashOfMaps, MapData, MapError, RingBuf},
+    maps::{Array, ArrayOfMaps, HashOfMaps, MapData, RingBuf},
     programs::{UProbe, uprobe::UProbeScope},
 };
 use integration_common::btf_map_of_maps::{INNER_MAX_ENTRIES, RING_VALUE};
@@ -37,13 +37,13 @@ impl MapKind {
                 let mut outer: ArrayOfMaps<&mut MapData> =
                     ebpf.map_mut("ARRAY_OF_MAPS").unwrap().try_into().unwrap();
                 outer.unset(key).unwrap();
-                assert_matches!(outer.get(&key, 0), Err(MapError::KeyNotFound));
+                assert_matches!(outer.get(&key, 0), Ok(None));
             }
             Self::Hash => {
                 let mut outer: HashOfMaps<&mut MapData, u32> =
                     ebpf.map_mut("HASH_OF_MAPS").unwrap().try_into().unwrap();
                 outer.remove(&key).unwrap();
-                assert_matches!(outer.get(&key, 0), Err(MapError::KeyNotFound));
+                assert_matches!(outer.get(&key, 0), Ok(None));
             }
         }
     }
@@ -86,7 +86,7 @@ fn load_and_attach(ebpf: &mut Ebpf, name: &str) {
 fn assert_result(ebpf: &Ebpf, index: u32, expected_value: u32) {
     let results: Array<&MapData, integration_common::btf_map_of_maps::TestResult> =
         ebpf.map("RESULTS").unwrap().try_into().unwrap();
-    let result = results.get(&index, 0).unwrap();
+    let result = results.get(&index, 0).unwrap().unwrap();
     assert_eq!(result.value, expected_value);
     assert_eq!(result.ran, 1);
 }
@@ -177,7 +177,7 @@ fn btf_map_of_maps_get_value(
     kind.trigger_get_value();
 
     assert_result(&ebpf, result_index, expected_get);
-    assert_eq!(inner_2.get(&0, 0).unwrap(), expected_mut_write);
+    assert_eq!(inner_2.get(&0, 0).unwrap().unwrap(), expected_mut_write);
 }
 
 /// Inserting an inner map into a `HashOfMaps` does not consume the userspace handle:
@@ -199,11 +199,11 @@ fn btf_hash_of_maps_dynamic() {
         outer.insert(&11u32, &inner_2, 0).unwrap();
     }
 
-    assert_eq!(inner_1.get(&0, 0).unwrap(), 1000);
-    assert_eq!(inner_2.get(&0, 0).unwrap(), 2000);
+    assert_eq!(inner_1.get(&0, 0).unwrap().unwrap(), 1000);
+    assert_eq!(inner_2.get(&0, 0).unwrap().unwrap(), 2000);
 
     inner_1.set(1, &3000u32, 0).unwrap();
-    assert_eq!(inner_1.get(&1, 0).unwrap(), 3000);
+    assert_eq!(inner_1.get(&1, 0).unwrap().unwrap(), 3000);
 }
 
 #[test_log::test]
@@ -222,7 +222,7 @@ fn btf_array_of_ring_bufs() {
 
     let outer: ArrayOfMaps<&MapData, RingBuf<MapData>> =
         ebpf.map("RING_BUFS").unwrap().try_into().unwrap();
-    let mut ring_buf = outer.get(&0, 0).unwrap();
+    let mut ring_buf = outer.get(&0, 0).unwrap().unwrap();
     let item = ring_buf.next().unwrap();
     assert_eq!(
         u64::from_ne_bytes(item.as_ref().try_into().unwrap()),

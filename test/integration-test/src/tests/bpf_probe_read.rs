@@ -89,7 +89,7 @@ fn set_kernel_buffer_element(bpf: &mut Ebpf, bytes: &[u8]) {
 #[track_caller]
 fn result_bytes(bpf: &Ebpf) -> Vec<u8> {
     let m = Array::<_, TestResult>::try_from(bpf.map("RESULT").unwrap()).unwrap();
-    let TestResult { buf, len } = m.get(&0, 0).unwrap();
+    let TestResult { buf, len } = m.get(&0, 0).unwrap().unwrap();
     let len = len.unwrap();
     let len = len.unwrap();
     // assert that the buffer is always null terminated

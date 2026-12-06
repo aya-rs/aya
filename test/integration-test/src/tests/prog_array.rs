@@ -54,7 +54,7 @@ fn tail_call_empty(#[case] result_map: &str, #[case] entry_prog: &str) {
     trigger_tail_call_empty();
 
     assert_eq!(
-        result.get(&RESULT_INDEX, 0).unwrap(),
+        result.get(&RESULT_INDEX, 0).unwrap().unwrap(),
         FAILURE_SENTINEL,
         "tail_call on an empty slot must fall through and let the probe record the sentinel",
     );
@@ -122,12 +122,12 @@ fn tail_call_success(
     trigger_tail_call_success();
 
     assert_eq!(
-        result.get(&SUCCESS_INDEX, 0).unwrap(),
+        result.get(&SUCCESS_INDEX, 0).unwrap().unwrap(),
         SUCCESS_SENTINEL,
         "tail_call into a populated slot must jump to the target program",
     );
     assert_eq!(
-        result.get(&RESULT_INDEX, 0).unwrap(),
+        result.get(&RESULT_INDEX, 0).unwrap().unwrap(),
         0,
         "entry must not reach the failure path after a successful tail_call",
     );

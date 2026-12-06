@@ -5,7 +5,7 @@ use std::{
     os::fd::{AsRawFd, RawFd},
 };
 
-use crate::maps::{MapData, MapError, check_bounds, check_kv_size, hash_map};
+use crate::maps::{MapData, MapError, check_kv_size, hash_map};
 
 /// An array of `AF_XDP` sockets.
 ///
@@ -61,11 +61,9 @@ impl<T: BorrowMut<MapData>> XskMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, socket_fd: impl AsRawFd, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         hash_map::insert(data, &index, &socket_fd.as_raw_fd(), flags)
     }
 
@@ -73,11 +71,9 @@ impl<T: BorrowMut<MapData>> XskMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         hash_map::remove(data, &index)
     }
 }

@@ -2,7 +2,12 @@
 
 use std::ffi::OsStr;
 
-use aya::{EbpfLoader, maps::Array, programs::UProbe};
+use assert_matches::assert_matches;
+use aya::{
+    EbpfLoader,
+    maps::{Array, MapError},
+    programs::UProbe,
+};
 use integration_common::btf_maps::ArrayValue;
 
 #[test_log::test]
@@ -29,7 +34,15 @@ fn aya_can_load_multidimensional_array() {
     let mut array = Array::<_, ArrayValue>::try_from(ebpf.take_map("BTF_ARRAY").unwrap()).unwrap();
     let value = [[1, 2, 3], [4, 5, 6]];
     array.set(0, &value, 0).unwrap();
-    assert_eq!(array.get(&0, 0).unwrap(), value);
+    assert_eq!(array.get(&0, 0).unwrap().unwrap(), value);
+
+    let out_of_bounds = array.len();
+    assert_matches!(array.get(&out_of_bounds, 0), Ok(None));
+    let err = assert_matches!(
+        array.set(out_of_bounds, &value, 0),
+        Err(MapError::SyscallError(err)) => err
+    );
+    assert_eq!(err.io_error.raw_os_error(), Some(libc::E2BIG));
 }
 
 #[test_log::test]

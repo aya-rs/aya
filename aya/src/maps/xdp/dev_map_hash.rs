@@ -63,7 +63,7 @@ impl<T: Borrow<MapData>> DevMapHash<T> {
     /// # Errors
     ///
     /// Returns [`MapError::SyscallError`] if `bpf_map_lookup_elem` fails.
-    pub fn get(&self, key: u32, flags: u64) -> Result<DevMapValue, MapError> {
+    pub fn get(&self, key: u32, flags: u64) -> Result<Option<DevMapValue>, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
 
         let value = if FEATURES.is_supported(Feature::DevMapProgId) {
@@ -87,8 +87,8 @@ impl<T: Borrow<MapData>> DevMapHash<T> {
             .map_err(|io_error| SyscallError {
                 call: "bpf_map_lookup_elem",
                 io_error,
-            })?
-            .ok_or(MapError::KeyNotFound)
+            })
+            .map_err(Into::into)
     }
 
     /// An iterator over the elements of the devmap in arbitrary order.
@@ -168,7 +168,7 @@ impl<T: Borrow<MapData>> IterableMap<u32, DevMapValue> for DevMapHash<T> {
         self.inner.borrow()
     }
 
-    fn get(&self, key: &u32) -> Result<DevMapValue, MapError> {
+    fn get(&self, key: &u32) -> Result<Option<DevMapValue>, MapError> {
         self.get(*key, 0)
     }
 }

@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     Pod,
-    maps::{IterableMap, MapData, MapError, check_bounds, check_kv_size, hash_map},
+    maps::{IterableMap, MapData, MapError, check_kv_size, hash_map},
 };
 
 /// A fixed-size array.
@@ -24,7 +24,7 @@ use crate::{
 ///
 /// let mut array = Array::try_from(bpf.map_mut("ARRAY").unwrap())?;
 /// array.set(1, &42, 0)?;
-/// assert_eq!(array.get(&1, 0)?, 42);
+/// assert_eq!(array.get(&1, 0)?, Some(42));
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[doc(alias = "BPF_MAP_TYPE_ARRAY")]
@@ -55,18 +55,16 @@ impl<T: Borrow<MapData>, V: Pod> Array<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
-    pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError> {
+    /// Returns [`MapError::SyscallError`] if the lookup fails. A missing value returns `Ok(None)`.
+    pub fn get(&self, index: &u32, flags: u64) -> Result<Option<V>, MapError> {
         let data = self.inner.borrow();
-        check_bounds(data, *index)?;
         hash_map::get(data, index, flags)
     }
 
     /// An iterator over the elements of the array. The iterator item type is `Result<V,
     /// MapError>`.
     pub fn iter(&self) -> impl Iterator<Item = Result<V, MapError>> + '_ {
-        (0..self.len()).map(move |i| self.get(&i, 0))
+        (0..self.len()).filter_map(move |i| self.get(&i, 0).transpose())
     }
 }
 
@@ -75,11 +73,9 @@ impl<T: BorrowMut<MapData>, V: Pod> Array<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, value: &V, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         hash_map::insert(data, &index, value, flags)
     }
 }
@@ -89,7 +85,7 @@ impl<T: Borrow<MapData>, V: Pod> IterableMap<u32, V> for Array<T, V> {
         self.inner.borrow()
     }
 
-    fn get(&self, key: &u32) -> Result<V, MapError> {
+    fn get(&self, key: &u32) -> Result<Option<V>, MapError> {
         self.get(key, 0)
     }
 }

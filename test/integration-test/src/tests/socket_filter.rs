@@ -33,7 +33,7 @@ const TEST_PAYLOAD: &[u8] = b"hello-world";
 const RECV_BUF_LEN: usize = TEST_PAYLOAD.len() + 1;
 
 fn read_hits(hits: &Array<MapData, u64>, index: u32) -> u64 {
-    hits.get(&index, 0).unwrap()
+    hits.get(&index, 0).unwrap().unwrap()
 }
 
 fn reuseport_detach_supported() -> bool {

@@ -75,9 +75,9 @@ fn cgroup_storage(#[case] storage_map: &str, #[case] percpu_map: &str, #[case] p
     let key = CgroupStorageKey::new(cgroup_inode_id, BPF_CGROUP_INET4_CONNECT as u32);
 
     let storage = CgroupStorage::<_, u64>::try_from(bpf.map(storage_map).unwrap()).unwrap();
-    assert_eq!(storage.get(key, 0).unwrap(), 1);
+    assert_eq!(storage.get(key, 0).unwrap().unwrap(), 1);
 
     let percpu = PerCpuCgroupStorage::<_, u64>::try_from(bpf.map(percpu_map).unwrap()).unwrap();
-    let percpu = percpu.get(key, 0).unwrap();
+    let percpu = percpu.get(key, 0).unwrap().unwrap();
     assert_eq!(percpu.iter().sum::<u64>(), 1);
 }

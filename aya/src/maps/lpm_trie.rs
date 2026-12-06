@@ -32,14 +32,14 @@ use crate::{
 ///
 /// // LpmTrie matches against the longest (most accurate) key.
 /// let lookup = Key::new(32, u32::from(ipaddr).to_be());
-/// let value = trie.get(&lookup, 0)?;
+/// let value = trie.get(&lookup, 0)?.unwrap();
 /// assert_eq!(value, 1);
 ///
 /// // If we were to insert a key with longer 'prefix_len'
 /// // our trie should match against it.
 /// let longer_key = Key::new(24, u32::from(ipaddr).to_be());
 /// trie.insert(&longer_key, &2, 0)?;
-/// let value = trie.get(&lookup, 0)?;
+/// let value = trie.get(&lookup, 0)?.unwrap();
 /// assert_eq!(value, 2);
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
@@ -115,7 +115,7 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> LpmTrie<T, K, V> {
     }
 
     /// Returns a copy of the value associated with the longest prefix matching key in the [`LpmTrie`].
-    pub fn get(&self, key: &Key<K>, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: &Key<K>, flags: u64) -> Result<Option<V>, MapError> {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
@@ -160,7 +160,7 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> IterableMap<Key<K>, V> for LpmTrie<T, K
         self.inner.borrow()
     }
 
-    fn get(&self, key: &Key<K>) -> Result<V, MapError> {
+    fn get(&self, key: &Key<K>) -> Result<Option<V>, MapError> {
         self.get(key, 0)
     }
 }
@@ -338,6 +338,6 @@ mod tests {
             _ => sys_error(EFAULT),
         });
 
-        assert_matches!(trie.get(&key, 0), Err(MapError::KeyNotFound));
+        assert_matches!(trie.get(&key, 0), Ok(None));
     }
 }

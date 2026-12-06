@@ -178,7 +178,7 @@ fn ring_buf(#[case] n: usize) {
         // Ensure that the data that was read matches what was passed, and the rejected count was set
         // properly.
         assert_eq!(seen, expected);
-        let Registers { dropped, rejected } = regs.get(&0, 0).unwrap();
+        let Registers { dropped, rejected } = regs.get(&0, 0).unwrap().unwrap();
         assert_eq!(dropped, expected_dropped);
         assert_eq!(rejected, expected_rejected);
     }
@@ -368,7 +368,7 @@ async fn ring_buf_async_with_drops() {
             u64::try_from(data.len().saturating_sub(RING_BUF_MAX_ENTRIES - 1)).unwrap();
         let max_seen = u64::try_from(data.iter().filter(|v| *v % 2 == 0).count()).unwrap();
         let max_rejected = u64::try_from(data.len()).unwrap() - max_seen;
-        let Registers { dropped, rejected } = regs.get(&0, 0).unwrap();
+        let Registers { dropped, rejected } = regs.get(&0, 0).unwrap().unwrap();
         let total = u64::try_from(data.len()).unwrap();
         let min_seen = max_seen.saturating_sub(max_dropped);
         let min_rejected = max_rejected.saturating_sub(dropped);
@@ -449,7 +449,7 @@ async fn ring_buf_async_no_drop() {
             assert_matches!(async_fd.get_mut().next(), None);
         }
 
-        let Registers { dropped, rejected } = regs.get(&0, 0).unwrap();
+        let Registers { dropped, rejected } = regs.get(&0, 0).unwrap().unwrap();
         assert_eq!(dropped, 0);
         assert_eq!(
             rejected,
