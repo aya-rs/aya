@@ -21,7 +21,8 @@ fn tc_classid_set() {
     }
 
     let mut bpf = Ebpf::load(crate::TC_CLASSID).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut("set_classid").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> =
+        bpf.program_mut("set_classid").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     // The program never reads the packet, but the kernel refuses to build the

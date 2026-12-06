@@ -44,7 +44,7 @@ fn emit_event(#[case] bpf_obj: &[u8], #[case] events_map: &str, #[case] prog: &s
         perf.set(cpu, buffer).unwrap();
     }
 
-    let uprobe: &mut UProbe = bpf
+    let uprobe: &mut UProbe<'_> = bpf
         .program_mut(prog)
         .unwrap_or_else(|| panic!("missing program {prog}"))
         .try_into()
@@ -109,7 +109,7 @@ fn read_counter() {
         counters.set(index, &event).unwrap();
     }
 
-    let uprobe: &mut UProbe = bpf.program_mut("read_counter").unwrap().try_into().unwrap();
+    let uprobe: &mut UProbe<'_> = bpf.program_mut("read_counter").unwrap().try_into().unwrap();
     uprobe.load().unwrap();
     uprobe
         .attach(

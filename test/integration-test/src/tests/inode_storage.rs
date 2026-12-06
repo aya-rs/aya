@@ -59,7 +59,7 @@ fn inode_storage() {
         target_tgid.set(0, &std::process::id(), 0).unwrap();
     }
     let link_id = {
-        let lsm: &mut Lsm = bpf
+        let lsm: &mut Lsm<'_> = bpf
             .program_mut("inode_storage_test")
             .unwrap()
             .try_into()
@@ -95,7 +95,7 @@ fn inode_storage() {
         storage.remove(&file).unwrap();
         assert_matches!(storage.get(&file, 0), Err(MapError::KeyNotFound));
     }
-    let lsm: &mut Lsm = bpf
+    let lsm: &mut Lsm<'_> = bpf
         .program_mut("inode_storage_test")
         .unwrap()
         .try_into()

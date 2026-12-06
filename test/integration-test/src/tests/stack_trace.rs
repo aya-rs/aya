@@ -32,7 +32,7 @@ fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] pr
         .load(crate::STACK_TRACE)
         .expect("load stack_trace program");
 
-    let uprobe: &mut UProbe = bpf
+    let uprobe: &mut UProbe<'_> = bpf
         .program_mut(prog)
         .unwrap_or_else(|| panic!("missing program {prog}"))
         .try_into()

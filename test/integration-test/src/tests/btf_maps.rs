@@ -18,7 +18,7 @@ fn aya_can_load_multidimensional_array() {
     for name in ["BTF_ARRAY", "BTF_OUTER"] {
         assert!(directory.path().join(name).exists());
     }
-    let program: &mut UProbe = ebpf
+    let program: &mut UProbe<'_> = ebpf
         .program_mut("btf_maps_plain")
         .unwrap()
         .try_into()

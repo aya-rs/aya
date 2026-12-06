@@ -48,18 +48,18 @@ pub enum TracePointError {
 /// # let mut bpf = aya::Ebpf::load(&[])?;
 /// use aya::programs::TracePoint;
 ///
-/// let prog: &mut TracePoint = bpf.program_mut("trace_context_switch").unwrap().try_into()?;
+/// let prog: &mut TracePoint<'_> = bpf.program_mut("trace_context_switch").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach("sched", "sched_switch")?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_TRACEPOINT")]
-pub struct TracePoint {
-    pub(crate) data: ProgramData<TracePointLink>,
+pub struct TracePoint<'a> {
+    pub(crate) data: ProgramData<'a, TracePointLink>,
 }
 
-impl TracePoint {
+impl TracePoint<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::TracePoint;
 

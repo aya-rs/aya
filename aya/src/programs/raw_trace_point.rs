@@ -27,18 +27,18 @@ use crate::programs::{
 /// # let mut bpf = aya::Ebpf::load(&[])?;
 /// use aya::programs::RawTracePoint;
 ///
-/// let program: &mut RawTracePoint = bpf.program_mut("sys_enter").unwrap().try_into()?;
+/// let program: &mut RawTracePoint<'_> = bpf.program_mut("sys_enter").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach("sys_enter")?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_RAW_TRACEPOINT")]
-pub struct RawTracePoint {
-    pub(crate) data: ProgramData<RawTracePointLink>,
+pub struct RawTracePoint<'a> {
+    pub(crate) data: ProgramData<'a, RawTracePointLink>,
 }
 
-impl RawTracePoint {
+impl RawTracePoint<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::RawTracePoint;
 

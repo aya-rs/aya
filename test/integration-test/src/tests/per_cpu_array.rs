@@ -66,7 +66,7 @@ fn per_cpu_array_basic(
         (get_ptr_mut_prog, "trigger_get_ptr_mut"),
         (set_prog, "trigger_set"),
     ] {
-        let prog: &mut UProbe = bpf
+        let prog: &mut UProbe<'_> = bpf
             .program_mut(prog_name)
             .unwrap_or_else(|| panic!("missing program {prog_name}"))
             .try_into()

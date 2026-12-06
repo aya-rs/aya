@@ -131,8 +131,8 @@ fn btf_source_is_not_called_when_unneeded() {
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
 
-fn assert_relocation(mut bpf: Ebpf, expected: u64) {
-    let program: &mut UProbe = bpf.program_mut("program").unwrap().try_into().unwrap();
+fn assert_relocation(mut bpf: Ebpf<'_>, expected: u64) {
+    let program: &mut UProbe<'_> = bpf.program_mut("program").unwrap().try_into().unwrap();
     program.load().unwrap();
     program
         .attach(

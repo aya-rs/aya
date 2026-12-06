@@ -71,7 +71,7 @@ fn log() {
     };
     let mut logger = EbpfLogger::init_with_logger(&mut bpf, &logger).unwrap();
 
-    let prog: &mut UProbe = bpf.program_mut("test_log").unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut("test_log").unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach(
         ["trigger_ebpf_program"],
@@ -263,7 +263,7 @@ fn log_level_only_error_warn() {
     };
     let mut logger = EbpfLogger::init_with_logger(&mut bpf, &logger).unwrap();
 
-    let prog: &mut UProbe = bpf.program_mut("test_log").unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut("test_log").unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach(
         ["trigger_ebpf_program"],
@@ -318,7 +318,7 @@ fn log_level_prevents_verif_fail() {
     };
     let mut logger = EbpfLogger::init_with_logger(&mut bpf, &logger).unwrap();
 
-    let prog: &mut UProbe = bpf
+    let prog: &mut UProbe<'_> = bpf
         .program_mut("test_log_omission")
         .unwrap()
         .try_into()

@@ -46,7 +46,7 @@ use crate::{
 /// # let mut bpf = aya::Ebpf::load(&[])?;
 /// use aya::programs::FlowDissector;
 ///
-/// let program: &mut FlowDissector = bpf.program_mut("filename_lookup").unwrap().try_into()?;
+/// let program: &mut FlowDissector<'_> = bpf.program_mut("filename_lookup").unwrap().try_into()?;
 /// program.load()?;
 ///
 /// let net_ns = std::fs::File::open("/proc/self/ns/net")?;
@@ -60,11 +60,11 @@ use crate::{
 /// [`BPF_FLOW_DISSECTOR_CONTINUE`]: ../../../aya-ebpf/bindings/bpf_ret_code/constant.bpf_flow_dissector_continue
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_FLOW_DISSECTOR")]
-pub struct FlowDissector {
-    pub(crate) data: ProgramData<FlowDissectorLink>,
+pub struct FlowDissector<'a> {
+    pub(crate) data: ProgramData<'a, FlowDissectorLink>,
 }
 
-impl FlowDissector {
+impl FlowDissector<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::FlowDissector;
 
