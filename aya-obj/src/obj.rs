@@ -411,10 +411,11 @@ impl Object {
         let obj = object::read::File::parse(data).map_err(ParseError::ElfError)?;
         let endianness = obj.endianness();
 
-        let license = if let Some(section) = obj.section_by_name("license") {
-            parse_license(Section::try_from(&section)?.data)?
+        let license_section = obj.section_by_name("license");
+        let license = if let Some(section) = &license_section {
+            parse_license(Section::try_from(section)?.data)?
         } else {
-            CString::new("GPL").unwrap()
+            c"GPL"
         };
 
         let kernel_version = if let Some(section) = obj.section_by_name("version") {
@@ -423,7 +424,7 @@ impl Object {
             None
         };
 
-        let mut bpf_obj = Self::new(endianness, license, kernel_version);
+        let mut bpf_obj = Self::new(endianness, license.to_owned(), kernel_version);
 
         if let Some(symbol_table) = obj.symbol_table() {
             for symbol in symbol_table.symbols() {
@@ -917,11 +918,18 @@ pub enum ParseError {
     #[error("BTF error")]
     BtfError(#[from] BtfError),
 
-    #[error("invalid license `{data:?}`: missing NULL terminator")]
-    MissingLicenseNullTerminator { data: Vec<u8> },
+    /// The license section contains an empty C string.
+    #[error("empty license")]
+    EmptyLicense,
 
-    #[error("invalid license `{data:?}`")]
-    InvalidLicense { data: Vec<u8> },
+    /// The license section does not contain a valid C string.
+    #[error("invalid license `{data:?}`: {source}")]
+    InvalidLicense {
+        /// The original license section bytes.
+        data: Vec<u8>,
+        /// The error validating the C string.
+        source: FromBytesWithNulError,
+    },
 
     #[error("invalid kernel version `{data:?}`")]
     InvalidKernelVersion { data: Vec<u8> },
@@ -1095,22 +1103,17 @@ impl<'a> TryFrom<&'a ObjSection<'_, '_>> for Section<'a> {
     }
 }
 
-fn parse_license(data: &[u8]) -> Result<CString, ParseError> {
-    if data.len() < 2 {
-        return Err(ParseError::InvalidLicense {
-            data: data.to_vec(),
-        });
+fn parse_license(data: &[u8]) -> Result<&CStr, ParseError> {
+    let license = CStr::from_bytes_with_nul(data).map_err(|source| ParseError::InvalidLicense {
+        data: data.to_vec(),
+        source,
+    })?;
+    // Aya requires a nonempty string when the ELF declares a license section.
+    // The default GPL license applies only when the section is absent.
+    if license.is_empty() {
+        return Err(ParseError::EmptyLicense);
     }
-    CStr::from_bytes_with_nul(data)
-        .map_err(|err| match err {
-            FromBytesWithNulError::NotNulTerminated => ParseError::MissingLicenseNullTerminator {
-                data: data.to_vec(),
-            },
-            FromBytesWithNulError::InteriorNul { position: _ } => ParseError::InvalidLicense {
-                data: data.to_vec(),
-            },
-        })
-        .map(ToOwned::to_owned)
+    Ok(license)
 }
 
 fn parse_version(data: &[u8], endianness: Endianness) -> Result<Option<u32>, ParseError> {
@@ -1560,16 +1563,28 @@ mod tests {
 
     #[test]
     fn test_parse_license() {
-        assert_matches!(parse_license(b""), Err(ParseError::InvalidLicense { .. }));
+        assert_matches!(parse_license(b"\0"), Err(ParseError::EmptyLicense));
 
-        assert_matches!(parse_license(b"\0"), Err(ParseError::InvalidLicense { .. }));
-
-        assert_matches!(
-            parse_license(b"GPL"),
-            Err(ParseError::MissingLicenseNullTerminator { .. })
+        for malformed in [b"".as_slice(), b"GPL"] {
+            let data = assert_matches!(
+                parse_license(malformed),
+                Err(ParseError::InvalidLicense {
+                    data,
+                    source: FromBytesWithNulError::NotNulTerminated,
+                }) => data
+            );
+            assert_eq!(data, malformed);
+        }
+        let data = assert_matches!(
+            parse_license(b"GP\0L\0"),
+            Err(ParseError::InvalidLicense {
+                data,
+                source: FromBytesWithNulError::InteriorNul { position: 2 },
+            }) => data
         );
+        assert_eq!(data, b"GP\0L\0");
 
-        assert_eq!(parse_license(b"GPL\0").unwrap().to_str().unwrap(), "GPL");
+        assert_eq!(parse_license(b"GPL\0").unwrap(), c"GPL");
     }
 
     #[expect(
