@@ -1688,12 +1688,7 @@ pub fn loaded_links() -> impl Iterator<Item = Result<LinkInfo, LinkError>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        borrow::Cow,
-        ffi::{CStr, CString},
-        rc::Rc,
-        sync::Arc,
-    };
+    use std::{borrow::Cow, ffi::CStr, rc::Rc, sync::Arc};
 
     use assert_matches::assert_matches;
     use rstest::rstest;
@@ -1710,7 +1705,7 @@ mod tests {
     #[rstest]
     #[case(c"lo")]
     #[case(&c"lo")]
-    #[case(CString::new("lo").unwrap())]
+    #[case(c"lo".to_owned())]
     #[case(Box::<CStr>::from(c"lo"))]
     #[case(Rc::<CStr>::from(c"lo"))]
     #[case(Arc::<CStr>::from(c"lo"))]
