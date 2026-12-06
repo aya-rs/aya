@@ -1,6 +1,7 @@
+use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    programs::{Extension, TracePoint, Xdp, XdpMode, tc},
+    programs::{Extension, Program, TracePoint, Xdp, XdpMode, tc},
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
@@ -56,6 +57,23 @@ fn two_progs() {
         .unwrap();
     prog_two.load().unwrap();
     prog_two.attach("sched", "sched_switch").unwrap();
+}
+
+#[test_log::test]
+fn take_program() {
+    let mut bpf = Ebpf::load(crate::TWO_PROGS).unwrap();
+    let mut program = assert_matches!(
+        bpf.take_program("test_tracepoint_one"),
+        Some(Program::TracePoint(program)) => program
+    );
+    assert_matches!(bpf.take_program("test_tracepoint_one"), None);
+    assert_matches!(
+        bpf.program("test_tracepoint_two"),
+        Some(Program::TracePoint(_))
+    );
+    drop(bpf);
+
+    program.load().unwrap();
 }
 
 #[test_log::test]
