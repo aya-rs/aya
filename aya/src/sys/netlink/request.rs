@@ -335,7 +335,7 @@ fn send_without_attrs<B: Pod>(
     ]])
 }
 
-fn message<'a, B: Pod>(
+pub(super) fn message<'a, B: Pod>(
     kind: u16,
     flags: u16,
     family_header: &'a B,
@@ -354,18 +354,18 @@ fn message<'a, B: Pod>(
     (header, family_header)
 }
 
-fn bufs_len(bufs: &[[&[u8]; 3]]) -> usize {
+pub(super) fn bufs_len(bufs: &[[&[u8]; 3]]) -> usize {
     bufs.iter().flatten().map(|buf| buf.len()).sum()
 }
 
-const fn attr(kind: u16, bytes: Option<&[u8]>) -> (Option<nlattr>, &[u8]) {
+pub(super) const fn attr(kind: u16, bytes: Option<&[u8]>) -> (Option<nlattr>, &[u8]) {
     match bytes {
         Some(bytes) => (Some(attr_header(kind, bytes.len())), bytes),
         None => (None, &[]),
     }
 }
 
-fn attr_bufs<'a>((header, bytes): &'a (Option<nlattr>, &[u8])) -> [&'a [u8]; 3] {
+pub(super) fn attr_bufs<'a>((header, bytes): &'a (Option<nlattr>, &[u8])) -> [&'a [u8]; 3] {
     [
         header.as_ref().map_or(&[], bytes_of),
         bytes,
@@ -373,7 +373,7 @@ fn attr_bufs<'a>((header, bytes): &'a (Option<nlattr>, &[u8])) -> [&'a [u8]; 3] 
     ]
 }
 
-const fn attr_header(kind: u16, payload_len: usize) -> nlattr {
+pub(super) const fn attr_header(kind: u16, payload_len: usize) -> nlattr {
     nlattr {
         nla_type: kind,
         // nla_len excludes padding after this attribute's payload.
@@ -381,7 +381,7 @@ const fn attr_header(kind: u16, payload_len: usize) -> nlattr {
     }
 }
 
-fn padding(len: usize) -> &'static [u8] {
+pub(super) fn padding(len: usize) -> &'static [u8] {
     const ZEROES: [u8; NLA_ALIGNTO as usize - 1] = [0; _];
     &ZEROES[..len.next_multiple_of(NLA_ALIGNTO as usize) - len]
 }
