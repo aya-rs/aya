@@ -269,11 +269,15 @@ fn ksyms_typeless() {
     let btf = Btf::from_sys_fs().unwrap();
     let mut bpf = EbpfLoader::new().btf(&btf).load(crate::KSYMS).unwrap();
     seed_output(&mut bpf, "output");
+    let prog = bpf.program("ksyms_typeless").unwrap();
+    assert_eq!(prog.section_name(), Some("tp_btf/sys_enter"));
     let prog: &mut BtfTracePoint = bpf
         .program_mut("ksyms_typeless")
         .unwrap()
         .try_into()
         .unwrap();
+
+    assert_eq!(prog.section_name(), Some("tp_btf/sys_enter"));
 
     if let Err(e) = prog.load(SYS_ENTER, &btf) {
         panic!("failed to load program {SYS_ENTER}: {e:?}");

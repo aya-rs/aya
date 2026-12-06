@@ -564,6 +564,43 @@ impl Program {
         }
     }
 
+    /// Returns the original ELF section name.
+    ///
+    /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
+    pub fn section_name(&self) -> Option<&str> {
+        match self {
+            Self::KProbe(p) => p.section_name(),
+            Self::UProbe(p) => p.section_name(),
+            Self::TracePoint(p) => p.section_name(),
+            Self::SocketFilter(p) => p.section_name(),
+            Self::ReusePortSocketFilter(p) => p.section_name(),
+            Self::Xdp(p) => p.section_name(),
+            Self::SkMsg(p) => p.section_name(),
+            Self::SkSkb(p) => p.section_name(),
+            Self::SockOps(p) => p.section_name(),
+            Self::SchedClassifier(p) => p.section_name(),
+            Self::CgroupSkb(p) => p.section_name(),
+            Self::CgroupSysctl(p) => p.section_name(),
+            Self::CgroupSockopt(p) => p.section_name(),
+            Self::LircMode2(p) => p.section_name(),
+            Self::PerfEvent(p) => p.section_name(),
+            Self::RawTracePoint(p) => p.section_name(),
+            Self::Lsm(p) => p.section_name(),
+            Self::LsmCgroup(p) => p.section_name(),
+            Self::BtfTracePoint(p) => p.section_name(),
+            Self::FEntry(p) => p.section_name(),
+            Self::FExit(p) => p.section_name(),
+            Self::FlowDissector(p) => p.section_name(),
+            Self::Extension(p) => p.section_name(),
+            Self::CgroupSockAddr(p) => p.section_name(),
+            Self::SkLookup(p) => p.section_name(),
+            Self::SkReuseport(p) => p.section_name(),
+            Self::CgroupSock(p) => p.section_name(),
+            Self::CgroupDevice(p) => p.section_name(),
+            Self::Iter(p) => p.section_name(),
+        }
+    }
+
     /// Returns information about a loaded program with the [`ProgramInfo`] structure.
     ///
     /// This information is populated at load time by the kernel and can be used
@@ -692,6 +729,12 @@ impl<T: Link> ProgramData<T> {
             path: None,
             flags: 0,
         }
+    }
+
+    fn section_name(&self) -> Option<&str> {
+        self.obj
+            .as_ref()
+            .map(|(program, _)| program.section_name.as_ref())
     }
 
     pub(crate) fn from_bpf_prog_info(
@@ -929,6 +972,13 @@ macro_rules! impl_program_methods {
                 /// Returns the file descriptor of this Program.
                 pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
                     self.data.fd()
+                }
+
+                /// Returns the original ELF section name.
+                ///
+                /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
+                pub fn section_name(&self) -> Option<&str> {
+                    self.data.section_name()
                 }
 
                 /// Returns metadata information of this program.
