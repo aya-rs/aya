@@ -11,7 +11,7 @@ use aya_ebpf_bindings::helpers::{
 };
 use aya_ebpf_cty::c_long;
 
-use crate::{EbpfContext, bindings::__sk_buff};
+use crate::{EbpfContext, bindings::__sk_buff, check_bounds_signed};
 
 pub struct SkBuff {
     skb: NonNull<__sk_buff>,
@@ -101,6 +101,8 @@ impl SkBuff {
     ///
     /// Starts reading at `offset` and reads at most `dst.len()` or
     /// `self.len() - offset` bytes, depending on which one is smaller.
+    /// Returns zero for an empty destination or an offset at the end of the
+    /// packet. An offset past the end of the packet returns an error.
     ///
     /// # Examples
     ///
@@ -110,6 +112,11 @@ impl SkBuff {
         let len = usize::try_from(self.len()).map_err(|core::num::TryFromIntError { .. }| -1)?;
         let len = len.checked_sub(offset).ok_or(-1)?;
         let len = len.min(dst.len());
+        // The verifier requires a positive length for bpf_skb_load_bytes.
+        // Report an empty read without calling the helper.
+        if !check_bounds_signed(len as i64, 1, dst.len() as i64) {
+            return Ok(0);
+        }
         let len_u32 = u32::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
         let ret = unsafe {
             bpf_skb_load_bytes(

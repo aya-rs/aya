@@ -185,7 +185,8 @@ fn test_socket_filter_test_run() {
         .unwrap();
     prog.load().unwrap();
 
-    let data_in = vec![0u8; PKT_V4_SIZE];
+    let mut data_in = vec![0u8; PKT_V4_SIZE];
+    data_in[PKT_ETH_HDR_SIZE..][..2].copy_from_slice(&[0x12, 0x34]);
     let mut data_out = vec![0u8; PKT_V4_SIZE];
 
     let opts = TestRunOptions {

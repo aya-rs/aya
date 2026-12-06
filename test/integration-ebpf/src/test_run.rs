@@ -30,7 +30,18 @@ const fn test_xdp(_ctx: XdpContext) -> u32 {
 
 #[socket_filter]
 fn test_sock_filter(ctx: SkBuffContext) -> i64 {
-    ctx.len().into()
+    let len = ctx.len() as usize;
+    let mut dst = [0; 2];
+    if !matches!(ctx.load_bytes(0, &mut dst), Ok(2)) || dst != [0x12, 0x34] {
+        return -1;
+    }
+    if !matches!(ctx.load_bytes(len, &mut dst), Ok(0))
+        || !matches!(ctx.load_bytes(0, &mut []), Ok(0))
+        || !matches!(ctx.load_bytes(len + 1, &mut dst), Err(-1))
+    {
+        return -1;
+    }
+    len as i64
 }
 
 #[classifier]
