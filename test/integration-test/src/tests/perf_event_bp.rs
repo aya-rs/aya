@@ -184,6 +184,7 @@ where
         if attached {
             let recorded =
                 lookup.unwrap_or_else(|error| panic!("{config:?} map lookup failed: {error:?}"));
+            let recorded = recorded.unwrap_or_else(|| panic!("{config:?} recorded no address"));
             assert_eq!(
                 recorded, expected_addr,
                 "{config:?} recorded unexpected address"
@@ -191,7 +192,7 @@ where
             // Each scope must record its own hit.
             map.remove(&tgid).unwrap();
         } else {
-            assert_matches!(lookup.unwrap_err(), maps::MapError::KeyNotFound);
+            assert_matches!(lookup, Ok(None));
         }
     }
 }

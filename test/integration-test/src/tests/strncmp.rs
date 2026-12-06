@@ -50,7 +50,7 @@ fn bpf_strncmp() {
 
 fn do_bpf_strncmp(array: &Array<&MapData, TestResult>, s1: &CStr) -> Ordering {
     trigger_bpf_strncmp(s1.as_ptr());
-    let TestResult(ord) = array.get(&0, 0).unwrap();
+    let TestResult(ord) = array.get(&0, 0).unwrap().unwrap();
     ord
 }
 

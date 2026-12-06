@@ -265,8 +265,8 @@ fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
     let n = sock.recv(&mut buf).unwrap();
 
     assert_eq!(&buf[..n], PAYLOAD.as_bytes());
-    assert_eq!(hits.get(&0, 0).unwrap(), 1);
-    assert_eq!(hits.get(&1, 0).unwrap(), 1);
+    assert_eq!(hits.get(&0, 0).unwrap().unwrap(), 1);
+    assert_eq!(hits.get(&1, 0).unwrap().unwrap(), 1);
 }
 
 #[rstest]

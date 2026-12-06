@@ -223,19 +223,6 @@ pub enum MapError {
         stride: usize,
     },
 
-    /// Index is out of bounds
-    #[error("the index is {index} but `max_entries` is {max_entries}")]
-    OutOfBounds {
-        /// Index accessed
-        index: u32,
-        /// Map size
-        max_entries: u32,
-    },
-
-    /// Key not found
-    #[error("key not found")]
-    KeyNotFound,
-
     /// Element not found
     #[error("element not found")]
     ElementNotFound,
@@ -808,15 +795,6 @@ impl_creatable_map!(
     "`byte_size` must be non-zero, a power of two, and a multiple of the system page size."
 );
 
-pub(crate) const fn check_bounds(map: &MapData, index: u32) -> Result<(), MapError> {
-    let max_entries = map.obj.max_entries();
-    if index >= max_entries {
-        Err(MapError::OutOfBounds { index, max_entries })
-    } else {
-        Ok(())
-    }
-}
-
 pub(crate) const fn check_kv_size<K, V>(map: &MapData) -> Result<(), MapError> {
     let size = size_of::<K>();
     let expected = map.obj.key_size() as usize;
@@ -1137,7 +1115,7 @@ pub trait IterableMap<K: Pod, V> {
     fn map(&self) -> &MapData;
 
     /// Get the value for the provided `key`
-    fn get(&self, key: &K) -> Result<V, MapError>;
+    fn get(&self, key: &K) -> Result<Option<V>, MapError>;
 }
 
 /// Iterator returned by `map.keys()`.
@@ -1207,8 +1185,8 @@ impl<K: Pod, V, I: IterableMap<K, V>> Iterator for MapIter<'_, K, V, I> {
         loop {
             match self.keys.next() {
                 Some(Ok(key)) => match self.map.get(&key) {
-                    Ok(value) => return Some(Ok((key, value))),
-                    Err(MapError::KeyNotFound) => {}
+                    Ok(Some(value)) => return Some(Ok((key, value))),
+                    Ok(None) => {}
                     Err(e) => return Some(Err(e)),
                 },
                 Some(Err(e)) => return Some(Err(e)),

@@ -85,15 +85,15 @@ fn inode_storage() {
     // Older kernels allowed these maps without initializing their inode security storage.
     // Check the hook's absence through RAN; even a storage lookup can touch the invalid blob.
     let ran = Array::<_, u32>::try_from(bpf.map("RAN").unwrap()).unwrap();
-    assert_eq!(ran.get(&0, 0).unwrap(), u32::from(active));
+    assert_eq!(ran.get(&0, 0).unwrap().unwrap(), u32::from(active));
     if active {
         let mut storage =
             InodeStorage::<_, u64>::try_from(bpf.map_mut("INODE_STORAGE").unwrap()).unwrap();
-        assert_matches!(storage.get(&file, 0), Ok(value) => {
+        assert_matches!(storage.get(&file, 0), Ok(Some(value)) => {
             assert_eq!(value, SENTINEL);
         });
         storage.remove(&file).unwrap();
-        assert_matches!(storage.get(&file, 0), Err(MapError::KeyNotFound));
+        assert_matches!(storage.get(&file, 0), Ok(None));
     }
     let lsm: &mut Lsm = bpf
         .program_mut("inode_storage_test")

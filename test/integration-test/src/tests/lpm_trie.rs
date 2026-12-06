@@ -48,21 +48,21 @@ fn lpm_trie_basic(#[case] prog_name: &str, #[case] routes_map: &str, #[case] res
 
     let results = Array::<_, TestResult>::try_from(bpf.map(results_map).unwrap()).unwrap();
 
-    let TestResult { ran, value } = results.get(&LPM_MATCH_SLOT, 0).unwrap();
+    let TestResult { ran, value } = results.get(&LPM_MATCH_SLOT, 0).unwrap().unwrap();
     assert!(ran, "LPM-match probe did not run");
     assert_eq!(
         value, 7,
         "longest-prefix-match should return the /24 value, not the /16"
     );
 
-    let TestResult { ran, value } = results.get(&NO_MATCH_SLOT, 0).unwrap();
+    let TestResult { ran, value } = results.get(&NO_MATCH_SLOT, 0).unwrap().unwrap();
     assert!(ran, "no-match probe did not run");
     assert_eq!(
         value, 0,
         "get() should return None for a key outside the trie"
     );
 
-    let TestResult { ran, value } = results.get(&REMOVE_SLOT, 0).unwrap();
+    let TestResult { ran, value } = results.get(&REMOVE_SLOT, 0).unwrap().unwrap();
     assert!(ran, "after-remove probe did not run");
     assert_eq!(
         value, 42,

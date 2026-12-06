@@ -86,7 +86,7 @@ impl<T: Borrow<MapData>, V: Pod> CgroupStorage<T, V> {
     }
 
     /// Returns the value stored for `key`.
-    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<Option<V>, MapError> {
         hash_map::get(self.inner.borrow(), &key.to_kernel(), flags)
     }
 }
@@ -132,7 +132,11 @@ impl<T: Borrow<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
     }
 
     /// Returns a slice of values - one for each CPU - stored for `key`.
-    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<PerCpuValues<V>, MapError> {
+    pub fn get(
+        &self,
+        key: CgroupStorageKey,
+        flags: u64,
+    ) -> Result<Option<PerCpuValues<V>>, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
         let values =
             bpf_map_lookup_elem_per_cpu(fd, &key.to_kernel(), flags).map_err(|io_error| {
@@ -141,7 +145,7 @@ impl<T: Borrow<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
                     io_error,
                 }
             })?;
-        values.ok_or(MapError::KeyNotFound)
+        Ok(values)
     }
 }
 

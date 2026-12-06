@@ -103,7 +103,7 @@ fn test_run_repeat() {
         ctx_size_out,
     } = prog.test_run(opts).unwrap();
 
-    let final_count: u64 = exec_count.get(&0, 0).unwrap();
+    let final_count: u64 = exec_count.get(&0, 0).unwrap().unwrap();
     assert_eq!(return_value, 1, "Expected SK_PASS(1)");
     assert_eq!(final_count, 50);
     assert!(!duration.is_zero());
@@ -285,7 +285,7 @@ fn test_raw_tracepoint_test_run() {
 
     let RawTracePointTestRunResult { return_value } = prog.test_run(opts).unwrap();
 
-    let stored: u64 = last_arg.get(&0, 0).unwrap();
+    let stored: u64 = last_arg.get(&0, 0).unwrap().unwrap();
     assert_eq!(stored, SENTINEL);
     assert_eq!(return_value, 0);
 }

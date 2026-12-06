@@ -51,12 +51,13 @@ fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] pr
     trigger_record_stackid();
 
     let result = Array::<_, TestResult>::try_from(bpf.map(result_map).unwrap()).unwrap();
-    let TestResult { stack_id, ran } = result.get(&0, 0).unwrap();
+    let TestResult { stack_id, ran } = result.get(&0, 0).unwrap().unwrap();
     assert!(ran, "probe {prog} did not run");
 
     let stacks = StackTraceMap::try_from(bpf.map(stacks_map).unwrap()).unwrap();
     let trace = stacks
         .get(&stack_id, 0)
+        .unwrap()
         .expect("stack_id not found in stack trace map");
     let frames = trace.frames();
     assert!(

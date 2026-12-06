@@ -60,7 +60,7 @@ fn loader_reuses_only_compatible_pinned_maps() {
         assert_eq!(data.info().unwrap().id(), original.id());
     });
     let map: HashMap<_, u32, u8> = HashMap::try_from(reopened.map("BAR").unwrap()).unwrap();
-    assert_eq!(map.get(&KEY, 0).unwrap(), VALUE);
+    assert_eq!(map.get(&KEY, 0).unwrap().unwrap(), VALUE);
 
     let incompatible_path = pin_path.with_file_name(format!(
         "test_loader_reuse_incompatible_{:x}",
@@ -137,12 +137,12 @@ fn pin_and_reopen_hashmap() {
     let reopened_map_data = MapData::from_pin(&pin_path).unwrap();
     let mut reopened_map = Map::from_map_data(reopened_map_data).unwrap();
     let mut hash_from_pin: HashMap<_, u32, u8> = HashMap::try_from(&mut reopened_map).unwrap();
-    assert_eq!(hash_from_pin.get(&KEY, 0).unwrap(), INITIAL_VALUE);
+    assert_eq!(hash_from_pin.get(&KEY, 0).unwrap().unwrap(), INITIAL_VALUE);
 
     // Try updating data in the map using the pin to verify both maps point and can mutate the same data.
     hash_from_pin.insert(&KEY, &UPDATED_VALUE, 0).unwrap();
-    assert_eq!(hash_to_pin.get(&KEY, 0).unwrap(), UPDATED_VALUE);
-    assert_eq!(hash_from_pin.get(&KEY, 0).unwrap(), UPDATED_VALUE);
+    assert_eq!(hash_to_pin.get(&KEY, 0).unwrap().unwrap(), UPDATED_VALUE);
+    assert_eq!(hash_from_pin.get(&KEY, 0).unwrap().unwrap(), UPDATED_VALUE);
 }
 
 #[rstest]

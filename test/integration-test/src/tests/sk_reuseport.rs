@@ -64,7 +64,7 @@ fn reuseport_listeners<const N: usize>() -> [TokioTcpListener; N] {
 }
 
 fn read_hits(hits: &Array<MapData, u64>, index: u32) -> u64 {
-    hits.get(&index, 0).unwrap()
+    hits.get(&index, 0).unwrap().unwrap()
 }
 
 async fn wait_for_accept_tokio(listeners: &[&TokioTcpListener]) -> (usize, TokioTcpStream) {

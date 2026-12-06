@@ -159,5 +159,5 @@ fn redirect_sk_lookup_miss_propagates_enoent(
         .expect("missing LAST_ERRNO map")
         .try_into()
         .expect("LAST_ERRNO is not an Array");
-    assert_eq!(last_errno.get(&0, 0).unwrap(), -ENOENT);
+    assert_eq!(last_errno.get(&0, 0).unwrap().unwrap(), -ENOENT);
 }

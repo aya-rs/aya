@@ -6,13 +6,13 @@ use scopeguard::defer;
 
 fn get_sys_enter_event(bpf: &mut Ebpf) -> SysEnterEvent {
     let map: Array<_, SysEnterEvent> = Array::try_from(bpf.map_mut("RESULT").unwrap()).unwrap();
-    map.get(&0, 0).unwrap()
+    map.get(&0, 0).unwrap().unwrap()
 }
 
 fn get_task_rename_event(bpf: &mut Ebpf) -> TaskRenameEvent {
     let map: Array<_, TaskRenameEvent> =
         Array::try_from(bpf.map_mut("TASK_RENAME_RESULT").unwrap()).unwrap();
-    map.get(&0, 0).unwrap()
+    map.get(&0, 0).unwrap().unwrap()
 }
 
 #[test_log::test]

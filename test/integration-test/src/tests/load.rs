@@ -99,7 +99,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
 
     let mut bpf = loader.load(crate::MULTIMAP).unwrap();
     let map_pin_by_name: Array<_, u64> = bpf.map(pinned_name).unwrap().try_into().unwrap();
-    assert_eq!(map_pin_by_name.get(&0, 0).unwrap(), 1);
+    assert_eq!(map_pin_by_name.get(&0, 0).unwrap().unwrap(), 1);
     remove_file(&map_pin_by_name_path).unwrap();
 
     // Pin and unpin through the untyped map API before using typed arrays.
@@ -124,7 +124,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
 
     for (name, expected) in map_names.into_iter().zip([24, 42, 44]) {
         let map: Array<_, u64> = bpf.map(name).unwrap().try_into().unwrap();
-        assert_eq!(map.get(&0, 0).unwrap(), expected, "{name}");
+        assert_eq!(map.get(&0, 0).unwrap().unwrap(), expected, "{name}");
         let path = directory.path().join(name);
         map.pin(&path).unwrap();
         assert!(path.exists());

@@ -149,7 +149,7 @@ fn assert_relocation(mut bpf: Ebpf, expected: u64) {
 
     trigger_btf_relocations_program();
 
-    assert_eq!(output_map.get(&key, 0).unwrap(), expected)
+    assert_eq!(output_map.get(&key, 0).unwrap().unwrap(), expected)
 }
 
 #[unsafe(no_mangle)]

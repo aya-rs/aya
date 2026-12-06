@@ -3,7 +3,7 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use assert_matches::assert_matches;
 use aya::{
     EbpfLoader,
-    maps::{MapError, SkStorage},
+    maps::SkStorage,
     programs::{CgroupAttachMode, CgroupSockAddr},
     test_helpers::{Cgroup, NetNsGuard},
 };
@@ -46,18 +46,18 @@ fn sk_storage_connect() {
 
     {
         let client4 = TcpStream::connect(addr4).unwrap();
-        assert_matches!(storage.get(&client4, 0), Ok(value4) => {
+        assert_matches!(storage.get(&client4, 0), Ok(Some(value4)) => {
             assert_eq!(value4, expected_value(&addr4));
         });
         storage.remove(&client4).unwrap();
-        assert_matches!(storage.get(&client4, 0), Err(MapError::KeyNotFound));
+        assert_matches!(storage.get(&client4, 0), Ok(None));
 
         let client6 = TcpStream::connect(addr6).unwrap();
-        assert_matches!(storage.get(&client6, 0), Ok(value6) => {
+        assert_matches!(storage.get(&client6, 0), Ok(Some(value6)) => {
             assert_eq!(value6, expected_value(&addr6));
         });
         storage.remove(&client6).unwrap();
-        assert_matches!(storage.get(&client6, 0), Err(MapError::KeyNotFound));
+        assert_matches!(storage.get(&client6, 0), Ok(None));
     }
 
     // Detach.
@@ -65,10 +65,10 @@ fn sk_storage_connect() {
 
     {
         let client4 = TcpStream::connect(addr4).unwrap();
-        assert_matches!(storage.get(&client4, 0), Err(MapError::KeyNotFound));
+        assert_matches!(storage.get(&client4, 0), Ok(None));
 
         let client6 = TcpStream::connect(addr6).unwrap();
-        assert_matches!(storage.get(&client6, 0), Err(MapError::KeyNotFound));
+        assert_matches!(storage.get(&client6, 0), Ok(None));
     }
 }
 

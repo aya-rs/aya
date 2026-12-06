@@ -37,7 +37,7 @@ impl<T: Borrow<MapData>, V: Pod> SkStorage<T, V> {
     }
 
     /// Returns the value associated with `socket`.
-    pub fn get(&self, socket: &impl AsRawFd, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, socket: &impl AsRawFd, flags: u64) -> Result<Option<V>, MapError> {
         hash_map::get(self.inner.borrow(), &socket.as_raw_fd(), flags)
     }
 }

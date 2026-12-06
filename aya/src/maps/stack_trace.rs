@@ -47,7 +47,7 @@ use crate::{
 ///
 /// // NOTE: you typically send stack_ids from eBPF to user space using other maps
 /// let stack_id = 1234;
-/// let mut stack_trace = stack_traces.get(&stack_id, 0)?;
+/// let mut stack_trace = stack_traces.get(&stack_id, 0)?.unwrap();
 ///
 /// // here we resolve symbol names using kernel symbols. If this was a user space stack (for
 /// // example captured from a uprobe), you'd have to load the symbols using some other mechanism
@@ -125,18 +125,19 @@ impl<T: Borrow<MapData>> StackTraceMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::KeyNotFound`] if there is no stack trace with the
-    /// given `stack_id`, or [`MapError::SyscallError`] if `bpf_map_lookup_elem` fails.
-    pub fn get(&self, stack_id: &u32, flags: u64) -> Result<StackTrace, MapError> {
+    /// Returns [`MapError::SyscallError`] if the lookup fails. A missing trace returns `Ok(None)`.
+    pub fn get(&self, stack_id: &u32, flags: u64) -> Result<Option<StackTrace>, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
 
         let mut frames: Vec<StackEntry> = vec![0; self.max_stack_depth];
-        bpf_map_lookup_elem_ptr(fd, Some(stack_id), frames.as_mut_ptr(), flags)
+        let found = bpf_map_lookup_elem_ptr(fd, Some(stack_id), frames.as_mut_ptr(), flags)
             .map_err(|io_error| SyscallError {
                 call: "bpf_map_lookup_elem",
                 io_error,
-            })?
-            .ok_or(MapError::KeyNotFound)?;
+            })?;
+        if found.is_none() {
+            return Ok(None);
+        }
 
         let frames = frames
             .into_iter()
@@ -144,10 +145,10 @@ impl<T: Borrow<MapData>> StackTraceMap<T> {
             .map(|ip| StackFrame { ip })
             .collect::<Vec<_>>();
 
-        Ok(StackTrace {
+        Ok(Some(StackTrace {
             id: *stack_id,
             frames,
-        })
+        }))
     }
 
     /// An iterator visiting all (`stack_id`, `stack_trace`) pairs in arbitrary order. The
@@ -168,7 +169,7 @@ impl<T: Borrow<MapData>> IterableMap<u32, StackTrace> for StackTraceMap<T> {
         self.inner.borrow()
     }
 
-    fn get(&self, key: &u32) -> Result<StackTrace, MapError> {
+    fn get(&self, key: &u32) -> Result<Option<StackTrace>, MapError> {
         self.get(key, 0)
     }
 }

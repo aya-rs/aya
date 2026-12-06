@@ -90,20 +90,20 @@ fn per_cpu_array_basic(
     array.set(INDEX, initial, 0).unwrap();
 
     trigger_get(INDEX);
-    assert_eq!(result.get(&GET_INDEX, 0).unwrap(), VALUE);
+    assert_eq!(result.get(&GET_INDEX, 0).unwrap().unwrap(), VALUE);
 
     trigger_get_ptr(INDEX);
-    assert_eq!(result.get(&GET_PTR_INDEX, 0).unwrap(), VALUE);
+    assert_eq!(result.get(&GET_PTR_INDEX, 0).unwrap().unwrap(), VALUE);
 
     trigger_get_ptr_mut(INDEX);
-    assert_eq!(result.get(&GET_PTR_MUT_INDEX, 0).unwrap(), VALUE);
+    assert_eq!(result.get(&GET_PTR_MUT_INDEX, 0).unwrap().unwrap(), VALUE);
 
     const NEW_VALUE: u32 = 0x1234;
     trigger_set(INDEX, NEW_VALUE);
 
     // The probe mutates only the executing CPU's slot; every other slot
     // must still hold the uniform value written from user space.
-    let after = array.get(&INDEX, 0).unwrap();
+    let after = array.get(&INDEX, 0).unwrap().unwrap();
     let mut new_count = 0usize;
     for slot in after.iter() {
         match *slot {

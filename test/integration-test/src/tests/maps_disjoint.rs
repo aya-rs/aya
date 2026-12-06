@@ -38,6 +38,6 @@ fn test_maps_disjoint() {
 
     trigger_ebpf_program_maps_disjoint();
 
-    assert_eq!(foo.get(&0, 0).unwrap(), 6);
-    assert_eq!(bar.get(&0, 0).unwrap(), 11);
+    assert_eq!(foo.get(&0, 0).unwrap().unwrap(), 6);
+    assert_eq!(bar.get(&0, 0).unwrap().unwrap(), 11);
 }

@@ -83,13 +83,13 @@ fn bloom_filter_basic(
     const USER_ABSENT: u32 = 7_777_777;
 
     trigger_bloom_insert(INSERT_INDEX, PRESENT);
-    assert_eq!(array.get(&INSERT_INDEX, 0).unwrap(), 0);
+    assert_eq!(array.get(&INSERT_INDEX, 0).unwrap().unwrap(), 0);
 
     trigger_bloom_contains(CONTAINS_PRESENT_INDEX, PRESENT);
-    assert_eq!(array.get(&CONTAINS_PRESENT_INDEX, 0).unwrap(), 0);
+    assert_eq!(array.get(&CONTAINS_PRESENT_INDEX, 0).unwrap().unwrap(), 0);
 
     trigger_bloom_contains(CONTAINS_ABSENT_INDEX, ABSENT);
-    let absent_status = array.get(&CONTAINS_ABSENT_INDEX, 0).unwrap();
+    let absent_status = array.get(&CONTAINS_ABSENT_INDEX, 0).unwrap().unwrap();
     // Bloom filters can yield false positives; treat both a miss (-ENOENT) and a hit (0) as valid.
     assert!(
         absent_status == -libc::ENOENT || absent_status == 0,
@@ -111,5 +111,5 @@ fn bloom_filter_basic(
     filter.contains(&USER_PRESENT, 0).unwrap();
 
     trigger_bloom_contains(CONTAINS_PRESENT_INDEX, USER_PRESENT);
-    assert_eq!(array.get(&CONTAINS_PRESENT_INDEX, 0).unwrap(), 0);
+    assert_eq!(array.get(&CONTAINS_PRESENT_INDEX, 0).unwrap().unwrap(), 0);
 }

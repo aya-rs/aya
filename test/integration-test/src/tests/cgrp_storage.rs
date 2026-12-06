@@ -1,7 +1,7 @@
 use assert_matches::assert_matches;
 use aya::{
     Btf, Ebpf,
-    maps::{CgrpStorage, MapError, MapType},
+    maps::{CgrpStorage, MapType},
     programs::{BtfTracePoint, ProgramType},
     sys::{is_map_supported, is_program_supported},
     test_helpers::Cgroup,
@@ -39,9 +39,9 @@ fn cgrp_storage() {
 
     let mut storage =
         CgrpStorage::<_, u64>::try_from(bpf.map_mut("CGRP_STORAGE").unwrap()).unwrap();
-    assert_matches!(storage.get(&cgroup_fd, 0), Ok(value) => {
+    assert_matches!(storage.get(&cgroup_fd, 0), Ok(Some(value)) => {
         assert_eq!(value, SENTINEL);
     });
     storage.remove(&cgroup_fd).unwrap();
-    assert_matches!(storage.get(&cgroup_fd, 0), Err(MapError::KeyNotFound));
+    assert_matches!(storage.get(&cgroup_fd, 0), Ok(None));
 }
