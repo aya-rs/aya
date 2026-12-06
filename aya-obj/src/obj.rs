@@ -412,9 +412,9 @@ impl Object {
         let endianness = obj.endianness();
 
         let license = if let Some(section) = obj.section_by_name("license") {
-            parse_license(Section::try_from(&section)?.data)?
+            parse_license(Section::try_from(&section)?.data)?.to_owned()
         } else {
-            CString::new("GPL").unwrap()
+            c"GPL".to_owned()
         };
 
         let kernel_version = if let Some(section) = obj.section_by_name("version") {
@@ -1095,22 +1095,20 @@ impl<'a> TryFrom<&'a ObjSection<'_, '_>> for Section<'a> {
     }
 }
 
-fn parse_license(data: &[u8]) -> Result<CString, ParseError> {
+fn parse_license(data: &[u8]) -> Result<&CStr, ParseError> {
     if data.len() < 2 {
         return Err(ParseError::InvalidLicense {
             data: data.to_vec(),
         });
     }
-    CStr::from_bytes_with_nul(data)
-        .map_err(|err| match err {
-            FromBytesWithNulError::NotNulTerminated => ParseError::MissingLicenseNullTerminator {
-                data: data.to_vec(),
-            },
-            FromBytesWithNulError::InteriorNul { position: _ } => ParseError::InvalidLicense {
-                data: data.to_vec(),
-            },
-        })
-        .map(ToOwned::to_owned)
+    CStr::from_bytes_with_nul(data).map_err(|err| match err {
+        FromBytesWithNulError::NotNulTerminated => ParseError::MissingLicenseNullTerminator {
+            data: data.to_vec(),
+        },
+        FromBytesWithNulError::InteriorNul { position: _ } => ParseError::InvalidLicense {
+            data: data.to_vec(),
+        },
+    })
 }
 
 fn parse_version(data: &[u8], endianness: Endianness) -> Result<Option<u32>, ParseError> {
@@ -1569,7 +1567,7 @@ mod tests {
             Err(ParseError::MissingLicenseNullTerminator { .. })
         );
 
-        assert_eq!(parse_license(b"GPL\0").unwrap().to_str().unwrap(), "GPL");
+        assert_eq!(parse_license(b"GPL\0").unwrap(), c"GPL");
     }
 
     #[expect(
