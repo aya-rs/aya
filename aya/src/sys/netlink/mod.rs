@@ -31,6 +31,9 @@ mod request;
 #[cfg(any(doctest, rust_analyzer))]
 mod request_tests;
 
+#[cfg(feature = "test-helpers")]
+pub(crate) use request::veth::{assign as netlink_assign_veth, create as netlink_create_veth};
+
 const NLMSG_HDR_LEN: usize = size_of::<nlmsghdr>();
 const NLMSG_HDR_ALIGN_LEN: usize = NLMSG_HDR_LEN.next_multiple_of(NLA_ALIGNTO as usize);
 const NLA_HDR_LEN: usize = size_of::<nlattr>();
@@ -324,9 +327,7 @@ pub(crate) fn netlink_find_filter_with_name(
 }
 
 #[cfg(feature = "test-helpers")]
-pub(crate) fn netlink_set_link_up(if_index: i32) -> Result<(), NetlinkError> {
-    let sock = NetlinkSocket::open()?;
-
+pub(crate) fn netlink_set_link_up(sock: &NetlinkSocket, if_index: i32) -> Result<(), NetlinkError> {
     request::Link::new(ifinfomsg {
         ifi_family: AF_UNSPEC as u8,
         __ifi_pad: 0,
@@ -335,7 +336,7 @@ pub(crate) fn netlink_set_link_up(if_index: i32) -> Result<(), NetlinkError> {
         ifi_flags: libc::IFF_UP as u32,
         ifi_change: libc::IFF_UP as u32,
     })
-    .send(&sock, (NLM_F_REQUEST | NLM_F_ACK) as u16)?;
+    .send(sock, (NLM_F_REQUEST | NLM_F_ACK) as u16)?;
     for msg in sock.recv() {
         msg?;
     }
