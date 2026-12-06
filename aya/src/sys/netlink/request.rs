@@ -385,3 +385,200 @@ fn padding(len: usize) -> &'static [u8] {
     const ZEROES: [u8; NLA_ALIGNTO as usize - 1] = [0; _];
     &ZEROES[..len.next_multiple_of(NLA_ALIGNTO as usize) - len]
 }
+
+#[cfg(feature = "test-helpers")]
+pub(super) mod veth {
+    use std::{
+        ffi::CStr,
+        net::Ipv4Addr,
+        os::fd::{AsRawFd as _, BorrowedFd},
+    };
+
+    use libc::{
+        AF_INET, AF_UNSPEC, IFA_ADDRESS, IFA_LOCAL, IFLA_ADDRESS, IFLA_IFNAME, IFLA_INFO_DATA,
+        IFLA_INFO_KIND, IFLA_LINKINFO, IFLA_NET_NS_FD, NDA_DST, NDA_LLADDR, NLM_F_ACK,
+        NLM_F_CREATE, NLM_F_EXCL, NLM_F_REQUEST, NUD_PERMANENT,
+    };
+
+    use super::{
+        NLA_F_NESTED, NetlinkErrorInternal, NetlinkSocket, Pod, attr, attr_bufs, attr_header,
+        bufs_len, bytes_of, ifinfomsg, message, nlattr, padding,
+    };
+
+    const CREATE_FLAGS: u16 = (NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL) as u16;
+    // linux/veth.h
+    const VETH_INFO_PEER: u16 = 1;
+
+    /// The fixed header of an RTM_NEWADDR request (linux/if_addr.h).
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Address {
+        family: u8,
+        prefix_len: u8,
+        flags: u8,
+        scope: u8,
+        if_index: u32,
+    }
+
+    // SAFETY: the fields cover the complete wire header, with no implicit padding.
+    unsafe impl Pod for Address {}
+
+    /// The fixed header of an RTM_NEWNEIGH request (linux/neighbour.h).
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Neighbor {
+        family: u8,
+        pad1: u8,
+        pad2: u16,
+        if_index: i32,
+        state: u16,
+        flags: u8,
+        kind: u8,
+    }
+
+    // SAFETY: the fields cover the complete wire header, with no implicit padding.
+    unsafe impl Pod for Neighbor {}
+
+    pub(crate) fn create(
+        name: &CStr,
+        mac: &[u8; 6],
+        peer: &CStr,
+        peer_mac: &[u8; 6],
+        peer_ns: BorrowedFd<'_>,
+    ) -> Result<(), NetlinkErrorInternal> {
+        let sock = NetlinkSocket::open()?;
+        let link = ifinfomsg {
+            ifi_family: AF_UNSPEC as u8,
+            __ifi_pad: 0,
+            ifi_type: 0,
+            ifi_index: 0,
+            ifi_flags: 0,
+            ifi_change: 0,
+        };
+        let peer_ns = peer_ns.as_raw_fd();
+        let peer_attrs = [
+            attr(IFLA_IFNAME, Some(peer.to_bytes_with_nul())),
+            attr(IFLA_ADDRESS, Some(peer_mac)),
+            attr(IFLA_NET_NS_FD, Some(bytes_of(&peer_ns))),
+        ];
+        let peer_attrs = peer_attrs.each_ref().map(attr_bufs);
+        let peer_header = attr_header(
+            VETH_INFO_PEER | NLA_F_NESTED as u16,
+            size_of::<ifinfomsg>() + bufs_len(&peer_attrs),
+        );
+        let info_data = attr_header(
+            IFLA_INFO_DATA | NLA_F_NESTED as u16,
+            usize::from(peer_header.nla_len),
+        );
+        let kind = attr(IFLA_INFO_KIND, Some(c"veth".to_bytes_with_nul()));
+        let kind = attr_bufs(&kind);
+        let link_info = attr_header(
+            IFLA_LINKINFO | NLA_F_NESTED as u16,
+            bufs_len(&[kind]) + usize::from(info_data.nla_len),
+        );
+        let name = attr(IFLA_IFNAME, Some(name.to_bytes_with_nul()));
+        let mac = attr(IFLA_ADDRESS, Some(mac));
+        let [peer_name, peer_mac, peer_ns] = peer_attrs;
+        let attrs = [
+            attr_bufs(&name),
+            attr_bufs(&mac),
+            [bytes_of(&link_info), &[], &[]],
+            kind,
+            [bytes_of(&info_data), &[], &[]],
+            [bytes_of(&peer_header), bytes_of(&link), &[]],
+            peer_name,
+            peer_mac,
+            peer_ns,
+        ];
+        let (header, family) = message(libc::RTM_NEWLINK, CREATE_FLAGS, &link, &attrs);
+        let [
+            name,
+            mac,
+            link_info,
+            kind,
+            info_data,
+            peer,
+            peer_name,
+            peer_mac,
+            peer_ns,
+        ] = attrs;
+        sock.send([
+            [bytes_of(&header), family, padding(family.len())],
+            name,
+            mac,
+            link_info,
+            kind,
+            info_data,
+            peer,
+            peer_name,
+            peer_mac,
+            peer_ns,
+        ])?;
+        for reply in sock.recv() {
+            reply?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn assign(
+        if_index: u32,
+        local: Ipv4Addr,
+        peer: Ipv4Addr,
+        peer_mac: &[u8; 6],
+    ) -> Result<(), NetlinkErrorInternal> {
+        let sock = NetlinkSocket::open()?;
+        let local = local.octets();
+        let address = Address {
+            family: AF_INET as u8,
+            prefix_len: 24,
+            flags: 0,
+            scope: 0,
+            if_index,
+        };
+        send_pair(
+            &sock,
+            libc::RTM_NEWADDR,
+            &address,
+            [
+                attr(IFA_LOCAL, Some(&local)),
+                attr(IFA_ADDRESS, Some(&local)),
+            ],
+        )?;
+        let dest = peer.octets();
+        let neighbor = Neighbor {
+            family: AF_INET as u8,
+            pad1: 0,
+            pad2: 0,
+            if_index: if_index as i32,
+            state: NUD_PERMANENT,
+            flags: 0,
+            kind: 0,
+        };
+        send_pair(
+            &sock,
+            libc::RTM_NEWNEIGH,
+            &neighbor,
+            [attr(NDA_DST, Some(&dest)), attr(NDA_LLADDR, Some(peer_mac))],
+        )
+    }
+
+    fn send_pair(
+        sock: &NetlinkSocket,
+        kind: u16,
+        family: &impl Pod,
+        attrs: [(Option<nlattr>, &[u8]); 2],
+    ) -> Result<(), NetlinkErrorInternal> {
+        let attrs = attrs.each_ref().map(attr_bufs);
+        let (header, family) = message(kind, CREATE_FLAGS, family, &attrs);
+        let [first, second] = attrs;
+        sock.send([
+            [bytes_of(&header), family, padding(family.len())],
+            first,
+            second,
+        ])?;
+        for reply in sock.recv() {
+            reply?;
+        }
+        Ok(())
+    }
+}

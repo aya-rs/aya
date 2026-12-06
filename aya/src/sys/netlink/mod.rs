@@ -812,3 +812,6 @@ mod tests {
         assert!(iter.next().is_none());
     }
 }
+
+#[cfg(feature = "test-helpers")]
+pub(crate) use request::veth::{assign as netlink_assign_veth, create as netlink_create_veth};
