@@ -89,7 +89,6 @@ use aya_obj::{
     generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_info, bpf_prog_type},
     programs::XdpAttachType,
 };
-use info::impl_info;
 pub use info::{LsmAttachType, ProgramInfo, ProgramType, loaded_programs};
 use libc::ENOSPC;
 use tc::SchedClassifierLink;
@@ -884,10 +883,42 @@ pub(crate) fn query(
     }
 }
 
-macro_rules! impl_program_unload {
+macro_rules! impl_program_methods {
     ($($struct_name:ident),+ $(,)?) => {
         $(
             impl $struct_name {
+                /// Returns the file descriptor of this Program.
+                pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
+                    self.data.fd()
+                }
+
+                /// Returns metadata information of this program.
+                ///
+                /// Uses kernel v4.13 features.
+                pub fn info(&self) -> Result<ProgramInfo, ProgramError> {
+                    let ProgramFd(fd) = self.fd()?;
+                    ProgramInfo::new_from_fd(fd.as_fd())
+                }
+
+                /// Pins the program to a BPF filesystem.
+                ///
+                /// When a BPF object is pinned to a BPF filesystem it will remain loaded after
+                /// Aya has unloaded the program.
+                /// To remove the program, the file on the BPF filesystem must be removed.
+                /// Any directories in the the path provided should have been created by the caller.
+                pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
+                    self.data.path = Some(path.as_ref().to_path_buf());
+                    pin_program(&self.data, path)
+                }
+
+                /// Removes the pinned link from the filesystem.
+                pub fn unpin(&mut self) -> Result<(), io::Error> {
+                    if let Some(path) = self.data.path.take() {
+                        std::fs::remove_file(path)?;
+                    }
+                    Ok(())
+                }
+
                 /// Unloads the program from the kernel.
                 ///
                 /// Tracked links will be detached before unloading the program.
@@ -908,52 +939,7 @@ macro_rules! impl_program_unload {
     }
 }
 
-impl_program_unload!(
-    KProbe,
-    UProbe,
-    TracePoint,
-    SocketFilter,
-    ReusePortSocketFilter,
-    Xdp,
-    SkMsg,
-    SkSkb,
-    SchedClassifier,
-    CgroupSkb,
-    CgroupSysctl,
-    CgroupSockopt,
-    LircMode2,
-    PerfEvent,
-    Lsm,
-    LsmCgroup,
-    RawTracePoint,
-    BtfTracePoint,
-    FEntry,
-    FExit,
-    FlowDissector,
-    Extension,
-    CgroupSockAddr,
-    SkLookup,
-    SkReuseport,
-    SockOps,
-    CgroupSock,
-    CgroupDevice,
-    Iter,
-);
-
-macro_rules! impl_fd {
-    ($($struct_name:ident),+ $(,)?) => {
-        $(
-            impl $struct_name {
-                /// Returns the file descriptor of this Program.
-                pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
-                    self.data.fd()
-                }
-            }
-        )+
-    }
-}
-
-impl_fd!(
+impl_program_methods!(
     KProbe,
     UProbe,
     TracePoint,
@@ -1281,65 +1267,6 @@ macro_rules! impl_multiproglink_fd {
 
 impl_multiproglink_fd!(SchedClassifierLink);
 
-macro_rules! impl_program_pin{
-    ($($struct_name:ident),+ $(,)?) => {
-        $(
-            impl $struct_name {
-                /// Pins the program to a BPF filesystem.
-                ///
-                /// When a BPF object is pinned to a BPF filesystem it will remain loaded after
-                /// Aya has unloaded the program.
-                /// To remove the program, the file on the BPF filesystem must be removed.
-                /// Any directories in the the path provided should have been created by the caller.
-                pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
-                    self.data.path = Some(path.as_ref().to_path_buf());
-                    pin_program(&self.data, path)
-                }
-
-                /// Removes the pinned link from the filesystem.
-                pub fn unpin(&mut self) -> Result<(), io::Error> {
-                    if let Some(path) = self.data.path.take() {
-                        std::fs::remove_file(path)?;
-                    }
-                    Ok(())
-                }
-            }
-        )+
-    }
-}
-
-impl_program_pin!(
-    KProbe,
-    UProbe,
-    TracePoint,
-    SocketFilter,
-    ReusePortSocketFilter,
-    Xdp,
-    SkMsg,
-    SkSkb,
-    SchedClassifier,
-    CgroupSkb,
-    CgroupSysctl,
-    CgroupSockopt,
-    LircMode2,
-    PerfEvent,
-    Lsm,
-    LsmCgroup,
-    RawTracePoint,
-    BtfTracePoint,
-    FEntry,
-    FExit,
-    FlowDissector,
-    Extension,
-    CgroupSockAddr,
-    SkLookup,
-    SkReuseport,
-    SockOps,
-    CgroupSock,
-    CgroupDevice,
-    Iter,
-);
-
 macro_rules! impl_from_pin {
     ($($struct_name:ident),+ $(,)?) => {
         $(
@@ -1616,38 +1543,6 @@ impl_try_from_program!(
     CgroupSockAddr,
     SkLookup,
     SkReuseport,
-    CgroupSock,
-    CgroupDevice,
-    Iter,
-);
-
-impl_info!(
-    KProbe,
-    UProbe,
-    TracePoint,
-    SocketFilter,
-    ReusePortSocketFilter,
-    Xdp,
-    SkMsg,
-    SkSkb,
-    SchedClassifier,
-    CgroupSkb,
-    CgroupSysctl,
-    CgroupSockopt,
-    LircMode2,
-    PerfEvent,
-    Lsm,
-    LsmCgroup,
-    RawTracePoint,
-    BtfTracePoint,
-    FEntry,
-    FExit,
-    FlowDissector,
-    Extension,
-    CgroupSockAddr,
-    SkLookup,
-    SkReuseport,
-    SockOps,
     CgroupSock,
     CgroupDevice,
     Iter,

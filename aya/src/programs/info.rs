@@ -240,24 +240,6 @@ impl ProgramInfo {
 /// This information is populated at load time by the kernel and can be used
 /// to correlate a given [`crate::programs::Program`] to it's corresponding [`ProgramInfo`]
 /// metadata.
-macro_rules! impl_info {
-    ($($struct_name:ident),+ $(,)?) => {
-        $(
-            impl $struct_name {
-                /// Returns metadata information of this program.
-                ///
-                /// Uses kernel v4.13 features.
-                pub fn info(&self) -> Result<ProgramInfo, ProgramError> {
-                    let ProgramFd(fd) = self.fd()?;
-                    ProgramInfo::new_from_fd(fd.as_fd())
-                }
-            }
-        )+
-    }
-}
-
-pub(crate) use impl_info;
-
 /// Returns an iterator of [`ProgramInfo`] over all eBPF programs loaded on the host.
 ///
 /// Unlike [`Ebpf::programs`](crate::Ebpf::programs), this includes **all** programs on the host
