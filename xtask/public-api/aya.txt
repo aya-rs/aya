@@ -8610,6 +8610,7 @@ impl<'a> core::panic::unwind_safe::UnwindSafe for aya::test_helpers::ChildCgroup
 pub struct aya::test_helpers::NetNsGuard
 impl aya::test_helpers::NetNsGuard
 pub fn aya::test_helpers::NetNsGuard::new() -> core::result::Result<Self, aya::test_helpers::AyaTestError>
+pub fn aya::test_helpers::NetNsGuard::new_with_veth((&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6]), (&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6])) -> aya::test_helpers::AyaTestResult<(Self, std::fs::File)>
 impl core::ops::drop::Drop for aya::test_helpers::NetNsGuard
 pub fn aya::test_helpers::NetNsGuard::drop(&mut self)
 impl std::os::fd::owned::AsFd for aya::test_helpers::NetNsGuard
@@ -8956,7 +8957,9 @@ pub unsafe trait aya::Pod: core::marker::Copy + 'static
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_cgroup_storage_key
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_cpumap_val
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_devmap_val
+impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ifaddrmsg
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ifinfomsg
+impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ndmsg
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::tcmsg
 impl aya::Pod for i128
 impl aya::Pod for i16
