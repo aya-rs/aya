@@ -147,7 +147,7 @@ use crate::{
         bpf_prog_get_fd_by_id, bpf_prog_query, bpf_prog_test_run, bpf_prog_test_run_raw_tp,
         bpf_prog_test_run_tracing, iter_link_ids, retry_with_verifier_logs,
     },
-    util::{KernelVersion, ifindex_from_ifname},
+    util::KernelVersion,
 };
 
 /// A network interface identified by name or index.
@@ -162,7 +162,15 @@ pub enum NetworkInterface<'a> {
 impl NetworkInterface<'_> {
     pub(crate) fn if_index(self) -> io::Result<u32> {
         match self {
-            Self::Name(name) => ifindex_from_ifname(name),
+            Self::Name(name) => {
+                // SAFETY: name is a valid NUL-terminated string.
+                let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+                if index == 0 {
+                    Err(io::Error::last_os_error())
+                } else {
+                    Ok(index)
+                }
+            }
             Self::Index(index) => Ok(index),
         }
     }
