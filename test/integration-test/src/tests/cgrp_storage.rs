@@ -22,9 +22,9 @@ fn cgrp_storage() {
     }
 
     let btf = Btf::from_sys_fs().unwrap();
-    let mut bpf: Ebpf = Ebpf::load(crate::CGRP_STORAGE).unwrap();
+    let mut bpf = Ebpf::load(crate::CGRP_STORAGE).unwrap();
 
-    let prog: &mut BtfTracePoint = bpf
+    let prog: &mut BtfTracePoint<'_> = bpf
         .program_mut("cgrp_storage_test")
         .unwrap()
         .try_into()

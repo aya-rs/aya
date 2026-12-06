@@ -43,18 +43,18 @@ use crate::{
 /// use aya::programs::{CgroupAttachMode, CgroupSysctl};
 ///
 /// let file = File::open("/sys/fs/cgroup/unified")?;
-/// let program: &mut CgroupSysctl = bpf.program_mut("cgroup_sysctl").unwrap().try_into()?;
+/// let program: &mut CgroupSysctl<'_> = bpf.program_mut("cgroup_sysctl").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach(file, CgroupAttachMode::Single)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_CGROUP_SYSCTL")]
-pub struct CgroupSysctl {
-    pub(crate) data: ProgramData<CgroupSysctlLink>,
+pub struct CgroupSysctl<'a> {
+    pub(crate) data: ProgramData<'a, CgroupSysctlLink>,
 }
 
-impl CgroupSysctl {
+impl CgroupSysctl<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::CgroupSysctl;
 

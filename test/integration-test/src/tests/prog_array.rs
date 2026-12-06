@@ -35,7 +35,7 @@ fn tail_call_empty(#[case] result_map: &str, #[case] entry_prog: &str) {
         .load(crate::PROG_ARRAY)
         .expect("load prog_array program");
 
-    let prog: &mut UProbe = bpf
+    let prog: &mut UProbe<'_> = bpf
         .program_mut(entry_prog)
         .unwrap_or_else(|| panic!("missing program {entry_prog}"))
         .try_into()
@@ -85,7 +85,7 @@ fn tail_call_success(
         .expect("load prog_array program");
 
     {
-        let target: &mut UProbe = bpf
+        let target: &mut UProbe<'_> = bpf
             .program_mut(target_prog)
             .unwrap_or_else(|| panic!("missing program {target_prog}"))
             .try_into()
@@ -96,7 +96,7 @@ fn tail_call_success(
     }
 
     {
-        let entry: &mut UProbe = bpf
+        let entry: &mut UProbe<'_> = bpf
             .program_mut(entry_prog)
             .unwrap_or_else(|| panic!("missing program {entry_prog}"))
             .try_into()

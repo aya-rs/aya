@@ -32,7 +32,7 @@ pub(crate) const RETRY_DURATION: Duration = Duration::from_millis(10);
 fn long_name() {
     let _netns = NetNsGuard::new().unwrap();
     let mut bpf = Ebpf::load(crate::NAME_TEST).unwrap();
-    let name_prog: &mut Xdp = bpf
+    let name_prog: &mut Xdp<'_> = bpf
         .program_mut("ihaveaverylongname")
         .unwrap()
         .try_into()
@@ -48,7 +48,7 @@ fn long_name() {
 #[test_log::test]
 fn memmove() {
     let mut bpf = Ebpf::load(crate::MEMMOVE_TEST).unwrap();
-    let prog: &mut Xdp = bpf.program_mut("do_dnat").unwrap().try_into().unwrap();
+    let prog: &mut Xdp<'_> = bpf.program_mut("do_dnat").unwrap().try_into().unwrap();
     prog.load().unwrap();
 }
 
@@ -58,7 +58,7 @@ fn ringbuffer_btf_map() {
     let ring_buf = bpf.take_map("map").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
 
-    let prog: &mut UProbe = bpf.program_mut("bpf_prog").unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut("bpf_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach(
         ["trigger_bpf_program"],
@@ -111,7 +111,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
         remove_file(path).unwrap();
     }
 
-    let prog: &mut UProbe = bpf.program_mut("bpf_prog").unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut("bpf_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach(
         ["trigger_bpf_program"],
@@ -205,16 +205,16 @@ macro_rules! impl_unload_program_ops {
     };
 }
 
-impl_unload_program_ops!(Xdp, XdpLinkId, XdpLink);
-impl_unload_program_ops!(KProbe, KProbeLinkId, KProbeLink);
-impl_unload_program_ops!(TracePoint, TracePointLinkId, TracePointLink);
-impl_unload_program_ops!(UProbe, UProbeLinkId, UProbeLink);
-impl_unload_program_ops!(FlowDissector, FlowDissectorLinkId, FlowDissectorLink);
+impl_unload_program_ops!(Xdp<'_>, XdpLinkId, XdpLink);
+impl_unload_program_ops!(KProbe<'_>, KProbeLinkId, KProbeLink);
+impl_unload_program_ops!(TracePoint<'_>, TracePointLinkId, TracePointLink);
+impl_unload_program_ops!(UProbe<'_>, UProbeLinkId, UProbeLink);
+impl_unload_program_ops!(FlowDissector<'_>, FlowDissectorLinkId, FlowDissectorLink);
 
 #[test_log::test]
 fn unload_xdp() {
     let _netns = NetNsGuard::new().unwrap();
-    type P = Xdp;
+    type P = Xdp<'static>;
 
     let program_name = "pass";
     let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
@@ -228,7 +228,7 @@ fn unload_xdp() {
 }
 
 fn run_unload_program_test<P, F>(
-    bpf_image: &[u8],
+    bpf_image: &'static [u8],
     program_name: &str,
     attach: F,
     expect_fd_link: bool,
@@ -236,7 +236,7 @@ fn run_unload_program_test<P, F>(
     P: UnloadProgramOps,
     F: Fn(&mut P) -> P::LinkId,
     P::OwnedLink: TryInto<FdLink, Error = LinkError>,
-    for<'a> &'a mut Program: TryInto<&'a mut P, Error = ProgramError>,
+    for<'a> &'a mut Program<'static>: TryInto<&'a mut P, Error = ProgramError>,
 {
     let mut bpf = Ebpf::load(bpf_image).unwrap();
     let prog: &mut P = bpf.program_mut(program_name).unwrap().try_into().unwrap();
@@ -279,7 +279,7 @@ fn run_unload_program_test<P, F>(
 
 #[test_log::test]
 fn unload_kprobe() {
-    type P = KProbe;
+    type P = KProbe<'static>;
 
     let program_name = "test_kprobe";
     let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
@@ -293,7 +293,7 @@ fn unload_kprobe() {
 
 #[test_log::test]
 fn basic_tracepoint() {
-    type P = TracePoint;
+    type P = TracePoint<'static>;
 
     let program_name = "test_tracepoint";
     let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
@@ -312,7 +312,7 @@ fn basic_tracepoint() {
     UProbeScope::OneProcess(NonZeroU32::new(std::process::id()).unwrap()))]
 #[test_attr(test_log::test)]
 fn basic_uprobe_scopes(#[case] scope: UProbeScope) {
-    type P = UProbe;
+    type P = UProbe<'static>;
 
     let program_name = "test_uprobe";
     let attach = |prog: &mut P| {
@@ -331,7 +331,7 @@ fn basic_uprobe_scopes(#[case] scope: UProbeScope) {
 #[test_log::test]
 fn basic_flow_dissector() {
     let _netns = NetNsGuard::new().unwrap();
-    type P = FlowDissector;
+    type P = FlowDissector<'static>;
 
     let program_name = "test_flow";
     let attach = |prog: &mut P| {
@@ -349,7 +349,7 @@ fn basic_flow_dissector() {
 #[test_log::test]
 fn pin_link() {
     let _netns = NetNsGuard::new().unwrap();
-    type P = Xdp;
+    type P = Xdp<'static>;
 
     let program_name = "pass";
     let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
@@ -392,7 +392,7 @@ fn pin_tcx_link() {
     let program_name = "tcx_next";
     let pin_path = "/sys/fs/bpf/aya-tcx-test-lo";
     let mut bpf = Ebpf::load(crate::TCX).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut(program_name).unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
     let id = prog.info().unwrap().id();
 
@@ -417,7 +417,7 @@ fn pin_tcx_link() {
 
     // Load a new program and atomically replace the old one using attach_to_link
     let mut bpf = Ebpf::load(crate::TCX).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut(program_name).unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
     let replacement_id = prog.info().unwrap().id();
 
@@ -455,7 +455,7 @@ fn pin_cgroup_link() {
     let program_name = "cgroup_connect";
     let pin_path = "/sys/fs/bpf/aya-cgroup-test-connect4";
     let mut bpf = Ebpf::load(crate::CGROUP_CONNECT).unwrap();
-    let prog: &mut CgroupSockAddr = bpf.program_mut(program_name).unwrap().try_into().unwrap();
+    let prog: &mut CgroupSockAddr<'_> = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
     let id = prog.info().unwrap().id();
 
@@ -472,7 +472,7 @@ fn pin_cgroup_link() {
 
     // Load a new program and atomically replace the old one using attach_to_link
     let mut bpf = Ebpf::load(crate::CGROUP_CONNECT).unwrap();
-    let prog: &mut CgroupSockAddr = bpf.program_mut(program_name).unwrap().try_into().unwrap();
+    let prog: &mut CgroupSockAddr<'_> = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
     let replacement_id = prog.info().unwrap().id();
 
@@ -508,15 +508,15 @@ macro_rules! impl_pin_program_ops {
     };
 }
 
-impl_pin_program_ops!(Xdp);
-impl_pin_program_ops!(KProbe);
-impl_pin_program_ops!(TracePoint);
-impl_pin_program_ops!(UProbe);
+impl_pin_program_ops!(Xdp<'_>);
+impl_pin_program_ops!(KProbe<'_>);
+impl_pin_program_ops!(TracePoint<'_>);
+impl_pin_program_ops!(UProbe<'_>);
 
 #[test_log::test]
 fn pin_lifecycle() {
     let _netns = NetNsGuard::new().unwrap();
-    type P = Xdp;
+    type P = Xdp<'static>;
 
     let program_name = "pass";
     let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
@@ -548,7 +548,7 @@ fn pin_lifecycle() {
 
 #[expect(clippy::too_many_arguments, reason = "let's see you do better")]
 fn run_pin_program_lifecycle_test<P>(
-    bpf_image: &[u8],
+    bpf_image: &'static [u8],
     program_name: &str,
     program_pin: &str,
     link_pin: &str,
@@ -559,7 +559,7 @@ fn run_pin_program_lifecycle_test<P>(
 ) where
     P: UnloadProgramOps + PinProgramOps,
     P::OwnedLink: TryFrom<FdLink, Error = LinkError> + TryInto<FdLink, Error = LinkError>,
-    for<'a> &'a mut Program: TryInto<&'a mut P, Error = ProgramError>,
+    for<'a> &'a mut Program<'static>: TryInto<&'a mut P, Error = ProgramError>,
 {
     let mut prog = {
         // 1. Load Program and Pin
@@ -634,7 +634,7 @@ fn run_pin_program_lifecycle_test<P>(
 
 #[test_log::test]
 fn pin_lifecycle_tracepoint() {
-    type P = TracePoint;
+    type P = TracePoint<'static>;
 
     let program_name = "test_tracepoint";
     let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
@@ -655,7 +655,7 @@ fn pin_lifecycle_tracepoint() {
 
 #[test_log::test]
 fn pin_lifecycle_kprobe() {
-    type P = KProbe;
+    type P = KProbe<'static>;
 
     let program_name = "test_kprobe";
     let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
@@ -682,7 +682,7 @@ extern "C" fn uprobe_function() {
 
 #[test_log::test]
 fn pin_lifecycle_uprobe() {
-    type P = UProbe;
+    type P = UProbe<'static>;
 
     let program_name = "test_uprobe";
     let attach = |prog: &mut P| {

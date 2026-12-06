@@ -22,7 +22,7 @@ fn bpf_strncmp() {
     let mut bpf = Ebpf::load(crate::STRNCMP).unwrap();
 
     {
-        let prog: &mut UProbe = bpf
+        let prog: &mut UProbe<'_> = bpf
             .program_mut("test_bpf_strncmp")
             .unwrap()
             .try_into()

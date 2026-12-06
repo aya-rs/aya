@@ -33,7 +33,7 @@ fn netlink_attach_to_link_replaces_program() {
         id
     };
     let mut old_bpf = Ebpf::load(crate::XDP_SEC).unwrap();
-    let old: &mut Xdp = old_bpf
+    let old: &mut Xdp<'_> = old_bpf
         .program_mut("xdp_plain")
         .unwrap()
         .try_into()
@@ -45,7 +45,7 @@ fn netlink_attach_to_link_replaces_program() {
     assert_eq!(attached_program(), old_program_id);
 
     let mut new_bpf = Ebpf::load(crate::XDP_SEC).unwrap();
-    let new: &mut Xdp = new_bpf
+    let new: &mut Xdp<'_> = new_bpf
         .program_mut("xdp_plain")
         .unwrap()
         .try_into()
@@ -70,7 +70,7 @@ fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
     let mut bpf = Ebpf::load(crate::XSK_MAP).unwrap();
     let mut socks: XskMap<_> = bpf.take_map(socks_name).unwrap().try_into().unwrap();
 
-    let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
+    let xdp: &mut Xdp<'_> = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     xdp.load().unwrap();
     xdp.attach(c"lo", XdpMode::default()).unwrap();
 
@@ -223,7 +223,7 @@ fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
 
     let xdp_chain_fd = {
         // Load the chained program to run on the target CPU
-        let xdp: &mut Xdp = bpf
+        let xdp: &mut Xdp<'_> = bpf
             .program_mut("redirect_cpu_chain")
             .unwrap()
             .try_into()
@@ -234,7 +234,7 @@ fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
     cpus.set(0, 2048, Some(xdp_chain_fd), 0).unwrap();
 
     // Load the main program
-    let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
+    let xdp: &mut Xdp<'_> = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     xdp.load().unwrap();
     let result = xdp.attach(c"lo", XdpMode::default());
     // Generic devices did not support cpumap XDP programs until 5.15.
@@ -314,7 +314,7 @@ fn devmap_set(
     // bytecode. `redirect` works on every kernel that supports the map type;
     // `get` reads `bpf_devmap_val::bpf_prog.id` so it requires program-ID support.
     for prog in [dev_prog, dev_hash_prog] {
-        let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
+        let xdp: &mut Xdp<'_> = bpf.program_mut(prog).unwrap().try_into().unwrap();
         xdp.load().unwrap();
     }
     if !is_devmap_prog_id_supported().unwrap() {
@@ -325,7 +325,7 @@ fn devmap_set(
         return;
     }
     for prog in [dev_get_prog, dev_hash_get_prog] {
-        let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
+        let xdp: &mut Xdp<'_> = bpf.program_mut(prog).unwrap().try_into().unwrap();
         xdp.load().unwrap();
     }
 }
@@ -339,6 +339,6 @@ fn devmap_set(
 fn devmap_get_ifindex(#[case] prog_name: &str) {
     let _netns = NetNsGuard::new().unwrap();
     let mut bpf = Ebpf::load(crate::DEV_MAP).unwrap();
-    let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
+    let xdp: &mut Xdp<'_> = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     xdp.load().unwrap();
 }

@@ -44,18 +44,18 @@ use crate::{
 ///
 /// let file = File::open("/dev/lirc0")?;
 /// let mut bpf = aya::Ebpf::load_file("imon_rsc.o")?;
-/// let decoder: &mut LircMode2 = bpf.program_mut("imon_rsc").unwrap().try_into().unwrap();
+/// let decoder: &mut LircMode2<'_> = bpf.program_mut("imon_rsc").unwrap().try_into().unwrap();
 /// decoder.load()?;
 /// decoder.attach(file)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_LIRC_MODE2")]
-pub struct LircMode2 {
-    pub(crate) data: ProgramData<LircLink>,
+pub struct LircMode2<'a> {
+    pub(crate) data: ProgramData<'a, LircLink>,
 }
 
-impl LircMode2 {
+impl LircMode2<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::LircMode2;
 

@@ -51,7 +51,7 @@ fn current_task_under_cgroup(
     // Load and attach the uprobe first so the loaded program holds a reference
     // to the cgroup array; the typed map below can then be dropped safely.
     {
-        let program: &mut UProbe = bpf
+        let program: &mut UProbe<'_> = bpf
             .program_mut(prog)
             .unwrap_or_else(|| panic!("missing program {prog}"))
             .try_into()
@@ -112,7 +112,7 @@ fn skb_under_cgroup_loads() {
         .load(crate::CGROUP_ARRAY)
         .expect("load cgroup_array program");
 
-    let program: &mut SchedClassifier = bpf
+    let program: &mut SchedClassifier<'_> = bpf
         .program_mut("skb_under_cgroup")
         .expect("missing program skb_under_cgroup")
         .try_into()

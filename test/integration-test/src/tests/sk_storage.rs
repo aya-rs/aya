@@ -25,7 +25,7 @@ fn sk_storage_connect() {
     let guards = ebpf
         .programs_mut()
         .map(|(name, prog)| {
-            let prog: &mut CgroupSockAddr = prog.try_into().expect(name);
+            let prog: &mut CgroupSockAddr<'_> = prog.try_into().expect(name);
             prog.load().expect(name);
             let link_id = prog
                 .attach(&cgroup_fd, CgroupAttachMode::Single)

@@ -425,12 +425,13 @@ impl<'a> EbpfLoader<'a> {
     /// let bpf = EbpfLoader::new().load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn load_file<P: AsRef<Path>>(&mut self, path: P) -> Result<Ebpf, EbpfError> {
+    pub fn load_file<P: AsRef<Path>>(&mut self, path: P) -> Result<Ebpf<'static>, EbpfError> {
         let path = path.as_ref();
-        self.load(&fs::read(path).map_err(|error| EbpfError::FileError {
+        let data = fs::read(path).map_err(|error| EbpfError::FileError {
             path: path.to_owned(),
             error,
-        })?)
+        })?;
+        self.load_with(&data, Object::into_owned)
     }
 
     /// Loads eBPF bytecode from a buffer.
@@ -438,6 +439,7 @@ impl<'a> EbpfLoader<'a> {
     /// The buffer needs to be 4-bytes aligned. If you are bundling the bytecode statically
     /// into your binary, it is recommended that you do so using
     /// [`include_bytes_aligned`](crate::include_bytes_aligned).
+    /// The returned object may borrow the license from `data`.
     ///
     /// # Examples
     ///
@@ -449,7 +451,17 @@ impl<'a> EbpfLoader<'a> {
     /// let bpf = EbpfLoader::new().load(&data)?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn load(&mut self, data: &[u8]) -> Result<Ebpf, EbpfError> {
+    pub fn load<'data>(&mut self, data: &'data [u8]) -> Result<Ebpf<'data>, EbpfError> {
+        self.load_with(data, std::convert::identity)
+    }
+
+    fn load_with<'data, 'obj>(
+        &mut self,
+        data: &'data [u8],
+        retain_object: impl FnOnce(Object<'data>) -> Object<'obj>,
+    ) -> Result<Ebpf<'obj>, EbpfError> {
+        let obj = Object::parse(data)?;
+        let mut obj = retain_object(obj);
         let Self {
             btf,
             default_map_pin_directory,
@@ -460,7 +472,6 @@ impl<'a> EbpfLoader<'a> {
             allow_unsupported_maps,
             map_pin_path_by_name,
         } = self;
-        let mut obj = Object::parse(data)?;
         obj.patch_map_data(globals.clone())?;
 
         let btf_fd = if let Some(btf) = obj.fixup_and_sanitize_btf(|| {
@@ -1119,16 +1130,16 @@ impl Default for EbpfLoader<'_> {
 
 /// The main entry point into the library, used to work with eBPF programs and maps.
 #[derive(Debug)]
-pub struct Ebpf {
+pub struct Ebpf<'a> {
     maps: HashMap<String, Map>,
-    programs: HashMap<String, Program>,
+    programs: HashMap<String, Program<'a>>,
 }
 
 /// The main entry point into the library, used to work with eBPF programs and maps.
 #[deprecated(since = "0.13.0", note = "use `Ebpf` instead")]
-pub type Bpf = Ebpf;
+pub type Bpf<'a> = Ebpf<'a>;
 
-impl Ebpf {
+impl Ebpf<'static> {
     /// Loads eBPF bytecode from a file.
     ///
     /// Parses the given object code file and initializes the [maps](crate::maps) defined in it. If
@@ -1148,7 +1159,9 @@ impl Ebpf {
     pub fn load_file<P: AsRef<Path>>(path: P) -> Result<Self, EbpfError> {
         EbpfLoader::new().load_file(path)
     }
+}
 
+impl<'a> Ebpf<'a> {
     /// Loads eBPF bytecode from a buffer.
     ///
     /// Parses the object code contained in `data` and initializes the
@@ -1158,6 +1171,7 @@ impl Ebpf {
     /// The buffer needs to be 4-bytes aligned. If you are bundling the bytecode statically
     /// into your binary, it is recommended that you do so using
     /// [`include_bytes_aligned`](crate::include_bytes_aligned).
+    /// The returned object may borrow the license from `data`.
     ///
     /// For more loading options, see [`EbpfLoader`].
     ///
@@ -1172,7 +1186,7 @@ impl Ebpf {
     /// let bpf = Ebpf::load(&data)?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn load(data: &[u8]) -> Result<Self, EbpfError> {
+    pub fn load(data: &'a [u8]) -> Result<Self, EbpfError> {
         EbpfLoader::new().load(data)
     }
 
@@ -1299,7 +1313,7 @@ impl Ebpf {
     /// println!("program SSL_read is of type {:?}", program.prog_type());
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn program(&self, name: &str) -> Option<&Program> {
+    pub fn program(&self, name: &str) -> Option<&Program<'a>> {
         self.programs.get(name)
     }
 
@@ -1314,12 +1328,12 @@ impl Ebpf {
     /// # let mut bpf = aya::Ebpf::load(&[])?;
     /// use aya::programs::{uprobe::UProbeScope, UProbe};
     ///
-    /// let program: &mut UProbe = bpf.program_mut("SSL_read").unwrap().try_into()?;
+    /// let program: &mut UProbe<'_> = bpf.program_mut("SSL_read").unwrap().try_into()?;
     /// program.load()?;
     /// program.attach(["SSL_read"], "libssl", UProbeScope::AllProcesses)?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn program_mut(&mut self, name: &str) -> Option<&mut Program> {
+    pub fn program_mut(&mut self, name: &str) -> Option<&mut Program<'a>> {
         self.programs.get_mut(name)
     }
 
@@ -1337,7 +1351,7 @@ impl Ebpf {
     /// }
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn programs(&self) -> impl Iterator<Item = (&str, &Program)> {
+    pub fn programs(&self) -> impl Iterator<Item = (&str, &Program<'a>)> {
         self.programs.iter().map(|(s, p)| (s.as_str(), p))
     }
 
@@ -1360,7 +1374,7 @@ impl Ebpf {
     /// }
     /// # Ok::<(), Error>(())
     /// ```
-    pub fn programs_mut(&mut self) -> impl Iterator<Item = (&str, &mut Program)> {
+    pub fn programs_mut(&mut self) -> impl Iterator<Item = (&str, &mut Program<'a>)> {
         self.programs.iter_mut().map(|(s, p)| (s.as_str(), p))
     }
 }

@@ -92,7 +92,7 @@ fn hash_basic(
         map.insert(&0u32, &EXPECTED, 0).unwrap();
     }
 
-    let prog: &mut UProbe = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach(
         ["trigger_hash_lookup"],

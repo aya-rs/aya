@@ -41,24 +41,24 @@ pub enum ExtensionError {
 /// use aya::{EbpfLoader, programs::{Xdp, XdpMode, Extension}};
 ///
 /// let mut bpf = EbpfLoader::new().extension("extension").load_file("app.o")?;
-/// let prog: &mut Xdp = bpf.program_mut("main").unwrap().try_into()?;
+/// let prog: &mut Xdp<'_> = bpf.program_mut("main").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach(c"eth0", XdpMode::default())?;
 ///
 /// let prog_fd = prog.fd().unwrap();
 /// let prog_fd = prog_fd.try_clone().unwrap();
-/// let ext: &mut Extension = bpf.program_mut("extension").unwrap().try_into()?;
+/// let ext: &mut Extension<'_> = bpf.program_mut("extension").unwrap().try_into()?;
 /// ext.load(prog_fd, "function_to_replace")?;
 /// ext.attach()?;
 /// Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_EXT")]
-pub struct Extension {
-    pub(crate) data: ProgramData<ExtensionLink>,
+pub struct Extension<'a> {
+    pub(crate) data: ProgramData<'a, ExtensionLink>,
 }
 
-impl Extension {
+impl Extension<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Extension;
 

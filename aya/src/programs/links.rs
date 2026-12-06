@@ -241,7 +241,7 @@ pub struct FdLinkId(pub(crate) RawFd);
 /// # let mut bpf = Ebpf::load_file("ebpf_programs.o")?;
 /// use aya::{Ebpf, programs::{links::FdLink, KProbe}};
 ///
-/// let program: &mut KProbe = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
+/// let program: &mut KProbe<'_> = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
 /// program.load()?;
 /// let link_id = program.attach("try_to_wake_up", 0)?;
 /// let link = program.take_link(link_id).unwrap();
@@ -282,7 +282,7 @@ impl FdLink {
     /// #     Program(#[from] aya::programs::ProgramError)
     /// # }
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let prog: &mut Extension = bpf.program_mut("example").unwrap().try_into()?;
+    /// # let prog: &mut Extension<'_> = bpf.program_mut("example").unwrap().try_into()?;
     /// let link_id = prog.attach()?;
     /// let owned_link = prog.take_link(link_id)?;
     /// let fd_link: FdLink = owned_link.into();
@@ -553,7 +553,7 @@ macro_rules! define_link_wrapper {
             }
         }
 
-        impl $program {
+        impl $program<'_> {
             /// Detaches the program.
             ///
             /// See [`Self::attach`].
@@ -665,7 +665,7 @@ bitflags::bitflags! {
 /// # let mut bpf = aya::Ebpf::load(&[])?;
 /// use aya::programs::{LinkOrder, SchedClassifier, TcAttach, TcAttachType};
 ///
-/// let prog: &mut SchedClassifier = bpf.program_mut("redirect_ingress").unwrap().try_into()?;
+/// let prog: &mut SchedClassifier<'_> = bpf.program_mut("redirect_ingress").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach(c"eth0", TcAttach::Tcx {
 ///     attach_type: TcAttachType::Ingress,
