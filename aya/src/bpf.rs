@@ -27,7 +27,7 @@ use crate::{
         SchedClassifier, SkLookup, SkMsg, SkReuseport, SkSkb, SockOps, SocketFilter, TracePoint,
         UProbe, Xdp, uprobe::AttachMode,
     },
-    sys::{bpf_load_btf, retry_with_verifier_logs},
+    sys::{BtfFeature, bpf_load_btf, retry_with_verifier_logs},
     util::{bytes_of, bytes_of_slice, nr_cpus, page_size},
 };
 
@@ -692,6 +692,20 @@ impl<'a> EbpfLoader<'a> {
         obj.relocate_calls(&text_sections)?;
         obj.sanitize_functions(|| FEATURES.is_supported(Feature::BpfProbeReadKernel));
 
+        // Linux 4.19 supports BTF for maps. Linux 5.0 added both FUNC types
+        // and program BTF attributes. Use FUNC support as a proxy for the
+        // latter, as libbpf does, while retaining BTF for maps.
+        // https://github.com/libbpf/libbpf/blob/85c0d575a/src/libbpf.c#L8467-L8476
+        let prog_btf_fd = if btf_fd.is_some()
+            && FEATURES
+                .btf()
+                .is_some_and(|features| features.is_supported(BtfFeature::Func))
+        {
+            btf_fd
+        } else {
+            None
+        };
+
         let programs = obj
             .programs
             .drain()
@@ -704,7 +718,7 @@ impl<'a> EbpfLoader<'a> {
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
-                let btf_fd = btf_fd.as_ref().map(Arc::clone);
+                let btf_fd = prog_btf_fd.as_ref().map(Arc::clone);
                 let program = if extensions.contains(name.as_str()) {
                     Program::Extension(Extension {
                         data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
