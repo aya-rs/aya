@@ -8,3 +8,6 @@
 #include <linux/pkt_sched.h>
 #include <linux/rtnetlink.h>
 #include <sys/socket.h>
+
+// Keep veth last so bindgen preserves the existing anonymous enum names.
+#include <linux/veth.h>
