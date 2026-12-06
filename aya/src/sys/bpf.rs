@@ -72,7 +72,10 @@ pub(crate) fn bpf_create_map(
         u.inner_map_fd = inner_fd.as_raw_fd() as u32;
     }
 
-    if let aya_obj::Map::Btf(m) = def {
+    // Type IDs are meaningful only with a loaded BTF descriptor. Descriptor
+    // zero is valid, so use the presence of the descriptor to decide.
+    // https://github.com/torvalds/linux/blob/v6.18/kernel/bpf/syscall.c#L1535-L1546
+    if let (aya_obj::Map::Btf(m), Some(btf_fd)) = (def, btf_fd) {
         // Mimic https://github.com/libbpf/libbpf/issues/355
         // Currently a bunch of (usually pretty specialized) BPF maps do not support
         // specifying BTF types for the key and value.
@@ -102,12 +105,12 @@ pub(crate) fn bpf_create_map(
                 // key type even when a value BTF type is provided.
                 u.btf_key_type_id = 0;
                 u.btf_value_type_id = m.def.btf_value_type_id;
-                u.btf_fd = btf_fd.map_or_default(|fd| fd.as_raw_fd()) as u32;
+                u.btf_fd = btf_fd.as_raw_fd() as u32;
             }
             _ => {
                 u.btf_key_type_id = m.def.btf_key_type_id;
                 u.btf_value_type_id = m.def.btf_value_type_id;
-                u.btf_fd = btf_fd.map_or_default(|fd| fd.as_raw_fd()) as u32;
+                u.btf_fd = btf_fd.as_raw_fd() as u32;
             }
         }
     }
@@ -1873,7 +1876,7 @@ bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH`"]
 
     #[test]
     fn test_bloom_filter_btf_map_create_uses_void_key_type() {
-        const BTF_FD: i32 = 42;
+        const BTF_FD: i32 = 0;
 
         override_syscall(|call| match call {
             Syscall::Ebpf {
@@ -1951,5 +1954,36 @@ bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH`"]
         let name = CString::new("TEST").unwrap();
         let btf_fd = unsafe { BorrowedFd::borrow_raw(BTF_FD) };
         bpf_create_map(&name, &map, Some(btf_fd), None).unwrap();
+    }
+
+    #[rstest]
+    #[case::hash(bpf_map_type::BPF_MAP_TYPE_HASH, 4)]
+    #[case::bloom_filter(bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER, 0)]
+    fn test_map_create_without_btf(#[case] map_type: bpf_map_type, #[case] key_size: u32) {
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_MAP_CREATE,
+                attr,
+            } => {
+                let u = unsafe { attr.__bindgen_anon_1 };
+                assert_eq!(
+                    (u.btf_fd, u.btf_key_type_id, u.btf_value_type_id),
+                    (0, 0, 0)
+                );
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            call => panic!("unexpected syscall {call:?}"),
+        });
+
+        let mut info = unsafe { mem::zeroed::<bpf_map_info>() };
+        info.type_ = map_type as u32;
+        info.key_size = key_size;
+        info.value_size = 4;
+        info.max_entries = 64;
+        info.btf_key_type_id = 99;
+        info.btf_value_type_id = 7;
+        let map = parse_map_info(info, PinningType::None);
+
+        bpf_create_map(c"TEST", &map, None, None).unwrap();
     }
 }
