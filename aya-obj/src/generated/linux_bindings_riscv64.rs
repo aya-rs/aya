@@ -5006,6 +5006,26 @@ pub const __TCA_BPF_MAX: _bindgen_ty_164 = 12;
 pub type _bindgen_ty_164 = ::core::ffi::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct ifaddrmsg {
+    pub ifa_family: __u8,
+    pub ifa_prefixlen: __u8,
+    pub ifa_flags: __u8,
+    pub ifa_scope: __u8,
+    pub ifa_index: __u32,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ndmsg {
+    pub ndm_family: __u8,
+    pub ndm_pad1: __u8,
+    pub ndm_pad2: __u16,
+    pub ndm_ifindex: __s32,
+    pub ndm_state: __u16,
+    pub ndm_flags: __u8,
+    pub ndm_type: __u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct ifinfomsg {
     pub ifi_family: ::core::ffi::c_uchar,
     pub __ifi_pad: ::core::ffi::c_uchar,
@@ -5044,3 +5064,13 @@ pub const TCA_DUMP_FLAGS: _bindgen_ty_192 = 15;
 pub const TCA_EXT_WARN_MSG: _bindgen_ty_192 = 16;
 pub const __TCA_MAX: _bindgen_ty_192 = 17;
 pub type _bindgen_ty_192 = ::core::ffi::c_uint;
+pub const VETH_INFO_UNSPEC: _bindgen_ty_198 = _bindgen_ty_198::VETH_INFO_UNSPEC;
+pub const VETH_INFO_PEER: _bindgen_ty_198 = _bindgen_ty_198::VETH_INFO_PEER;
+pub const __VETH_INFO_MAX: _bindgen_ty_198 = _bindgen_ty_198::__VETH_INFO_MAX;
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum _bindgen_ty_198 {
+    VETH_INFO_UNSPEC = 0,
+    VETH_INFO_PEER = 1,
+    __VETH_INFO_MAX = 2,
+}

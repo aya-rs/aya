@@ -3,18 +3,24 @@
 use std::{
     borrow::Cow,
     cell::Cell,
+    ffi::{CStr, OsStr},
     fs,
     io::{self, BufRead as _, BufReader, Write as _},
     marker::PhantomData,
-    os::fd::{AsFd, BorrowedFd},
+    net::Ipv4Addr,
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::ffi::OsStrExt as _,
+    },
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use libc::if_nametoindex;
-
-use crate::sys::{NetlinkError, netlink_set_link_up};
+use crate::{
+    sys::{NetlinkError, NetlinkSocket, netlink_set_link_up},
+    util::ifindex_from_ifname,
+};
 
 thread_local! {
     pub(crate) static FORCE_TRACEFS: Cell<bool> = const { Cell::new(false) };
@@ -322,11 +328,16 @@ impl NetNsGuard {
     /// This creates a new network namespace, persists it under `/var/run/netns/`,
     /// enters it, and brings up the `lo` interface. On drop, the guard restores
     /// the previous namespace and cleans up the persisted namespace entry.
+    pub fn new() -> Result<Self, AyaTestError> {
+        let (ns, _) = Self::new_with_socket()?;
+        Ok(ns)
+    }
+
     #[expect(
         clippy::print_stdout,
         reason = "integration tests print namespace transitions for diagnostics"
     )]
-    pub fn new() -> Result<Self, AyaTestError> {
+    fn new_with_socket() -> AyaTestResult<(Self, NetlinkSocket)> {
         // `/proc/thread-self/ns/net` resolves to the calling thread's netns
         // (`/proc/self/ns/net` would always pin to the main thread's).
         let old_ns = fs::File::open(Self::THREAD_NETNS).map_err(|source| AyaTestError::Io {
@@ -434,20 +445,111 @@ impl NetNsGuard {
         };
 
         // By default, the loopback in a new netns is down. Set it up.
-        let lo = c"lo";
-        unsafe {
-            let idx = if_nametoindex(lo.as_ptr());
-            if idx == 0 {
-                return Err(AyaTestError::Io {
-                    op: "lookup interface index",
-                    path: PathBuf::from("lo"),
-                    source: io::Error::last_os_error(),
-                });
-            }
-            netlink_set_link_up(idx as i32)?;
+        let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
+        let idx = ifindex_from_ifname(c"lo").map_err(|source| AyaTestError::Io {
+            op: "lookup interface index",
+            path: PathBuf::from("lo"),
+            source,
+        })?;
+        netlink_set_link_up(&sock, idx as i32)?;
+
+        Ok((ns, sock))
+    }
+
+    /// Enter a test namespace and connect it to a peer namespace with a veth pair.
+    ///
+    /// Each endpoint specifies its interface name, IPv4 address, and MAC address.
+    /// Use two distinct IPv4 addresses in the same /24 subnet.
+    /// The returned file keeps the peer namespace alive and can be passed to
+    /// `setns` to run peer-side test code.
+    pub fn new_with_veth(
+        local: (&CStr, Ipv4Addr, [u8; 6]),
+        peer: (&CStr, Ipv4Addr, [u8; 6]),
+    ) -> AyaTestResult<(Self, fs::File)> {
+        use nix::sched::{CloneFlags, unshare};
+
+        let (local_iface, local_ip, local_mac) = local;
+        let (peer_iface, peer_ip, peer_mac) = peer;
+
+        let (local, sock) = Self::new_with_socket()?;
+        // The namespace lasts as long as its FD. No named mount is needed for the peer.
+        let peer_ns = std::thread::spawn(|| {
+            unshare(CloneFlags::CLONE_NEWNET).map_err(|source| AyaTestError::Syscall {
+                syscall: "unshare",
+                path: None,
+                source,
+            })?;
+            let path = Path::new(Self::THREAD_NETNS);
+            fs::File::open(path).map_err(|source| AyaTestError::Io {
+                op: "open",
+                path: path.into(),
+                source,
+            })
+        })
+        .join()
+        .expect("peer namespace creation panicked")?;
+        crate::sys::netlink_create_veth(
+            &sock,
+            local_iface,
+            local_mac,
+            peer_iface,
+            peer_mac,
+            peer_ns.as_fd(),
+        )
+        .map_err(NetlinkError::from)?;
+        Self::configure_veth(&sock, local_iface, local_ip, peer_ip, peer_mac)?;
+        let peer = &peer_ns;
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    nix::sched::setns(peer, CloneFlags::CLONE_NEWNET).map_err(|source| {
+                        AyaTestError::Syscall {
+                            syscall: "setns",
+                            path: None,
+                            source,
+                        }
+                    })?;
+                    let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
+                    Self::configure_veth(&sock, peer_iface, peer_ip, local_ip, local_mac)
+                })
+                .join()
+                .expect("peer namespace configuration panicked")
+        })?;
+        Ok((local, peer_ns))
+    }
+
+    fn configure_veth(
+        sock: &NetlinkSocket,
+        iface: &CStr,
+        local: Ipv4Addr,
+        peer: Ipv4Addr,
+        peer_mac: [u8; 6],
+    ) -> AyaTestResult<()> {
+        // Stop IPv6 link-local traffic before bringing either interface up.
+        let name = OsStr::from_bytes(iface.to_bytes());
+        let path = Path::new("/proc/sys/net/ipv6/conf")
+            .join(name)
+            .join("disable_ipv6");
+        if let Err(source) = fs::write(&path, "1")
+            && source.kind() != io::ErrorKind::NotFound
+        {
+            return Err(AyaTestError::Io {
+                op: "disable IPv6",
+                path,
+                source,
+            });
         }
 
-        Ok(ns)
+        let if_index = ifindex_from_ifname(iface).map_err(|source| AyaTestError::Io {
+            op: "lookup interface index",
+            path: name.into(),
+            source,
+        })?;
+        // Configure static neighbors so ARP does not enter AF_XDP.
+        crate::sys::netlink_assign_veth(sock, if_index, local, peer, peer_mac)
+            .map_err(NetlinkError::from)?;
+        netlink_set_link_up(sock, if_index as i32)?;
+        Ok(())
     }
 }
 
