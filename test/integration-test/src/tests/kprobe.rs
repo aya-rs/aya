@@ -9,7 +9,7 @@ use aya::{
 #[test_log::test]
 fn tracefs_cleanup() {
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
-    let program: &mut KProbe = bpf.program_mut("test_kprobe").unwrap().try_into().unwrap();
+    let program: &mut KProbe<'_> = bpf.program_mut("test_kprobe").unwrap().try_into().unwrap();
     program.load().unwrap();
     super::check_tracefs_cleanup(
         "kprobe",
@@ -32,7 +32,7 @@ fn kprobe_triggers() {
 
     let hits = Array::try_from(bpf.take_map("HITS").unwrap()).unwrap();
 
-    let prog: &mut KProbe = bpf
+    let prog: &mut KProbe<'_> = bpf
         .program_mut("test_kprobe_trigger")
         .unwrap()
         .try_into()

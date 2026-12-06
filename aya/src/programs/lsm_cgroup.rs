@@ -48,7 +48,7 @@ use crate::{
 ///
 /// let btf = Btf::from_sys_fs()?;
 /// let file = File::open("/sys/fs/cgroup/unified").unwrap();
-/// let program: &mut LsmCgroup = bpf.program_mut("lsm_prog").unwrap().try_into()?;
+/// let program: &mut LsmCgroup<'_> = bpf.program_mut("lsm_prog").unwrap().try_into()?;
 /// program.load("security_bprm_exec", &btf)?;
 /// program.attach(file)?;
 /// # Ok::<(), LsmError>(())
@@ -57,11 +57,11 @@ use crate::{
 /// [1]: https://github.com/torvalds/linux/blob/8d3ae5928/include/linux/lsm_hook_defs.h
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_LSM")]
-pub struct LsmCgroup {
-    pub(crate) data: ProgramData<LsmLink>,
+pub struct LsmCgroup<'a> {
+    pub(crate) data: ProgramData<'a, LsmLink>,
 }
 
-impl LsmCgroup {
+impl LsmCgroup<'_> {
     /// Loads the program inside the kernel.
     ///
     /// # Arguments

@@ -30,7 +30,7 @@ fn lpm_trie_basic(#[case] prog_name: &str, #[case] routes_map: &str, #[case] res
             .unwrap();
     }
 
-    let prog: &mut UProbe = bpf
+    let prog: &mut UProbe<'_> = bpf
         .program_mut(prog_name)
         .unwrap_or_else(|| panic!("missing program {prog_name}"))
         .try_into()

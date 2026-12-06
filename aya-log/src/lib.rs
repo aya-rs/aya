@@ -131,7 +131,7 @@ pub type BpfLogger<T> = EbpfLogger<T>;
 impl EbpfLogger<&'static dyn Log> {
     /// Starts reading log records created with `aya-log-ebpf` and logs them
     /// with the default logger. See [`log::logger`].
-    pub fn init(bpf: &mut Ebpf) -> Result<Self, Error> {
+    pub fn init(bpf: &mut Ebpf<'_>) -> Result<Self, Error> {
         Self::init_with_logger(bpf, log::logger())
     }
 
@@ -148,7 +148,7 @@ impl EbpfLogger<&'static dyn Log> {
 impl<T: Log> EbpfLogger<T> {
     /// Starts reading log records created with `aya-log-ebpf` and logs them
     /// with the given logger.
-    pub fn init_with_logger(bpf: &mut Ebpf, logger: T) -> Result<Self, Error> {
+    pub fn init_with_logger(bpf: &mut Ebpf<'_>, logger: T) -> Result<Self, Error> {
         let map = bpf.take_map(MAP_NAME).ok_or(Error::MapNotFound)?;
         Self::new(map, logger)
     }

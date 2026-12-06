@@ -27,11 +27,11 @@ macro_rules! expect_permission_denied {
 fn lsm() {
     let btf = Btf::from_sys_fs().unwrap();
 
-    let mut bpf: Ebpf = Ebpf::load(crate::TEST).unwrap();
+    let mut bpf = Ebpf::load(crate::TEST).unwrap();
     let mut target_tgid = Array::try_from(bpf.map_mut("LSM_TARGET_TGID").unwrap()).unwrap();
     target_tgid.set(0, &std::process::id(), 0).unwrap();
     let prog = bpf.program_mut("test_lsm").unwrap();
-    let prog: &mut Lsm = prog.try_into().unwrap();
+    let prog: &mut Lsm<'_> = prog.try_into().unwrap();
     prog.load("socket_bind", &btf).unwrap();
 
     assert_matches!(std::net::TcpListener::bind("127.0.0.1:0"), Ok(_));
@@ -57,9 +57,9 @@ fn lsm() {
 
 #[test]
 fn lsm_cgroup() {
-    let mut bpf: Ebpf = Ebpf::load(crate::TEST).unwrap();
+    let mut bpf = Ebpf::load(crate::TEST).unwrap();
     let prog = bpf.program_mut("test_lsm_cgroup").unwrap();
-    let prog: &mut LsmCgroup = prog.try_into().unwrap();
+    let prog: &mut LsmCgroup<'_> = prog.try_into().unwrap();
     let btf = Btf::from_sys_fs().expect("could not get btf from sys");
     match prog.load("socket_bind", &btf) {
         Ok(()) => {}

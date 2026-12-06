@@ -34,7 +34,7 @@ fn test_classifier_test_run() {
     }
 
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
-    let prog: &mut SchedClassifier = bpf
+    let prog: &mut SchedClassifier<'_> = bpf
         .program_mut("test_classifier")
         .unwrap()
         .try_into()
@@ -80,7 +80,7 @@ fn test_run_repeat() {
 
     exec_count.set(0, &0, 0).unwrap();
 
-    let prog: &mut SchedClassifier = bpf
+    let prog: &mut SchedClassifier<'_> = bpf
         .program_mut("test_count_exec")
         .unwrap()
         .try_into()
@@ -132,7 +132,7 @@ fn test_xdp_modify_packet() {
     }
 
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
-    let prog: &mut Xdp = bpf
+    let prog: &mut Xdp<'_> = bpf
         .program_mut("test_xdp_modify")
         .unwrap()
         .try_into()
@@ -178,7 +178,7 @@ fn test_socket_filter_test_run() {
     }
 
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
-    let prog: &mut SocketFilter = bpf
+    let prog: &mut SocketFilter<'_> = bpf
         .program_mut("test_sock_filter")
         .unwrap()
         .try_into()
@@ -221,7 +221,7 @@ fn test_xdp_test_run() {
     }
 
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
-    let prog: &mut Xdp = bpf.program_mut("test_xdp").unwrap().try_into().unwrap();
+    let prog: &mut Xdp<'_> = bpf.program_mut("test_xdp").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let data_in = vec![0u8; PKT_V4_SIZE];
@@ -269,7 +269,7 @@ fn test_raw_tracepoint_test_run() {
     let mut last_arg: Array<_, u64> = bpf.take_map("LAST_ARG").unwrap().try_into().unwrap();
     last_arg.set(0, &0, 0).unwrap();
 
-    let prog: &mut RawTracePoint = bpf.program_mut("test_raw_tp").unwrap().try_into().unwrap();
+    let prog: &mut RawTracePoint<'_> = bpf.program_mut("test_raw_tp").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     // Pass a sentinel as arg0 via ctx_in. The kernel requires ctx_size_in to
@@ -303,7 +303,7 @@ fn test_xdp_context() {
     }
 
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
-    let prog: &mut Xdp = bpf
+    let prog: &mut Xdp<'_> = bpf
         .program_mut("test_xdp_context")
         .unwrap()
         .try_into()
@@ -368,7 +368,7 @@ fn test_xdp_context() {
 /// programs that grow the packet).
 fn run_classifier(name: &str) -> (Vec<u8>, TestRunResult, Vec<u8>) {
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut(name).unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut(name).unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let data_in: Vec<u8> = (0..PKT_V4_SIZE).map(|i| i as u8).collect();

@@ -121,7 +121,7 @@ fn ksyms_typed_strong() {
         .load(crate::KSYMS_STRONG)
         .unwrap();
 
-    let prog: &mut BtfTracePoint = bpf
+    let prog: &mut BtfTracePoint<'_> = bpf
         .program_mut("ksyms_typed_strong")
         .unwrap()
         .try_into()
@@ -185,7 +185,7 @@ fn ksyms_typed_weak() {
 
     let btf = Btf::from_sys_fs().unwrap();
     let mut bpf = EbpfLoader::new().btf(&btf).load(crate::KSYMS).unwrap();
-    let prog: &mut BtfTracePoint = bpf
+    let prog: &mut BtfTracePoint<'_> = bpf
         .program_mut("ksyms_typed_weak")
         .unwrap()
         .try_into()
@@ -248,7 +248,7 @@ fn ksyms_typeless() {
 
     let btf = Btf::from_sys_fs().unwrap();
     let mut bpf = EbpfLoader::new().btf(&btf).load(crate::KSYMS).unwrap();
-    let prog: &mut BtfTracePoint = bpf
+    let prog: &mut BtfTracePoint<'_> = bpf
         .program_mut("ksyms_typeless")
         .unwrap()
         .try_into()

@@ -98,7 +98,7 @@ where
     target_tgid.set(0, &tgid, 0).unwrap();
     let mut map: maps::HashMap<_, u32, u64> = bpf.take_map("READERS").unwrap().try_into().unwrap();
 
-    let prog: &mut aya::programs::PerfEvent = bpf
+    let prog: &mut aya::programs::PerfEvent<'_> = bpf
         .program_mut("perf_event_bp")
         .unwrap()
         .try_into()

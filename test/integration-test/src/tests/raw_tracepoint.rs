@@ -4,12 +4,12 @@ use aya::{Ebpf, EbpfLoader, maps::Array, programs::RawTracePoint};
 use integration_common::raw_tracepoint::{SysEnterEvent, TaskRenameEvent};
 use scopeguard::defer;
 
-fn get_sys_enter_event(bpf: &mut Ebpf) -> SysEnterEvent {
+fn get_sys_enter_event(bpf: &mut Ebpf<'_>) -> SysEnterEvent {
     let map: Array<_, SysEnterEvent> = Array::try_from(bpf.map_mut("RESULT").unwrap()).unwrap();
     map.get(&0, 0).unwrap()
 }
 
-fn get_task_rename_event(bpf: &mut Ebpf) -> TaskRenameEvent {
+fn get_task_rename_event(bpf: &mut Ebpf<'_>) -> TaskRenameEvent {
     let map: Array<_, TaskRenameEvent> =
         Array::try_from(bpf.map_mut("TASK_RENAME_RESULT").unwrap()).unwrap();
     map.get(&0, 0).unwrap()
@@ -23,7 +23,7 @@ fn raw_tracepoint_sys_enter() {
         .load(crate::RAW_TRACEPOINT)
         .unwrap();
 
-    let prog: &mut RawTracePoint = bpf.program_mut("sys_enter").unwrap().try_into().unwrap();
+    let prog: &mut RawTracePoint<'_> = bpf.program_mut("sys_enter").unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach("sys_enter").unwrap();
 
@@ -42,7 +42,7 @@ fn raw_tracepoint_task_rename() {
         .load(crate::RAW_TRACEPOINT)
         .unwrap();
 
-    let prog: &mut RawTracePoint = bpf.program_mut("task_rename").unwrap().try_into().unwrap();
+    let prog: &mut RawTracePoint<'_> = bpf.program_mut("task_rename").unwrap().try_into().unwrap();
     prog.load().unwrap();
     prog.attach("task_rename").unwrap();
 

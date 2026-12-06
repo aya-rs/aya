@@ -37,7 +37,7 @@ use crate::programs::{
 /// use aya::{Ebpf, programs::BtfTracePoint, BtfError, Btf};
 ///
 /// let btf = Btf::from_sys_fs()?;
-/// let program: &mut BtfTracePoint = bpf.program_mut("sched_process_fork").unwrap().try_into()?;
+/// let program: &mut BtfTracePoint<'_> = bpf.program_mut("sched_process_fork").unwrap().try_into()?;
 /// program.load("sched_process_fork", &btf)?;
 /// program.attach()?;
 /// # Ok::<(), Error>(())
@@ -47,11 +47,11 @@ use crate::programs::{
 #[derive(Debug)]
 #[doc(alias = "BPF_TRACE_RAW_TP")]
 #[doc(alias = "BPF_PROG_TYPE_TRACING")]
-pub struct BtfTracePoint {
-    pub(crate) data: ProgramData<BtfTracePointLink>,
+pub struct BtfTracePoint<'a> {
+    pub(crate) data: ProgramData<'a, BtfTracePointLink>,
 }
 
-impl BtfTracePoint {
+impl BtfTracePoint<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Tracing;
 

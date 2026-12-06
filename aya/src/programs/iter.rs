@@ -40,7 +40,7 @@ use crate::{
 /// # let mut ebpf = Ebpf::load_file("ebpf_programs.o")?;
 ///
 /// let btf = Btf::from_sys_fs()?;
-/// let program: &mut Iter = ebpf.program_mut("iter_prog").unwrap().try_into()?;
+/// let program: &mut Iter<'_> = ebpf.program_mut("iter_prog").unwrap().try_into()?;
 /// program.load("task", &btf)?;
 ///
 /// let link_id = program.attach()?;
@@ -56,11 +56,11 @@ use crate::{
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug)]
-pub struct Iter {
-    pub(crate) data: ProgramData<IterLink>,
+pub struct Iter<'a> {
+    pub(crate) data: ProgramData<'a, IterLink>,
 }
 
-impl Iter {
+impl Iter<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Tracing;
 

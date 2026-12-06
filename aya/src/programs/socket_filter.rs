@@ -109,7 +109,7 @@ pub enum SocketFilterError {
 /// use aya::programs::SocketFilter;
 ///
 /// let mut client = TcpStream::connect("127.0.0.1:1234")?;
-/// let prog: &mut SocketFilter = bpf.program_mut("filter_packets").unwrap().try_into()?;
+/// let prog: &mut SocketFilter<'_> = bpf.program_mut("filter_packets").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach(&client)?;
 /// # Ok::<(), Error>(())
@@ -120,11 +120,11 @@ pub enum SocketFilterError {
 #[repr(transparent)]
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SOCKET_FILTER")]
-pub struct SocketFilter {
-    pub(crate) data: ProgramData<FdLink>,
+pub struct SocketFilter<'a> {
+    pub(crate) data: ProgramData<'a, FdLink>,
 }
 
-impl SocketFilter {
+impl SocketFilter<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SocketFilter;
 
@@ -292,7 +292,7 @@ impl SocketFilter {
 ///
 /// # #[cfg(target_os = "linux")] {
 /// let listener = reuseport_listener(8080)?;
-/// let program: &mut ReusePortSocketFilter = bpf.program_mut("select_socket").unwrap().try_into()?;
+/// let program: &mut ReusePortSocketFilter<'_> = bpf.program_mut("select_socket").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach(&listener)?;
 /// # }
@@ -304,11 +304,11 @@ impl SocketFilter {
 #[repr(transparent)]
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SOCKET_FILTER")]
-pub struct ReusePortSocketFilter {
-    pub(crate) data: ProgramData<FdLink>,
+pub struct ReusePortSocketFilter<'a> {
+    pub(crate) data: ProgramData<'a, FdLink>,
 }
 
-impl ReusePortSocketFilter {
+impl ReusePortSocketFilter<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SocketFilter;
 

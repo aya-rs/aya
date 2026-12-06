@@ -31,7 +31,7 @@ fn xdp() {
     let _netns = NetNsGuard::new().unwrap();
 
     let mut bpf = Ebpf::load(crate::PASS).unwrap();
-    let dispatcher: &mut Xdp = bpf.program_mut("pass").unwrap().try_into().unwrap();
+    let dispatcher: &mut Xdp<'_> = bpf.program_mut("pass").unwrap().try_into().unwrap();
     dispatcher.load().unwrap();
     dispatcher.attach(c"lo", XdpMode::default()).unwrap();
 }
@@ -40,7 +40,7 @@ fn xdp() {
 fn two_progs() {
     let mut bpf = Ebpf::load(crate::TWO_PROGS).unwrap();
 
-    let prog_one: &mut TracePoint = bpf
+    let prog_one: &mut TracePoint<'_> = bpf
         .program_mut("test_tracepoint_one")
         .unwrap()
         .try_into()
@@ -49,7 +49,7 @@ fn two_progs() {
     prog_one.load().unwrap();
     prog_one.attach("sched", "sched_switch").unwrap();
 
-    let prog_two: &mut TracePoint = bpf
+    let prog_two: &mut TracePoint<'_> = bpf
         .program_mut("test_tracepoint_two")
         .unwrap()
         .try_into()
@@ -69,7 +69,7 @@ fn extension() {
     let _netns = NetNsGuard::new().unwrap();
 
     let mut bpf = Ebpf::load(crate::MAIN).unwrap();
-    let pass: &mut Xdp = bpf.program_mut("xdp_pass").unwrap().try_into().unwrap();
+    let pass: &mut Xdp<'_> = bpf.program_mut("xdp_pass").unwrap().try_into().unwrap();
     pass.load().unwrap();
     pass.attach(c"lo", XdpMode::default()).unwrap();
 
@@ -77,7 +77,7 @@ fn extension() {
         .extension("xdp_drop")
         .load(crate::EXT)
         .unwrap();
-    let drop_: &mut Extension = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
+    let drop_: &mut Extension<'_> = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
     drop_
         .load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass")
         .unwrap();

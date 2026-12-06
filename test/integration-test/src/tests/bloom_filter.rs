@@ -64,7 +64,7 @@ fn bloom_filter_basic(
         (insert_prog, "trigger_bloom_insert"),
         (contains_prog, "trigger_bloom_contains"),
     ] {
-        let prog: &mut UProbe = bpf
+        let prog: &mut UProbe<'_> = bpf
             .program_mut(prog_name)
             .unwrap_or_else(|| panic!("missing program {prog_name}"))
             .try_into()

@@ -123,7 +123,7 @@ async fn socket_filter_program_can_pass_packets() {
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
     let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
-    let prog: &mut SocketFilter = ebpf
+    let prog: &mut SocketFilter<'_> = ebpf
         .program_mut("pass_packets")
         .unwrap()
         .try_into()
@@ -149,7 +149,7 @@ async fn socket_filter_program_can_trim_packets_and_detach() {
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
     let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
-    let prog: &mut SocketFilter = ebpf
+    let prog: &mut SocketFilter<'_> = ebpf
         .program_mut("trim_packets")
         .unwrap()
         .try_into()
@@ -189,7 +189,7 @@ fn socket_filter_attach_types_use_separate_slots() {
         let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
 
         {
-            let prog: &mut SocketFilter = ebpf
+            let prog: &mut SocketFilter<'_> = ebpf
                 .program_mut("pass_packets")
                 .unwrap()
                 .try_into()
@@ -211,7 +211,7 @@ fn socket_filter_attach_types_use_separate_slots() {
         SocketFilter::detach(&listener).expect("regular socket filter should still be attached");
 
         {
-            let prog: &mut ReusePortSocketFilter = ebpf
+            let prog: &mut ReusePortSocketFilter<'_> = ebpf
                 .program_mut("select_first")
                 .unwrap()
                 .try_into()
@@ -250,7 +250,7 @@ fn socket_filter_attach_types_use_separate_slots() {
             .expect("reuseport selector should still be attached");
 
         {
-            let prog: &mut SocketFilter = ebpf
+            let prog: &mut SocketFilter<'_> = ebpf
                 .program_mut("pass_packets")
                 .unwrap()
                 .try_into()
@@ -258,7 +258,7 @@ fn socket_filter_attach_types_use_separate_slots() {
             prog.attach(&listener).unwrap();
         }
         {
-            let prog: &mut ReusePortSocketFilter = ebpf
+            let prog: &mut ReusePortSocketFilter<'_> = ebpf
                 .program_mut("select_first")
                 .unwrap()
                 .try_into()
@@ -289,7 +289,7 @@ fn socket_filter_reuseport_selects_listener_and_detaches() {
 
         let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
         let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
-        let prog: &mut ReusePortSocketFilter = ebpf
+        let prog: &mut ReusePortSocketFilter<'_> = ebpf
             .program_mut("select_second")
             .unwrap()
             .try_into()
@@ -352,7 +352,7 @@ fn socket_filter_reuseport_stays_attached_after_ebpf_drop() {
         let path_hits: Array<_, u64> = {
             let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
             let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
-            let prog: &mut ReusePortSocketFilter = ebpf
+            let prog: &mut ReusePortSocketFilter<'_> = ebpf
                 .program_mut("select_second")
                 .unwrap()
                 .try_into()
@@ -408,7 +408,7 @@ fn socket_filter_reuseport_replacement_uses_latest_program() {
         // kernel slot, not a link handle, owns the attachment, so ending this scope
         // must not detach it.
         {
-            let first_prog: &mut ReusePortSocketFilter = ebpf
+            let first_prog: &mut ReusePortSocketFilter<'_> = ebpf
                 .program_mut("select_first")
                 .unwrap()
                 .try_into()
@@ -434,7 +434,7 @@ fn socket_filter_reuseport_replacement_uses_latest_program() {
         // it does not create a second attachment or change the socket indexes:
         // https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L684-L712
         {
-            let second_prog: &mut ReusePortSocketFilter = ebpf
+            let second_prog: &mut ReusePortSocketFilter<'_> = ebpf
                 .program_mut("select_second")
                 .unwrap()
                 .try_into()
@@ -481,7 +481,7 @@ async fn socket_filter_reuseport_errors_without_reuseport() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
-    let prog: &mut ReusePortSocketFilter = ebpf
+    let prog: &mut ReusePortSocketFilter<'_> = ebpf
         .program_mut("select_second")
         .unwrap()
         .try_into()
@@ -515,7 +515,7 @@ async fn socket_filter_replacement_stays_attached_until_explicit_detach() {
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
     let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
 
-    let pass_prog: &mut SocketFilter = ebpf
+    let pass_prog: &mut SocketFilter<'_> = ebpf
         .program_mut("pass_packets")
         .unwrap()
         .try_into()
@@ -530,7 +530,7 @@ async fn socket_filter_replacement_stays_attached_until_explicit_detach() {
     );
     let pass_hits_before_replacement = read_hits(&path_hits, PASS_HITS_INDEX);
 
-    let trim_prog: &mut SocketFilter = ebpf
+    let trim_prog: &mut SocketFilter<'_> = ebpf
         .program_mut("trim_packets")
         .unwrap()
         .try_into()
@@ -549,7 +549,7 @@ async fn socket_filter_replacement_stays_attached_until_explicit_detach() {
         "pass path ran after replacement",
     );
 
-    let pass_prog: &mut SocketFilter = ebpf
+    let pass_prog: &mut SocketFilter<'_> = ebpf
         .program_mut("pass_packets")
         .unwrap()
         .try_into()
@@ -584,7 +584,7 @@ async fn socket_filter_stays_attached_after_ebpf_drop() {
     let path_hits: Array<_, u64> = {
         let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
         let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
-        let prog: &mut SocketFilter = ebpf
+        let prog: &mut SocketFilter<'_> = ebpf
             .program_mut("trim_packets")
             .unwrap()
             .try_into()
