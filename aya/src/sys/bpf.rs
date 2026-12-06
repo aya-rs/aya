@@ -1902,9 +1902,8 @@ bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH`"]
         info.btf_value_type_id = 7;
         let map = parse_map_info(info, PinningType::None);
 
-        let name = CString::new("FILTER").unwrap();
         let btf_fd = unsafe { BorrowedFd::borrow_raw(BTF_FD) };
-        bpf_create_map(&name, &map, Some(btf_fd), None).unwrap();
+        bpf_create_map(c"FILTER", &map, Some(btf_fd), None).unwrap();
     }
 
     #[rstest]
@@ -1948,8 +1947,7 @@ bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH`"]
         info.btf_value_type_id = 7;
         let map = parse_map_info(info, PinningType::None);
 
-        let name = CString::new("TEST").unwrap();
         let btf_fd = unsafe { BorrowedFd::borrow_raw(BTF_FD) };
-        bpf_create_map(&name, &map, Some(btf_fd), None).unwrap();
+        bpf_create_map(c"TEST", &map, Some(btf_fd), None).unwrap();
     }
 }

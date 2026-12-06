@@ -1,4 +1,4 @@
-use std::{ffi::CString, net::UdpSocket, num::NonZeroU32, time::Duration};
+use std::{net::UdpSocket, num::NonZeroU32, time::Duration};
 
 use assert_matches::assert_matches;
 use aya::{
@@ -302,8 +302,7 @@ fn devmap_set(
     let mut devs_hash: DevMapHash<_> = bpf.take_map(devs_hash_name).unwrap().try_into().unwrap();
 
     let lo = {
-        let name = CString::new("lo").unwrap();
-        let idx = unsafe { libc::if_nametoindex(name.as_ptr()) };
+        let idx = unsafe { libc::if_nametoindex(c"lo".as_ptr()) };
         assert!(idx != 0, "interface `lo` not found");
         idx
     };
