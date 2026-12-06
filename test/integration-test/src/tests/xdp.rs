@@ -6,7 +6,7 @@ use aya::{
     maps::{Array, CpuMap, DevMap, DevMapHash, XskMap},
     programs::{ProgramError, Xdp, XdpError, XdpMode, xdp::XdpLinkId},
     sys::is_devmap_prog_id_supported,
-    test_helpers::{NetNsGuard, with_netlink_xdp},
+    test_helpers::{NetNsGuard, VethPair, with_netlink_xdp},
     util::KernelVersion,
 };
 use aya_obj::generated::XDP_FLAGS_SKB_MODE;
@@ -65,14 +65,24 @@ fn netlink_attach_to_link_replaces_program() {
 #[case::btf("SOCKS_BTF", "redirect_sock_btf")]
 #[test_attr(test_log::test)]
 fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
-    let _netns = NetNsGuard::new().unwrap();
+    let pair = VethPair::new().unwrap();
+    let udp = UdpSocket::bind((VethPair::LOCAL_IP, 0)).unwrap();
+    udp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let target = udp.local_addr().unwrap();
+    let sender = pair
+        .run_in_peer(|| {
+            let socket = UdpSocket::bind((VethPair::PEER_IP, 0)).unwrap();
+            socket.connect(target).unwrap();
+            socket
+        })
+        .unwrap();
 
     let mut bpf = Ebpf::load(crate::XSK_MAP).unwrap();
     let mut socks: XskMap<_> = bpf.take_map(socks_name).unwrap().try_into().unwrap();
 
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     xdp.load().unwrap();
-    xdp.attach(c"lo", XdpMode::default()).unwrap();
+    xdp.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     const SIZE: usize = 2 * 4096;
 
@@ -90,7 +100,7 @@ fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
     };
 
     let mut iface = IfInfo::invalid();
-    iface.from_name(c"lo").unwrap();
+    iface.from_name(VethPair::IFACE).unwrap();
     let sock = match Socket::with_shared(&iface, &umem) {
         Ok(sock) => sock,
         Err(err) => {
@@ -113,53 +123,82 @@ fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
 
     umem.bind(&rxtx).unwrap();
 
-    socks.set(0, rx.as_raw_fd(), 0).unwrap();
+    let rx_fd = rx.as_raw_fd();
+    socks.set(0, rx_fd, 0).unwrap();
 
-    let frame = umem.frame(BufIdx(0)).unwrap();
-    let frame1 = umem.frame(BufIdx(1)).unwrap();
-
-    // Produce two frames to be filled by the kernel
+    let frames = [
+        umem.frame(BufIdx(0)).unwrap(),
+        umem.frame(BufIdx(1)).unwrap(),
+    ];
     let mut writer = fq_cq.fill(2);
-    writer.insert_once(frame.offset);
-    writer.insert_once(frame1.offset);
+    for frame in &frames {
+        assert!(writer.insert_once(frame.offset));
+    }
     writer.commit();
 
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    sock.send_to(b"hello AF_XDP", "127.0.0.1:1777").unwrap();
-
-    assert_eq!(rx.available(), 1);
-    let desc = rx.receive(1).read().unwrap();
-    let buf = unsafe {
-        &frame.addr.as_ref()[desc.addr as usize..(desc.addr as usize + desc.len as usize)]
+    let mut receive_redirected = |payload: &[u8]| {
+        sender.send(payload).unwrap();
+        // Native veth uses NAPI, so returning from send does not imply RX completion.
+        let mut poll = libc::pollfd {
+            fd: rx_fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll points to a live pollfd for the duration of the call.
+        let ready = unsafe { libc::poll(&raw mut poll, 1, 5000) };
+        assert_eq!(ready, 1, "AF_XDP RX did not become ready");
+        assert_ne!(
+            poll.revents & libc::POLLIN,
+            0,
+            "AF_XDP poll returned events {}",
+            poll.revents
+        );
+        let mut reader = rx.receive(1);
+        let desc = reader.read().expect("missing AF_XDP descriptor");
+        let frame = frames
+            .iter()
+            .rev()
+            .find(|frame| frame.offset <= desc.addr)
+            .unwrap();
+        let offset = (desc.addr - frame.offset) as usize;
+        // SAFETY: the kernel transferred this frame to userspace through the RX ring.
+        let bytes = unsafe { &frame.addr.as_ref()[offset..offset + desc.len as usize] };
+        let (eth, bytes) = bytes.split_first_chunk::<14>().unwrap();
+        assert_eq!(eth[12..14], [0x08, 0x00]);
+        let (ip, bytes) = bytes.split_first_chunk::<20>().unwrap();
+        assert_eq!(ip[9], 17);
+        assert_eq!(ip[12..16], VethPair::PEER_IP.octets());
+        assert_eq!(ip[16..20], VethPair::LOCAL_IP.octets());
+        let (udp, received) = bytes.split_first_chunk::<8>().unwrap();
+        #[expect(
+            clippy::big_endian_bytes,
+            reason = "packet headers are encoded in network byte order"
+        )]
+        let (src, dst) = (
+            sender.local_addr().unwrap().port().to_be_bytes(),
+            target.port().to_be_bytes(),
+        );
+        assert_eq!(udp[..2], src);
+        assert_eq!(udp[2..4], dst);
+        assert_eq!(received, payload);
+        reader.release();
     };
 
-    let (eth, buf) = buf.split_at(14);
-    assert_eq!(eth[12..14], [0x08, 0x00]); // IP
-    let (ip, buf) = buf.split_at(20);
-    assert_eq!(ip[9], 17); // UDP
-    let (udp, payload) = buf.split_at(8);
-    let ports = &udp[..4];
-    let (src, dst) = ports.split_at(2);
-    #[expect(
-        clippy::big_endian_bytes,
-        reason = "packet headers are encoded in network byte order"
-    )]
-    let (src_be, dst_be) = (port.to_be_bytes(), 1777u16.to_be_bytes());
-    assert_eq!(src, src_be.as_slice()); // Source
-    assert_eq!(dst, dst_be.as_slice()); // Dest
-    assert_eq!(payload, b"hello AF_XDP");
-
-    assert_eq!(rx.available(), 1);
-    // Removes socket from map, no more packets will be redirected.
+    receive_redirected(b"first redirect");
     socks.unset(0).unwrap();
-    assert_eq!(rx.available(), 1);
-    sock.send_to(b"hello AF_XDP", "127.0.0.1:1777").unwrap();
-    assert_eq!(rx.available(), 1);
-    // Adds socket to map again, packets will be redirected again.
-    socks.set(0, rx.as_raw_fd(), 0).unwrap();
-    sock.send_to(b"hello AF_XDP", "127.0.0.1:1777").unwrap();
-    assert_eq!(rx.available(), 2);
+
+    // A map miss returns XDP_PASS. Receiving this datagram through UDP proves
+    // the packet crossed XDP before the map entry is restored.
+    const PASSED: &[u8] = b"map entry absent";
+    sender.send(PASSED).unwrap();
+    let mut buf = [0; PASSED.len() + 1];
+    let (len, source) = udp.recv_from(&mut buf).unwrap();
+    assert_eq!(source, sender.local_addr().unwrap());
+    assert_eq!(&buf[..len], PASSED);
+
+    socks.set(0, rx_fd, 0).unwrap();
+    receive_redirected(b"redirect after reinsertion");
+    assert_eq!(rx.available(), 0);
 }
 
 #[test_log::test]
