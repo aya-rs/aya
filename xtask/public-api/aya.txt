@@ -8623,6 +8623,22 @@ impl core::marker::Unpin for aya::test_helpers::NetNsGuard where https://github.
 impl core::marker::UnsafeUnpin for aya::test_helpers::NetNsGuard where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, core::marker::PhantomData<*mut ()>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::test_helpers::NetNsGuard where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::test_helpers::NetNsGuard where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, *mut (): core::panic::unwind_safe::UnwindSafe
+pub struct aya::test_helpers::VethPair
+impl aya::test_helpers::VethPair
+pub const aya::test_helpers::VethPair::IFACE: &'static core::ffi::c_str::CStr
+pub const aya::test_helpers::VethPair::LOCAL_IP: core::net::ip_addr::Ipv4Addr
+pub const aya::test_helpers::VethPair::PEER_IP: core::net::ip_addr::Ipv4Addr
+pub fn aya::test_helpers::VethPair::new() -> aya::test_helpers::AyaTestResult<Self>
+pub fn aya::test_helpers::VethPair::run_in_peer<F, R>(&self, F) -> aya::test_helpers::AyaTestResult<R> where F: core::ops::function::FnOnce() -> R + core::marker::Send, R: core::marker::Send
+impl core::marker::Forget for aya::test_helpers::VethPair
+impl core::marker::Freeze for aya::test_helpers::VethPair where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<*mut ()>: core::marker::Freeze
+impl core::marker::Move for aya::test_helpers::VethPair
+impl !core::marker::Send for aya::test_helpers::VethPair
+impl !core::marker::Sync for aya::test_helpers::VethPair
+impl core::marker::Unpin for aya::test_helpers::VethPair where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, *mut (): core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::test_helpers::VethPair where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<*mut ()>: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya::test_helpers::VethPair where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::test_helpers::VethPair where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, *mut (): core::panic::unwind_safe::UnwindSafe
 pub fn aya::test_helpers::with_netlink_xdp<T>(impl core::ops::function::FnOnce() -> T) -> T
 pub fn aya::test_helpers::with_tracefs_probes<T>(impl core::ops::function::FnOnce() -> T) -> T
 pub type aya::test_helpers::AyaTestResult<T> = core::result::Result<T, aya::test_helpers::AyaTestError>
@@ -8955,7 +8971,9 @@ pub unsafe trait aya::Pod: core::marker::Copy + 'static
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_cgroup_storage_key
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_cpumap_val
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_devmap_val
+impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ifaddrmsg
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ifinfomsg
+impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ndmsg
 impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::tcmsg
 impl aya::Pod for i128
 impl aya::Pod for i16
