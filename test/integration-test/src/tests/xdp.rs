@@ -1,10 +1,15 @@
-use std::{ffi::CString, net::UdpSocket, num::NonZeroU32, time::Duration};
+use std::{
+    ffi::CStr,
+    net::{SocketAddr, UdpSocket},
+    num::NonZeroU32,
+    os::fd::AsRawFd as _,
+    time::Duration,
+};
 
-use assert_matches::assert_matches;
 use aya::{
     Ebpf,
     maps::{Array, CpuMap, DevMap, DevMapHash, XskMap},
-    programs::{ProgramError, Xdp, XdpError, XdpMode, xdp::XdpLinkId},
+    programs::{Xdp, XdpMode},
     sys::is_devmap_prog_id_supported,
     test_helpers::{NetNsGuard, with_netlink_xdp},
     util::KernelVersion,
@@ -15,6 +20,14 @@ use object::{Object as _, ObjectSection as _, ObjectSymbol as _, SymbolSection};
 use rstest::rstest;
 use xdpilone::{BufIdx, IfInfo, Socket, SocketConfig, Umem, UmemConfig};
 
+use super::veth::VethPair;
+
+fn ifinfo(name: &CStr) -> IfInfo {
+    let mut iface = IfInfo::invalid();
+    iface.from_name(name).unwrap();
+    iface
+}
+
 #[test_log::test]
 fn netlink_attach_to_link_replaces_program() {
     if KernelVersion::current().unwrap() < KernelVersion::new(5, 7, 0) {
@@ -22,11 +35,10 @@ fn netlink_attach_to_link_replaces_program() {
         return;
     }
     let _netns = NetNsGuard::new().unwrap();
-    let if_index = unsafe { libc::if_nametoindex(c"lo".as_ptr()) };
-    assert_ne!(if_index, 0);
+    let if_index = ifinfo(c"lo").ifindex();
     let attached_program = || {
         let mut id = 0;
-        // SAFETY: The output pointer is writable. Query the SKB attachment on this interface.
+        // SAFETY: The output pointer is writable. Query the generic attachment on this interface.
         let result =
             unsafe { bpf_xdp_query_id(if_index as i32, XDP_FLAGS_SKB_MODE as i32, &raw mut id) };
         assert_eq!(result, 0);
@@ -60,19 +72,33 @@ fn netlink_attach_to_link_replaces_program() {
     assert_eq!(attached_program(), 0);
 }
 
+fn peer_udp(pair: &VethPair, target: SocketAddr) -> UdpSocket {
+    pair.run_in_peer(|| {
+        let socket = UdpSocket::bind((VethPair::PEER_IP, 0)).unwrap();
+        socket.connect(target).unwrap();
+        socket
+    })
+    .unwrap()
+}
+
 #[rstest]
 #[case::legacy("SOCKS", "redirect_sock")]
 #[case::btf("SOCKS_BTF", "redirect_sock_btf")]
 #[test_attr(test_log::test)]
 fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
-    let _netns = NetNsGuard::new().unwrap();
+    let pair = VethPair::new().unwrap();
+    let udp = UdpSocket::bind((VethPair::LOCAL_IP, 0)).unwrap();
+    udp.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    let target = udp.local_addr().unwrap();
+    let sender = peer_udp(&pair, target);
+    let source = sender.local_addr().unwrap();
 
     let mut bpf = Ebpf::load(crate::XSK_MAP).unwrap();
     let mut socks: XskMap<_> = bpf.take_map(socks_name).unwrap().try_into().unwrap();
 
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     xdp.load().unwrap();
-    xdp.attach(c"lo", XdpMode::default()).unwrap();
+    xdp.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     const SIZE: usize = 2 * 4096;
 
@@ -89,8 +115,7 @@ fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
         unsafe { Umem::new(UmemConfig::default(), mem).unwrap() }
     };
 
-    let mut iface = IfInfo::invalid();
-    iface.from_name(c"lo").unwrap();
+    let iface = ifinfo(VethPair::IFACE);
     let sock = match Socket::with_shared(&iface, &umem) {
         Ok(sock) => sock,
         Err(err) => {
@@ -113,53 +138,71 @@ fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
 
     umem.bind(&rxtx).unwrap();
 
-    socks.set(0, rx.as_raw_fd(), 0).unwrap();
+    let rx_fd = rx.as_raw_fd();
+    socks.set(0, rx_fd, 0).unwrap();
 
-    let frame = umem.frame(BufIdx(0)).unwrap();
-    let frame1 = umem.frame(BufIdx(1)).unwrap();
-
-    // Produce two frames to be filled by the kernel
+    let frames = [
+        umem.frame(BufIdx(0)).unwrap(),
+        umem.frame(BufIdx(1)).unwrap(),
+    ];
     let mut writer = fq_cq.fill(2);
-    writer.insert_once(frame.offset);
-    writer.insert_once(frame1.offset);
+    for frame in &frames {
+        assert!(writer.insert_once(frame.offset));
+    }
     writer.commit();
 
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = sock.local_addr().unwrap().port();
-    sock.send_to(b"hello AF_XDP", "127.0.0.1:1777").unwrap();
-
-    assert_eq!(rx.available(), 1);
-    let desc = rx.receive(1).read().unwrap();
-    let buf = unsafe {
-        &frame.addr.as_ref()[desc.addr as usize..(desc.addr as usize + desc.len as usize)]
-    };
-
-    let (eth, buf) = buf.split_at(14);
-    assert_eq!(eth[12..14], [0x08, 0x00]); // IP
-    let (ip, buf) = buf.split_at(20);
-    assert_eq!(ip[9], 17); // UDP
-    let (udp, payload) = buf.split_at(8);
-    let ports = &udp[..4];
-    let (src, dst) = ports.split_at(2);
     #[expect(
         clippy::big_endian_bytes,
         reason = "packet headers are encoded in network byte order"
     )]
-    let (src_be, dst_be) = (port.to_be_bytes(), 1777u16.to_be_bytes());
-    assert_eq!(src, src_be.as_slice()); // Source
-    assert_eq!(dst, dst_be.as_slice()); // Dest
-    assert_eq!(payload, b"hello AF_XDP");
+    let (src, dst) = (source.port().to_be_bytes(), target.port().to_be_bytes());
+    let mut receive_redirected = |payload: &[u8]| {
+        sender.send(payload).unwrap();
+        // Veth can defer delivery to NAPI after the sender returns.
+        let mut readiness = libc::pollfd {
+            fd: rx_fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: readiness is writable and rx owns the file descriptor.
+        let ready = unsafe { libc::poll(&raw mut readiness, 1, 5000) };
+        assert_eq!(ready, 1, "AF_XDP receive ring did not become ready");
+        let mut reader = rx.receive(1);
+        let desc = reader.read().expect("missing AF_XDP descriptor");
+        let frame = frames
+            .iter()
+            .rev()
+            .find(|frame| frame.offset <= desc.addr)
+            .unwrap();
+        let offset = (desc.addr - frame.offset) as usize;
+        // SAFETY: the kernel transferred this frame to userspace through the RX ring.
+        let bytes = unsafe { &frame.addr.as_ref()[offset..offset + desc.len as usize] };
+        let (eth, bytes) = bytes.split_first_chunk::<14>().unwrap();
+        assert_eq!(eth[12..14], [0x08, 0x00]);
+        let (ip, bytes) = bytes.split_first_chunk::<20>().unwrap();
+        assert_eq!(ip[9], 17);
+        let (udp, received) = bytes.split_first_chunk::<8>().unwrap();
+        assert_eq!(udp[..2], src);
+        assert_eq!(udp[2..4], dst);
+        assert_eq!(received, payload);
+        reader.release();
+    };
 
-    assert_eq!(rx.available(), 1);
-    // Removes socket from map, no more packets will be redirected.
+    receive_redirected(b"first redirect");
     socks.unset(0).unwrap();
-    assert_eq!(rx.available(), 1);
-    sock.send_to(b"hello AF_XDP", "127.0.0.1:1777").unwrap();
-    assert_eq!(rx.available(), 1);
-    // Adds socket to map again, packets will be redirected again.
-    socks.set(0, rx.as_raw_fd(), 0).unwrap();
-    sock.send_to(b"hello AF_XDP", "127.0.0.1:1777").unwrap();
-    assert_eq!(rx.available(), 2);
+
+    // A map miss returns XDP_PASS. Receiving this datagram through UDP proves
+    // the packet crossed XDP before the map entry is restored.
+    const PASSED: &[u8] = b"map entry absent";
+    sender.send(PASSED).unwrap();
+    let mut buf = [0; PASSED.len() + 1];
+    let (len, from) = udp.recv_from(&mut buf).unwrap();
+    assert_eq!(from, source);
+    assert_eq!(&buf[..len], PASSED);
+
+    socks.set(0, rx_fd, 0).unwrap();
+    receive_redirected(b"redirect after reinsertion");
+    assert_eq!(rx.available(), 0);
 }
 
 #[test_log::test]
@@ -213,7 +256,7 @@ fn map_load() {
 #[case::btf("CPUS_BTF", "redirect_cpu_btf")]
 #[test_attr(test_log::test)]
 fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
-    let _netns = NetNsGuard::new().unwrap();
+    let pair = VethPair::new().unwrap();
 
     let mut bpf = Ebpf::load(crate::CPU_MAP).unwrap();
 
@@ -236,28 +279,35 @@ fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
     // Load the main program
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
     xdp.load().unwrap();
-    let result = xdp.attach(c"lo", XdpMode::default());
-    // Generic devices did not support cpumap XDP programs until 5.15.
-    //
-    // See https://github.com/torvalds/linux/commit/11941f8a8.
-    if KernelVersion::current().unwrap() < KernelVersion::new(5, 15, 0) {
-        assert_matches!(result, Err(ProgramError::XdpError(XdpError::NetlinkError(err))) => {
-            assert_eq!(err.raw_os_error(), Some(libc::EINVAL))
-        });
-        eprintln!(
-            "skipping test - cpumap attachment not supported on generic (loopback) interface"
-        );
-        return;
-    }
-    let _unused: XdpLinkId = result.unwrap();
+    xdp.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     const PAYLOAD: &str = "hello cpumap";
 
-    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let sock = UdpSocket::bind((VethPair::LOCAL_IP, 0)).unwrap();
     let addr = sock.local_addr().unwrap();
     sock.set_read_timeout(Some(Duration::from_secs(60)))
         .unwrap();
-    sock.send_to(PAYLOAD.as_bytes(), addr).unwrap();
+    let sender = peer_udp(&pair, addr);
+    // CPUMAP builds a new skb without the original checksum-offload state.
+    // IPv4 UDP permits a zero checksum, so do not send a partial checksum.
+    let no_check = 1i32;
+    // SAFETY: the option points to a live int and the socket remains open.
+    let result = unsafe {
+        libc::setsockopt(
+            sender.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_NO_CHECK,
+            (&raw const no_check).cast(),
+            size_of::<i32>() as libc::socklen_t,
+        )
+    };
+    assert_eq!(
+        result,
+        0,
+        "setting SO_NO_CHECK: {}",
+        std::io::Error::last_os_error()
+    );
+    sender.send(PAYLOAD.as_bytes()).unwrap();
 
     // Read back the packet to ensure it went through the entire network stack, including our two
     // probes.
@@ -301,14 +351,9 @@ fn devmap_set(
     let mut devs: DevMap<_> = bpf.take_map(devs_name).unwrap().try_into().unwrap();
     let mut devs_hash: DevMapHash<_> = bpf.take_map(devs_hash_name).unwrap().try_into().unwrap();
 
-    let lo = {
-        let name = CString::new("lo").unwrap();
-        let idx = unsafe { libc::if_nametoindex(name.as_ptr()) };
-        assert!(idx != 0, "interface `lo` not found");
-        idx
-    };
-    devs.set(0, lo, None, 0).unwrap();
-    devs_hash.insert(10, lo, None, 0).unwrap();
+    let if_index = ifinfo(c"lo").ifindex();
+    devs.set(0, if_index, None, 0).unwrap();
+    devs_hash.insert(10, if_index, None, 0).unwrap();
 
     // Load each probe so the BPF verifier validates the wrapper-generated
     // bytecode. `redirect` works on every kernel that supports the map type;
