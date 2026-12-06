@@ -1327,6 +1327,15 @@ impl Ebpf {
         self.programs.get_mut(name)
     }
 
+    /// Removes the program with the given name and returns ownership to the caller.
+    ///
+    /// Use this when the program needs to outlive a borrow of this [`Ebpf`],
+    /// for example when moving it into an async task. Keep any maps the program
+    /// references alive until the program is loaded.
+    pub fn take_program(&mut self, name: &str) -> Option<Program> {
+        self.programs.remove(name)
+    }
+
     /// An iterator over all the programs.
     ///
     /// # Examples
