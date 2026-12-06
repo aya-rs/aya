@@ -50,7 +50,7 @@ use crate::{
 /// let intercept_egress: SockHash<_, u32> = bpf.map("INTERCEPT_EGRESS").unwrap().try_into()?;
 /// let map_fd = intercept_egress.fd().try_clone()?;
 ///
-/// let prog: &mut SkMsg = bpf.program_mut("intercept_egress_packet").unwrap().try_into()?;
+/// let prog: &mut SkMsg<'_> = bpf.program_mut("intercept_egress_packet").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach(&map_fd)?;
 ///
@@ -69,11 +69,11 @@ use crate::{
 /// [`SockHash`]: crate::maps::SockHash
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SK_MSG")]
-pub struct SkMsg {
-    pub(crate) data: ProgramData<SkMsgLink>,
+pub struct SkMsg<'a> {
+    pub(crate) data: ProgramData<'a, SkMsgLink>,
 }
 
-impl SkMsg {
+impl SkMsg<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SkMsg;
 

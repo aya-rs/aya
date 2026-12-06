@@ -16,7 +16,7 @@ use crate::{
 
 /// Attaches the program to a raw tracepoint.
 pub(crate) fn attach_raw_tracepoint<T: Link + From<FdLink>>(
-    program_data: &mut ProgramData<T>,
+    program_data: &mut ProgramData<'_, T>,
     tp_name: Option<&CStr>,
 ) -> Result<T::Id, ProgramError> {
     let prog_fd = program_data.fd()?;

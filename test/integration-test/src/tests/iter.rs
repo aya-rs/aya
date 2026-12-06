@@ -6,7 +6,7 @@ use aya::{Btf, Ebpf, programs::Iter};
 fn iter_task() {
     let mut ebpf = Ebpf::load(crate::ITER_TASK).unwrap();
     let btf = Btf::from_sys_fs().unwrap();
-    let prog: &mut Iter = ebpf.program_mut("iter_task").unwrap().try_into().unwrap();
+    let prog: &mut Iter<'_> = ebpf.program_mut("iter_task").unwrap().try_into().unwrap();
     prog.load("task", &btf).unwrap();
 
     let link_id = prog.attach().unwrap();

@@ -25,7 +25,7 @@ fn netlink_attach_to_link_preserves_classid() {
     qdisc_add_clsact(c"lo").unwrap();
 
     let mut bpf = Ebpf::load(TCX).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let classid = TcHandle::new(1, 1);
@@ -62,7 +62,7 @@ fn netlink_attach_auto_assigns_handle() {
     qdisc_add_clsact(c"lo").unwrap();
 
     let mut bpf = Ebpf::load(TCX).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let link_id = prog
@@ -87,7 +87,7 @@ fn netlink_attach_preserves_explicit_handle() {
     qdisc_add_clsact(c"lo").unwrap();
 
     let mut bpf = Ebpf::load(TCX).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let handle = TcHandle::new(1, 0xfffe);
@@ -122,7 +122,7 @@ fn netlink_program_name(#[case] len: usize, #[case] valid: bool) {
     qdisc_add_clsact(c"lo").unwrap();
 
     let mut bpf = Ebpf::load(TCX).unwrap();
-    let prog: &mut SchedClassifier = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    let prog: &mut SchedClassifier<'_> = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let name = "a".repeat(len);

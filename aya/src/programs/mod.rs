@@ -18,7 +18,7 @@
 //!
 //! let mut bpf = Ebpf::load_file("ebpf_programs.o")?;
 //! // intercept_wakeups is the name of the program we want to load
-//! let program: &mut KProbe = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
+//! let program: &mut KProbe<'_> = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
 //! program.load()?;
 //! // intercept_wakeups will be called every time try_to_wake_up() is called
 //! // inside the kernel
@@ -347,68 +347,68 @@ impl ProgramId {
 
 /// eBPF program type.
 #[derive(Debug)]
-pub enum Program {
+pub enum Program<'a> {
     /// A [`KProbe`] program
-    KProbe(KProbe),
+    KProbe(KProbe<'a>),
     /// A [`UProbe`] program
-    UProbe(UProbe),
+    UProbe(UProbe<'a>),
     /// A [`TracePoint`] program
-    TracePoint(TracePoint),
+    TracePoint(TracePoint<'a>),
     /// A [`SocketFilter`] program
-    SocketFilter(SocketFilter),
+    SocketFilter(SocketFilter<'a>),
     /// A [`ReusePortSocketFilter`] program
-    ReusePortSocketFilter(ReusePortSocketFilter),
+    ReusePortSocketFilter(ReusePortSocketFilter<'a>),
     /// A [`Xdp`] program
-    Xdp(Xdp),
+    Xdp(Xdp<'a>),
     /// A [`SkMsg`] program
-    SkMsg(SkMsg),
+    SkMsg(SkMsg<'a>),
     /// A [`SkSkb`] program
-    SkSkb(SkSkb),
+    SkSkb(SkSkb<'a>),
     /// A [`CgroupSockAddr`] program
-    CgroupSockAddr(CgroupSockAddr),
+    CgroupSockAddr(CgroupSockAddr<'a>),
     /// A [`SockOps`] program
-    SockOps(SockOps),
+    SockOps(SockOps<'a>),
     /// A [`SchedClassifier`] program
-    SchedClassifier(SchedClassifier),
+    SchedClassifier(SchedClassifier<'a>),
     /// A [`CgroupSkb`] program
-    CgroupSkb(CgroupSkb),
+    CgroupSkb(CgroupSkb<'a>),
     /// A [`CgroupSysctl`] program
-    CgroupSysctl(CgroupSysctl),
+    CgroupSysctl(CgroupSysctl<'a>),
     /// A [`CgroupSockopt`] program
-    CgroupSockopt(CgroupSockopt),
+    CgroupSockopt(CgroupSockopt<'a>),
     /// A [`LircMode2`] program
-    LircMode2(LircMode2),
+    LircMode2(LircMode2<'a>),
     /// A [`PerfEvent`] program
-    PerfEvent(PerfEvent),
+    PerfEvent(PerfEvent<'a>),
     /// A [`RawTracePoint`] program
-    RawTracePoint(RawTracePoint),
+    RawTracePoint(RawTracePoint<'a>),
     /// A [`Lsm`] program
-    Lsm(Lsm),
+    Lsm(Lsm<'a>),
     /// A [`LsmCgroup`] program
-    LsmCgroup(LsmCgroup),
+    LsmCgroup(LsmCgroup<'a>),
     /// A [`BtfTracePoint`] program
-    BtfTracePoint(BtfTracePoint),
+    BtfTracePoint(BtfTracePoint<'a>),
     /// A [`FEntry`] program
-    FEntry(FEntry),
+    FEntry(FEntry<'a>),
     /// A [`FExit`] program
-    FExit(FExit),
+    FExit(FExit<'a>),
     /// A [`FlowDissector`] program
-    FlowDissector(FlowDissector),
+    FlowDissector(FlowDissector<'a>),
     /// A [`Extension`] program
-    Extension(Extension),
+    Extension(Extension<'a>),
     /// A [`SkLookup`] program
-    SkLookup(SkLookup),
+    SkLookup(SkLookup<'a>),
     /// A [`SkReuseport`] program
-    SkReuseport(SkReuseport),
+    SkReuseport(SkReuseport<'a>),
     /// A [`CgroupSock`] program
-    CgroupSock(CgroupSock),
+    CgroupSock(CgroupSock<'a>),
     /// A [`CgroupDevice`] program
-    CgroupDevice(CgroupDevice),
+    CgroupDevice(CgroupDevice<'a>),
     /// An [`Iter`] program
-    Iter(Iter),
+    Iter(Iter<'a>),
 }
 
-impl Program {
+impl Program<'_> {
     /// Returns the program type.
     pub const fn prog_type(&self) -> ProgramType {
         match self {
@@ -597,9 +597,9 @@ impl Program {
 }
 
 #[derive(Debug)]
-pub(crate) struct ProgramData<T: Link> {
+pub(crate) struct ProgramData<'a, T: Link> {
     pub(crate) name: Option<Cow<'static, str>>,
-    pub(crate) obj: Option<(aya_obj::Program, aya_obj::Function)>,
+    pub(crate) obj: Option<(aya_obj::Program<'a>, aya_obj::Function)>,
     pub(crate) fd: Option<ProgramFd>,
     pub(crate) links: Links<T>,
     pub(crate) attach_btf_obj_fd: Option<crate::MockableFd>,
@@ -611,10 +611,10 @@ pub(crate) struct ProgramData<T: Link> {
     pub(crate) flags: u32,
 }
 
-impl<T: Link> ProgramData<T> {
+impl<'a, T: Link> ProgramData<'a, T> {
     pub(crate) fn new(
         name: Option<Cow<'static, str>>,
-        obj: (aya_obj::Program, aya_obj::Function),
+        obj: (aya_obj::Program<'a>, aya_obj::Function),
         btf_fd: Option<Arc<crate::MockableFd>>,
         verifier_log_level: VerifierLogLevel,
     ) -> Self {
@@ -679,14 +679,14 @@ impl<T: Link> ProgramData<T> {
     }
 }
 
-impl<T: Link> ProgramData<T> {
+impl<T: Link> ProgramData<'_, T> {
     fn fd(&self) -> Result<&ProgramFd, ProgramError> {
         self.fd.as_ref().ok_or(ProgramError::NotLoaded)
     }
 }
 
 fn test_run<T: Link>(
-    data: &ProgramData<T>,
+    data: &ProgramData<'_, T>,
     opts: TestRunOptions<'_>,
 ) -> Result<TestRunResult, ProgramError> {
     let fd = data.fd()?.as_fd();
@@ -694,19 +694,19 @@ fn test_run<T: Link>(
 }
 
 fn test_run_raw_tp<T: Link>(
-    data: &ProgramData<T>,
+    data: &ProgramData<'_, T>,
     opts: RawTracePointRunOptions,
 ) -> Result<RawTracePointTestRunResult, ProgramError> {
     let fd = data.fd()?.as_fd();
     bpf_prog_test_run_raw_tp(fd, opts).map_err(Into::into)
 }
 
-fn test_run_tracing<T: Link>(data: &ProgramData<T>) -> Result<(), ProgramError> {
+fn test_run_tracing<T: Link>(data: &ProgramData<'_, T>) -> Result<(), ProgramError> {
     let fd = data.fd()?.as_fd();
     bpf_prog_test_run_tracing(fd).map_err(Into::into)
 }
 
-fn unload_program<T: Link>(data: &mut ProgramData<T>) -> Result<(), ProgramError> {
+fn unload_program<T: Link>(data: &mut ProgramData<'_, T>) -> Result<(), ProgramError> {
     data.links.remove_all()?;
     data.fd
         .take()
@@ -714,7 +714,10 @@ fn unload_program<T: Link>(data: &mut ProgramData<T>) -> Result<(), ProgramError
         .map(|ProgramFd { .. }| ())
 }
 
-fn pin_program<T: Link, P: AsRef<Path>>(data: &ProgramData<T>, path: P) -> Result<(), PinError> {
+fn pin_program<T: Link, P: AsRef<Path>>(
+    data: &ProgramData<'_, T>,
+    path: P,
+) -> Result<(), PinError> {
     use std::os::unix::ffi::OsStrExt as _;
 
     let fd = data.fd.as_ref().ok_or_else(|| PinError::NoFd {
@@ -739,7 +742,7 @@ fn pin_program<T: Link, P: AsRef<Path>>(data: &ProgramData<T>, path: P) -> Resul
 
 fn load_program_without_attach_type<T: Link>(
     prog_type: bpf_prog_type,
-    data: &mut ProgramData<T>,
+    data: &mut ProgramData<'_, T>,
 ) -> Result<(), ProgramError> {
     load_program(prog_type, None, data)
 }
@@ -747,7 +750,7 @@ fn load_program_without_attach_type<T: Link>(
 fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
     prog_type: bpf_prog_type,
     expected_attach_type: A,
-    data: &mut ProgramData<T>,
+    data: &mut ProgramData<'_, T>,
 ) -> Result<(), ProgramError> {
     load_program(prog_type, Some(expected_attach_type.into()), data)
 }
@@ -755,7 +758,7 @@ fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
 fn load_program<T: Link>(
     prog_type: bpf_prog_type,
     expected_attach_type: Option<bpf_attach_type>,
-    data: &mut ProgramData<T>,
+    data: &mut ProgramData<'_, T>,
 ) -> Result<(), ProgramError> {
     let ProgramData {
         name,
@@ -887,7 +890,7 @@ pub(crate) fn query(
 macro_rules! impl_program_unload {
     ($($struct_name:ident),+ $(,)?) => {
         $(
-            impl $struct_name {
+            impl $struct_name<'_> {
                 /// Unloads the program from the kernel.
                 ///
                 /// Tracked links will be detached before unloading the program.
@@ -899,7 +902,7 @@ macro_rules! impl_program_unload {
                 }
             }
 
-            impl Drop for $struct_name {
+            impl Drop for $struct_name<'_> {
                 fn drop(&mut self) {
                     let _unused: Result<(), ProgramError> = self.unload();
                 }
@@ -943,7 +946,7 @@ impl_program_unload!(
 macro_rules! impl_fd {
     ($($struct_name:ident),+ $(,)?) => {
         $(
-            impl $struct_name {
+            impl $struct_name<'_> {
                 /// Returns the file descriptor of this Program.
                 pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
                     self.data.fd()
@@ -1185,7 +1188,7 @@ pub trait TestRun {
 macro_rules! impl_program_test_run {
     ($($struct_name:ident), + $(,)?) => {
         $(
-            impl TestRun for $struct_name {
+            impl TestRun for $struct_name<'_> {
                 type Opts<'a> = TestRunOptions<'a>;
                 type Result = TestRunResult;
 
@@ -1206,7 +1209,7 @@ impl_program_test_run!(
     FlowDissector,
 );
 
-impl TestRun for RawTracePoint {
+impl TestRun for RawTracePoint<'_> {
     type Opts<'a> = RawTracePointRunOptions;
     type Result = RawTracePointTestRunResult;
 
@@ -1215,7 +1218,7 @@ impl TestRun for RawTracePoint {
     }
 }
 
-impl TestRun for FExit {
+impl TestRun for FExit<'_> {
     // The kernel tracing test-run handler uses a fixed synthetic fentry/fexit
     // call sequence; packet data, context data, repeat count, CPU pinning, and
     // batch flags do not apply.
@@ -1244,7 +1247,7 @@ pub trait MultiProgram {
 macro_rules! impl_multiprog_fd {
     ($($struct_name:ident),+ $(,)?) => {
         $(
-            impl MultiProgram for $struct_name {
+            impl MultiProgram for $struct_name<'_> {
                 fn fd(&self) -> Result<BorrowedFd<'_>, ProgramError> {
                     Ok(self.fd()?.as_fd())
                 }
@@ -1284,7 +1287,7 @@ impl_multiproglink_fd!(SchedClassifierLink);
 macro_rules! impl_program_pin{
     ($($struct_name:ident),+ $(,)?) => {
         $(
-            impl $struct_name {
+            impl $struct_name<'_> {
                 /// Pins the program to a BPF filesystem.
                 ///
                 /// When a BPF object is pinned to a BPF filesystem it will remain loaded after
@@ -1343,7 +1346,7 @@ impl_program_pin!(
 macro_rules! impl_from_pin {
     ($($struct_name:ident),+ $(,)?) => {
         $(
-            impl $struct_name {
+            impl $struct_name<'static> {
                 /// Creates a program from a pinned entry on a bpffs.
                 ///
                 /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
@@ -1393,7 +1396,7 @@ macro_rules! impl_from_prog_info {
         @extra_fields
             [$($extra_field:ident : $extra_value:expr),* $(,)?]
     ) => {
-        impl $struct_name {
+        impl $struct_name<'static> {
             /// Constructs an instance of a [`Self`] from a [`ProgramInfo`].
             ///
             /// This allows the caller to get a handle to an already loaded
@@ -1521,10 +1524,10 @@ impl_from_prog_info!(
 macro_rules! impl_try_from_program {
     ($($ty:ident),+ $(,)?) => {
         $(
-            impl<'a> TryFrom<&'a Program> for &'a $ty {
+            impl<'a, 'data> TryFrom<&'a Program<'data>> for &'a $ty<'data> {
                 type Error = ProgramError;
 
-                fn try_from(program: &'a Program) -> Result<&'a $ty, ProgramError> {
+                fn try_from(program: &'a Program<'data>) -> Result<&'a $ty<'data>, ProgramError> {
                     match program {
                         Program::$ty(p) => Ok(p),
                         _ => Err(ProgramError::UnexpectedProgramType),
@@ -1532,10 +1535,10 @@ macro_rules! impl_try_from_program {
                 }
             }
 
-            impl<'a> TryFrom<&'a mut Program> for &'a mut $ty {
+            impl<'a, 'data> TryFrom<&'a mut Program<'data>> for &'a mut $ty<'data> {
                 type Error = ProgramError;
 
-                fn try_from(program: &'a mut Program) -> Result<&'a mut $ty, ProgramError> {
+                fn try_from(program: &'a mut Program<'data>) -> Result<&'a mut $ty<'data>, ProgramError> {
                     match program {
                         Program::$ty(p) => Ok(p),
                         _ => Err(ProgramError::UnexpectedProgramType),
@@ -1554,32 +1557,34 @@ macro_rules! impl_try_from_program {
 // abstractions is useful even though they share a section.
 macro_rules! impl_try_from_socket_filter_program {
     ($ty:ident, $variant:ident, $other_variant:ident $(,)?) => {
-        impl<'a> TryFrom<&'a Program> for &'a $ty {
+        impl<'a, 'data> TryFrom<&'a Program<'data>> for &'a $ty<'data> {
             type Error = ProgramError;
 
-            fn try_from(program: &'a Program) -> Result<&'a $ty, ProgramError> {
+            fn try_from(program: &'a Program<'data>) -> Result<&'a $ty<'data>, ProgramError> {
                 match program {
                     Program::$variant(p) => Ok(p),
                     Program::$other_variant(p) => {
                         // SAFETY: Both variants are `repr(transparent)`
                         // wrappers around the same `ProgramData<FdLink>` field.
-                        Ok(unsafe { &*std::ptr::from_ref(p).cast::<$ty>() })
+                        Ok(unsafe { &*std::ptr::from_ref(p).cast::<$ty<'data>>() })
                     }
                     _ => Err(ProgramError::UnexpectedProgramType),
                 }
             }
         }
 
-        impl<'a> TryFrom<&'a mut Program> for &'a mut $ty {
+        impl<'a, 'data> TryFrom<&'a mut Program<'data>> for &'a mut $ty<'data> {
             type Error = ProgramError;
 
-            fn try_from(program: &'a mut Program) -> Result<&'a mut $ty, ProgramError> {
+            fn try_from(
+                program: &'a mut Program<'data>,
+            ) -> Result<&'a mut $ty<'data>, ProgramError> {
                 match program {
                     Program::$variant(p) => Ok(p),
                     Program::$other_variant(other) => {
                         // SAFETY: Both variants are `repr(transparent)`
                         // wrappers around the same `ProgramData<FdLink>` field.
-                        Ok(unsafe { &mut *std::ptr::from_mut(other).cast::<$ty>() })
+                        Ok(unsafe { &mut *std::ptr::from_mut(other).cast::<$ty<'data>>() })
                     }
                     _ => Err(ProgramError::UnexpectedProgramType),
                 }

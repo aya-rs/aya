@@ -67,7 +67,7 @@ pub enum TcAttachType {
 /// // Prepare clsact for the netlink backend used on older kernels.
 /// tc::qdisc_add_clsact(c"eth0")?;
 ///
-/// let prog: &mut SchedClassifier = bpf.program_mut("redirect_ingress").unwrap().try_into()?;
+/// let prog: &mut SchedClassifier<'_> = bpf.program_mut("redirect_ingress").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach(c"eth0", TcAttachType::Ingress)?;
 ///
@@ -75,8 +75,8 @@ pub enum TcAttachType {
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SCHED_CLS")]
-pub struct SchedClassifier {
-    pub(crate) data: ProgramData<SchedClassifierLink>,
+pub struct SchedClassifier<'a> {
+    pub(crate) data: ProgramData<'a, SchedClassifierLink>,
 }
 
 /// Errors from TC programs
@@ -212,7 +212,7 @@ pub struct NlOptions {
     pub classid: Option<TcHandle>,
 }
 
-impl SchedClassifier {
+impl SchedClassifier<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SchedClassifier;
 
@@ -260,7 +260,7 @@ impl SchedClassifier {
     /// // Prepare clsact for netlink attachment.
     /// tc::qdisc_add_clsact(c"eth0")?;
     ///
-    /// let prog: &mut SchedClassifier = bpf.program_mut("redirect_ingress").unwrap().try_into()?;
+    /// let prog: &mut SchedClassifier<'_> = bpf.program_mut("redirect_ingress").unwrap().try_into()?;
     /// prog.load()?;
     /// prog.attach(c"eth0", TcAttach::Netlink {
     ///     parent: TcAttachType::Ingress.into(),
@@ -287,7 +287,7 @@ impl SchedClassifier {
     /// # };
     ///
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let prog: &mut SchedClassifier = bpf.program_mut("prog").unwrap().try_into()?;
+    /// # let prog: &mut SchedClassifier<'_> = bpf.program_mut("prog").unwrap().try_into()?;
     /// # prog.load()?;
     /// let pin_path = "/sys/fs/bpf/my_link";
     ///

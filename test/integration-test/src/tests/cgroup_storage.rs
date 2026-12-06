@@ -51,7 +51,7 @@ fn cgroup_storage(#[case] storage_map: &str, #[case] percpu_map: &str, #[case] p
     let cgroup_inode_id = cgroup_fd.metadata().expect("cgroup metadata").ino();
 
     {
-        let program: &mut CgroupSockAddr = bpf
+        let program: &mut CgroupSockAddr<'_> = bpf
             .program_mut(prog)
             .unwrap_or_else(|| panic!("missing program {prog}"))
             .try_into()

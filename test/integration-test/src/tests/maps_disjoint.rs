@@ -13,7 +13,7 @@ extern "C" fn trigger_ebpf_program_maps_disjoint() {
 #[test_log::test]
 fn test_maps_disjoint() {
     let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
-    let prog: &mut UProbe = bpf
+    let prog: &mut UProbe<'_> = bpf
         .program_mut("simple_prog_mut")
         .unwrap()
         .try_into()

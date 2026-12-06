@@ -47,19 +47,19 @@ use crate::{
 /// use aya::programs::{CgroupAttachMode, CgroupSockAddr, CgroupSockAddrAttachType};
 ///
 /// let file = File::open("/sys/fs/cgroup/unified")?;
-/// let egress: &mut CgroupSockAddr = bpf.program_mut("connect4").unwrap().try_into()?;
+/// let egress: &mut CgroupSockAddr<'_> = bpf.program_mut("connect4").unwrap().try_into()?;
 /// egress.load()?;
 /// egress.attach(file, CgroupAttachMode::Single)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_CGROUP_SOCK_ADDR")]
-pub struct CgroupSockAddr {
-    pub(crate) data: ProgramData<CgroupSockAddrLink>,
+pub struct CgroupSockAddr<'a> {
+    pub(crate) data: ProgramData<'a, CgroupSockAddrLink>,
     pub(crate) attach_type: CgroupSockAddrAttachType,
 }
 
-impl CgroupSockAddr {
+impl CgroupSockAddr<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::CgroupSockAddr;
 

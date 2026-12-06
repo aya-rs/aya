@@ -43,18 +43,18 @@ use crate::{
 /// use aya::programs::SkLookup;
 ///
 /// let file = File::open("/var/run/netns/test")?;
-/// let program: &mut SkLookup = bpf.program_mut("sk_lookup").unwrap().try_into()?;
+/// let program: &mut SkLookup<'_> = bpf.program_mut("sk_lookup").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach(file)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SK_LOOKUP")]
-pub struct SkLookup {
-    pub(crate) data: ProgramData<SkLookupLink>,
+pub struct SkLookup<'a> {
+    pub(crate) data: ProgramData<'a, SkLookupLink>,
 }
 
-impl SkLookup {
+impl SkLookup<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SkLookup;
 

@@ -45,18 +45,18 @@ use crate::{
 /// use aya::programs::{CgroupAttachMode, CgroupDevice};
 ///
 /// let cgroup = std::fs::File::open("/sys/fs/cgroup/unified")?;
-/// let program: &mut CgroupDevice = bpf.program_mut("cgroup_dev").unwrap().try_into()?;
+/// let program: &mut CgroupDevice<'_> = bpf.program_mut("cgroup_dev").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach(cgroup, CgroupAttachMode::Single)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_CGROUP_DEVICE")]
-pub struct CgroupDevice {
-    pub(crate) data: ProgramData<CgroupDeviceLink>,
+pub struct CgroupDevice<'a> {
+    pub(crate) data: ProgramData<'a, CgroupDeviceLink>,
 }
 
-impl CgroupDevice {
+impl CgroupDevice<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::CgroupDevice;
 

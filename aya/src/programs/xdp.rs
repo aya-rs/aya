@@ -80,18 +80,18 @@ impl XdpMode {
 /// # let mut bpf = Ebpf::load_file("ebpf_programs.o")?;
 /// use aya::{Ebpf, programs::{Xdp, XdpMode}};
 ///
-/// let program: &mut Xdp = bpf.program_mut("intercept_packets").unwrap().try_into()?;
+/// let program: &mut Xdp<'_> = bpf.program_mut("intercept_packets").unwrap().try_into()?;
 /// program.attach(c"eth0", XdpMode::default())?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_XDP")]
-pub struct Xdp {
-    pub(crate) data: ProgramData<XdpLink>,
+pub struct Xdp<'a> {
+    pub(crate) data: ProgramData<'a, XdpLink>,
     pub(crate) attach_type: XdpAttachType,
 }
 
-impl Xdp {
+impl Xdp<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Xdp;
 

@@ -16,7 +16,7 @@ enum MapKind {
 }
 
 impl MapKind {
-    fn insert_inner(self, ebpf: &mut Ebpf, key: u32, inner: &Array<MapData, u32>) {
+    fn insert_inner(self, ebpf: &mut Ebpf<'_>, key: u32, inner: &Array<MapData, u32>) {
         match self {
             Self::Array => {
                 let mut outer: ArrayOfMaps<&mut MapData, Array<MapData, u32>> =
@@ -31,7 +31,7 @@ impl MapKind {
         }
     }
 
-    fn remove_inner(self, ebpf: &mut Ebpf, key: u32) {
+    fn remove_inner(self, ebpf: &mut Ebpf<'_>, key: u32) {
         match self {
             Self::Array => {
                 let mut outer: ArrayOfMaps<&mut MapData> =
@@ -66,8 +66,8 @@ impl MapKind {
 /// Loads and attaches a uprobe from the BTF map-of-maps test binary.
 ///
 /// The program name is `test_{name}` and the trigger symbol is `trigger_{name}`.
-fn load_and_attach(ebpf: &mut Ebpf, name: &str) {
-    let prog: &mut UProbe = ebpf
+fn load_and_attach(ebpf: &mut Ebpf<'_>, name: &str) {
+    let prog: &mut UProbe<'_> = ebpf
         .program_mut(&format!("test_{name}"))
         .unwrap()
         .try_into()
@@ -83,7 +83,7 @@ fn load_and_attach(ebpf: &mut Ebpf, name: &str) {
 }
 
 /// Reads `RESULTS[index]` and asserts `value` and `ran == 1`.
-fn assert_result(ebpf: &Ebpf, index: u32, expected_value: u32) {
+fn assert_result(ebpf: &Ebpf<'_>, index: u32, expected_value: u32) {
     let results: Array<&MapData, integration_common::btf_map_of_maps::TestResult> =
         ebpf.map("RESULTS").unwrap().try_into().unwrap();
     let result = results.get(&index, 0).unwrap();

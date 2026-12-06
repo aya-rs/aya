@@ -37,15 +37,15 @@ use crate::{
 /// # let mut bpf = Ebpf::load_file("ebpf_programs.o")?;
 /// use aya::{Ebpf, programs::KProbe};
 ///
-/// let program: &mut KProbe = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
+/// let program: &mut KProbe<'_> = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
 /// program.load()?;
 /// program.attach("try_to_wake_up", 0)?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_KPROBE")]
-pub struct KProbe {
-    pub(crate) data: ProgramData<KProbeLink>,
+pub struct KProbe<'a> {
+    pub(crate) data: ProgramData<'a, KProbeLink>,
     pub(crate) kind: ProbeKind,
 }
 
@@ -54,7 +54,7 @@ pub(crate) struct KProbeAttachTarget<'a> {
     offset: u64,
 }
 
-impl KProbe {
+impl KProbe<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::KProbe;
 
@@ -112,7 +112,7 @@ impl KProbe {
     }
 }
 
-impl Probe for KProbe {
+impl Probe for KProbe<'_> {
     type AttachTarget<'a> = KProbeAttachTarget<'a>;
 
     const PMU: &'static str = "kprobe";
