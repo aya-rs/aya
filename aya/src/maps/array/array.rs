@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     Pod,
-    maps::{IterableMap, MapData, MapError, check_bounds, check_kv_size, hash_map},
+    maps::{IterableMap, MapData, MapError, check_kv_size, hash_map},
 };
 
 /// A fixed-size array.
@@ -55,11 +55,10 @@ impl<T: Borrow<MapData>, V: Pod> Array<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::KeyNotFound`] if there is no value at the index, or
+    /// [`MapError::SyscallError`] for other lookup failures.
     pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError> {
         let data = self.inner.borrow();
-        check_bounds(data, *index)?;
         hash_map::get(data, index, flags)
     }
 
@@ -75,11 +74,9 @@ impl<T: BorrowMut<MapData>, V: Pod> Array<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, value: &V, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         hash_map::insert(data, &index, value, flags)
     }
 }

@@ -1320,9 +1320,6 @@ pub aya::maps::MapError::IoError(core::io::error::Error)
 pub aya::maps::MapError::KeyNotFound
 pub aya::maps::MapError::MissingInnerMapDefinition
 pub aya::maps::MapError::MissingInnerMapDefinition::outer_name: alloc::string::String
-pub aya::maps::MapError::OutOfBounds
-pub aya::maps::MapError::OutOfBounds::index: u32
-pub aya::maps::MapError::OutOfBounds::max_entries: u32
 pub aya::maps::MapError::PinError
 pub aya::maps::MapError::PinError::error: aya::pin::PinError
 pub aya::maps::MapError::PinError::name: core::option::Option<alloc::string::String>

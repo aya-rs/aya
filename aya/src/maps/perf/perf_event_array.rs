@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-use crate::maps::{MapData, MapError, PinError, check_bounds, hash_map};
+use crate::maps::{MapData, MapError, PinError, hash_map};
 
 /// A map that can be used to receive events from eBPF programs using the linux [`perf`] API.
 ///
@@ -152,11 +152,9 @@ impl<T: BorrowMut<MapData>> PerfEventArray<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, or
-    /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, event: &impl AsFd) -> Result<(), MapError> {
         let map_data = self.map.borrow();
-        check_bounds(map_data, index)?;
         hash_map::insert(map_data, &index, &event.as_fd().as_raw_fd(), 0)
     }
 
@@ -164,11 +162,9 @@ impl<T: BorrowMut<MapData>> PerfEventArray<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, or
-    /// [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let map_data = self.map.borrow();
-        check_bounds(map_data, index)?;
         hash_map::remove(map_data, &index)
     }
 }

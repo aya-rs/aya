@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     Pod,
-    maps::{IterableMap, MapData, MapError, PerCpuValues, check_bounds, check_kv_size},
+    maps::{IterableMap, MapData, MapError, PerCpuValues, check_kv_size},
     sys::{SyscallError, bpf_map_lookup_elem_per_cpu, bpf_map_update_elem_per_cpu},
 };
 
@@ -77,11 +77,10 @@ impl<T: Borrow<MapData>, V: Pod> PerCpuArray<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::KeyNotFound`] if there is no value at the index, or
+    /// [`MapError::SyscallError`] for other lookup failures.
     pub fn get(&self, index: &u32, flags: u64) -> Result<PerCpuValues<V>, MapError> {
         let data = self.inner.borrow();
-        check_bounds(data, *index)?;
         let fd = data.fd().as_fd();
 
         let value =
@@ -104,11 +103,9 @@ impl<T: BorrowMut<MapData>, V: Pod> PerCpuArray<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, values: PerCpuValues<V>, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         let fd = data.fd().as_fd();
 
         bpf_map_update_elem_per_cpu(fd, &index, &values, flags).map_err(|io_error| {

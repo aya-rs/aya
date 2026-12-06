@@ -5,9 +5,7 @@ use std::{
     os::fd::{AsRawFd, RawFd},
 };
 
-use crate::maps::{
-    MapData, MapError, MapKeys, check_bounds, check_kv_size, hash_map, sock::SockMapFd,
-};
+use crate::maps::{MapData, MapError, MapKeys, check_kv_size, hash_map, sock::SockMapFd};
 
 /// An array of TCP or UDP sockets.
 ///
@@ -83,14 +81,12 @@ impl<T: BorrowMut<MapData>> SockMap<T> {
     /// Stores a socket into the map.
     pub fn set<I: AsRawFd>(&mut self, index: u32, socket: &I, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         hash_map::insert(data, &index, &socket.as_raw_fd(), flags)
     }
 
     /// Removes the socket stored at `index` from the map.
     pub fn clear_index(&mut self, index: &u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, *index)?;
         hash_map::remove(data, index)
     }
 }

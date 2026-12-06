@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    maps::{FromMapData, InnerMap, MapData, MapError, PinError, check_bounds, check_kv_size},
+    maps::{FromMapData, InnerMap, MapData, MapError, PinError, check_kv_size},
     sys::{SyscallError, bpf_map_delete_elem, bpf_map_lookup_elem, bpf_map_update_elem},
 };
 
@@ -71,11 +71,10 @@ impl<T: Borrow<MapData>, V: FromMapData> ArrayOfMaps<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::KeyNotFound`] if there is no value at the index, or
+    /// [`MapError::SyscallError`] for other lookup failures.
     pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError> {
         let data = self.inner.borrow();
-        check_bounds(data, *index)?;
         let fd = data.fd().as_fd();
 
         let value: Option<u32> =
@@ -95,11 +94,9 @@ impl<T: BorrowMut<MapData>, V: InnerMap> ArrayOfMaps<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, value: &V, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         let fd = data.fd().as_fd();
         bpf_map_update_elem(fd, Some(&index), &value.fd().as_fd().as_raw_fd(), flags).map_err(
             |io_error| SyscallError {
@@ -116,11 +113,9 @@ impl<T: BorrowMut<MapData>, V> ArrayOfMaps<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
-    /// [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         bpf_map_delete_elem(data.fd().as_fd(), &index).map_err(|io_error| SyscallError {
             call: "bpf_map_delete_elem",
             io_error,
@@ -145,7 +140,7 @@ mod tests {
 
     use assert_matches::assert_matches;
     use aya_obj::generated::{bpf_cmd, bpf_map_type::BPF_MAP_TYPE_ARRAY_OF_MAPS};
-    use libc::{EFAULT, ENOENT};
+    use libc::{E2BIG, EFAULT, ENOENT};
 
     use super::*;
     use crate::{
@@ -241,9 +236,20 @@ mod tests {
         ));
         let mut arr = ArrayOfMaps::new(&mut map).unwrap();
 
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_MAP_UPDATE_ELEM,
+                ..
+            } => sys_error(E2BIG),
+            _ => sys_error(EFAULT),
+        });
+
         assert_matches!(
             arr.set(1024, &inner_map, 0),
-            Err(MapError::OutOfBounds { .. })
+            Err(MapError::SyscallError(SyscallError {
+                call: "bpf_map_update_elem",
+                io_error,
+            })) if io_error.raw_os_error() == Some(E2BIG)
         );
     }
 
@@ -277,13 +283,6 @@ mod tests {
         });
 
         assert_matches!(arr.get(&0, 0), Err(MapError::KeyNotFound));
-    }
-
-    #[test]
-    fn test_get_out_of_bounds() {
-        let map = new_map(new_obj_map());
-        let arr: ArrayOfMaps<_> = ArrayOfMaps::new(&map).unwrap();
-
-        assert_matches!(arr.get(&1024, 0), Err(MapError::OutOfBounds { .. }));
+        assert_matches!(arr.get(&1024, 0), Err(MapError::KeyNotFound));
     }
 }

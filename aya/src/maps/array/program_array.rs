@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    maps::{MapData, MapError, MapKeys, check_bounds, check_kv_size, hash_map},
+    maps::{MapData, MapError, MapKeys, check_kv_size, hash_map},
     programs::ProgramFd,
 };
 
@@ -71,7 +71,6 @@ impl<T: BorrowMut<MapData>> ProgramArray<T> {
     /// flow will jump to `program`.
     pub fn set(&mut self, index: u32, program: &ProgramFd, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         hash_map::insert(data, &index, &program.as_fd().as_raw_fd(), flags)
     }
 
@@ -81,7 +80,6 @@ impl<T: BorrowMut<MapData>> ProgramArray<T> {
     /// error.
     pub fn clear_index(&mut self, index: &u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, *index)?;
         hash_map::remove(data, index)
     }
 }

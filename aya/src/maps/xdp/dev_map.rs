@@ -12,7 +12,7 @@ use super::XdpMapError;
 use crate::{
     Pod,
     kernel_features::{FEATURES, Feature},
-    maps::{IterableMap, MapData, MapError, check_bounds, check_kv_size},
+    maps::{IterableMap, MapData, MapError, check_kv_size},
     programs::ProgramFd,
     sys::{SyscallError, bpf_map_lookup_elem, bpf_map_update_elem},
 };
@@ -70,11 +70,10 @@ impl<T: Borrow<MapData>> DevMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::KeyNotFound`] if there is no value at the index, or
+    /// [`MapError::SyscallError`] for other lookup failures.
     pub fn get(&self, index: u32, flags: u64) -> Result<DevMapValue, MapError> {
         let data = self.inner.borrow();
-        check_bounds(data, index)?;
         let fd = data.fd().as_fd();
 
         let value = if FEATURES.is_supported(Feature::DevMapProgId) {
@@ -124,9 +123,9 @@ impl<T: BorrowMut<MapData>> DevMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails, [`MapError::ProgIdNotSupported`] if the kernel does not
-    /// support chained programs and one is provided.
+    /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails, or
+    /// [`XdpMapError::ChainedProgramNotSupported`] if the kernel does not support
+    /// chained programs and one is provided.
     pub fn set(
         &mut self,
         index: u32,
@@ -135,7 +134,6 @@ impl<T: BorrowMut<MapData>> DevMap<T> {
         flags: u64,
     ) -> Result<(), XdpMapError> {
         let data = self.inner.borrow_mut();
-        check_bounds(data, index)?;
         let fd = data.fd().as_fd();
 
         let res = if FEATURES.is_supported(Feature::DevMapProgId) {

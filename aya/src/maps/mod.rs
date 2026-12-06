@@ -223,15 +223,6 @@ pub enum MapError {
         stride: usize,
     },
 
-    /// Index is out of bounds
-    #[error("the index is {index} but `max_entries` is {max_entries}")]
-    OutOfBounds {
-        /// Index accessed
-        index: u32,
-        /// Map size
-        max_entries: u32,
-    },
-
     /// Key not found
     #[error("key not found")]
     KeyNotFound,
@@ -807,15 +798,6 @@ impl_creatable_map!(
     "standalone_ring_buf",
     "`byte_size` must be non-zero, a power of two, and a multiple of the system page size."
 );
-
-pub(crate) const fn check_bounds(map: &MapData, index: u32) -> Result<(), MapError> {
-    let max_entries = map.obj.max_entries();
-    if index >= max_entries {
-        Err(MapError::OutOfBounds { index, max_entries })
-    } else {
-        Ok(())
-    }
-}
 
 pub(crate) const fn check_kv_size<K, V>(map: &MapData) -> Result<(), MapError> {
     let size = size_of::<K>();
