@@ -19,7 +19,7 @@ use aya::{
         xdp::{XdpLink, XdpLinkId},
     },
     sys::is_perf_link_supported,
-    test_helpers::NetNsGuard,
+    test_helpers::{NetNsGuard, VethPair},
     util::KernelVersion,
 };
 use aya_obj::programs::XdpAttachType;
@@ -30,7 +30,7 @@ pub(crate) const RETRY_DURATION: Duration = Duration::from_millis(10);
 
 #[test_log::test]
 fn long_name() {
-    let _netns = NetNsGuard::new().unwrap();
+    let _pair = VethPair::new().unwrap();
     let mut bpf = Ebpf::load(crate::NAME_TEST).unwrap();
     let name_prog: &mut Xdp = bpf
         .program_mut("ihaveaverylongname")
@@ -38,7 +38,7 @@ fn long_name() {
         .try_into()
         .unwrap();
     name_prog.load().unwrap();
-    name_prog.attach(c"lo", XdpMode::default()).unwrap();
+    name_prog.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     // We used to be able to assert with bpftool that the program name was short.
     // It seem though that it now uses the name from the ELF symbol table instead.
@@ -213,11 +213,11 @@ impl_unload_program_ops!(FlowDissector, FlowDissectorLinkId, FlowDissectorLink);
 
 #[test_log::test]
 fn unload_xdp() {
-    let _netns = NetNsGuard::new().unwrap();
+    let _pair = VethPair::new().unwrap();
     type P = Xdp;
 
     let program_name = "pass";
-    let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
+    let attach = |prog: &mut P| prog.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
     run_unload_program_test(
         crate::TEST,
         program_name,
@@ -348,11 +348,11 @@ fn basic_flow_dissector() {
 
 #[test_log::test]
 fn pin_link() {
-    let _netns = NetNsGuard::new().unwrap();
+    let _pair = VethPair::new().unwrap();
     type P = Xdp;
 
     let program_name = "pass";
-    let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
+    let attach = |prog: &mut P| prog.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
 
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
     let prog: &mut P = bpf.program_mut(program_name).unwrap().try_into().unwrap();
@@ -515,13 +515,13 @@ impl_pin_program_ops!(UProbe);
 
 #[test_log::test]
 fn pin_lifecycle() {
-    let _netns = NetNsGuard::new().unwrap();
+    let _pair = VethPair::new().unwrap();
     type P = Xdp;
 
     let program_name = "pass";
-    let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
+    let attach = |prog: &mut P| prog.attach(VethPair::IFACE, XdpMode::Driver).unwrap();
     let program_pin = "/sys/fs/bpf/aya-xdp-test-prog";
-    let link_pin = "/sys/fs/bpf/aya-xdp-test-lo";
+    let link_pin = "/sys/fs/bpf/aya-xdp-test-veth";
     let from_pin = |program_pin: &str| P::from_pin(program_pin, XdpAttachType::Interface).unwrap();
 
     let kernel_version = KernelVersion::current().unwrap();

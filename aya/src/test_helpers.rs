@@ -14,7 +14,7 @@ use std::{
 
 use libc::if_nametoindex;
 
-use crate::sys::{NetlinkError, netlink_set_link_up};
+use crate::sys::{NetlinkError, NetlinkSocket, netlink_set_link_up};
 
 thread_local! {
     pub(crate) static FORCE_TRACEFS: Cell<bool> = const { Cell::new(false) };
@@ -322,11 +322,16 @@ impl NetNsGuard {
     /// This creates a new network namespace, persists it under `/var/run/netns/`,
     /// enters it, and brings up the `lo` interface. On drop, the guard restores
     /// the previous namespace and cleans up the persisted namespace entry.
+    pub fn new() -> Result<Self, AyaTestError> {
+        let (ns, _) = Self::new_with_socket()?;
+        Ok(ns)
+    }
+
     #[expect(
         clippy::print_stdout,
         reason = "integration tests print namespace transitions for diagnostics"
     )]
-    pub fn new() -> Result<Self, AyaTestError> {
+    fn new_with_socket() -> AyaTestResult<(Self, NetlinkSocket)> {
         // `/proc/thread-self/ns/net` resolves to the calling thread's netns
         // (`/proc/self/ns/net` would always pin to the main thread's).
         let old_ns = fs::File::open(Self::THREAD_NETNS).map_err(|source| AyaTestError::Io {
@@ -434,6 +439,7 @@ impl NetNsGuard {
         };
 
         // By default, the loopback in a new netns is down. Set it up.
+        let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
         let lo = c"lo";
         unsafe {
             let idx = if_nametoindex(lo.as_ptr());
@@ -444,10 +450,10 @@ impl NetNsGuard {
                     source: io::Error::last_os_error(),
                 });
             }
-            netlink_set_link_up(idx as i32)?;
+            netlink_set_link_up(&sock, idx as i32)?;
         }
 
-        Ok(ns)
+        Ok((ns, sock))
     }
 }
 
@@ -550,3 +556,135 @@ macro_rules! __aya_kernel_assert_eq {
 pub use crate::__aya_kernel_assert as kernel_assert;
 /// Asserts equality based on the running kernel version.
 pub use crate::__aya_kernel_assert_eq as kernel_assert_eq;
+
+/// An isolated test namespace connected to a peer namespace by a veth pair.
+pub struct VethPair {
+    peer: fs::File,
+    _local: NetNsGuard,
+}
+
+impl VethPair {
+    /// The local end of the pair.
+    pub const IFACE: &'static std::ffi::CStr = c"veth0";
+    const PEER_IFACE: &'static std::ffi::CStr = c"veth1";
+    /// The IPv4 address on the local interface.
+    pub const LOCAL_IP: std::net::Ipv4Addr = std::net::Ipv4Addr::new(10, 0, 0, 1);
+    /// The IPv4 address on the peer interface.
+    pub const PEER_IP: std::net::Ipv4Addr = std::net::Ipv4Addr::new(10, 0, 0, 2);
+    const LOCAL_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
+    const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
+
+    /// Enter the local namespace and configure both ends of the pair.
+    pub fn new() -> AyaTestResult<Self> {
+        use nix::sched::{CloneFlags, unshare};
+
+        let (local, sock) = NetNsGuard::new_with_socket()?;
+        // The namespace lasts as long as its FD. No named mount is needed for the peer.
+        let peer = std::thread::spawn(|| {
+            unshare(CloneFlags::CLONE_NEWNET).map_err(|source| AyaTestError::Syscall {
+                syscall: "unshare",
+                path: None,
+                source,
+            })?;
+            let path = Path::new(NetNsGuard::THREAD_NETNS);
+            fs::File::open(path).map_err(|source| AyaTestError::Io {
+                op: "open",
+                path: path.into(),
+                source,
+            })
+        })
+        .join()
+        .expect("peer namespace creation panicked")?;
+        crate::sys::netlink_create_veth(
+            &sock,
+            Self::IFACE,
+            Self::LOCAL_MAC,
+            Self::PEER_IFACE,
+            Self::PEER_MAC,
+            peer.as_fd(),
+        )
+        .map_err(NetlinkError::from)?;
+        let pair = Self {
+            peer,
+            _local: local,
+        };
+        Self::configure(
+            &sock,
+            Self::IFACE,
+            Self::LOCAL_IP,
+            Self::PEER_IP,
+            Self::PEER_MAC,
+        )?;
+        pair.run_in_peer(|| {
+            let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
+            Self::configure(
+                &sock,
+                Self::PEER_IFACE,
+                Self::PEER_IP,
+                Self::LOCAL_IP,
+                Self::LOCAL_MAC,
+            )
+        })??;
+        Ok(pair)
+    }
+
+    fn configure(
+        sock: &NetlinkSocket,
+        iface: &std::ffi::CStr,
+        local: std::net::Ipv4Addr,
+        peer: std::net::Ipv4Addr,
+        peer_mac: [u8; 6],
+    ) -> AyaTestResult<()> {
+        // Stop IPv6 link-local traffic before bringing either interface up.
+        let name = iface.to_str().expect("test interface name is ASCII");
+        let path = PathBuf::from(format!("/proc/sys/net/ipv6/conf/{name}/disable_ipv6"));
+        if let Err(source) = fs::write(&path, "1")
+            && source.kind() != io::ErrorKind::NotFound
+        {
+            return Err(AyaTestError::Io {
+                op: "disable IPv6",
+                path,
+                source,
+            });
+        }
+
+        // SAFETY: iface is NUL-terminated and valid for the duration of the call.
+        let if_index = unsafe { if_nametoindex(iface.as_ptr()) };
+        if if_index == 0 {
+            return Err(AyaTestError::Io {
+                op: "lookup interface index",
+                path: name.into(),
+                source: io::Error::last_os_error(),
+            });
+        }
+        // Configure static neighbors so ARP does not enter AF_XDP.
+        crate::sys::netlink_assign_veth(sock, if_index, local, peer, peer_mac)
+            .map_err(NetlinkError::from)?;
+        netlink_set_link_up(sock, if_index as i32)?;
+        Ok(())
+    }
+
+    /// Run a closure on a temporary thread in the peer namespace.
+    pub fn run_in_peer<F, R>(&self, f: F) -> AyaTestResult<R>
+    where
+        F: FnOnce() -> R + Send,
+        R: Send,
+    {
+        let peer = &self.peer;
+        std::thread::scope(|scope| {
+            scope
+                .spawn(move || {
+                    nix::sched::setns(peer, nix::sched::CloneFlags::CLONE_NEWNET).map_err(
+                        |source| AyaTestError::Syscall {
+                            syscall: "setns",
+                            path: None,
+                            source,
+                        },
+                    )?;
+                    Ok(f())
+                })
+                .join()
+                .expect("peer namespace closure panicked")
+        })
+    }
+}

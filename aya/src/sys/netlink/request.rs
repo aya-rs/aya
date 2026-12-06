@@ -385,3 +385,145 @@ fn padding(len: usize) -> &'static [u8] {
     const ZEROES: [u8; NLA_ALIGNTO as usize - 1] = [0; _];
     &ZEROES[..len.next_multiple_of(NLA_ALIGNTO as usize) - len]
 }
+
+#[cfg(feature = "test-helpers")]
+pub(super) mod veth {
+    use std::{
+        ffi::CStr,
+        net::Ipv4Addr,
+        os::fd::{AsRawFd as _, BorrowedFd},
+    };
+
+    use aya_obj::generated::{VETH_INFO_PEER, ifaddrmsg, ndmsg};
+    use libc::{
+        AF_INET, AF_UNSPEC, IFA_ADDRESS, IFA_LOCAL, IFLA_ADDRESS, IFLA_IFNAME, IFLA_INFO_DATA,
+        IFLA_INFO_KIND, IFLA_LINKINFO, IFLA_NET_NS_FD, NDA_DST, NDA_LLADDR, NLM_F_ACK,
+        NLM_F_CREATE, NLM_F_EXCL, NLM_F_REQUEST, NUD_PERMANENT,
+    };
+
+    use super::{
+        NLA_F_NESTED, NetlinkErrorInternal, NetlinkSocket, Pod, attr, attr_bufs, bytes_of,
+        ifinfomsg, message, padding,
+    };
+
+    const CREATE_FLAGS: u16 = (NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL) as u16;
+    // SAFETY: all fields are integers and cover the complete wire headers.
+    unsafe impl Pod for ifaddrmsg {}
+    // SAFETY: the generated structure has explicit fields for all padding.
+    unsafe impl Pod for ndmsg {}
+
+    pub(crate) fn create(
+        sock: &NetlinkSocket,
+        name: &CStr,
+        mac: [u8; 6],
+        peer: &CStr,
+        peer_mac: [u8; 6],
+        peer_ns: BorrowedFd<'_>,
+    ) -> Result<(), NetlinkErrorInternal> {
+        let link = ifinfomsg {
+            ifi_family: AF_UNSPEC as u8,
+            __ifi_pad: 0,
+            ifi_type: 0,
+            ifi_index: 0,
+            ifi_flags: 0,
+            ifi_change: 0,
+        };
+        let peer_ns = peer_ns.as_raw_fd();
+        let peer = encode_attributes(
+            bytes_of(&link),
+            &[
+                (IFLA_IFNAME, peer.to_bytes_with_nul()),
+                (IFLA_ADDRESS, &peer_mac),
+                (IFLA_NET_NS_FD, bytes_of(&peer_ns)),
+            ],
+        );
+        let info_data = encode_attributes(&[], &[(nested(VETH_INFO_PEER as u16), &peer)]);
+        let link_info = encode_attributes(
+            &[],
+            &[
+                (IFLA_INFO_KIND, c"veth".to_bytes_with_nul()),
+                (nested(IFLA_INFO_DATA), &info_data),
+            ],
+        );
+        send_request(
+            sock,
+            libc::RTM_NEWLINK,
+            &link,
+            &[
+                (IFLA_IFNAME, name.to_bytes_with_nul()),
+                (IFLA_ADDRESS, &mac),
+                (nested(IFLA_LINKINFO), &link_info),
+            ],
+        )
+    }
+
+    pub(crate) fn assign(
+        sock: &NetlinkSocket,
+        if_index: u32,
+        local: Ipv4Addr,
+        peer: Ipv4Addr,
+        peer_mac: [u8; 6],
+    ) -> Result<(), NetlinkErrorInternal> {
+        let local = local.octets();
+        let address = ifaddrmsg {
+            ifa_family: AF_INET as u8,
+            ifa_prefixlen: 24,
+            ifa_flags: 0,
+            ifa_scope: 0,
+            ifa_index: if_index,
+        };
+        send_request(
+            sock,
+            libc::RTM_NEWADDR,
+            &address,
+            &[(IFA_LOCAL, &local), (IFA_ADDRESS, &local)],
+        )?;
+        let dest = peer.octets();
+        let neighbor = ndmsg {
+            ndm_family: AF_INET as u8,
+            ndm_pad1: 0,
+            ndm_pad2: 0,
+            ndm_ifindex: if_index as i32,
+            ndm_state: NUD_PERMANENT,
+            ndm_flags: 0,
+            ndm_type: 0,
+        };
+        send_request(
+            sock,
+            libc::RTM_NEWNEIGH,
+            &neighbor,
+            &[(NDA_DST, &dest), (NDA_LLADDR, &peer_mac)],
+        )
+    }
+
+    const fn nested(kind: u16) -> u16 {
+        kind | NLA_F_NESTED as u16
+    }
+
+    fn encode_attributes(prefix: &[u8], attrs: &[(u16, &[u8])]) -> Vec<u8> {
+        let mut bytes = prefix.to_vec();
+        for &(kind, value) in attrs {
+            let attr = attr(kind, Some(value));
+            for buf in attr_bufs(&attr) {
+                bytes.extend_from_slice(buf);
+            }
+        }
+        bytes
+    }
+
+    fn send_request(
+        sock: &NetlinkSocket,
+        kind: u16,
+        family: &impl Pod,
+        attrs: &[(u16, &[u8])],
+    ) -> Result<(), NetlinkErrorInternal> {
+        let encoded = encode_attributes(&[], attrs);
+        let attrs = [&encoded[..], &[], &[]];
+        let (header, family) = message(kind, CREATE_FLAGS, family, &[attrs]);
+        sock.send([[bytes_of(&header), family, padding(family.len())], attrs])?;
+        for reply in sock.recv() {
+            reply?;
+        }
+        Ok(())
+    }
+}
