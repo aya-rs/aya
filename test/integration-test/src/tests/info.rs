@@ -31,7 +31,7 @@ fn test_loaded_programs() {
 
     // Since we are only testing the programs for their metadata, there is no need to "attach" them.
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
-    let prog: &mut UProbe = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
     prog.load().unwrap();
     let test_prog = prog.info().unwrap();
 
@@ -61,7 +61,7 @@ fn test_loaded_programs() {
         }
     };
 
-    let mut p: UProbe = unsafe {
+    let mut p = unsafe {
         UProbe::from_program_info(info, "test_uprobe".into(), aya::programs::ProbeKind::Entry)
             .unwrap()
     };
@@ -90,7 +90,7 @@ fn test_program_info() {
     let _guard = ensure_sysctl_enabled("/proc/sys/net/core/bpf_jit_enable");
 
     let mut bpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
-    let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
+    let prog: &mut SocketFilter<'_> = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
     let test_prog = prog.info().unwrap();
 
@@ -149,8 +149,8 @@ fn test_loaded_at() {
         return;
     }
 
-    let mut bpf: Ebpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
-    let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
+    let mut bpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
+    let prog: &mut SocketFilter<'_> = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
 
     // SystemTime is not monotonic, which can cause this test to flake. We don't expect the clock
     // timestamp to continuously jump around, so we add some retries. If the test is ever correct,
@@ -202,7 +202,7 @@ fn test_prog_stats() {
     let _guard = ensure_sysctl_enabled("/proc/sys/kernel/bpf_stats_enabled");
 
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
-    let prog: &mut TracePoint = bpf
+    let prog: &mut TracePoint<'_> = bpf
         .program_mut("test_tracepoint")
         .unwrap()
         .try_into()
@@ -228,8 +228,8 @@ fn list_loaded_maps() {
     }
 
     // Load a program with maps.
-    let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
-    let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
+    let mut bpf = Ebpf::load(crate::MAP_TEST).unwrap();
+    let prog: &mut SocketFilter<'_> = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     // Skip kernels that do not support loaded_maps().
@@ -300,8 +300,8 @@ fn test_map_info() {
         return;
     }
 
-    let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
-    let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
+    let mut bpf = Ebpf::load(crate::MAP_TEST).unwrap();
+    let prog: &mut SocketFilter<'_> = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     // Test `bpf_map_info` fields.

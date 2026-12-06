@@ -76,7 +76,7 @@ async fn bpf_printk<const N: usize>(
 
     let _lock = super::lock_tracefs("printk");
     let mut ebpf = Ebpf::load(crate::PRINTK_TEST).unwrap();
-    let prog: &mut UProbe = ebpf
+    let prog: &mut UProbe<'_> = ebpf
         .program_mut(bpf_program_name)
         .unwrap()
         .try_into()

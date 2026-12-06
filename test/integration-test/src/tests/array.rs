@@ -57,7 +57,7 @@ fn test_array(
         (get_ptr_prog, "get_ptr"),
         (get_ptr_mut_prog, "get_ptr_mut"),
     ] {
-        let prog: &mut UProbe = ebpf
+        let prog: &mut UProbe<'_> = ebpf
             .program_mut(prog_name)
             .unwrap_or_else(|| panic!("missing program {prog_name}"))
             .try_into()

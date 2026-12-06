@@ -626,7 +626,7 @@ impl PerfEventGroup {
 /// };
 ///
 /// # let mut bpf = aya::Ebpf::load(&[])?;
-/// let prog: &mut PerfEvent = bpf.program_mut("observe_cpu_clock").unwrap().try_into()?;
+/// let prog: &mut PerfEvent<'_> = bpf.program_mut("observe_cpu_clock").unwrap().try_into()?;
 /// prog.load()?;
 ///
 /// let perf_type = PerfEventConfig::Software(SoftwareEvent::CpuClock);
@@ -642,11 +642,11 @@ impl PerfEventGroup {
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_PERF_EVENT")]
-pub struct PerfEvent {
-    pub(crate) data: ProgramData<PerfEventLink>,
+pub struct PerfEvent<'a> {
+    pub(crate) data: ProgramData<'a, PerfEventLink>,
 }
 
-impl PerfEvent {
+impl PerfEvent<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::PerfEvent;
 

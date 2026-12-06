@@ -51,7 +51,7 @@ use crate::programs::{
 /// use aya::{Ebpf, programs::FExit, BtfError, Btf};
 ///
 /// let btf = Btf::from_sys_fs()?;
-/// let program: &mut FExit = bpf.program_mut("filename_lookup").unwrap().try_into()?;
+/// let program: &mut FExit<'_> = bpf.program_mut("filename_lookup").unwrap().try_into()?;
 /// program.load("filename_lookup", &btf)?;
 /// program.attach()?;
 /// # Ok::<(), Error>(())
@@ -59,11 +59,11 @@ use crate::programs::{
 #[derive(Debug)]
 #[doc(alias = "BPF_TRACE_FEXIT")]
 #[doc(alias = "BPF_PROG_TYPE_TRACING")]
-pub struct FExit {
-    pub(crate) data: ProgramData<FExitLink>,
+pub struct FExit<'a> {
+    pub(crate) data: ProgramData<'a, FExitLink>,
 }
 
-impl FExit {
+impl FExit<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Tracing;
 

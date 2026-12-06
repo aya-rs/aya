@@ -56,7 +56,7 @@ macro_rules! define_linear_ds_host_test {
                 ($peek_prog, stringify!($peek_fn)),
                 ($pop_prog, stringify!($pop_fn)),
             ] {
-                let prog: &mut UProbe = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
+                let prog: &mut UProbe<'_> = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
                 prog.load().unwrap();
                 prog.attach([symbol], "/proc/self/exe", UProbeScope::CallingProcess)
                     .unwrap();

@@ -55,8 +55,8 @@ const LD_SO_CACHE_HEADER_NEW: &str = "glibc-ld.so.cache1.1";
 /// - `uretprobe`: get attached to the *return address* of the target functions
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_KPROBE")]
-pub struct UProbe {
-    pub(crate) data: ProgramData<UProbeLink>,
+pub struct UProbe<'a> {
+    pub(crate) data: ProgramData<'a, UProbeLink>,
     pub(crate) kind: ProbeKind,
     pub(crate) attach_mode: AttachMode,
 }
@@ -351,7 +351,7 @@ where
     Ok(ResolvedPoints::Many { offsets, cookies })
 }
 
-impl UProbe {
+impl UProbe<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::KProbe;
 
@@ -644,7 +644,7 @@ impl UProbe {
     }
 }
 
-impl Probe for UProbe {
+impl Probe for UProbe<'_> {
     type AttachTarget<'a> = UProbeAttachTarget<'a>;
 
     const PMU: &'static str = "uprobe";

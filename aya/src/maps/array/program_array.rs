@@ -27,11 +27,11 @@ use crate::{
 /// use aya::programs::CgroupSkb;
 ///
 /// let mut prog_array = ProgramArray::try_from(bpf.take_map("JUMP_TABLE").unwrap())?;
-/// let prog_0: &CgroupSkb = bpf.program("example_prog_0").unwrap().try_into()?;
+/// let prog_0: &CgroupSkb<'_> = bpf.program("example_prog_0").unwrap().try_into()?;
 /// let prog_0_fd =  prog_0.fd().unwrap();
-/// let prog_1: &CgroupSkb = bpf.program("example_prog_1").unwrap().try_into()?;
+/// let prog_1: &CgroupSkb<'_> = bpf.program("example_prog_1").unwrap().try_into()?;
 /// let prog_1_fd = prog_1.fd().unwrap();
-/// let prog_2: &CgroupSkb = bpf.program("example_prog_2").unwrap().try_into()?;
+/// let prog_2: &CgroupSkb<'_> = bpf.program("example_prog_2").unwrap().try_into()?;
 /// let prog_2_fd = prog_2.fd().unwrap();
 /// let flags = 0;
 ///

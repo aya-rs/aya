@@ -33,7 +33,7 @@ const RING_BUF_BYTE_SIZE: u32 = 512;
 fn tracefs_cleanup(#[values(1, 2)] count: usize) {
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
     // The ordinary uprobe section uses per-point links, including Many for two points.
-    let program: &mut UProbe = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
+    let program: &mut UProbe<'_> = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
     program.load().unwrap();
     let points = [PROG_A, PROG_B];
     uprobe_multi_trigger_program_a();
@@ -99,7 +99,7 @@ fn test_uprobe_attach_multi() {
         .unwrap();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
-    let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     const COOKIE_A: u64 = 0x11;
@@ -181,7 +181,7 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let info = {
-        let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
+        let prog: &mut UProbe<'_> = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
         prog.load().unwrap();
         prog.info().unwrap()
     };
@@ -267,7 +267,7 @@ fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
         .unwrap();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
-    let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     const COOKIE_A: u64 = 0x55;
@@ -329,7 +329,7 @@ fn test_uprobe_attach_multi_invalid_symbol() {
         .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
         .load(crate::UPROBE_MULTI)
         .unwrap();
-    let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
+    let prog: &mut UProbe<'_> = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
     prog.load().unwrap();
 
     let points = [PROG_A, PROG_SYMBOL_INVALID];

@@ -43,17 +43,17 @@ use crate::{
 /// use aya::programs::{CgroupAttachMode, SockOps};
 ///
 /// let file = File::open("/sys/fs/cgroup/unified")?;
-/// let prog: &mut SockOps = bpf.program_mut("intercept_active_sockets").unwrap().try_into()?;
+/// let prog: &mut SockOps<'_> = bpf.program_mut("intercept_active_sockets").unwrap().try_into()?;
 /// prog.load()?;
 /// prog.attach(file, CgroupAttachMode::Single)?;
 /// # Ok::<(), Error>(())
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SOCK_OPS")]
-pub struct SockOps {
-    pub(crate) data: ProgramData<SockOpsLink>,
+pub struct SockOps<'a> {
+    pub(crate) data: ProgramData<'a, SockOpsLink>,
 }
 
-impl SockOps {
+impl SockOps<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::SockOps;
 

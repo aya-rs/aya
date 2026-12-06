@@ -38,12 +38,12 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya_log::DefaultFormatter
 impl core::panic::unwind_safe::UnwindSafe for aya_log::DefaultFormatter
 pub struct aya_log::EbpfLogger<T>
 impl aya_log::EbpfLogger<&'static dyn log::Log>
-pub fn aya_log::EbpfLogger<&'static dyn log::Log>::init(&mut aya::bpf::Ebpf) -> core::result::Result<Self, aya_log::Error>
+pub fn aya_log::EbpfLogger<&'static dyn log::Log>::init(&mut aya::bpf::Ebpf<'_>) -> core::result::Result<Self, aya_log::Error>
 pub fn aya_log::EbpfLogger<&'static dyn log::Log>::init_from_id(u32) -> core::result::Result<Self, aya_log::Error>
 impl<T: log::Log> aya_log::EbpfLogger<T>
 pub fn aya_log::EbpfLogger<T>::flush(&mut self)
 pub fn aya_log::EbpfLogger<T>::init_from_id_with_logger(u32, T) -> core::result::Result<Self, aya_log::Error>
-pub fn aya_log::EbpfLogger<T>::init_with_logger(&mut aya::bpf::Ebpf, T) -> core::result::Result<Self, aya_log::Error>
+pub fn aya_log::EbpfLogger<T>::init_with_logger(&mut aya::bpf::Ebpf<'_>, T) -> core::result::Result<Self, aya_log::Error>
 impl<T> std::os::fd::owned::AsFd for aya_log::EbpfLogger<T>
 pub fn aya_log::EbpfLogger<T>::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
 impl<T> std::os::fd::raw::AsRawFd for aya_log::EbpfLogger<T>

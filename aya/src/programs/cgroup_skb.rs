@@ -46,19 +46,19 @@ use crate::{
 /// use aya::programs::{CgroupAttachMode, CgroupSkb, CgroupSkbAttachType};
 ///
 /// let file = File::open("/sys/fs/cgroup/unified")?;
-/// let egress: &mut CgroupSkb = bpf.program_mut("egress_filter").unwrap().try_into()?;
+/// let egress: &mut CgroupSkb<'_> = bpf.program_mut("egress_filter").unwrap().try_into()?;
 /// egress.load()?;
 /// egress.attach(file, CgroupSkbAttachType::Egress, CgroupAttachMode::Single)?;
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_CGROUP_SKB")]
-pub struct CgroupSkb {
-    pub(crate) data: ProgramData<CgroupSkbLink>,
+pub struct CgroupSkb<'a> {
+    pub(crate) data: ProgramData<'a, CgroupSkbLink>,
     pub(crate) attach_type: Option<CgroupSkbAttachType>,
 }
 
-impl CgroupSkb {
+impl CgroupSkb<'_> {
     /// The type of the program according to the kernel.
     pub const PROGRAM_TYPE: ProgramType = ProgramType::CgroupSkb;
 
