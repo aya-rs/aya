@@ -8,6 +8,7 @@ use core::{
 };
 
 use aya_ebpf::{
+    AnyBitPattern,
     macros::{map, uprobe},
     maps::Array,
     programs::ProbeContext,
@@ -17,8 +18,15 @@ use integration_common::log::Buffer;
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+struct MapBuffer(Buffer);
+
+// SAFETY: Buffer consists of a byte array and an integer.
+unsafe impl AnyBitPattern for MapBuffer {}
+
 #[map]
-static BUFFER: Array<Buffer> = Array::with_max_entries(1, 0);
+static BUFFER: Array<MapBuffer> = Array::with_max_entries(1, 0);
 
 const TWO_KB_ARRAY: [u8; 2048] = [0u8; 2048];
 const FOUR_KB_ARRAY: [u8; 4096] = [0u8; 4096];
@@ -109,7 +117,7 @@ fn test_log(ctx: ProbeContext) {
         let () = debug!(&ctx, "{:x}", no_copy.consume());
     }
 
-    let Some(Buffer { buf, len }) = BUFFER.get(0) else {
+    let Some(MapBuffer(Buffer { buf, len })) = BUFFER.get(0) else {
         return;
     };
     let len = *len;
