@@ -13,7 +13,7 @@ use aya::{
     maps::{
         Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, XskMap, xdp::XdpMapError,
     },
-    programs::{ProgramError, Xdp, XdpError, XdpMode, xdp::XdpLinkId},
+    programs::{Xdp, XdpMode},
     sys::is_devmap_prog_id_supported,
     test_helpers::{NetNsGuard, with_netlink_xdp},
     util::KernelVersion,
@@ -103,8 +103,21 @@ fn peer_udp(pair: &VethPair, target: SocketAddr) -> UdpSocket {
 #[rstest]
 #[case::legacy("SOCKS", "redirect_sock")]
 #[case::btf("SOCKS_BTF", "redirect_sock_btf")]
-#[test_attr(test_log::test(tokio::test))]
-async fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
+#[test_attr(test_log::test)]
+fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(run_af_xdp(socks_name, prog_name));
+}
+
+#[expect(
+    clippy::future_not_send,
+    reason = "the network namespace guard must stay on the test thread"
+)]
+async fn run_af_xdp(socks_name: &str, prog_name: &str) {
     let pair = VethPair::new().unwrap();
     let udp = UdpSocket::bind((VethPair::LOCAL_IP, 0)).unwrap();
     udp.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
