@@ -1261,7 +1261,7 @@ impl BtfType {
                 name_offset: ty[0],
                 info: ty[1],
                 btf_type: ty[2],
-                linkage: unsafe { read(data)? },
+                linkage: VarLinkage::from(unsafe { read::<u32>(data)? }),
             }),
             BtfKind::DataSec => Self::DataSec(DataSec {
                 name_offset: ty[0],

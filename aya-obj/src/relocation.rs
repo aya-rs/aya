@@ -860,6 +860,38 @@ mod test {
     }
 
     #[test]
+    fn test_direct_call_in_section_with_nonzero_address() {
+        let mut call = ins(&[(BPF_JMP | BPF_CALL) as u8, 0, 0, 0, 0, 0, 0, 0]);
+        call.set_src_reg(BPF_PSEUDO_CALL as u8);
+        call.imm = 1;
+        let exit = ins(&[
+            (BPF_JMP | crate::generated::BPF_EXIT) as u8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        let mut caller = fake_func("caller", vec![call, exit]);
+        caller.address = 0x1000;
+        let mut callee = fake_func("callee", vec![exit]);
+        callee.section_offset = 2 * INS_SIZE;
+        callee.address = caller.address + callee.section_offset as u64;
+        let functions = BTreeMap::from([((0, callee.address), callee)]);
+        let relocations = HashMap::new();
+        let symbols = HashMap::new();
+        let text_sections = HashSet::new();
+
+        let linked = FunctionLinker::new(&functions, &relocations, &symbols, &text_sections)
+            .link(&caller)
+            .unwrap();
+        assert_eq!(linked.instructions.len(), 3);
+        assert_eq!(linked.instructions[0].imm, 1);
+    }
+
+    #[test]
     fn test_single_legacy_map_relocation() {
         let mut fun = fake_func("test", map_load().to_vec());
 
