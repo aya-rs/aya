@@ -486,7 +486,7 @@ pub(crate) fn bpf_link_create(
                         .__bindgen_anon_3
                         .tcx
                         .__bindgen_anon_1
-                        .relative_fd = fd.to_owned() as u32;
+                        .relative_fd = fd.as_raw_fd() as u32;
                 }
                 LinkRef::Id(id) => unsafe {
                     id.clone_into(

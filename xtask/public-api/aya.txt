@@ -3818,14 +3818,14 @@ pub fn aya::programs::links::LinkOrder::default() -> Self
 impl core::fmt::Debug for aya::programs::links::LinkOrder
 pub fn aya::programs::links::LinkOrder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::links::LinkOrder
-impl core::marker::Freeze for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, InternalBitFlags: core::marker::Freeze
 impl core::marker::Move for aya::programs::links::LinkOrder
-impl core::marker::Send for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Send
-impl core::marker::Sync for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Sync
-impl core::marker::Unpin for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::UnsafeUnpin
-impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::LinkOrder where InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkOrder where InternalBitFlags: core::panic::unwind_safe::UnwindSafe
+impl core::marker::Send for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Send, InternalBitFlags: core::marker::Send
+impl core::marker::Sync for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Sync, InternalBitFlags: core::marker::Sync
+impl core::marker::Unpin for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, InternalBitFlags: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::links::PinnedLink
 impl aya::programs::links::PinnedLink
 pub fn aya::programs::links::PinnedLink::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::links::LinkError>
@@ -5347,14 +5347,14 @@ pub fn aya::programs::tc::TcAttach::from(aya::programs::tc::TcAttachType) -> Sel
 impl core::fmt::Debug for aya::programs::tc::TcAttach
 pub fn aya::programs::tc::TcAttach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::tc::TcAttach
-impl core::marker::Freeze for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, InternalBitFlags: core::marker::Freeze
 impl core::marker::Move for aya::programs::tc::TcAttach
-impl core::marker::Send for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Send
-impl core::marker::Sync for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Sync
-impl core::marker::Unpin for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::UnsafeUnpin
-impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where InternalBitFlags: core::panic::unwind_safe::UnwindSafe
+impl core::marker::Send for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Send, InternalBitFlags: core::marker::Send
+impl core::marker::Sync for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Sync, InternalBitFlags: core::marker::Sync
+impl core::marker::Unpin for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, InternalBitFlags: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub enum aya::programs::tc::TcAttachType
 pub aya::programs::tc::TcAttachType::Egress
 pub aya::programs::tc::TcAttachType::Ingress
@@ -6700,14 +6700,14 @@ pub fn aya::programs::tc::TcAttach::from(aya::programs::tc::TcAttachType) -> Sel
 impl core::fmt::Debug for aya::programs::tc::TcAttach
 pub fn aya::programs::tc::TcAttach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::tc::TcAttach
-impl core::marker::Freeze for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, InternalBitFlags: core::marker::Freeze
 impl core::marker::Move for aya::programs::tc::TcAttach
-impl core::marker::Send for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Send
-impl core::marker::Sync for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Sync
-impl core::marker::Unpin for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where InternalBitFlags: core::marker::UnsafeUnpin
-impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where InternalBitFlags: core::panic::unwind_safe::UnwindSafe
+impl core::marker::Send for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Send, InternalBitFlags: core::marker::Send
+impl core::marker::Sync for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Sync, InternalBitFlags: core::marker::Sync
+impl core::marker::Unpin for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, InternalBitFlags: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub enum aya::programs::TcAttachType
 pub aya::programs::TcAttachType::Egress
 pub aya::programs::TcAttachType::Ingress
@@ -7415,14 +7415,14 @@ pub fn aya::programs::links::LinkOrder::default() -> Self
 impl core::fmt::Debug for aya::programs::links::LinkOrder
 pub fn aya::programs::links::LinkOrder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::links::LinkOrder
-impl core::marker::Freeze for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, InternalBitFlags: core::marker::Freeze
 impl core::marker::Move for aya::programs::links::LinkOrder
-impl core::marker::Send for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Send
-impl core::marker::Sync for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Sync
-impl core::marker::Unpin for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::links::LinkOrder where InternalBitFlags: core::marker::UnsafeUnpin
-impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::LinkOrder where InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkOrder where InternalBitFlags: core::panic::unwind_safe::UnwindSafe
+impl core::marker::Send for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Send, InternalBitFlags: core::marker::Send
+impl core::marker::Sync for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Sync, InternalBitFlags: core::marker::Sync
+impl core::marker::Unpin for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, InternalBitFlags: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::LircMode2
 impl aya::programs::lirc_mode2::LircMode2
 pub const aya::programs::lirc_mode2::LircMode2::PROGRAM_TYPE: aya::programs::ProgramType
