@@ -229,6 +229,9 @@ fn loader_reuses_kernel_normalized_maps(
         loader.map_pin_path(name, &pin_path);
     }
     let mut reused = loader.load(crate::MAP_REUSE).unwrap();
+    if explicit_path {
+        assert!(!other_directory.path().join(name).try_exists().unwrap());
+    }
     let data = match reused.take_map(name).unwrap() {
         Map::DevMap(data) => data,
         Map::DevMapHash(data) => data,
