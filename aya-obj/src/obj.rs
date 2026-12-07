@@ -34,6 +34,7 @@ use crate::{
 };
 
 const KERNEL_VERSION_ANY: u32 = 0xFFFF_FFFE;
+const MAX_BSS_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The loaded object file representation
 #[derive(Clone, Debug)]
@@ -486,7 +487,9 @@ impl FromStr for ProgramSection {
 }
 
 impl<'a> Object<'a> {
-    /// Parses the binary data as an object file into an [Object]
+    /// Parses the binary data as an object file into an [Object].
+    ///
+    /// The total size of zero-initialized map sections is limited to 64 MiB.
     pub fn parse(data: &'a [u8]) -> Result<Self, ParseError> {
         let obj = object::read::File::parse(data).map_err(ParseError::ElfError)?;
         let endianness = obj.endianness();
@@ -553,6 +556,7 @@ impl<'a> Object<'a> {
             bpf_obj.collect_ksyms_from_btf()?;
         }
 
+        let mut remaining_bss_bytes = MAX_BSS_BYTES;
         for s in obj.sections() {
             if let Ok(name) = s.name()
                 && (name == ".BTF" || name == ".BTF.ext")
@@ -560,7 +564,26 @@ impl<'a> Object<'a> {
                 continue;
             }
 
-            bpf_obj.parse_section(Section::try_from(&s)?)?;
+            let section = Section::try_from(&s)?;
+            if let Section {
+                index: _,
+                kind: EbpfSectionKind::Bss,
+                address: _,
+                name,
+                data: _,
+                size,
+                relocations: _,
+            } = &section
+            {
+                remaining_bss_bytes = remaining_bss_bytes.checked_sub(*size).ok_or_else(|| {
+                    ParseError::BssSizeLimit {
+                        name: (*name).to_owned(),
+                        size: *size,
+                        remaining: remaining_bss_bytes,
+                    }
+                })?;
+            }
+            bpf_obj.parse_section(section)?;
         }
 
         Ok(bpf_obj)
@@ -929,8 +952,8 @@ impl<'a> Object<'a> {
             .insert(section.name.to_owned(), (section.index, section.size));
         match section.kind {
             EbpfSectionKind::Data | EbpfSectionKind::Rodata | EbpfSectionKind::Bss => {
-                self.maps
-                    .insert(section.name.to_string(), parse_data_map_section(&section));
+                let map = parse_data_map_section(&section)?;
+                self.maps.insert(section.name.to_owned(), map);
             }
             EbpfSectionKind::Text => self.parse_text_section(section)?,
             EbpfSectionKind::Btf => self.parse_btf(&section)?,
@@ -1084,6 +1107,28 @@ pub enum ParseError {
     InvalidMapDefinition {
         /// The name of the map whose definition failed to parse.
         name: String,
+    },
+
+    /// A zero-initialized map exceeds the remaining per-object BSS budget.
+    #[error("BSS map `{name}` needs {size} bytes but only {remaining} remain in the object budget")]
+    BssSizeLimit {
+        /// The name of the map.
+        name: String,
+        /// The number of bytes requested.
+        size: u64,
+        /// The remaining per-object budget.
+        remaining: u64,
+    },
+
+    /// Allocating the backing bytes for a zero-initialized map failed.
+    #[error("allocating {size} bytes for BSS map `{name}`: {source}")]
+    BssAllocation {
+        /// The name of the map.
+        name: String,
+        /// The number of bytes requested.
+        size: usize,
+        /// The allocation error.
+        source: std::collections::TryReserveError,
     },
 
     /// Two or more symbols in the same section share the same address.
@@ -1328,12 +1373,12 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
 
 // Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
 // bytes and are relocated based on their section index.
-fn parse_data_map_section(section: &Section<'_>) -> Map {
+fn parse_data_map_section(section: &Section<'_>) -> Result<Map, ParseError> {
     let Section {
         index: SectionIndex(section_index),
         kind,
         address: _,
-        name: _,
+        name,
         data,
         size,
         relocations: _,
@@ -1365,14 +1410,25 @@ fn parse_data_map_section(section: &Section<'_>) -> Map {
                 map_flags: 0,
                 ..Default::default()
             };
-            (def, vec![0; *size as usize])
+            // Object::parse checks the aggregate BSS limit before parsing
+            // map sections. That limit fits in usize on supported targets.
+            let size = *size as usize;
+            let mut data = Vec::new();
+            data.try_reserve_exact(size)
+                .map_err(|source| ParseError::BssAllocation {
+                    name: (*name).to_owned(),
+                    size,
+                    source,
+                })?;
+            data.resize(size, 0);
+            (def, data)
         }
         #[expect(clippy::unreachable, reason = "unexpected section kind")]
         kind => {
             unreachable!("unexpected section kind: {kind:?}")
         }
     };
-    Map::Legacy(LegacyMap {
+    Ok(Map::Legacy(LegacyMap {
         section_index: *section_index,
         section_kind: *kind,
         // Data maps don't require symbols to be relocated
@@ -1380,7 +1436,7 @@ fn parse_data_map_section(section: &Section<'_>) -> Map {
         def,
         inner_def: None,
         data,
-    })
+    }))
 }
 
 fn parse_map_def(name: &str, data: &[u8]) -> Result<bpf_map_def, ParseError> {
@@ -1862,7 +1918,7 @@ mod tests {
                     None,
                 ),
             ),
-            Map::Legacy(LegacyMap {
+            Ok(Map::Legacy(LegacyMap {
                 section_index: 0,
                 section_kind: EbpfSectionKind::Data,
                 symbol_index: None,
@@ -1877,7 +1933,7 @@ mod tests {
                 },
                 data,
                 ..
-            }) if data == map_data && value_size == map_data.len() as u32
+            })) if data == map_data && value_size == map_data.len() as u32
         )
     }
 
