@@ -73,19 +73,19 @@ impl Btf {
     pub(crate) fn extern_entries<'a>(
         &'a self,
         datasec: &'a DataSec,
-        symbol_table: &'a HashMap<usize, Symbol>,
+        symbols_by_name: &'a HashMap<&'a str, &'a Symbol>,
     ) -> impl Iterator<Item = Result<ExternDesc, BtfError>> + 'a {
         datasec
             .entries
             .iter()
-            .map(move |entry| self.process_datasec_entry(entry, symbol_table))
+            .map(move |entry| self.process_datasec_entry(entry, symbols_by_name))
     }
 
     /// Processes a single datasec entry into an [`ExternDesc`].
     fn process_datasec_entry(
         &self,
         entry: &DataSecEntry,
-        symbol_table: &HashMap<usize, Symbol>,
+        symbols_by_name: &HashMap<&str, &Symbol>,
     ) -> Result<ExternDesc, BtfError> {
         let btf_type = self.type_by_id(entry.btf_type)?;
 
@@ -101,7 +101,9 @@ impl Btf {
             _ => return Err(BtfError::InvalidDatasec),
         };
 
-        let symbol = find_symbol_by_name(symbol_table, &name).ok_or(BtfError::InvalidSymbolName)?;
+        let symbol = symbols_by_name
+            .get(name.as_str())
+            .ok_or(BtfError::InvalidSymbolName)?;
 
         // Resolve through modifiers (const, volatile, typedef, etc.)
         // Type ID 0 represents void in BTF
@@ -123,15 +125,6 @@ impl Btf {
     }
 }
 
-fn find_symbol_by_name<'a>(
-    symbol_table: &'a HashMap<usize, Symbol>,
-    name: &str,
-) -> Option<&'a Symbol> {
-    symbol_table
-        .values()
-        .find(|sym| sym.name.as_deref() == Some(name))
-}
-
 impl Object<'_> {
     /// Collects extern kernel symbols from BTF datasec entries.
     pub(crate) fn collect_ksyms_from_btf(&mut self) -> Result<(), BtfError> {
@@ -147,8 +140,25 @@ impl Object<'_> {
             btf.externs.set_ksym_func_placeholder_id(placeholder_id);
         }
 
+        let mut symbols_by_name = HashMap::new();
+        for symbol in self.symbol_table.values() {
+            let Symbol {
+                index: _,
+                section_index: _,
+                name,
+                address: _,
+                size: _,
+                is_definition: _,
+                kind: _,
+                is_weak: _,
+            } = symbol;
+            if let Some(name) = name.as_deref() {
+                symbols_by_name.entry(name).or_insert(symbol);
+            }
+        }
+
         let collected: Vec<ExternDesc> = btf
-            .extern_entries(&datasec, &self.symbol_table)
+            .extern_entries(&datasec, &symbols_by_name)
             .collect::<Result<Vec<_>, _>>()?;
 
         for extern_desc in collected {
