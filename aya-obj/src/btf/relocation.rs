@@ -1,6 +1,6 @@
 use std::{
     borrow::{Cow, ToOwned as _},
-    collections::BTreeMap,
+    collections::{BTreeMap, hash_map::Entry},
     format,
     num::ParseIntError,
     ops::Bound::Included,
@@ -224,6 +224,7 @@ impl Object<'_> {
             return Ok(());
         };
 
+        let mut kind_indexes = HashMap::new();
         let mut candidates_cache = HashMap::<u32, Vec<Candidate<'_>>>::new();
         for (sec_name_off, relos) in btf_ext.relocations() {
             let section_name =
@@ -248,6 +249,7 @@ impl Object<'_> {
                 relos,
                 local_btf,
                 target_btf,
+                &mut kind_indexes,
                 &mut candidates_cache,
             ) {
                 Ok(()) => {}
@@ -300,11 +302,19 @@ fn relocate_btf_functions<'target>(
     relos: &[Relocation],
     local_btf: &Btf,
     target_btf: &'target Btf,
+    kind_indexes: &mut CandidateIndexes<'target>,
     candidates_cache: &mut HashMap<u32, Vec<Candidate<'target>>>,
 ) -> Result<(), RelocationError> {
     let mut last_function_opt: Option<&mut Function> = None;
 
     for rel in relos {
+        let Relocation {
+            kind,
+            ins_offset,
+            type_id,
+            access_str_offset,
+            number,
+        } = *rel;
         let function = match last_function_opt.take() {
             Some(func) if is_relocation_inside_function(section_index, func, rel) => func,
             _ => function_by_relocation(section_index, functions, rel)
@@ -312,45 +322,44 @@ fn relocate_btf_functions<'target>(
         };
 
         let instructions = &mut function.instructions;
-        let ins_index = (rel.ins_offset - function.section_offset) / size_of::<bpf_insn>();
+        let ins_index = (ins_offset - function.section_offset) / size_of::<bpf_insn>();
         if ins_index >= instructions.len() {
             return Err(RelocationError::InvalidInstructionIndex {
                 index: ins_index,
                 num_instructions: instructions.len(),
-                relocation_number: rel.number,
+                relocation_number: number,
             });
         }
 
-        let local_ty = local_btf.type_by_id(rel.type_id)?;
+        let local_ty = local_btf.type_by_id(type_id)?;
         let local_name = &*local_btf.type_name(local_ty)?;
-        let access_str = &*local_btf.string_at(rel.access_str_offset)?;
-        let local_spec = AccessSpec::new(local_btf, rel.type_id, access_str, *rel)?;
+        let access_str = &*local_btf.string_at(access_str_offset)?;
+        let local_spec = AccessSpec::new(local_btf, type_id, access_str, *rel)?;
 
-        let matches = if matches!(rel.kind, RelocationKind::TypeIdLocal) {
+        let matches = if matches!(kind, RelocationKind::TypeIdLocal) {
             // we don't need to look at target types to relocate this value
             Vec::new()
         } else {
-            let candidates = if let Some(cands) = candidates_cache.get(&rel.type_id) {
-                cands
-            } else {
-                candidates_cache.insert(
-                    rel.type_id,
-                    find_candidates(local_ty, local_name, target_btf)?,
-                );
-                candidates_cache.get(&rel.type_id).unwrap()
+            let candidates = match candidates_cache.entry(type_id) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => {
+                    let candidates =
+                        find_candidates(local_ty, local_name, target_btf, kind_indexes)?;
+                    entry.insert(candidates)
+                }
             };
 
             let mut matches = Vec::new();
-            for candidate in candidates {
+            for candidate in candidates.iter() {
+                let Candidate {
+                    name,
+                    btf: _,
+                    type_id: _,
+                } = candidate;
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
                     let comp_rel =
                         ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
-                    let Candidate {
-                        name,
-                        btf: _,
-                        type_id: _,
-                    } = candidate;
-                    matches.push((name.clone(), candidate_spec, comp_rel));
+                    matches.push((name.as_ref(), candidate_spec, comp_rel));
                 }
             }
 
@@ -371,13 +380,13 @@ fn relocate_btf_functions<'target>(
             let conflicts = matches
                 .filter_map(|(cand_name, cand_spec, cand_comp_rel)| {
                     if cand_spec.bit_offset != target_spec.bit_offset {
-                        return Some(cand_name);
+                        return Some(cand_name.to_string());
                     } else if let (Some(cand_comp_rel_target), Some(target_comp_rel_target)) = (
                         cand_comp_rel.target.as_ref(),
                         target_comp_rel.target.as_ref(),
                     ) && cand_comp_rel_target.value != target_comp_rel_target.value
                     {
-                        return Some(cand_name);
+                        return Some(cand_name.to_string());
                     }
 
                     None
@@ -423,10 +432,34 @@ fn is_flex_array(btf: &Btf, array_len: u32, parent: &Accessor) -> Result<bool, B
     })
 }
 
+type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Candidate<'a>>>;
+type CandidateIndexes<'a> = HashMap<u32, CandidatesByName<'a>>;
+
+fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
+    let mut names = CandidatesByName::new();
+    for (type_id, ty) in target_btf.types().enumerate() {
+        if ty.kind() != kind {
+            continue;
+        }
+        let name = target_btf.type_name(ty)?;
+        let key = match &name {
+            Cow::Borrowed(name) => Cow::Borrowed(flavorless_name(name)),
+            Cow::Owned(name) => Cow::Owned(flavorless_name(name).to_owned()),
+        };
+        names.entry(key).or_default().push(Candidate {
+            name,
+            btf: target_btf,
+            type_id: type_id as u32,
+        });
+    }
+    Ok(names)
+}
+
 fn find_candidates<'target>(
     local_ty: &BtfType,
     local_name: &str,
     target_btf: &'target Btf,
+    kind_indexes: &mut CandidateIndexes<'target>,
 ) -> Result<Vec<Candidate<'target>>, BtfError> {
     let mut candidates = Vec::new();
     let local_name = flavorless_name(local_name);
@@ -446,20 +479,27 @@ fn find_candidates<'target>(
         })
     );
 
-    for (type_id, ty) in target_btf.types().enumerate().filter(|(_, ty)| {
-        let candidate_kind = ty.kind();
-        candidate_kind == local_kind || (allow_enum_match && candidate_kind == BtfKind::Enum64)
-    }) {
-        let name = &*target_btf.type_name(ty)?;
-        if local_name != flavorless_name(name) {
-            continue;
+    let enum_kind = allow_enum_match.then_some(BtfKind::Enum64);
+    for kind in std::iter::once(local_kind).chain(enum_kind) {
+        let names = match kind_indexes.entry(kind as u32) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let index = index_candidates(target_btf, kind)?;
+                entry.insert(index)
+            }
+        };
+        if let Some(matches) = names.get(local_name) {
+            candidates.extend(matches.iter().cloned());
         }
-
-        candidates.push(Candidate {
-            name: name.to_owned(),
-            btf: target_btf,
-            type_id: type_id as u32,
-        });
+    }
+    if allow_enum_match {
+        candidates.sort_unstable_by_key(
+            |Candidate {
+                 name: _,
+                 btf: _,
+                 type_id,
+             }| *type_id,
+        );
     }
 
     Ok(candidates)
@@ -933,9 +973,9 @@ fn access_path<'a>(
     path
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Candidate<'a> {
-    name: String,
+    name: Cow<'a, str>,
     btf: &'a Btf,
     type_id: u32,
 }
