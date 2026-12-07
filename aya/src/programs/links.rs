@@ -3,7 +3,7 @@ use std::{
     convert::Infallible,
     ffi::CString,
     io,
-    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd},
+    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd},
     path::{Path, PathBuf},
 };
 
@@ -638,7 +638,18 @@ pub enum LinkError {
 #[derive(Debug)]
 pub(crate) enum LinkRef {
     Id(u32),
-    Fd(RawFd),
+    Fd(OwnedFd),
+}
+
+impl LinkRef {
+    fn from_fd(fd: BorrowedFd<'_>) -> Result<Self, SyscallError> {
+        fd.try_clone_to_owned()
+            .map(Self::Fd)
+            .map_err(|io_error| SyscallError {
+                call: "F_DUPFD_CLOEXEC",
+                io_error,
+            })
+    }
 }
 
 bitflags::bitflags! {
@@ -654,6 +665,9 @@ bitflags::bitflags! {
 }
 
 /// Arguments required for interacting with the kernel's multi-prog API.
+///
+/// Ordering relative to an object keeps a descriptor for that object alive
+/// until the order is consumed or dropped.
 ///
 /// # Minimum kernel version
 ///
@@ -683,10 +697,7 @@ pub struct LinkOrder {
 /// Ensure that default link ordering is to be attached last.
 impl Default for LinkOrder {
     fn default() -> Self {
-        Self {
-            link_ref: LinkRef::Fd(0),
-            flags: MprogFlags::AFTER,
-        }
+        Self::last()
     }
 }
 
@@ -709,32 +720,40 @@ impl LinkOrder {
 
     /// Attach before the given link.
     pub fn before_link<L: MultiProgLink>(link: &L) -> Result<Self, LinkError> {
+        let fd = link.fd()?;
+        let link_ref = LinkRef::from_fd(fd)?;
         Ok(Self {
-            link_ref: LinkRef::Fd(link.fd()?.as_raw_fd()),
+            link_ref,
             flags: MprogFlags::BEFORE | MprogFlags::LINK,
         })
     }
 
     /// Attach after the given link.
     pub fn after_link<L: MultiProgLink>(link: &L) -> Result<Self, LinkError> {
+        let fd = link.fd()?;
+        let link_ref = LinkRef::from_fd(fd)?;
         Ok(Self {
-            link_ref: LinkRef::Fd(link.fd()?.as_raw_fd()),
+            link_ref,
             flags: MprogFlags::AFTER | MprogFlags::LINK,
         })
     }
 
     /// Attach before the given program.
     pub fn before_program<P: MultiProgram>(program: &P) -> Result<Self, ProgramError> {
+        let fd = program.fd()?;
+        let link_ref = LinkRef::from_fd(fd)?;
         Ok(Self {
-            link_ref: LinkRef::Fd(program.fd()?.as_raw_fd()),
+            link_ref,
             flags: MprogFlags::BEFORE,
         })
     }
 
     /// Attach after the given program.
     pub fn after_program<P: MultiProgram>(program: &P) -> Result<Self, ProgramError> {
+        let fd = program.fd()?;
+        let link_ref = LinkRef::from_fd(fd)?;
         Ok(Self {
-            link_ref: LinkRef::Fd(program.fd()?.as_raw_fd()),
+            link_ref,
             flags: MprogFlags::AFTER,
         })
     }
