@@ -507,7 +507,7 @@ impl<'a> FunctionLinker<'a> {
         &mut self,
         program: &mut Function,
         fun: &Function,
-    ) -> Result<usize, RelocationError> {
+    ) -> Result<(usize, bool), RelocationError> {
         let Function {
             address,
             name,
@@ -523,7 +523,7 @@ impl<'a> FunctionLinker<'a> {
             return Err(RelocationError::FunctionInfoMismatch { name: name.clone() });
         }
         let start_ins = match self.linked_functions.entry((*section_index, *address)) {
-            Entry::Occupied(entry) => return Ok(*entry.get()),
+            Entry::Occupied(entry) => return Ok((*entry.get(), false)),
             Entry::Vacant(entry) => *entry.insert(program.instructions.len()),
         };
 
@@ -535,123 +535,136 @@ impl<'a> FunctionLinker<'a> {
         // the offset needs to be adjusted
         Self::link_func_and_line_info(program, fun, start_ins);
 
-        // relocate `fun`, recursively linking in all the callees
-        self.relocate(program, fun)?;
-
-        Ok(start_ins)
+        Ok((start_ins, true))
     }
 
     fn relocate(&mut self, program: &mut Function, fun: &Function) -> Result<(), RelocationError> {
-        let relocations = self.relocations.get(&fun.section_index);
+        // Suspend the caller while visiting each newly linked callee. Keep the
+        // traversal and instruction order of the original depth-first linker.
+        let mut stack = vec![(fun, 0, 0..fun.instructions.len())];
+        while let Some((fun, start_ins, mut instructions)) = stack.pop() {
+            let relocations = self.relocations.get(&fun.section_index);
+            while let Some(ins_index) = instructions.next() {
+                let ins = program.instructions[ins_index];
+                let is_call = insn_is_call(ins);
 
-        let n_instructions = fun.instructions.len();
-        let start_ins = program.instructions.len() - n_instructions;
+                let rel = relocations
+                    .and_then(|relocations| {
+                        relocations.get(
+                            &((fun.section_offset + (ins_index - start_ins) * INS_SIZE) as u64),
+                        )
+                    })
+                    .and_then(|rel| {
+                        // get the symbol for the relocation
+                        self.symbol_table
+                            .get(&rel.symbol_index)
+                            .map(|sym| (rel, sym))
+                    })
+                    .filter(|(_rel, sym)| {
+                        if sym.is_extern() {
+                            return false;
+                        }
+                        sym.kind == SymbolKind::Text
+                            || sym.section_index.is_some_and(|section_index| {
+                                self.text_sections.contains(&section_index)
+                            })
+                    });
 
-        debug!(
-            "relocating program `{}` function `{}` size {}",
-            program.name, fun.name, n_instructions
-        );
+                // not a call and not a text relocation, we don't need to do anything
+                if !is_call && rel.is_none() {
+                    continue;
+                }
 
-        // process all the instructions. We can't only loop over relocations since we need to
-        // patch pc-relative calls too.
-        for ins_index in start_ins..start_ins + n_instructions {
-            let ins = program.instructions[ins_index];
-            let is_call = insn_is_call(ins);
-
-            let rel = relocations
-                .and_then(|relocations| {
-                    relocations
-                        .get(&((fun.section_offset + (ins_index - start_ins) * INS_SIZE) as u64))
-                })
-                .and_then(|rel| {
-                    // get the symbol for the relocation
-                    self.symbol_table
-                        .get(&rel.symbol_index)
-                        .map(|sym| (rel, sym))
-                })
-                .filter(|(_rel, sym)| {
-                    if sym.is_extern() {
-                        return false;
-                    }
-                    sym.kind == SymbolKind::Text
-                        || sym.section_index.is_some_and(|section_index| {
-                            self.text_sections.contains(&section_index)
-                        })
-                });
-
-            // not a call and not a text relocation, we don't need to do anything
-            if !is_call && rel.is_none() {
-                continue;
-            }
-
-            let (callee_section_index, callee_address) = if let Some((rel, sym)) = rel {
-                let address = match sym.kind {
-                    SymbolKind::Text => sym.address,
-                    // R_BPF_64_32 this is a call
-                    SymbolKind::Section if rel.size == 32 => {
-                        sym.address + (ins.imm + 1) as u64 * INS_SIZE as u64
-                    }
-                    // R_BPF_64_64 this is a ld_imm64 text relocation
-                    SymbolKind::Section if rel.size == 64 => sym.address + ins.imm as u64,
-                    #[expect(clippy::todo, reason = "TODO")]
-                    kind => todo!("FIXME: return an error here for kind={kind:?}"),
+                let invalid_offset = || RelocationError::InvalidRelocationOffset {
+                    offset: (fun.section_offset + (ins_index - start_ins) * INS_SIZE) as u64,
+                    relocation_number: ins_index - start_ins,
                 };
-                (sym.section_index.unwrap(), address)
-            } else {
-                // The caller and the callee are in the same ELF section and this is a pc-relative
-                // call. Resolve the pc-relative imm to an absolute address.
                 let ins_size = INS_SIZE as i64;
-                (
-                    fun.section_index.0,
-                    (fun.section_offset as i64
-                        + ((ins_index - start_ins) as i64) * ins_size
-                        + i64::from(ins.imm + 1) * ins_size) as u64,
-                )
-            };
-
-            debug!(
-                "relocating {} to callee address {:#x} in section {} ({}) at instruction {ins_index}",
-                if is_call { "call" } else { "reference" },
-                callee_address,
-                callee_section_index,
-                if rel.is_some() {
-                    "relocation"
+                let call_delta = (i64::from(ins.imm) + 1) * ins_size;
+                let (callee_section_index, callee_address) = if let Some((rel, sym)) = rel {
+                    if !is_call
+                        && (ins.code != (BPF_LD | BPF_DW | BPF_IMM) as u8
+                            || ins_index + 1 >= instructions.end)
+                    {
+                        return Err(invalid_offset());
+                    }
+                    let delta = match (sym.kind, rel.size, is_call) {
+                        (SymbolKind::Text, _, _) => 0,
+                        // R_BPF_64_32: a call to a section-relative symbol.
+                        (SymbolKind::Section, 32, true) => call_delta,
+                        // R_BPF_64_64: an ld_imm64 referencing text.
+                        (SymbolKind::Section, 64, false) => i64::from(ins.imm),
+                        _ => return Err(invalid_offset()),
+                    };
+                    let section = sym.section_index.ok_or_else(invalid_offset)?;
+                    let address = sym
+                        .address
+                        .checked_add_signed(delta)
+                        .ok_or_else(invalid_offset)?;
+                    (section, address)
                 } else {
-                    "pc-relative"
-                },
-            );
+                    // A PC-relative call uses the caller's address in the ELF section.
+                    let SectionIndex(section) = fun.section_index;
+                    let offset = ((ins_index - start_ins) * INS_SIZE) as u64;
+                    let address = fun
+                        .address
+                        .checked_add(offset)
+                        .and_then(|address| address.checked_add_signed(call_delta))
+                        .ok_or_else(invalid_offset)?;
+                    (section, address)
+                };
 
-            // lookup and link the callee if it hasn't been linked already. `callee_ins_index` will
-            // contain the instruction index of the callee inside the program.
-            let callee = self
-                .functions
-                .get(&(callee_section_index, callee_address))
-                .ok_or_else(|| RelocationError::UnknownFunction {
-                    address: callee_address,
-                    caller_name: fun.name.clone(),
-                })?;
+                debug!(
+                    "relocating {} to callee address {:#x} in section {} ({}) at instruction {ins_index}",
+                    if is_call { "call" } else { "reference" },
+                    callee_address,
+                    callee_section_index,
+                    if rel.is_some() {
+                        "relocation"
+                    } else {
+                        "pc-relative"
+                    },
+                );
 
-            debug!("callee is `{}`", callee.name);
+                // lookup and link the callee if it hasn't been linked already. `callee_ins_index` will
+                // contain the instruction index of the callee inside the program.
+                let callee = self
+                    .functions
+                    .get(&(callee_section_index, callee_address))
+                    .ok_or_else(|| RelocationError::UnknownFunction {
+                        address: callee_address,
+                        caller_name: fun.name.clone(),
+                    })?;
 
-            let callee_ins_index = self.link_function(program, callee)? as i32;
+                debug!("callee is `{}`", callee.name);
 
-            let ins = &mut program.instructions[ins_index];
-            let ins_index = ins_index as i32;
-            ins.imm = callee_ins_index - ins_index - 1;
-            debug!(
-                "callee `{}` is at ins {callee_ins_index}, {} from current instruction {ins_index}",
-                callee.name, ins.imm
-            );
-            if !is_call {
-                ins.set_src_reg(BPF_PSEUDO_FUNC as u8);
+                let (callee_start, is_new) = self.link_function(program, callee)?;
+                let callee_ins_index = i32::try_from(callee_start).map_err(|_| invalid_offset())?;
+                let current = i32::try_from(ins_index).map_err(|_| invalid_offset())?;
+                let instruction_offset = callee_ins_index
+                    .checked_sub(current)
+                    .and_then(|offset| offset.checked_sub(1))
+                    .ok_or_else(invalid_offset)?;
+                let ins = &mut program.instructions[ins_index];
+                ins.imm = instruction_offset;
+                debug!(
+                    "callee `{}` is at ins {callee_ins_index}, {} from current instruction {ins_index}",
+                    callee.name, ins.imm
+                );
+                if !is_call {
+                    ins.set_src_reg(BPF_PSEUDO_FUNC as u8);
+                }
+                if is_new {
+                    stack.push((fun, start_ins, instructions));
+                    stack.push((
+                        callee,
+                        callee_start,
+                        callee_start..program.instructions.len(),
+                    ));
+                    break;
+                }
             }
         }
-
-        debug!(
-            "finished relocating program `{}` function `{}`",
-            program.name, fun.name
-        );
-
         Ok(())
     }
 
