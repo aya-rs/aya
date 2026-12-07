@@ -56,6 +56,7 @@ use rstest::rstest;
     crate::ENUM_UNSIGNED_64_CHECKED_VARIANTS_RELOC_BTF,
     0xCCCCCCCCDDDDDDDD
 )]
+#[case::packed_bitfield(crate::BITFIELD_RELOC_BPF, crate::BITFIELD_RELOC_BTF, 0xa5)]
 #[case(crate::FIELD_RELOC_BPF, crate::FIELD_RELOC_BTF, 1)]
 #[case(crate::FLEX_ARRAY_RELOC_BPF, crate::FLEX_ARRAY_RELOC_BTF, 24)]
 #[case::target_fixed_array(
