@@ -1,4 +1,6 @@
 //! Extern type resolution and relocation.
+use std::borrow::Cow;
+
 use crate::{
     Object,
     btf::{Btf, BtfError, BtfKind, BtfType},
@@ -46,18 +48,49 @@ impl Object<'_> {
                 .as_ref()
                 .expect("resolve_typed_externs called without local BTF");
 
-            for (name, extern_desc) in obj_btf
+            let typed_externs: Vec<_> = obj_btf
                 .externs
                 .iter()
-                .filter(|(_, extern_desc)| extern_desc.type_id.is_some())
-            {
+                .filter(|(_, desc)| desc.type_id.is_some())
+                .collect();
+            let requested: HashSet<_> = typed_externs
+                .iter()
+                .flat_map(|(name, desc)| {
+                    [
+                        name.as_str(),
+                        desc.essential_name.as_deref().unwrap_or(name),
+                    ]
+                })
+                .collect();
+            if requested.is_empty() {
+                return Ok(());
+            }
+
+            let mut functions = HashMap::<Cow<'_, str>, u32>::new();
+            let mut variables = HashMap::<Cow<'_, str>, u32>::new();
+            for (id, ty) in kernel_btf.types().enumerate() {
+                let index = match ty.kind() {
+                    BtfKind::Func => &mut functions,
+                    BtfKind::Var => &mut variables,
+                    _ => continue,
+                };
+                let name = kernel_btf.type_name(ty)?;
+                if requested.contains(name.as_ref()) {
+                    index.entry(name).or_insert(id as u32);
+                }
+            }
+
+            for (name, extern_desc) in typed_externs {
                 let btf_type = obj_btf.type_by_id(extern_desc.btf_id)?;
                 let kernel_btf_id = match btf_type {
                     BtfType::Func(_) => {
-                        self.resolve_extern_function(name, extern_desc, kernel_btf)?
+                        let lookup_name = extern_desc.essential_name.as_deref().unwrap_or(name);
+                        let id = functions.get(lookup_name).copied();
+                        self.resolve_extern_function(lookup_name, extern_desc, kernel_btf, id)?
                     }
                     BtfType::Var(_) => {
-                        self.resolve_extern_variable(name, extern_desc, kernel_btf)?
+                        let id = variables.get(name.as_str()).copied();
+                        self.resolve_extern_variable(name, extern_desc, kernel_btf, id)?
                     }
                     _ => {
                         return Err(KsymsError::InvalidExternType { name: name.clone() });
@@ -195,12 +228,12 @@ impl Object<'_> {
     /// returns `None`.
     fn resolve_extern_function(
         &self,
-        name: &str,
+        lookup_name: &str,
         extern_desc: &ExternDesc,
         kernel_btf: &Btf,
+        kernel_func_id: Option<u32>,
     ) -> Result<Option<u32>, KsymsError> {
-        let lookup_name = extern_desc.essential_name.as_deref().unwrap_or(name);
-        let Ok(kernel_func_id) = kernel_btf.id_by_type_name_kind(lookup_name, BtfKind::Func) else {
+        let Some(kernel_func_id) = kernel_func_id else {
             if extern_desc.is_weak {
                 return Ok(None);
             }
@@ -248,8 +281,9 @@ impl Object<'_> {
         name: &str,
         extern_desc: &ExternDesc,
         kernel_btf: &Btf,
+        kernel_var_id: Option<u32>,
     ) -> Result<Option<u32>, KsymsError> {
-        let Ok(kernel_var_id) = kernel_btf.id_by_type_name_kind(name, BtfKind::Var) else {
+        let Some(kernel_var_id) = kernel_var_id else {
             if extern_desc.is_weak {
                 return Ok(None);
             }
