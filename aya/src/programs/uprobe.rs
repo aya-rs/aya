@@ -5,12 +5,12 @@ use std::{
     error::Error,
     ffi::{CStr, CString, OsStr, OsString},
     fmt::{self, Write},
-    fs,
+    fs::{self, File},
     io::{self, BufRead as _, Cursor, Read as _},
     iter,
     num::NonZeroU32,
     os::{
-        fd::{AsFd as _, BorrowedFd},
+        fd::{AsFd as _, AsRawFd as _, BorrowedFd},
         unix::ffi::{OsStrExt as _, OsStringExt as _},
     },
     path::{Path, PathBuf},
@@ -276,6 +276,7 @@ impl ResolvedPoints {
 // Resolve points without losing their caller-defined order.
 fn resolve_points<'a, I>(
     path: &Path,
+    target_file: &mut Option<File>,
     first: I::Item,
     rest: I,
 ) -> Result<ResolvedPoints, UProbeError>
@@ -295,11 +296,12 @@ where
         };
         let offset = match symbol {
             Some(symbol) => {
-                let offset =
-                    resolve_symbol(path, symbol).map_err(|error| UProbeError::SymbolError {
+                let offset = resolve_symbol(path, target_file, symbol).map_err(|error| {
+                    UProbeError::SymbolError {
                         symbol: symbol.to_string(),
                         error: Box::new(error),
-                    })?;
+                    }
+                })?;
                 offset + additional
             }
             None => additional,
@@ -346,7 +348,7 @@ where
 
     // Resolve unique symbols together so the target and optional debug object are each mapped and
     // scanned at most once per attach call.
-    let offsets = resolve_pending_offsets(path, pending_offsets)?;
+    let offsets = resolve_pending_offsets(path, target_file, pending_offsets)?;
 
     Ok(ResolvedPoints::Many { offsets, cookies })
 }
@@ -476,7 +478,14 @@ impl UProbe {
         } else {
             target
         };
-        let resolved = resolve_points(resolved_path, first, points)?;
+        let mut target_file = None;
+        let resolved = resolve_points(resolved_path, &mut target_file, first, points)?;
+        // Symbol offsets belong to the opened inode. Keep the descriptor
+        // alive and let the kernel resolve that same inode at attachment.
+        let descriptor_path = target_file
+            .as_ref()
+            .map(|file| PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd())));
+        let resolved_path = descriptor_path.as_deref().unwrap_or(resolved_path);
         match self.attach_mode {
             AttachMode::Single => self.attach_single_impl(resolved_path, &resolved, perf_event_pid),
             AttachMode::Multi => self.attach_multi_impl(resolved_path, &resolved, multi_link_pid),
@@ -767,8 +776,19 @@ fn find_symbol_in_object<'a>(obj: &'a object::File<'a>, symbol: &str) -> Option<
         .find(|sym| sym.name().is_ok_and(|name| name == symbol))
 }
 
-fn resolve_symbol(path: &Path, symbol: &str) -> Result<u64, ResolveSymbolError> {
-    let data = MMap::map_copy_read_only(path)?;
+fn map_symbol_target(path: &Path, target_file: &mut Option<File>) -> io::Result<MMap> {
+    let file = File::open(path)?;
+    let data = MMap::map_file_copy_read_only(&file)?;
+    *target_file = Some(file);
+    Ok(data)
+}
+
+fn resolve_symbol(
+    path: &Path,
+    target_file: &mut Option<File>,
+    symbol: &str,
+) -> Result<u64, ResolveSymbolError> {
+    let data = map_symbol_target(path, target_file)?;
     let obj = object::read::File::parse(data.as_ref())?;
 
     if let Some(sym) = find_symbol_in_object(&obj, symbol) {
@@ -790,6 +810,7 @@ fn resolve_symbol(path: &Path, symbol: &str) -> Result<u64, ResolveSymbolError> 
 
 fn resolve_pending_offsets(
     path: &Path,
+    target_file: &mut Option<File>,
     pending_offsets: Vec<PendingOffset<'_>>,
 ) -> Result<Vec<u64>, UProbeError> {
     // Resolve each requested symbol once. Duplicate attach points share the
@@ -828,7 +849,7 @@ fn resolve_pending_offsets(
             }
         };
 
-        let data = MMap::map_copy_read_only(path)
+        let data = map_symbol_target(path, target_file)
             .map_err(|error| symbol_error(first_symbol, ResolveSymbolError::Io(error)))?;
         let obj = object::read::File::parse(data.as_ref())
             .map_err(|error| symbol_error(first_symbol, ResolveSymbolError::Object(error)))?;
@@ -1521,7 +1542,14 @@ mod tests {
             location: UProbeAttachLocation::AbsoluteOffset(0x42),
             cookie: Some(0x42),
         });
-        match resolve_points(Path::new("/proc/self/exe"), points.next().unwrap(), points).unwrap() {
+        match resolve_points(
+            Path::new("/proc/self/exe"),
+            &mut None,
+            points.next().unwrap(),
+            points,
+        )
+        .unwrap()
+        {
             ResolvedPoints::One {
                 offset: 0x42,
                 cookie: Some(0x42),
@@ -1544,7 +1572,14 @@ mod tests {
             },
         ]
         .into_iter();
-        match resolve_points(Path::new("/proc/self/exe"), points.next().unwrap(), points).unwrap() {
+        match resolve_points(
+            Path::new("/proc/self/exe"),
+            &mut None,
+            points.next().unwrap(),
+            points,
+        )
+        .unwrap()
+        {
             ResolvedPoints::Many { offsets, cookies } => {
                 assert_eq!(offsets, vec![0x11, 0x33]);
                 assert_eq!(cookies, Some(vec![0x22, 0]));
@@ -1597,7 +1632,7 @@ mod tests {
         ]
         .into_iter();
 
-        match resolve_points(&path, points.next().unwrap(), points).unwrap() {
+        match resolve_points(&path, &mut None, points.next().unwrap(), points).unwrap() {
             ResolvedPoints::Many { offsets, cookies } => {
                 assert_eq!(offsets, vec![0x14, 0x88, 0x24, 0x18]);
                 assert_eq!(cookies, None);
