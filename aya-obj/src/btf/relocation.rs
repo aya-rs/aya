@@ -1,6 +1,6 @@
 use std::{
     borrow::{Cow, ToOwned as _},
-    collections::BTreeMap,
+    collections::{BTreeMap, hash_map::Entry},
     format,
     num::ParseIntError,
     ops::Bound::Included,
@@ -224,6 +224,7 @@ impl Object<'_> {
             return Ok(());
         };
 
+        let mut kind_indexes = HashMap::new();
         let mut candidates_cache = HashMap::<u32, Vec<Candidate<'_>>>::new();
         for (sec_name_off, relos) in btf_ext.relocations() {
             let section_name =
@@ -248,6 +249,7 @@ impl Object<'_> {
                 relos,
                 local_btf,
                 target_btf,
+                &mut kind_indexes,
                 &mut candidates_cache,
             ) {
                 Ok(()) => {}
@@ -300,6 +302,7 @@ fn relocate_btf_functions<'target>(
     relos: &[Relocation],
     local_btf: &Btf,
     target_btf: &'target Btf,
+    kind_indexes: &mut CandidateIndexes<'target>,
     candidates_cache: &mut HashMap<u32, Vec<Candidate<'target>>>,
 ) -> Result<(), RelocationError> {
     let mut last_function_opt: Option<&mut Function> = None;
@@ -335,7 +338,7 @@ fn relocate_btf_functions<'target>(
             } else {
                 candidates_cache.insert(
                     rel.type_id,
-                    find_candidates(local_ty, local_name, target_btf)?,
+                    find_candidates(local_ty, local_name, target_btf, kind_indexes)?,
                 );
                 candidates_cache.get(&rel.type_id).unwrap()
             };
@@ -418,10 +421,36 @@ fn is_flex_array(btf: &Btf, array_len: u32, parent: &Accessor) -> Result<bool, B
     })
 }
 
+type CandidateIndexes<'target> = HashMap<u32, HashMap<String, Vec<Candidate<'target>>>>;
+
+fn index_candidates<'target>(
+    target_btf: &'target Btf,
+    kind: BtfKind,
+) -> Result<HashMap<String, Vec<Candidate<'target>>>, BtfError> {
+    let mut names = HashMap::<String, Vec<Candidate<'target>>>::new();
+    for (type_id, ty) in target_btf.types().enumerate() {
+        if ty.kind() != kind {
+            continue;
+        }
+        let name = target_btf.type_name(ty)?.into_owned();
+        names
+            .entry(flavorless_name(&name).to_owned())
+            .or_default()
+            .push(Candidate {
+                name,
+                btf: target_btf,
+                _ty: ty,
+                type_id: type_id as u32,
+            });
+    }
+    Ok(names)
+}
+
 fn find_candidates<'target>(
     local_ty: &BtfType,
     local_name: &str,
     target_btf: &'target Btf,
+    kind_indexes: &mut CandidateIndexes<'target>,
 ) -> Result<Vec<Candidate<'target>>, BtfError> {
     let mut candidates = Vec::new();
     let local_name = flavorless_name(local_name);
@@ -441,21 +470,20 @@ fn find_candidates<'target>(
         })
     );
 
-    for (type_id, ty) in target_btf.types().enumerate().filter(|(_, ty)| {
-        let candidate_kind = ty.kind();
-        candidate_kind == local_kind || (allow_enum_match && candidate_kind == BtfKind::Enum64)
-    }) {
-        let name = &*target_btf.type_name(ty)?;
-        if local_name != flavorless_name(name) {
-            continue;
+    for kind in [local_kind, BtfKind::Enum64]
+        .into_iter()
+        .take(if allow_enum_match { 2 } else { 1 })
+    {
+        let names = match kind_indexes.entry(kind as u32) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(index_candidates(target_btf, kind)?),
+        };
+        if let Some(matches) = names.get(local_name) {
+            candidates.extend(matches.iter().cloned());
         }
-
-        candidates.push(Candidate {
-            name: name.to_owned(),
-            btf: target_btf,
-            _ty: ty,
-            type_id: type_id as u32,
-        });
+    }
+    if allow_enum_match {
+        candidates.sort_unstable_by_key(|candidate| candidate.type_id);
     }
 
     Ok(candidates)
@@ -934,7 +962,7 @@ fn access_path<'a>(
     path
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Candidate<'a> {
     name: String,
     btf: &'a Btf,
