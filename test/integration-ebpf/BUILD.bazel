@@ -1,5 +1,6 @@
 load("@crates//integration-ebpf:data.bzl", "all_crate_deps", "crate_data")
-load("//bazel:bpf.bzl", "bpfeb_filegroup", "bpfel_filegroup")
+load("@rules_rust//rust:defs.bzl", "rust_clippy")
+load("//bazel:bpf.bzl", "bpf_clippy_matrix", "bpfeb_filegroup", "bpfel_filegroup")
 load("//bazel:rust.bzl", "aya_rust_crate")
 load("//bazel:starlark_sources.bzl", "starlark_sources")
 
@@ -27,6 +28,22 @@ bpfel_filegroup(
     name = "bpfel",
     srcs = INTEGRATION_EBPF_BINS,
     visibility = ["//visibility:public"],
+)
+
+rust_clippy(
+    name = "clippy-targets",
+    tags = ["manual"],
+    deps = [
+        ":integration-ebpf",
+        "//ebpf/aya-ebpf",
+        "//ebpf/aya-ebpf-bindings",
+        "//ebpf/aya-log-ebpf",
+    ] + INTEGRATION_EBPF_BINS,
+)
+
+bpf_clippy_matrix(
+    name = "clippy",
+    checks = ":clippy-targets",
 )
 
 starlark_sources()

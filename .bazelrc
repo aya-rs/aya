@@ -58,6 +58,14 @@ common:remote_arm64 --config=remote
 common:remote_arm64 --extra_execution_platforms=//platforms:ci_aarch64_gnu
 test:remote_arm64 --platforms=//platforms:ci_aarch64_gnu
 
+# Fail the Bazel Clippy checks on warnings.
+build --@rules_rust//rust/settings:clippy_flag=--deny=warnings
+# Cargo manifest lints need cargo metadata and still run in the Cargo lint job.
+build --@rules_rust//rust/settings:clippy_flag=--allow=clippy::cargo
+# Cargo checks dependency use with its per-target extern policy, including
+# dependencies used only by doctests and examples.
+build --@rules_rust//rust/settings:clippy_flag=--allow=unused_crate_dependencies
+
 # .github/actions/buildbuddy adds the API key to this config.
 common:ci --config=remote_amd64
 

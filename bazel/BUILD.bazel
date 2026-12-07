@@ -1,26 +1,21 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//bazel:bpf.bzl", "BPF_ARCHITECTURES")
 load("//bazel:starlark_sources.bzl", "starlark_sources")
 
 string_flag(
     name = "bpf_target_arch",
     build_setting_default = "x86_64",
-    values = [
-        "aarch64",
-        "x86_64",
-    ],
+    values = BPF_ARCHITECTURES,
     visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "bpf_target_arch_aarch64",
-    flag_values = {":bpf_target_arch": "aarch64"},
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
-    name = "bpf_target_arch_x86_64",
-    flag_values = {":bpf_target_arch": "x86_64"},
-    visibility = ["//visibility:public"],
-)
+[
+    config_setting(
+        name = "bpf_target_arch_" + arch,
+        flag_values = {":bpf_target_arch": arch},
+        visibility = ["//visibility:public"],
+    )
+    for arch in BPF_ARCHITECTURES
+]
 
 starlark_sources()

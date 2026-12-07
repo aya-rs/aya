@@ -3,6 +3,7 @@
 load("@rules_rs//rs:cargo_build_script.bzl", "cargo_build_script")
 load(
     "@rules_rust//rust:defs.bzl",
+    "rust_clippy_test",
     _rust_binary = "rust_binary",
     _rust_library = "rust_library",
     _rust_proc_macro = "rust_proc_macro",
@@ -21,6 +22,7 @@ def aya_rust_crate(
         proc_macro = False,
         build_script = True,
         crate_features = None,
+        check_cfg = [],
         deps = None,
         rustc_env = {},
         binary_rustc_flags = [],
@@ -38,6 +40,7 @@ def aya_rust_crate(
       proc_macro: Whether the package library is a procedural macro.
       build_script: Whether to declare a detected `build.rs` target.
       crate_features: Cargo features, or generated features when unset.
+      check_cfg: Extra cfg declarations from Cargo that Bazel does not infer.
       deps: Library dependencies, or generated dependencies when unset.
       rustc_env: Environment variables for Rust compilation.
       binary_rustc_flags: Additional rustc flags for binary targets.
@@ -47,11 +50,20 @@ def aya_rust_crate(
       test_binary_rustc_flags: Additional flags for that test binary.
     """
     build_script_env = BPF_BUILD_SCRIPT_ENV if ebpf else {}
-    rustc_flags = BPF_RUSTC_FLAGS if ebpf else []
+    rustc_flags = (BPF_RUSTC_FLAGS if ebpf else []) + ["--check-cfg=" + cfg for cfg in check_cfg]
+    features_by_platform = crate_data.get("crate_features_by_platform", {})
+    known_features = depset(crate_data.get("crate_features", []) + [
+        feature
+        for features in features_by_platform.values()
+        for feature in features
+    ]).to_list()
+    if known_features:
+        rustc_flags = rustc_flags + ["--check-cfg=cfg(feature,values(%s))" % ",".join([repr(feature) for feature in sorted(known_features)])]
     binaries = crate_data.get("binaries", {})
+    clippy_targets = []
+    lint_config = crate_data.get("lint_config")
     if crate_features == None:
         crate_features = crate_data.get("crate_features", [])
-        features_by_platform = crate_data.get("crate_features_by_platform", {})
         if features_by_platform:
             crate_features = crate_features + select(features_by_platform | {"//conditions:default": []})
     if binary_unit_tests == None:
@@ -67,10 +79,12 @@ def aya_rust_crate(
             crate_name = "build_script_build",
             deps = all_crate_deps(build = True),
             edition = "2024",
+            lint_config = lint_config,
             rustc_env = rustc_env,
             srcs = build_script_srcs,
         )
         maybe_build_script = [":" + name + "-build-script"]
+        clippy_targets.append(":" + name + "-build-script_")
 
     lib_srcs = native.glob(
         ["src/**/*.rs"],
@@ -83,29 +97,36 @@ def aya_rust_crate(
         lib_rule = _rust_proc_macro if proc_macro else _rust_library
         lib_rule(
             name = name,
+            clippy_config = "//:clippy.toml",
             crate_features = crate_features,
             crate_name = _crate_name(name),
             compile_data = compile_data,
             deps = lib_deps,
             edition = "2024",
+            lint_config = lint_config,
             rustc_env = rustc_env,
             rustc_flags = rustc_flags,
             srcs = lib_srcs,
             visibility = ["//visibility:public"],
         )
         lib_target = name
+        clippy_targets.append(":" + name)
 
     binary_deps = lib_deps + ([lib_target] if lib_target else [])
     for binary, crate_root in binaries.items():
         target_name = binary if binary != name else binary + "-bin"
+        if not ebpf:
+            clippy_targets.append(":" + target_name)
         _rust_binary(
             name = target_name,
+            clippy_config = "//:clippy.toml",
             crate_features = crate_features,
             crate_name = _crate_name(binary),
             crate_root = crate_root,
             compile_data = compile_data,
             deps = binary_deps,
             edition = "2024",
+            lint_config = lint_config,
             rustc_env = rustc_env,
             rustc_flags = rustc_flags + binary_rustc_flags,
             srcs = native.glob(["src/**/*.rs"], allow_empty = True),
@@ -115,26 +136,31 @@ def aya_rust_crate(
 
     test_rule_deps = all_crate_deps(normal = True, normal_dev = True) + maybe_build_script
     test_rule_kwargs = {
+        "clippy_config": "//:clippy.toml",
         "compile_data": compile_data,
         "crate_features": crate_features,
         "deps": test_rule_deps,
         "edition": "2024",
+        "lint_config": lint_config,
         "rustc_env": rustc_env,
         "rustc_flags": rustc_flags,
     }
 
     if lib_target:
+        clippy_targets.append(":" + name + "-unit-test")
         if test_binary:
             if "src/lib.rs" not in lib_srcs:
                 fail("test_binary requires a src/lib.rs crate root")
             _rust_binary(
                 name = name + "-unit-test",
+                clippy_config = "//:clippy.toml",
                 crate_features = crate_features,
                 crate_name = _crate_name(name),
                 crate_root = "src/lib.rs",
                 compile_data = compile_data,
                 deps = test_rule_deps,
                 edition = "2024",
+                lint_config = lint_config,
                 rustc_env = rustc_env,
                 rustc_flags = rustc_flags + ["--test"] + test_binary_rustc_flags,
                 srcs = lib_srcs,
@@ -148,6 +174,7 @@ def aya_rust_crate(
 
     for binary in binary_unit_tests:
         target_name = binary if binary != name else binary + "-bin"
+        clippy_targets.append(":" + target_name + "-unit-test")
         binary_test_rule_kwargs = dict(test_rule_kwargs)
         if lib_target:
             binary_test_rule_kwargs["deps"] = test_rule_deps + [lib_target]
@@ -158,4 +185,11 @@ def aya_rust_crate(
             crate_root = binaries[binary],
             srcs = native.glob(["src/**/*.rs"], allow_empty = True),
             **binary_test_rule_kwargs,
+        )
+
+    if clippy_targets:
+        rust_clippy_test(
+            name = name + "-clippy",
+            size = "small",
+            targets = clippy_targets,
         )

@@ -5,13 +5,21 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolcha
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@with_cfg.bzl", "with_cfg")
 
+BPF_ARCHITECTURES = [
+    "aarch64",
+    "arm",
+    "loongarch64",
+    "mips",
+    "mips64",
+    "powerpc64",
+    "riscv64",
+    "s390x",
+    "x86_64",
+]
+
 BPF_BUILD_SCRIPT_ENV = select({
-    "//bazel:bpf_target_arch_aarch64": {
-        "AYA_BPF_TARGET_ARCH": "aarch64",
-    },
-    "//bazel:bpf_target_arch_x86_64": {
-        "AYA_BPF_TARGET_ARCH": "x86_64",
-    },
+    "//bazel:bpf_target_arch_" + arch: {"AYA_BPF_TARGET_ARCH": arch}
+    for arch in BPF_ARCHITECTURES
 })
 
 _BPF_C_TARGET_ARCH = select({
@@ -20,17 +28,46 @@ _BPF_C_TARGET_ARCH = select({
 })
 
 BPF_RUSTC_FLAGS = select({
-    "//bazel:bpf_target_arch_aarch64": [
-        "--cfg=bpf_target_arch=\"aarch64\"",
-    ],
-    "//bazel:bpf_target_arch_x86_64": [
-        "--cfg=bpf_target_arch=\"x86_64\"",
-    ],
+    "//bazel:bpf_target_arch_" + arch: ['--cfg=bpf_target_arch="%s"' % arch]
+    for arch in BPF_ARCHITECTURES
 }) + [
+    "--check-cfg=cfg(bpf_target_arch,values(%s))" % ",".join([repr(arch) for arch in BPF_ARCHITECTURES]),
+    "--check-cfg=cfg(runtime_symbol_lint)",
     "-Cdebug-assertions=no",
     "-Cdebuginfo=2",
     "-Copt-level=3",
 ]
+
+def _bpf_clippy_transition(_settings, _attr):
+    return {
+        endian + "_" + arch: {
+            "//command_line_option:platforms": ["@rules_rs//rs/platforms:bpf%s-unknown-none" % endian],
+            "//bazel:bpf_target_arch": arch,
+            "@rules_rust//rust/settings:no_std": "alloc",
+        }
+        for endian in ["eb", "el"]
+        for arch in BPF_ARCHITECTURES
+    }
+
+_bpf_clippy_cfg = transition(
+    implementation = _bpf_clippy_transition,
+    inputs = [],
+    outputs = [
+        "//command_line_option:platforms",
+        "//bazel:bpf_target_arch",
+        "@rules_rust//rust/settings:no_std",
+    ],
+)
+
+def _bpf_clippy_matrix_impl(ctx):
+    return [DefaultInfo(files = depset(transitive = [target[DefaultInfo].files for target in ctx.attr.checks]))]
+
+bpf_clippy_matrix = rule(
+    implementation = _bpf_clippy_matrix_impl,
+    attrs = {
+        "checks": attr.label(mandatory = True, cfg = _bpf_clippy_cfg),
+    },
+)
 
 def _bpf_filegroup(target_platform):
     # with_cfg applies the BPF target platform and no_std setting to the
