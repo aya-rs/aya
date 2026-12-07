@@ -79,7 +79,7 @@ impl SkBuff {
     }
 
     #[inline]
-    pub fn load<T>(&self, offset: usize) -> Result<T, c_long> {
+    pub fn load<T: crate::AnyBitPattern>(&self, offset: usize) -> Result<T, c_long> {
         unsafe {
             let mut data = MaybeUninit::<T>::uninit();
             let ret = bpf_skb_load_bytes(
@@ -315,7 +315,7 @@ impl SkBuffContext {
     }
 
     #[inline]
-    pub fn load<T>(&self, offset: usize) -> Result<T, c_long> {
+    pub fn load<T: crate::AnyBitPattern>(&self, offset: usize) -> Result<T, c_long> {
         self.skb.load(offset)
     }
 
