@@ -19,6 +19,7 @@ workspace = true
 aya = { path = "../aya", version = "^0.16.0", default-features = false }
 aya-log-common = { path = "../aya-log-common", version = "^0.3.0", default-features = false }
 log = { workspace = true }
+num_enum = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

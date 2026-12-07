@@ -166,6 +166,7 @@ dependencies = [
  "aya-log-common",
  "env_logger",
  "log",
+ "num_enum",
  "testing_logger",
  "thiserror",
  "tokio",

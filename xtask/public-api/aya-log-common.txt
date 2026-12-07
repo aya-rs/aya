@@ -26,9 +26,17 @@ impl core::clone::Clone for aya_log_common::ArgumentKind
 pub fn aya_log_common::ArgumentKind::clone(&self) -> Self
 impl core::convert::From<aya_log_common::ArgumentKind> for u8
 pub fn u8::from(aya_log_common::ArgumentKind) -> Self
+impl core::convert::TryFrom<u8> for aya_log_common::ArgumentKind
+pub type aya_log_common::ArgumentKind::Error = num_enum::TryFromPrimitiveError<aya_log_common::ArgumentKind>
+pub fn aya_log_common::ArgumentKind::try_from(u8) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::fmt::Debug for aya_log_common::ArgumentKind
 pub fn aya_log_common::ArgumentKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for aya_log_common::ArgumentKind
+impl num_enum::TryFromPrimitive for aya_log_common::ArgumentKind
+pub type aya_log_common::ArgumentKind::Error = num_enum::TryFromPrimitiveError<aya_log_common::ArgumentKind>
+pub type aya_log_common::ArgumentKind::Primitive = u8
+pub const aya_log_common::ArgumentKind::NAME: &'static str
+pub fn aya_log_common::ArgumentKind::try_from_primitive(Self::Primitive) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::marker::Forget for aya_log_common::ArgumentKind
 impl core::marker::Freeze for aya_log_common::ArgumentKind
 impl core::marker::Move for aya_log_common::ArgumentKind
@@ -55,10 +63,18 @@ impl core::cmp::PartialEq for aya_log_common::DisplayHint
 pub fn aya_log_common::DisplayHint::eq(&self, &Self) -> bool
 impl core::convert::From<aya_log_common::DisplayHint> for u8
 pub fn u8::from(aya_log_common::DisplayHint) -> Self
+impl core::convert::TryFrom<u8> for aya_log_common::DisplayHint
+pub type aya_log_common::DisplayHint::Error = num_enum::TryFromPrimitiveError<aya_log_common::DisplayHint>
+pub fn aya_log_common::DisplayHint::try_from(u8) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::fmt::Debug for aya_log_common::DisplayHint
 pub fn aya_log_common::DisplayHint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for aya_log_common::DisplayHint
 impl core::marker::StructuralPartialEq for aya_log_common::DisplayHint
+impl num_enum::TryFromPrimitive for aya_log_common::DisplayHint
+pub type aya_log_common::DisplayHint::Error = num_enum::TryFromPrimitiveError<aya_log_common::DisplayHint>
+pub type aya_log_common::DisplayHint::Primitive = u8
+pub const aya_log_common::DisplayHint::NAME: &'static str
+pub fn aya_log_common::DisplayHint::try_from_primitive(Self::Primitive) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::marker::Forget for aya_log_common::DisplayHint
 impl core::marker::Freeze for aya_log_common::DisplayHint
 impl core::marker::Move for aya_log_common::DisplayHint
@@ -81,12 +97,20 @@ impl core::cmp::PartialEq for aya_log_common::Level
 pub fn aya_log_common::Level::eq(&self, &Self) -> bool
 impl core::convert::From<aya_log_common::Level> for u8
 pub fn u8::from(aya_log_common::Level) -> Self
+impl core::convert::TryFrom<u8> for aya_log_common::Level
+pub type aya_log_common::Level::Error = num_enum::TryFromPrimitiveError<aya_log_common::Level>
+pub fn aya_log_common::Level::try_from(u8) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::fmt::Debug for aya_log_common::Level
 pub fn aya_log_common::Level::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for aya_log_common::Level
 pub fn aya_log_common::Level::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for aya_log_common::Level
 impl core::marker::StructuralPartialEq for aya_log_common::Level
+impl num_enum::TryFromPrimitive for aya_log_common::Level
+pub type aya_log_common::Level::Error = num_enum::TryFromPrimitiveError<aya_log_common::Level>
+pub type aya_log_common::Level::Primitive = u8
+pub const aya_log_common::Level::NAME: &'static str
+pub fn aya_log_common::Level::try_from_primitive(Self::Primitive) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::marker::Forget for aya_log_common::Level
 impl core::marker::Freeze for aya_log_common::Level
 impl core::marker::Move for aya_log_common::Level
@@ -107,9 +131,17 @@ impl core::clone::Clone for aya_log_common::RecordFieldKind
 pub fn aya_log_common::RecordFieldKind::clone(&self) -> Self
 impl core::convert::From<aya_log_common::RecordFieldKind> for u8
 pub fn u8::from(aya_log_common::RecordFieldKind) -> Self
+impl core::convert::TryFrom<u8> for aya_log_common::RecordFieldKind
+pub type aya_log_common::RecordFieldKind::Error = num_enum::TryFromPrimitiveError<aya_log_common::RecordFieldKind>
+pub fn aya_log_common::RecordFieldKind::try_from(u8) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::fmt::Debug for aya_log_common::RecordFieldKind
 pub fn aya_log_common::RecordFieldKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for aya_log_common::RecordFieldKind
+impl num_enum::TryFromPrimitive for aya_log_common::RecordFieldKind
+pub type aya_log_common::RecordFieldKind::Error = num_enum::TryFromPrimitiveError<aya_log_common::RecordFieldKind>
+pub type aya_log_common::RecordFieldKind::Primitive = u8
+pub const aya_log_common::RecordFieldKind::NAME: &'static str
+pub fn aya_log_common::RecordFieldKind::try_from_primitive(Self::Primitive) -> core::result::Result<Self, num_enum::TryFromPrimitiveError<Self>>
 impl core::marker::Forget for aya_log_common::RecordFieldKind
 impl core::marker::Freeze for aya_log_common::RecordFieldKind
 impl core::marker::Move for aya_log_common::RecordFieldKind
