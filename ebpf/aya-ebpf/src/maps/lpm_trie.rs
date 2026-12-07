@@ -38,7 +38,10 @@ impl<K, V> LpmTrie<K, V> {
     map_constructors!(Key<K>, V, BPF_MAP_TYPE_LPM_TRIE, extra_flags BPF_F_NO_PREALLOC, phantom _kv);
 
     #[inline]
-    pub fn get(&self, key: &Key<K>) -> Option<&V> {
+    pub fn get(&self, key: &Key<K>) -> Option<&V>
+    where
+        V: crate::AnyBitPattern,
+    {
         lookup(self.def.as_ptr(), key).map(|p| unsafe { p.as_ref() })
     }
 

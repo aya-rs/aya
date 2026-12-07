@@ -45,6 +45,28 @@ use helpers::{
     bpf_map_lookup_elem, bpf_map_update_elem,
 };
 
+/// Values that can be read from arbitrary initialized bytes.
+///
+/// # Safety
+///
+/// Every initialized bit pattern of the same size must be a valid value of
+/// this type. Implementations must not rely on pointer provenance or on
+/// invariants that can be violated by the input bytes.
+pub unsafe trait AnyBitPattern: Copy + 'static {}
+
+macro_rules! impl_any_bit_pattern {
+    ($($ty:ty),+ $(,)?) => {
+        $(unsafe impl AnyBitPattern for $ty {})+
+    };
+}
+
+impl_any_bit_pattern!(
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+);
+
+// SAFETY: each element can represent every bit pattern of its size.
+unsafe impl<T: AnyBitPattern, const N: usize> AnyBitPattern for [T; N] {}
+
 pub trait EbpfContext {
     fn as_ptr(&self) -> *mut c_void;
 
