@@ -34,6 +34,7 @@ use crate::{
 };
 
 const KERNEL_VERSION_ANY: u32 = 0xFFFF_FFFE;
+const MAX_BSS_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The loaded object file representation
 #[derive(Clone, Debug)]
@@ -486,7 +487,9 @@ impl FromStr for ProgramSection {
 }
 
 impl<'a> Object<'a> {
-    /// Parses the binary data as an object file into an [Object]
+    /// Parses the binary data as an object file into an [Object].
+    ///
+    /// The total size of zero-initialized map sections is limited to 64 MiB.
     pub fn parse(data: &'a [u8]) -> Result<Self, ParseError> {
         let obj = object::read::File::parse(data).map_err(ParseError::ElfError)?;
         let endianness = obj.endianness();
@@ -553,6 +556,7 @@ impl<'a> Object<'a> {
             bpf_obj.collect_ksyms_from_btf()?;
         }
 
+        let mut remaining_bss_bytes = MAX_BSS_BYTES;
         for s in obj.sections() {
             if let Ok(name) = s.name()
                 && (name == ".BTF" || name == ".BTF.ext")
@@ -560,7 +564,16 @@ impl<'a> Object<'a> {
                 continue;
             }
 
-            bpf_obj.parse_section(Section::try_from(&s)?)?;
+            let section = Section::try_from(&s)?;
+            if section.kind == EbpfSectionKind::Bss {
+                remaining_bss_bytes =
+                    remaining_bss_bytes
+                        .checked_sub(section.size)
+                        .ok_or_else(|| ParseError::InvalidMapDefinition {
+                            name: section.name.to_owned(),
+                        })?;
+            }
+            bpf_obj.parse_section(section)?;
         }
 
         Ok(bpf_obj)
@@ -929,8 +942,8 @@ impl<'a> Object<'a> {
             .insert(section.name.to_owned(), (section.index, section.size));
         match section.kind {
             EbpfSectionKind::Data | EbpfSectionKind::Rodata | EbpfSectionKind::Bss => {
-                self.maps
-                    .insert(section.name.to_string(), parse_data_map_section(&section));
+                let map = parse_data_map_section(&section)?;
+                self.maps.insert(section.name.to_owned(), map);
             }
             EbpfSectionKind::Text => self.parse_text_section(section)?,
             EbpfSectionKind::Btf => self.parse_btf(&section)?,
@@ -1328,7 +1341,7 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
 
 // Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
 // bytes and are relocated based on their section index.
-fn parse_data_map_section(section: &Section<'_>) -> Map {
+fn parse_data_map_section(section: &Section<'_>) -> Result<Map, ParseError> {
     let (def, data) = match section.kind {
         EbpfSectionKind::Data | EbpfSectionKind::Rodata => {
             let def = bpf_map_def {
@@ -1356,14 +1369,22 @@ fn parse_data_map_section(section: &Section<'_>) -> Map {
                 map_flags: 0,
                 ..Default::default()
             };
-            (def, vec![0; section.size as usize])
+            let invalid_definition = || ParseError::InvalidMapDefinition {
+                name: section.name.to_owned(),
+            };
+            let size = usize::try_from(section.size).map_err(|_| invalid_definition())?;
+            let mut data = Vec::new();
+            data.try_reserve_exact(size)
+                .map_err(|_| invalid_definition())?;
+            data.resize(size, 0);
+            (def, data)
         }
         #[expect(clippy::unreachable, reason = "unexpected section kind")]
         kind => {
             unreachable!("unexpected section kind: {kind:?}")
         }
     };
-    Map::Legacy(LegacyMap {
+    Ok(Map::Legacy(LegacyMap {
         section_index: section.index.0,
         section_kind: section.kind,
         // Data maps don't require symbols to be relocated
@@ -1371,7 +1392,7 @@ fn parse_data_map_section(section: &Section<'_>) -> Map {
         def,
         inner_def: None,
         data,
-    })
+    }))
 }
 
 fn parse_map_def(name: &str, data: &[u8]) -> Result<bpf_map_def, ParseError> {
@@ -1853,7 +1874,7 @@ mod tests {
                     None,
                 ),
             ),
-            Map::Legacy(LegacyMap {
+            Ok(Map::Legacy(LegacyMap {
                 section_index: 0,
                 section_kind: EbpfSectionKind::Data,
                 symbol_index: None,
@@ -1868,7 +1889,7 @@ mod tests {
                 },
                 data,
                 ..
-            }) if data == map_data && value_size == map_data.len() as u32
+            })) if data == map_data && value_size == map_data.len() as u32
         )
     }
 
