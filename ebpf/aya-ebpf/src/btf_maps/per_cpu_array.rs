@@ -80,7 +80,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> PerCpuArray<T, MAX_ENTRIES
     /// Returns a reference to the current CPU's slot at `index`, or `None`
     /// if `index` is out of bounds.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
+    pub fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::AnyBitPattern,
+    {
         let () = Self::CHECK;
         unsafe { self.lookup(index).map(|p| p.as_ref()) }
     }

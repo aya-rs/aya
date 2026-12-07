@@ -30,7 +30,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> crate::btf_maps::private::
 
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Array<T, MAX_ENTRIES, FLAGS> {
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
+    pub fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::AnyBitPattern,
+    {
         unsafe { self.lookup(index).map(|p| p.as_ref()) }
     }
 
