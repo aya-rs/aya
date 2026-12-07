@@ -4,7 +4,7 @@ use std::{
     fmt, fs, io, iter,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
 };
 
@@ -669,7 +669,17 @@ impl<'a> EbpfLoader<'a> {
                         let path = default_map_pin_directory
                             .as_deref()
                             .unwrap_or_else(|| Path::new("/sys/fs/bpf"));
-                        let path = path.join(&name);
+                        let name_path = Path::new(&name);
+                        let Some(Component::Normal(component)) = name_path.components().next()
+                        else {
+                            return Err(MapError::InvalidName { name }.into());
+                        };
+                        // Components normalizes some separators. Require the
+                        // component to account for the entire original name.
+                        if component != name_path.as_os_str() {
+                            return Err(MapError::InvalidName { name }.into());
+                        }
+                        let path = path.join(component);
 
                         MapData::create_pinned_by_name(path, map_obj, &name, btf_fd, inner_map_obj)?
                     }
