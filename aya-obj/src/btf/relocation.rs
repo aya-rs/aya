@@ -1230,8 +1230,8 @@ impl ComputedRelocation {
 
         let ty = spec.btf.type_by_id(accessor.type_id)?;
         let (ll_ty, member) = match ty {
-            BtfType::Struct(t) => (ty, &t.members[accessor.index]),
-            BtfType::Union(t) => (ty, &t.members[accessor.index]),
+            BtfType::Struct(t) => (ty, t.members.get(accessor.index)),
+            BtfType::Union(t) => (ty, t.members.get(accessor.index)),
             _ => {
                 return Err(RelocationError::InvalidRelocationKindForType {
                     relocation_number: rel.number,
@@ -1242,30 +1242,52 @@ impl ComputedRelocation {
             }
         };
 
-        let bit_off = spec.bit_offset as u32;
+        let member = member.ok_or(BtfError::InvalidTypeInfo)?;
         let member_type_id = spec.btf.resolve_type(member.btf_type)?;
         let member_ty = spec.btf.type_by_id(member_type_id)?;
 
+        if rel.kind == RelocationKind::FieldSigned {
+            let value = match member_ty {
+                BtfType::Enum(en) => u64::from(en.is_signed()),
+                BtfType::Enum64(en) => u64::from(en.is_signed()),
+                BtfType::Int(i) => i.encoding() as u64 & IntEncoding::Signed as u64,
+                _ => 0,
+            };
+            return Ok(ComputedRelocationValue {
+                value,
+                size: 0,
+                type_id: None,
+            });
+        }
+
+        let bit_off = spec.bit_offset as u64;
         let mut byte_size;
         let mut byte_off;
-        let mut bit_size = ll_ty.member_bit_field_size(member).unwrap() as u32;
+        let width = ll_ty
+            .member_bit_field_size(member)
+            .ok_or(BtfError::InvalidTypeInfo)?;
+        let mut bit_size = u64::try_from(width).map_err(|_| BtfError::InvalidTypeInfo)?;
         let is_bitfield = bit_size > 0;
         if is_bitfield {
             // find out the smallest int size to load the bitfield
-            byte_size = member_ty.size().unwrap();
-            byte_off = bit_off / 8 / byte_size * byte_size;
-            while bit_off + bit_size - byte_off * 8 > byte_size * 8 {
+            byte_size = member_ty
+                .size()
+                .filter(|size| *size != 0)
+                .ok_or(BtfError::InvalidTypeInfo)?;
+            byte_off = bit_off / 8 / u64::from(byte_size) * u64::from(byte_size);
+            while bit_off % (u64::from(byte_size) * 8) + bit_size > u64::from(byte_size) * 8 {
                 if byte_size >= 8 {
                     // the bitfield is larger than 8 bytes!?
                     return Err(BtfError::InvalidTypeInfo.into());
                 }
                 byte_size *= 2;
-                byte_off = bit_off / 8 / byte_size * byte_size;
+                byte_off = bit_off / 8 / u64::from(byte_size) * u64::from(byte_size);
             }
         } else {
-            byte_size = spec.btf.type_size(member_type_id)? as u32;
-            bit_size = byte_size * 8;
-            byte_off = spec.bit_offset as u32 / 8;
+            let size = spec.btf.type_size(member_type_id)?;
+            byte_size = u32::try_from(size).map_err(|_| BtfError::InvalidTypeInfo)?;
+            bit_size = u64::from(byte_size) * 8;
+            byte_off = bit_off / 8;
         }
 
         let mut value = ComputedRelocationValue {
@@ -1276,7 +1298,7 @@ impl ComputedRelocation {
 
         match rel.kind {
             RelocationKind::FieldByteOffset => {
-                value.value = u64::from(byte_off);
+                value.value = byte_off;
                 if !is_bitfield {
                     value.size = byte_size;
                     value.type_id = Some(member_type_id);
@@ -1285,24 +1307,27 @@ impl ComputedRelocation {
             RelocationKind::FieldByteSize => {
                 value.value = u64::from(byte_size);
             }
-            RelocationKind::FieldSigned => match member_ty {
-                BtfType::Enum(en) => value.value = u64::from(en.is_signed()),
-                BtfType::Enum64(en) => value.value = u64::from(en.is_signed()),
-                BtfType::Int(i) => value.value = i.encoding() as u64 & IntEncoding::Signed as u64,
-                _ => (),
-            },
             RelocationKind::FieldLShift64 => {
-                value.value = cfg_select! {
-                    target_endian = "little" => 64 - u64::from(bit_off + bit_size - byte_off * 8),
-                    target_endian = "big" => {
-                        u64::from((8 - byte_size) * 8 + (bit_off - byte_off * 8))
-                    }
+                if bit_size > 64 || byte_size > 8 {
+                    return Err(BtfError::InvalidTypeInfo.into());
                 }
+                let bit_in_load = bit_off - byte_off * 8;
+                let shift = cfg_select! {
+                    target_endian = "little" => 64_u64
+                        .checked_sub(bit_in_load + bit_size)
+                        .ok_or(BtfError::InvalidTypeInfo)?,
+                    target_endian = "big" => u64::from(8 - byte_size) * 8 + bit_in_load,
+                };
+                value.value = shift;
             }
             RelocationKind::FieldRShift64 => {
-                value.value = 64 - u64::from(bit_size);
+                let shift = 64_u64
+                    .checked_sub(bit_size)
+                    .ok_or(BtfError::InvalidTypeInfo)?;
+                value.value = shift;
             }
-            kind @ (RelocationKind::FieldExists
+            kind @ (RelocationKind::FieldSigned
+            | RelocationKind::FieldExists
             | RelocationKind::TypeIdLocal
             | RelocationKind::TypeIdTarget
             | RelocationKind::TypeExists
