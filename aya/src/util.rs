@@ -488,6 +488,10 @@ impl MMap {
     /// Maps the file at `path` for reading, using `mmap` with `MAP_PRIVATE`.
     pub(crate) fn map_copy_read_only(path: &Path) -> Result<Self, io::Error> {
         let file = File::open(path)?;
+        Self::map_file_copy_read_only(&file)
+    }
+
+    pub(crate) fn map_file_copy_read_only(file: &File) -> Result<Self, io::Error> {
         Self::new(
             file.as_fd(),
             file.metadata()?.len().try_into().map_err(|e| {
