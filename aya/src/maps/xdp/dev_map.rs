@@ -152,7 +152,7 @@ pub(super) fn get(data: &MapData, key: u32, flags: u64) -> Result<DevMapValue, M
 }
 
 pub(super) fn insert(
-    data: &mut MapData,
+    data: &MapData,
     key: u32,
     target_if_index: u32,
     program: Option<&ProgramFd>,

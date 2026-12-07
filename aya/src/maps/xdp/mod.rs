@@ -12,7 +12,7 @@ pub use xsk_map::XskMap;
 
 use super::{MapData, MapError, check_kv_size};
 
-fn check_value_layout<V>(map: &MapData) -> Result<(), MapError> {
+const fn check_value_layout<V>(map: &MapData) -> Result<(), MapError> {
     if map.obj().value_size() as usize == size_of::<u32>() {
         check_kv_size::<u32, u32>(map)
     } else {
