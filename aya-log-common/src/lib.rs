@@ -5,12 +5,12 @@ use core::{
     num::TryFromIntError,
 };
 
-use num_enum::IntoPrimitive;
+use num_enum::{IntoPrimitive, TryFromPrimitive};
 
 pub type LogValueLength = u16;
 
 #[repr(u8)]
-#[derive(Copy, Clone, Eq, PartialEq, Debug, Hash, IntoPrimitive)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug, Hash, IntoPrimitive, TryFromPrimitive)]
 pub enum Level {
     /// The "error" level.
     ///
@@ -98,7 +98,7 @@ impl<T> PointerFormatter for *const T {}
 impl<T> PointerFormatter for *mut T {}
 
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, IntoPrimitive)]
+#[derive(Copy, Clone, Debug, IntoPrimitive, TryFromPrimitive)]
 pub enum RecordFieldKind {
     Target,
     Level,
@@ -111,7 +111,7 @@ pub enum RecordFieldKind {
 /// Types which are supported by aya-log and can be safely sent from eBPF
 /// programs to userspace.
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, IntoPrimitive)]
+#[derive(Copy, Clone, Debug, IntoPrimitive, TryFromPrimitive)]
 pub enum ArgumentKind {
     DisplayHint,
 
@@ -150,7 +150,7 @@ pub enum ArgumentKind {
 
 /// All display hints
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, PartialEq, Eq, IntoPrimitive)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, IntoPrimitive, TryFromPrimitive)]
 pub enum DisplayHint {
     /// Default string representation.
     Default = 1,
