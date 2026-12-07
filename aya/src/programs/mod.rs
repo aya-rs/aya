@@ -628,7 +628,6 @@ impl<T: Link> ProgramData<T> {
         } = self;
         use std::os::unix::ffi::OsStrExt as _;
 
-        *pinned_path = Some(path.to_path_buf());
         let fd = fd.as_ref().ok_or_else(|| PinError::NoFd {
             name: name.as_deref().unwrap_or("<unknown program>").to_string(),
         })?;
@@ -642,6 +641,7 @@ impl<T: Link> ProgramData<T> {
             call: "BPF_OBJ_PIN",
             io_error,
         })?;
+        *pinned_path = Some(path.to_path_buf());
         Ok(())
     }
 
@@ -659,8 +659,9 @@ impl<T: Link> ProgramData<T> {
             path: pinned_path,
             flags: _,
         } = self;
-        if let Some(path) = pinned_path.take() {
+        if let Some(path) = pinned_path.as_deref() {
             std::fs::remove_file(path)?;
+            *pinned_path = None;
         }
         Ok(())
     }
