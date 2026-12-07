@@ -127,8 +127,7 @@ background. The Aya-specific rules below take precedence; unlike the article,
 Aya uses lowercase subjects.
 
 1. The first line must:
-    * Briefly describe the change, preferably in 50 characters or less and
-      no more than 72 characters, including the prefix
+    * Briefly describe the change in at most 50 characters, including the prefix
     * Be entirely in lowercase with the exception of proper nouns, acronyms, and
       the words that refer to code, like function/variable names
     * Be prefixed with the name of the affected crate or area, followed by a
