@@ -1292,14 +1292,17 @@ macro_rules! impl_program_pin{
                 /// To remove the program, the file on the BPF filesystem must be removed.
                 /// Any directories in the the path provided should have been created by the caller.
                 pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
-                    self.data.path = Some(path.as_ref().to_path_buf());
-                    pin_program(&self.data, path)
+                    let path = path.as_ref();
+                    pin_program(&self.data, path)?;
+                    self.data.path = Some(path.to_path_buf());
+                    Ok(())
                 }
 
                 /// Removes the pinned link from the filesystem.
                 pub fn unpin(&mut self) -> Result<(), io::Error> {
-                    if let Some(path) = self.data.path.take() {
+                    if let Some(path) = &self.data.path {
                         std::fs::remove_file(path)?;
+                        self.data.path = None;
                     }
                     Ok(())
                 }
