@@ -4,7 +4,7 @@ use std::{
     fmt, fs, io, iter,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
 };
 
@@ -669,7 +669,8 @@ impl<'a> EbpfLoader<'a> {
                         let path = default_map_pin_directory
                             .as_deref()
                             .unwrap_or_else(|| Path::new("/sys/fs/bpf"));
-                        let path = path.join(&name);
+                        let name_component = map_pin_name(&name)?;
+                        let path = path.join(name_component);
 
                         MapData::create_pinned_by_name(path, map_obj, &name, btf_fd, inner_map_obj)?
                     }
@@ -1015,6 +1016,17 @@ const fn adjust_to_page_size(byte_size: u32, page_size: u32) -> u32 {
     page_size * pages_needed.next_power_of_two()
 }
 
+fn map_pin_name(name: &str) -> Result<&std::ffi::OsStr, MapError> {
+    let path = Path::new(name);
+    let mut components = path.components();
+    match (components.next(), components.next()) {
+        (Some(Component::Normal(component)), None) if component == path.as_os_str() => {
+            Ok(component)
+        }
+        _ => Err(MapError::InvalidName { name: name.into() }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
@@ -1026,6 +1038,18 @@ mod tests {
 
     const PAGE_SIZE: u32 = 4096;
     const NUM_CPUS: NonZeroU32 = NonZeroU32::new(4).unwrap();
+
+    #[test]
+    fn automatic_map_pin_names_must_be_single_components() {
+        use std::ffi::OsStr;
+
+        use super::map_pin_name;
+
+        assert_eq!(map_pin_name("map.data").unwrap(), OsStr::new("map.data"));
+        for name in ["", ".", "..", "/map", "map/", "sub/map", "./map"] {
+            assert!(map_pin_name(name).is_err(), "{name:?}");
+        }
+    }
 
     #[test]
     fn test_adjust_to_page_size() {
