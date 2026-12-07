@@ -612,6 +612,60 @@ pub(crate) struct ProgramData<T: Link> {
 }
 
 impl<T: Link> ProgramData<T> {
+    fn pin(&mut self, path: &Path) -> Result<(), PinError> {
+        let Self {
+            name,
+            obj: _,
+            fd,
+            links: _,
+            attach_btf_obj_fd: _,
+            attach_btf_id: _,
+            attach_prog_fd: _,
+            btf_fd: _,
+            verifier_log_level: _,
+            path: pinned_path,
+            flags: _,
+        } = self;
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let fd = fd.as_ref().ok_or_else(|| PinError::NoFd {
+            name: name.as_deref().unwrap_or("<unknown program>").to_string(),
+        })?;
+        let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
+            PinError::InvalidPinPath {
+                path: path.into(),
+                error,
+            }
+        })?;
+        bpf_pin_object(fd.as_fd(), &path_string).map_err(|io_error| SyscallError {
+            call: "BPF_OBJ_PIN",
+            io_error,
+        })?;
+        *pinned_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    fn unpin(&mut self) -> Result<(), io::Error> {
+        let Self {
+            name: _,
+            obj: _,
+            fd: _,
+            links: _,
+            attach_btf_obj_fd: _,
+            attach_btf_id: _,
+            attach_prog_fd: _,
+            btf_fd: _,
+            verifier_log_level: _,
+            path: pinned_path,
+            flags: _,
+        } = self;
+        if let Some(path) = pinned_path.as_deref() {
+            std::fs::remove_file(path)?;
+            *pinned_path = None;
+        }
+        Ok(())
+    }
+
     pub(crate) fn new(
         name: Option<Cow<'static, str>>,
         obj: (aya_obj::Program<'static>, aya_obj::Function),
@@ -712,29 +766,6 @@ fn unload_program<T: Link>(data: &mut ProgramData<T>) -> Result<(), ProgramError
         .take()
         .ok_or(ProgramError::NotLoaded)
         .map(|ProgramFd { .. }| ())
-}
-
-fn pin_program<T: Link, P: AsRef<Path>>(data: &ProgramData<T>, path: P) -> Result<(), PinError> {
-    use std::os::unix::ffi::OsStrExt as _;
-
-    let fd = data.fd.as_ref().ok_or_else(|| PinError::NoFd {
-        name: data
-            .name
-            .as_deref()
-            .unwrap_or("<unknown program>")
-            .to_string(),
-    })?;
-    let path = path.as_ref();
-    let path_string =
-        CString::new(path.as_os_str().as_bytes()).map_err(|error| PinError::InvalidPinPath {
-            path: path.into(),
-            error,
-        })?;
-    bpf_pin_object(fd.as_fd(), &path_string).map_err(|io_error| SyscallError {
-        call: "BPF_OBJ_PIN",
-        io_error,
-    })?;
-    Ok(())
 }
 
 fn load_program_without_attach_type<T: Link>(
@@ -1292,16 +1323,12 @@ macro_rules! impl_program_pin{
                 /// To remove the program, the file on the BPF filesystem must be removed.
                 /// Any directories in the the path provided should have been created by the caller.
                 pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
-                    self.data.path = Some(path.as_ref().to_path_buf());
-                    pin_program(&self.data, path)
+                    self.data.pin(path.as_ref())
                 }
 
                 /// Removes the pinned link from the filesystem.
                 pub fn unpin(&mut self) -> Result<(), io::Error> {
-                    if let Some(path) = self.data.path.take() {
-                        std::fs::remove_file(path)?;
-                    }
-                    Ok(())
+                    self.data.unpin()
                 }
             }
         )+
