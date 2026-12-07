@@ -600,13 +600,30 @@ impl<'a> FunctionLinker<'a> {
             } else {
                 // The caller and the callee are in the same ELF section and this is a pc-relative
                 // call. Resolve the pc-relative imm to an absolute address.
-                let ins_size = INS_SIZE as i64;
-                (
-                    fun.section_index.0,
-                    (fun.section_offset as i64
-                        + ((ins_index - start_ins) as i64) * ins_size
-                        + i64::from(ins.imm + 1) * ins_size) as u64,
-                )
+                let Function {
+                    address: caller_address,
+                    name: _,
+                    section_index: SectionIndex(section_index),
+                    section_offset,
+                    instructions: _,
+                    func_info: _,
+                    line_info: _,
+                    func_info_rec_size: _,
+                    line_info_rec_size: _,
+                } = fun;
+                let instruction_offset = ((ins_index - start_ins) * INS_SIZE) as u64;
+                let call_delta = (i64::from(ins.imm) + 1) * INS_SIZE as i64;
+                let address = i128::from(*caller_address)
+                    + i128::from(instruction_offset)
+                    + i128::from(call_delta);
+                let address =
+                    u64::try_from(address).map_err(|std::num::TryFromIntError { .. }| {
+                        RelocationError::InvalidRelocationOffset {
+                            offset: *section_offset as u64 + instruction_offset,
+                            relocation_number: ins_index - start_ins,
+                        }
+                    })?;
+                (*section_index, address)
             };
 
             debug!(
@@ -769,6 +786,38 @@ mod test {
             func_info_rec_size: Default::default(),
             line_info_rec_size: Default::default(),
         }
+    }
+
+    #[test]
+    fn test_direct_call_in_section_with_nonzero_address() {
+        let mut call = ins(&[(BPF_JMP | BPF_CALL) as u8, 0, 0, 0, 0, 0, 0, 0]);
+        call.set_src_reg(BPF_PSEUDO_CALL as u8);
+        call.imm = 1;
+        let exit = ins(&[
+            (BPF_JMP | crate::generated::BPF_EXIT) as u8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        let mut caller = fake_func("caller", vec![call, exit]);
+        caller.address = 0x1000;
+        let mut callee = fake_func("callee", vec![exit]);
+        callee.section_offset = 2 * INS_SIZE;
+        callee.address = caller.address + callee.section_offset as u64;
+        let functions = BTreeMap::from([((0, callee.address), callee)]);
+        let relocations = HashMap::new();
+        let symbols = HashMap::new();
+        let text_sections = HashSet::new();
+
+        let linked = FunctionLinker::new(&functions, &relocations, &symbols, &text_sections)
+            .link(&caller)
+            .unwrap();
+        assert_eq!(linked.instructions.len(), 3);
+        assert_eq!(linked.instructions[0].imm, 1);
     }
 
     #[test]

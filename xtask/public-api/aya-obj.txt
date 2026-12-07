@@ -5338,6 +5338,9 @@ pub aya_obj::obj::ParseError::InvalidLicense::data: alloc::vec::Vec<u8>
 pub aya_obj::obj::ParseError::InvalidLicense::source: core::ffi::c_str::FromBytesWithNulError
 pub aya_obj::obj::ParseError::InvalidMapDefinition
 pub aya_obj::obj::ParseError::InvalidMapDefinition::name: alloc::string::String
+pub aya_obj::obj::ParseError::InvalidMapPinning
+pub aya_obj::obj::ParseError::InvalidMapPinning::name: alloc::string::String
+pub aya_obj::obj::ParseError::InvalidMapPinning::source: aya_obj::maps::PinningError
 pub aya_obj::obj::ParseError::InvalidProgramCode
 pub aya_obj::obj::ParseError::InvalidProgramSection
 pub aya_obj::obj::ParseError::InvalidProgramSection::section: alloc::string::String
@@ -6013,6 +6016,9 @@ pub aya_obj::ParseError::InvalidLicense::data: alloc::vec::Vec<u8>
 pub aya_obj::ParseError::InvalidLicense::source: core::ffi::c_str::FromBytesWithNulError
 pub aya_obj::ParseError::InvalidMapDefinition
 pub aya_obj::ParseError::InvalidMapDefinition::name: alloc::string::String
+pub aya_obj::ParseError::InvalidMapPinning
+pub aya_obj::ParseError::InvalidMapPinning::name: alloc::string::String
+pub aya_obj::ParseError::InvalidMapPinning::source: aya_obj::maps::PinningError
 pub aya_obj::ParseError::InvalidProgramCode
 pub aya_obj::ParseError::InvalidProgramSection
 pub aya_obj::ParseError::InvalidProgramSection::section: alloc::string::String

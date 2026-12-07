@@ -6,7 +6,6 @@ use std::{
     collections::BTreeMap,
     ffi::{CStr, FromBytesWithNulError},
     mem, ptr,
-    slice::from_raw_parts_mut,
     str::FromStr,
     string::ToString as _,
 };
@@ -727,19 +726,44 @@ impl<'a> Object<'a> {
         name: String,
         symbol: &Symbol,
     ) -> Result<(Program<'a>, Function), ParseError> {
-        let offset = symbol.address as usize - section.address as usize;
+        let Section {
+            index: section_index,
+            kind: _,
+            address: section_address,
+            name: _,
+            data,
+            size: _,
+            relocations: _,
+        } = section;
+        let &SectionIndex(section_number) = section_index;
+        let Symbol {
+            index: symbol_index,
+            section_index: _,
+            name: symbol_name,
+            address,
+            size,
+            is_definition: _,
+            kind: _,
+            is_weak: _,
+        } = symbol;
+        let range =
+            symbol_range(*address, *size, *section_address, data.len()).ok_or_else(|| {
+                ParseError::InvalidSymbol {
+                    index: *symbol_index,
+                    name: symbol_name.clone(),
+                }
+            })?;
+        let offset = range.start;
         let (func_info, line_info, func_info_rec_size, line_info_rec_size) =
             get_func_and_line_info(self.btf_ext.as_ref(), symbol, section, offset, true);
-
-        let start = symbol.address as usize;
-        let end = (symbol.address + symbol.size) as usize;
+        let instructions = copy_instructions(&data[range])?;
 
         let function = Function {
             name,
-            address: symbol.address,
-            section_index: section.index,
-            section_offset: start,
-            instructions: copy_instructions(&section.data[start..end])?,
+            address: *address,
+            section_index: *section_index,
+            section_offset: offset,
+            instructions,
             func_info,
             line_info,
             func_info_rec_size,
@@ -751,60 +775,97 @@ impl<'a> Object<'a> {
                 license: self.license.clone(),
                 kernel_version: self.kernel_version,
                 section: program_section,
-                section_index: section.index.0,
-                address: symbol.address,
+                section_index: section_number,
+                address: *address,
             },
             function,
         ))
     }
 
     fn parse_text_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
+        let Section {
+            index,
+            kind: _,
+            address: section_address,
+            name: _,
+            data,
+            size: _,
+            relocations,
+        } = &section;
+        let &SectionIndex(section_number) = index;
         let mut symbols_by_address = HashMap::new();
-
         for sym in self.symbol_table.values() {
-            if sym.is_definition
-                && sym.kind == SymbolKind::Text
-                && sym.section_index == Some(section.index.0)
+            let Symbol {
+                index: _,
+                section_index,
+                name: _,
+                address,
+                size: _,
+                is_definition,
+                kind,
+                is_weak: _,
+            } = sym;
+            if *is_definition && *kind == SymbolKind::Text && *section_index == Some(section_number)
             {
-                if symbols_by_address.contains_key(&sym.address) {
-                    return Err(ParseError::SymbolTableConflict {
-                        section_index: section.index.0,
-                        address: sym.address,
-                    });
+                match symbols_by_address.entry(*address) {
+                    std::collections::hash_map::Entry::Occupied(entry) => {
+                        return Err(ParseError::SymbolTableConflict {
+                            section_index: section_number,
+                            address: *entry.key(),
+                        });
+                    }
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        entry.insert(sym);
+                    }
                 }
-                symbols_by_address.insert(sym.address, sym);
             }
         }
 
         let mut offset = 0;
-        while offset < section.data.len() {
-            let address = section.address + offset as u64;
+        while offset < data.len() {
+            let address = section_address
+                .checked_add(offset as u64)
+                .ok_or(ParseError::InvalidProgramCode)?;
             let sym = symbols_by_address
                 .get(&address)
                 .ok_or(ParseError::UnknownSymbol {
-                    section_index: section.index.0,
+                    section_index: section_number,
                     address,
                 })?;
-            if sym.size == 0 {
-                return Err(ParseError::InvalidSymbol {
-                    index: sym.index,
-                    name: sym.name.clone(),
-                });
-            }
+            let Symbol {
+                index: symbol_index,
+                section_index: _,
+                name,
+                address: _,
+                size,
+                is_definition: _,
+                kind: _,
+                is_weak: _,
+            } = sym;
+            let range = symbol_range(address, *size, *section_address, data.len())
+                .filter(|range| !range.is_empty())
+                .ok_or_else(|| ParseError::InvalidSymbol {
+                    index: *symbol_index,
+                    name: name.clone(),
+                })?;
+            let name = name.clone().ok_or(ParseError::InvalidSymbol {
+                index: *symbol_index,
+                name: None,
+            })?;
+            let next_offset = range.end;
+            let instructions = copy_instructions(&data[range])?;
 
             let (func_info, line_info, func_info_rec_size, line_info_rec_size) =
                 get_func_and_line_info(self.btf_ext.as_ref(), sym, &section, offset, false);
 
             self.functions.insert(
-                (section.index.0, sym.address),
+                (section_number, address),
                 Function {
                     address,
-                    name: sym.name.clone().unwrap(),
-                    section_index: section.index,
+                    name,
+                    section_index: *index,
                     section_offset: offset,
-                    instructions: copy_instructions(
-                        &section.data[offset..offset + sym.size as usize],
-                    )?,
+                    instructions,
                     func_info,
                     line_info,
                     func_info_rec_size,
@@ -812,16 +873,23 @@ impl<'a> Object<'a> {
                 },
             );
 
-            offset += sym.size as usize;
+            offset = next_offset;
         }
 
-        if !section.relocations.is_empty() {
+        if !relocations.is_empty() {
             self.relocations.insert(
-                section.index,
-                section
-                    .relocations
-                    .into_iter()
-                    .map(|rel| (rel.offset, rel))
+                *index,
+                relocations
+                    .iter()
+                    .copied()
+                    .map(|rel| {
+                        let Relocation {
+                            offset,
+                            size: _,
+                            symbol_index: _,
+                        } = rel;
+                        (offset, rel)
+                    })
                     .collect(),
             );
         }
@@ -885,6 +953,15 @@ impl<'a> Object<'a> {
         section: &Section<'_>,
         symbols: I,
     ) -> Result<(), ParseError> {
+        let Section {
+            index: SectionIndex(section_index),
+            kind,
+            address: section_address,
+            name: section_name,
+            data,
+            size: _,
+            relocations: _,
+        } = section;
         let mut have_symbols = false;
         // each symbol in the section is a separate map
         for i in symbols {
@@ -894,20 +971,28 @@ impl<'a> Object<'a> {
                 .ok_or_else(|| ParseError::SymbolNotFound {
                     name: i.to_string(),
                 })?;
-            let start = sym.address as usize;
-            let end = start + sym.size as usize;
-            let data = &section.data[start..end];
-            let name = sym
-                .name
+            let Symbol {
+                index: symbol_index,
+                section_index: _,
+                name,
+                address,
+                size,
+                is_definition: _,
+                kind: _,
+                is_weak: _,
+            } = sym;
+            let name = name
                 .as_ref()
                 .ok_or(ParseError::MapSymbolNameNotFound { i: *i })?;
-            let def = parse_map_def(name, data)?;
+            let range = symbol_range(*address, *size, *section_address, data.len())
+                .ok_or_else(|| ParseError::InvalidMapDefinition { name: name.clone() })?;
+            let def = parse_map_def(name, &data[range], self.endianness)?;
             maps.insert(
                 name.clone(),
                 Map::Legacy(LegacyMap {
-                    section_index: section.index.0,
-                    section_kind: section.kind,
-                    symbol_index: Some(sym.index),
+                    section_index: *section_index,
+                    section_kind: *kind,
+                    symbol_index: Some(*symbol_index),
                     def,
                     inner_def: None,
                     data: Vec::new(),
@@ -917,7 +1002,7 @@ impl<'a> Object<'a> {
         }
         if !have_symbols {
             return Err(ParseError::NoSymbolsForSection {
-                section_name: section.name.to_owned(),
+                section_name: (*section_name).to_owned(),
             });
         }
 
@@ -1084,6 +1169,15 @@ pub enum ParseError {
     InvalidMapDefinition {
         /// The name of the map whose definition failed to parse.
         name: String,
+    },
+
+    /// A legacy map declares an unsupported pinning mode.
+    #[error("invalid pinning mode for map `{name}`: {source}")]
+    InvalidMapPinning {
+        /// Name of the map.
+        name: String,
+        /// The unsupported mode.
+        source: crate::maps::PinningError,
     },
 
     /// Two or more symbols in the same section share the same address.
@@ -1374,23 +1468,57 @@ fn parse_data_map_section(section: &Section<'_>) -> Map {
     })
 }
 
-fn parse_map_def(name: &str, data: &[u8]) -> Result<bpf_map_def, ParseError> {
+fn symbol_range(address: u64, size: u64, base: u64, len: usize) -> Option<std::ops::Range<usize>> {
+    let start = address.checked_sub(base)?;
+    let start = usize::try_from(start).ok()?;
+    let size = usize::try_from(size).ok()?;
+    let end = start.checked_add(size)?;
+    (end <= len).then_some(start..end)
+}
+
+fn parse_map_def(
+    name: &str,
+    data: &[u8],
+    endianness: Endianness,
+) -> Result<bpf_map_def, ParseError> {
     if data.len() < MINIMUM_MAP_SIZE {
         return Err(ParseError::InvalidMapDefinition {
             name: name.to_owned(),
         });
     }
 
-    if data.len() < size_of::<bpf_map_def>() {
-        let mut map_def = bpf_map_def::default();
-        unsafe {
-            let map_def_ptr = from_raw_parts_mut(ptr::from_mut(&mut map_def).cast(), data.len());
-            map_def_ptr.copy_from_slice(data);
-        }
-        Ok(map_def)
-    } else {
-        Ok(unsafe { ptr::read_unaligned(data.as_ptr().cast()) })
-    }
+    // Short legacy definitions omit the optional ID and pinning fields.
+    let mut bytes = [[0; 4]; 7];
+    let len = data.len().min(bytes.as_flattened().len());
+    bytes.as_flattened_mut()[..len].copy_from_slice(&data[..len]);
+    let [
+        map_type,
+        key_size,
+        value_size,
+        max_entries,
+        map_flags,
+        id,
+        pinning,
+    ] = bytes;
+    let decode = match endianness {
+        Endianness::Little => u32::from_le_bytes,
+        Endianness::Big => u32::from_be_bytes,
+    };
+    let pinning = decode(pinning);
+    let pinning =
+        PinningType::try_from(pinning).map_err(|source| ParseError::InvalidMapPinning {
+            name: name.to_owned(),
+            source,
+        })?;
+    Ok(bpf_map_def {
+        map_type: decode(map_type),
+        key_size: decode(key_size),
+        value_size: decode(value_size),
+        max_entries: decode(max_entries),
+        map_flags: decode(map_flags),
+        id: decode(id),
+        pinning,
+    })
 }
 
 fn parse_btf_map_def(
@@ -1783,10 +1911,16 @@ mod tests {
         );
     }
 
+    const NATIVE_ENDIANNESS: Endianness = if cfg!(target_endian = "little") {
+        Endianness::Little
+    } else {
+        Endianness::Big
+    };
+
     #[test]
     fn test_parse_map_def_error() {
         assert_matches!(
-            parse_map_def("foo", &[]),
+            parse_map_def("foo", &[], NATIVE_ENDIANNESS),
             Err(ParseError::InvalidMapDefinition { .. })
         );
     }
@@ -1804,7 +1938,12 @@ mod tests {
         };
 
         assert_eq!(
-            parse_map_def("foo", &bytes_of(&def)[..MINIMUM_MAP_SIZE]).unwrap(),
+            parse_map_def(
+                "foo",
+                &bytes_of(&def)[..MINIMUM_MAP_SIZE],
+                NATIVE_ENDIANNESS
+            )
+            .unwrap(),
             def
         );
     }
@@ -1821,7 +1960,10 @@ mod tests {
             pinning: PinningType::ByName,
         };
 
-        assert_eq!(parse_map_def("foo", bytes_of(&def)).unwrap(), def);
+        assert_eq!(
+            parse_map_def("foo", bytes_of(&def), NATIVE_ENDIANNESS).unwrap(),
+            def
+        );
     }
 
     #[test]
@@ -1838,7 +1980,7 @@ mod tests {
         let mut buf = [0u8; 128];
         unsafe { ptr::write_unaligned(buf.as_mut_ptr().cast(), def) }
 
-        assert_eq!(parse_map_def("foo", &buf).unwrap(), def);
+        assert_eq!(parse_map_def("foo", &buf, NATIVE_ENDIANNESS).unwrap(), def);
     }
 
     #[test]
