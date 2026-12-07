@@ -5325,6 +5325,14 @@ impl core::marker::UnsafeUnpin for aya_obj::EbpfSectionKind
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::EbpfSectionKind
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::EbpfSectionKind
 pub enum aya_obj::obj::ParseError
+pub aya_obj::obj::ParseError::BssAllocation
+pub aya_obj::obj::ParseError::BssAllocation::name: alloc::string::String
+pub aya_obj::obj::ParseError::BssAllocation::size: usize
+pub aya_obj::obj::ParseError::BssAllocation::source: alloc::collections::TryReserveError
+pub aya_obj::obj::ParseError::BssSizeLimit
+pub aya_obj::obj::ParseError::BssSizeLimit::name: alloc::string::String
+pub aya_obj::obj::ParseError::BssSizeLimit::remaining: u64
+pub aya_obj::obj::ParseError::BssSizeLimit::size: u64
 pub aya_obj::obj::ParseError::BtfError(aya_obj::btf::BtfError)
 pub aya_obj::obj::ParseError::ElfError(object::read::Error)
 pub aya_obj::obj::ParseError::InvalidGlobalData
@@ -6000,6 +6008,14 @@ impl core::marker::UnsafeUnpin for aya_obj::maps::Map where https://github.com/r
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::maps::Map
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::maps::Map where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 pub enum aya_obj::ParseError
+pub aya_obj::ParseError::BssAllocation
+pub aya_obj::ParseError::BssAllocation::name: alloc::string::String
+pub aya_obj::ParseError::BssAllocation::size: usize
+pub aya_obj::ParseError::BssAllocation::source: alloc::collections::TryReserveError
+pub aya_obj::ParseError::BssSizeLimit
+pub aya_obj::ParseError::BssSizeLimit::name: alloc::string::String
+pub aya_obj::ParseError::BssSizeLimit::remaining: u64
+pub aya_obj::ParseError::BssSizeLimit::size: u64
 pub aya_obj::ParseError::BtfError(aya_obj::btf::BtfError)
 pub aya_obj::ParseError::ElfError(object::read::Error)
 pub aya_obj::ParseError::InvalidGlobalData
