@@ -56,7 +56,7 @@ pub(crate) fn perf_event_open(
         }
     }
 
-    let (pid, cpu) = perf_event_scope(scope);
+    let (pid, cpu) = perf_event_scope(scope)?;
     perf_event_sys(attr, pid, cpu, None, flags)
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn perf_event_open_group_member(
         | PERF_FORMAT_GROUP as u64;
     attr.set_disabled(u64::from(group.is_none()));
 
-    let (pid, cpu) = perf_event_scope(scope);
+    let (pid, cpu) = perf_event_scope(scope)?;
     perf_event_sys(attr, pid, cpu, group, PERF_FLAG_FD_CLOEXEC)
 }
 
@@ -149,12 +149,21 @@ fn perf_event_attr(config: PerfEventConfig) -> perf_event_attr {
     attr
 }
 
-fn perf_event_scope(scope: PerfEventScope) -> (pid_t, i32) {
-    match scope {
-        PerfEventScope::CallingProcess { cpu } => (0, cpu.map_or(-1, |cpu| cpu as i32)),
-        PerfEventScope::OneProcess { pid, cpu } => (pid as i32, cpu.map_or(-1, |cpu| cpu as i32)),
-        PerfEventScope::AllProcessesOneCpu { cpu } => (-1, cpu as i32),
-    }
+fn perf_event_id(value: u32) -> io::Result<i32> {
+    i32::try_from(value).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
+fn perf_event_scope(scope: PerfEventScope) -> io::Result<(pid_t, i32)> {
+    let (pid, cpu) = match scope {
+        PerfEventScope::CallingProcess { cpu } => (0, cpu),
+        PerfEventScope::OneProcess { pid, cpu } => {
+            let pid = perf_event_id(pid)?;
+            (pid, cpu)
+        }
+        PerfEventScope::AllProcessesOneCpu { cpu } => (-1, Some(cpu)),
+    };
+    let cpu = cpu.map(perf_event_id).transpose()?;
+    Ok((pid, cpu.unwrap_or(-1)))
 }
 
 pub(crate) fn perf_event_open_probe(
@@ -180,7 +189,10 @@ pub(crate) fn perf_event_open_probe(
     attr.__bindgen_anon_4.config2 = offset;
 
     let (pid, cpu) = match pid {
-        Some(pid) => (pid as i32, -1),
+        Some(pid) => {
+            let pid = perf_event_id(pid)?;
+            (pid, -1)
+        }
         None => (-1, 0),
     };
 
