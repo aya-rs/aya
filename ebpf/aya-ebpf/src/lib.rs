@@ -45,6 +45,28 @@ use helpers::{
     bpf_map_lookup_elem, bpf_map_update_elem,
 };
 
+/// Values that can be read from arbitrary initialized bytes.
+///
+/// # Safety
+///
+/// Every initialized bit pattern of the same size must be a valid value of
+/// this type. Implementations must not rely on pointer provenance or on
+/// invariants that can be violated by the input bytes.
+pub unsafe trait AnyBitPattern: Copy + 'static {}
+
+macro_rules! impl_any_bit_pattern {
+    ($($ty:ty),+ $(,)?) => {
+        $(unsafe impl AnyBitPattern for $ty {})+
+    };
+}
+
+impl_any_bit_pattern!(
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+);
+
+// SAFETY: each element can represent every bit pattern of its size.
+unsafe impl<T: AnyBitPattern, const N: usize> AnyBitPattern for [T; N] {}
+
 pub trait EbpfContext {
     fn as_ptr(&self) -> *mut c_void;
 
@@ -207,8 +229,8 @@ pub(crate) const ENOENT: i32 = 2;
 /// ```
 #[repr(transparent)]
 pub struct Global<T> {
-    // `MaybeUninit` is used to inhibit compiler analysis and optimizations that may
-    // cause unexpected behavior; in reality, this value is always be initialized with a valid `T`.
+    // The loader can replace the initial bytes before the program runs.
+    // Keep those bytes untyped until load checks that T allows any bit pattern.
     value: MaybeUninit<T>,
 }
 
@@ -228,14 +250,13 @@ impl<T: Default> Default for Global<T> {
     }
 }
 
-impl<T> Global<T>
-where
-    T: Copy,
-{
+impl<T: AnyBitPattern> Global<T> {
     /// Load the contents of this global variable. Internally, uses a [volatile read](ptr::read_volatile) to avoid
     /// compiler optimizations reordering/removing loads (as would normally be done for a read-only static).
     #[inline]
     pub fn load(&self) -> T {
+        // SAFETY: Global::new initializes the bytes, and any replacement
+        // bit pattern is valid for T.
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
     }
 }
