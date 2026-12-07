@@ -479,13 +479,33 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
         };
         debug_assert_eq!(map.section_index(), section_index);
 
-        if map.data().is_empty() {
-            instructions[ins_index].set_src_reg(BPF_PSEUDO_MAP_FD as u8);
-        } else {
-            instructions[ins_index].set_src_reg(BPF_PSEUDO_MAP_VALUE as u8);
-            instructions[ins_index + 1].imm = instructions[ins_index].imm + *address as i32;
+        let invalid_offset = || RelocationError::InvalidRelocationOffset {
+            offset,
+            relocation_number: rel_n,
+        };
+        let Some([load, value, ..]) = instructions.get_mut(ins_index..) else {
+            return Err(invalid_offset());
+        };
+        let bpf_insn {
+            code,
+            imm,
+            _bitfield_1: _,
+            off: _,
+        } = load;
+        if *code != (BPF_LD | BPF_DW | BPF_IMM) as u8 {
+            return Err(invalid_offset());
         }
-        instructions[ins_index].imm = *fd;
+        let pseudo = if map.data().is_empty() {
+            BPF_PSEUDO_MAP_FD
+        } else {
+            let address = i32::try_from(*address)
+                .map_err(|std::num::TryFromIntError { .. }| invalid_offset())?;
+            let offset = imm.checked_add(address).ok_or_else(invalid_offset)?;
+            value.imm = offset;
+            BPF_PSEUDO_MAP_VALUE
+        };
+        load.set_src_reg(pseudo as u8);
+        load.imm = *fd;
     }
 
     Ok(())
@@ -794,15 +814,13 @@ mod test {
         }
     }
 
+    fn map_load() -> [bpf_insn; 2] {
+        [ins(&[0x18, 0x01, 0, 0, 0, 0, 0, 0]), ins(&[0; 8])]
+    }
+
     #[test]
     fn test_single_legacy_map_relocation() {
-        let mut fun = fake_func(
-            "test",
-            vec![ins(&[
-                0x18, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x00, 0x00,
-            ])],
-        );
+        let mut fun = fake_func("test", map_load().to_vec());
 
         let symbol_table = HashMap::from([(1, fake_sym(1, 0, 0, "test_map", 0))]);
 
@@ -832,19 +850,7 @@ mod test {
 
     #[test]
     fn test_multiple_legacy_map_relocation() {
-        let mut fun = fake_func(
-            "test",
-            vec![
-                ins(&[
-                    0x18, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                    0x00, 0x00, 0x00,
-                ]),
-                ins(&[
-                    0x18, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                    0x00, 0x00, 0x00,
-                ]),
-            ],
-        );
+        let mut fun = fake_func("test", [map_load(), map_load()].concat());
 
         let symbol_table = HashMap::from([
             (1, fake_sym(1, 0, 0, "test_map_1", 0)),
@@ -858,7 +864,7 @@ mod test {
                 size: 64,
             },
             Relocation {
-                offset: size_of::<bpf_insn>() as u64,
+                offset: (2 * size_of::<bpf_insn>()) as u64,
                 symbol_index: 2,
                 size: 64,
             },
@@ -885,19 +891,13 @@ mod test {
         assert_eq!(fun.instructions[0].src_reg(), BPF_PSEUDO_MAP_FD as u8);
         assert_eq!(fun.instructions[0].imm, 1);
 
-        assert_eq!(fun.instructions[1].src_reg(), BPF_PSEUDO_MAP_FD as u8);
-        assert_eq!(fun.instructions[1].imm, 2);
+        assert_eq!(fun.instructions[2].src_reg(), BPF_PSEUDO_MAP_FD as u8);
+        assert_eq!(fun.instructions[2].imm, 2);
     }
 
     #[test]
     fn test_single_btf_map_relocation() {
-        let mut fun = fake_func(
-            "test",
-            vec![ins(&[
-                0x18, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x00, 0x00,
-            ])],
-        );
+        let mut fun = fake_func("test", map_load().to_vec());
 
         let symbol_table = HashMap::from([(1, fake_sym(1, 0, 0, "test_map", 0))]);
 
@@ -927,19 +927,7 @@ mod test {
 
     #[test]
     fn test_multiple_btf_map_relocation() {
-        let mut fun = fake_func(
-            "test",
-            vec![
-                ins(&[
-                    0x18, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                    0x00, 0x00, 0x00,
-                ]),
-                ins(&[
-                    0x18, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                    0x00, 0x00, 0x00,
-                ]),
-            ],
-        );
+        let mut fun = fake_func("test", [map_load(), map_load()].concat());
 
         let symbol_table = HashMap::from([
             (1, fake_sym(1, 0, 0, "test_map_1", 0)),
@@ -953,7 +941,7 @@ mod test {
                 size: 64,
             },
             Relocation {
-                offset: size_of::<bpf_insn>() as u64,
+                offset: (2 * size_of::<bpf_insn>()) as u64,
                 symbol_index: 2,
                 size: 64,
             },
@@ -980,8 +968,8 @@ mod test {
         assert_eq!(fun.instructions[0].src_reg(), BPF_PSEUDO_MAP_FD as u8);
         assert_eq!(fun.instructions[0].imm, 1);
 
-        assert_eq!(fun.instructions[1].src_reg(), BPF_PSEUDO_MAP_FD as u8);
-        assert_eq!(fun.instructions[1].imm, 2);
+        assert_eq!(fun.instructions[2].src_reg(), BPF_PSEUDO_MAP_FD as u8);
+        assert_eq!(fun.instructions[2].imm, 2);
     }
 
     #[test]
