@@ -632,6 +632,12 @@ impl Struct {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) const fn with_bitfields(mut self) -> Self {
+        self.info |= 1 << 31;
+        self
+    }
+
     pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> usize {
         let k_flag = self.info >> 31 == 1;
         let bit_offset = if k_flag {
