@@ -132,9 +132,6 @@ pub struct bpf_map_def {
     pub pinning: PinningType,
 }
 
-/// The first five __u32 of `bpf_map_def` must be defined.
-pub(crate) const MINIMUM_MAP_SIZE: usize = size_of::<u32>() * 5;
-
 /// Map data defined in `maps` or `.maps` sections
 #[derive(Debug, Clone)]
 pub enum Map {
