@@ -89,7 +89,6 @@ use aya_obj::{
     generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_info, bpf_prog_type},
     programs::XdpAttachType,
 };
-use info::impl_info;
 pub use info::{LsmAttachType, ProgramInfo, ProgramType, loaded_programs};
 use libc::ENOSPC;
 use tc::SchedClassifierLink;
@@ -557,6 +556,43 @@ impl Program {
         }
     }
 
+    /// Returns the original ELF section name.
+    ///
+    /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
+    pub fn section_name(&self) -> Option<&str> {
+        match self {
+            Self::KProbe(p) => p.section_name(),
+            Self::UProbe(p) => p.section_name(),
+            Self::TracePoint(p) => p.section_name(),
+            Self::SocketFilter(p) => p.section_name(),
+            Self::ReusePortSocketFilter(p) => p.section_name(),
+            Self::Xdp(p) => p.section_name(),
+            Self::SkMsg(p) => p.section_name(),
+            Self::SkSkb(p) => p.section_name(),
+            Self::SockOps(p) => p.section_name(),
+            Self::SchedClassifier(p) => p.section_name(),
+            Self::CgroupSkb(p) => p.section_name(),
+            Self::CgroupSysctl(p) => p.section_name(),
+            Self::CgroupSockopt(p) => p.section_name(),
+            Self::LircMode2(p) => p.section_name(),
+            Self::PerfEvent(p) => p.section_name(),
+            Self::RawTracePoint(p) => p.section_name(),
+            Self::Lsm(p) => p.section_name(),
+            Self::LsmCgroup(p) => p.section_name(),
+            Self::BtfTracePoint(p) => p.section_name(),
+            Self::FEntry(p) => p.section_name(),
+            Self::FExit(p) => p.section_name(),
+            Self::FlowDissector(p) => p.section_name(),
+            Self::Extension(p) => p.section_name(),
+            Self::CgroupSockAddr(p) => p.section_name(),
+            Self::SkLookup(p) => p.section_name(),
+            Self::SkReuseport(p) => p.section_name(),
+            Self::CgroupSock(p) => p.section_name(),
+            Self::CgroupDevice(p) => p.section_name(),
+            Self::Iter(p) => p.section_name(),
+        }
+    }
+
     /// Returns information about a loaded program with the [`ProgramInfo`] structure.
     ///
     /// This information is populated at load time by the kernel and can be used
@@ -631,6 +667,12 @@ impl<T: Link> ProgramData<T> {
             path: None,
             flags: 0,
         }
+    }
+
+    fn section_name(&self) -> Option<&str> {
+        self.obj
+            .as_ref()
+            .map(|(program, _)| program.section_name.as_ref())
     }
 
     pub(crate) fn from_bpf_prog_info(
@@ -884,10 +926,49 @@ pub(crate) fn query(
     }
 }
 
-macro_rules! impl_program_unload {
+macro_rules! impl_program_methods {
     ($($struct_name:ident),+ $(,)?) => {
         $(
             impl $struct_name {
+                /// Returns the file descriptor of this Program.
+                pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
+                    self.data.fd()
+                }
+
+                /// Returns the original ELF section name.
+                ///
+                /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
+                pub fn section_name(&self) -> Option<&str> {
+                    self.data.section_name()
+                }
+
+                /// Returns metadata information of this program.
+                ///
+                /// Uses kernel v4.13 features.
+                pub fn info(&self) -> Result<ProgramInfo, ProgramError> {
+                    let ProgramFd(fd) = self.fd()?;
+                    ProgramInfo::new_from_fd(fd.as_fd())
+                }
+
+                /// Pins the program to a BPF filesystem.
+                ///
+                /// When a BPF object is pinned to a BPF filesystem it will remain loaded after
+                /// Aya has unloaded the program.
+                /// To remove the program, the file on the BPF filesystem must be removed.
+                /// Any directories in the the path provided should have been created by the caller.
+                pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
+                    self.data.path = Some(path.as_ref().to_path_buf());
+                    pin_program(&self.data, path)
+                }
+
+                /// Removes the pinned link from the filesystem.
+                pub fn unpin(&mut self) -> Result<(), io::Error> {
+                    if let Some(path) = self.data.path.take() {
+                        std::fs::remove_file(path)?;
+                    }
+                    Ok(())
+                }
+
                 /// Unloads the program from the kernel.
                 ///
                 /// Tracked links will be detached before unloading the program.
@@ -908,52 +989,7 @@ macro_rules! impl_program_unload {
     }
 }
 
-impl_program_unload!(
-    KProbe,
-    UProbe,
-    TracePoint,
-    SocketFilter,
-    ReusePortSocketFilter,
-    Xdp,
-    SkMsg,
-    SkSkb,
-    SchedClassifier,
-    CgroupSkb,
-    CgroupSysctl,
-    CgroupSockopt,
-    LircMode2,
-    PerfEvent,
-    Lsm,
-    LsmCgroup,
-    RawTracePoint,
-    BtfTracePoint,
-    FEntry,
-    FExit,
-    FlowDissector,
-    Extension,
-    CgroupSockAddr,
-    SkLookup,
-    SkReuseport,
-    SockOps,
-    CgroupSock,
-    CgroupDevice,
-    Iter,
-);
-
-macro_rules! impl_fd {
-    ($($struct_name:ident),+ $(,)?) => {
-        $(
-            impl $struct_name {
-                /// Returns the file descriptor of this Program.
-                pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
-                    self.data.fd()
-                }
-            }
-        )+
-    }
-}
-
-impl_fd!(
+impl_program_methods!(
     KProbe,
     UProbe,
     TracePoint,
@@ -1281,65 +1317,6 @@ macro_rules! impl_multiproglink_fd {
 
 impl_multiproglink_fd!(SchedClassifierLink);
 
-macro_rules! impl_program_pin{
-    ($($struct_name:ident),+ $(,)?) => {
-        $(
-            impl $struct_name {
-                /// Pins the program to a BPF filesystem.
-                ///
-                /// When a BPF object is pinned to a BPF filesystem it will remain loaded after
-                /// Aya has unloaded the program.
-                /// To remove the program, the file on the BPF filesystem must be removed.
-                /// Any directories in the the path provided should have been created by the caller.
-                pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
-                    self.data.path = Some(path.as_ref().to_path_buf());
-                    pin_program(&self.data, path)
-                }
-
-                /// Removes the pinned link from the filesystem.
-                pub fn unpin(&mut self) -> Result<(), io::Error> {
-                    if let Some(path) = self.data.path.take() {
-                        std::fs::remove_file(path)?;
-                    }
-                    Ok(())
-                }
-            }
-        )+
-    }
-}
-
-impl_program_pin!(
-    KProbe,
-    UProbe,
-    TracePoint,
-    SocketFilter,
-    ReusePortSocketFilter,
-    Xdp,
-    SkMsg,
-    SkSkb,
-    SchedClassifier,
-    CgroupSkb,
-    CgroupSysctl,
-    CgroupSockopt,
-    LircMode2,
-    PerfEvent,
-    Lsm,
-    LsmCgroup,
-    RawTracePoint,
-    BtfTracePoint,
-    FEntry,
-    FExit,
-    FlowDissector,
-    Extension,
-    CgroupSockAddr,
-    SkLookup,
-    SkReuseport,
-    SockOps,
-    CgroupSock,
-    CgroupDevice,
-    Iter,
-);
-
 macro_rules! impl_from_pin {
     ($($struct_name:ident),+ $(,)?) => {
         $(
@@ -1616,38 +1593,6 @@ impl_try_from_program!(
     CgroupSockAddr,
     SkLookup,
     SkReuseport,
-    CgroupSock,
-    CgroupDevice,
-    Iter,
-);
-
-impl_info!(
-    KProbe,
-    UProbe,
-    TracePoint,
-    SocketFilter,
-    ReusePortSocketFilter,
-    Xdp,
-    SkMsg,
-    SkSkb,
-    SchedClassifier,
-    CgroupSkb,
-    CgroupSysctl,
-    CgroupSockopt,
-    LircMode2,
-    PerfEvent,
-    Lsm,
-    LsmCgroup,
-    RawTracePoint,
-    BtfTracePoint,
-    FEntry,
-    FExit,
-    FlowDissector,
-    Extension,
-    CgroupSockAddr,
-    SkLookup,
-    SkReuseport,
-    SockOps,
     CgroupSock,
     CgroupDevice,
     Iter,
