@@ -3524,6 +3524,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::bpf_core_relo
 #[repr(C)] pub struct aya_obj::generated::bpf_cpumap_val
 pub aya_obj::generated::bpf_cpumap_val::bpf_prog: aya_obj::generated::bpf_cpumap_val__bindgen_ty_1
 pub aya_obj::generated::bpf_cpumap_val::qsize: aya_obj::generated::__u32
+impl aya_types::Pod for aya_obj::generated::bpf_cpumap_val
 impl core::clone::Clone for aya_obj::generated::bpf_cpumap_val
 pub fn aya_obj::generated::bpf_cpumap_val::clone(&self) -> Self
 impl core::marker::Copy for aya_obj::generated::bpf_cpumap_val
@@ -3539,6 +3540,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya_obj::generated::bpf_cpumap_val
 #[repr(C)] pub struct aya_obj::generated::bpf_devmap_val
 pub aya_obj::generated::bpf_devmap_val::bpf_prog: aya_obj::generated::bpf_devmap_val__bindgen_ty_1
 pub aya_obj::generated::bpf_devmap_val::ifindex: aya_obj::generated::__u32
+impl aya_types::Pod for aya_obj::generated::bpf_devmap_val
 impl core::clone::Clone for aya_obj::generated::bpf_devmap_val
 pub fn aya_obj::generated::bpf_devmap_val::clone(&self) -> Self
 impl core::marker::Copy for aya_obj::generated::bpf_devmap_val
@@ -4340,6 +4342,7 @@ pub aya_obj::generated::ifaddrmsg::ifa_flags: aya_obj::generated::__u8
 pub aya_obj::generated::ifaddrmsg::ifa_index: aya_obj::generated::__u32
 pub aya_obj::generated::ifaddrmsg::ifa_prefixlen: aya_obj::generated::__u8
 pub aya_obj::generated::ifaddrmsg::ifa_scope: aya_obj::generated::__u8
+impl aya_types::Pod for aya_obj::generated::ifaddrmsg
 impl core::clone::Clone for aya_obj::generated::ifaddrmsg
 pub fn aya_obj::generated::ifaddrmsg::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::generated::ifaddrmsg
@@ -4361,6 +4364,7 @@ pub aya_obj::generated::ifinfomsg::ifi_family: core::ffi::primitives::c_uchar
 pub aya_obj::generated::ifinfomsg::ifi_flags: core::ffi::primitives::c_uint
 pub aya_obj::generated::ifinfomsg::ifi_index: core::ffi::primitives::c_int
 pub aya_obj::generated::ifinfomsg::ifi_type: core::ffi::primitives::c_ushort
+impl aya_types::Pod for aya_obj::generated::ifinfomsg
 impl core::clone::Clone for aya_obj::generated::ifinfomsg
 pub fn aya_obj::generated::ifinfomsg::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::generated::ifinfomsg
@@ -4383,6 +4387,7 @@ pub aya_obj::generated::ndmsg::ndm_pad1: aya_obj::generated::__u8
 pub aya_obj::generated::ndmsg::ndm_pad2: aya_obj::generated::__u16
 pub aya_obj::generated::ndmsg::ndm_state: aya_obj::generated::__u16
 pub aya_obj::generated::ndmsg::ndm_type: aya_obj::generated::__u8
+impl aya_types::Pod for aya_obj::generated::ndmsg
 impl core::clone::Clone for aya_obj::generated::ndmsg
 pub fn aya_obj::generated::ndmsg::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::generated::ndmsg
@@ -4743,6 +4748,7 @@ pub aya_obj::generated::tcmsg::tcm_handle: aya_obj::generated::__u32
 pub aya_obj::generated::tcmsg::tcm_ifindex: core::ffi::primitives::c_int
 pub aya_obj::generated::tcmsg::tcm_info: aya_obj::generated::__u32
 pub aya_obj::generated::tcmsg::tcm_parent: aya_obj::generated::__u32
+impl aya_types::Pod for aya_obj::generated::tcmsg
 impl core::clone::Clone for aya_obj::generated::tcmsg
 pub fn aya_obj::generated::tcmsg::clone(&self) -> Self
 impl core::fmt::Debug for aya_obj::generated::tcmsg
