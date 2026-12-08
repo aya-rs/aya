@@ -16,6 +16,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+aya-types = { path = "../aya-types", version = "^0.1.0", default-features = false }
 bytes = { workspace = true }
 log = { workspace = true }
 object = { workspace = true, features = ["elf", "read_core"] }

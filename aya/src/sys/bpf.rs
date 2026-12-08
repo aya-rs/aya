@@ -31,7 +31,7 @@ use libc::{
 use log::warn;
 
 use crate::{
-    Btf, Pod, TestRunAttrs, VerifierLogLevel,
+    Btf, FromBytes, IntoBytes, Pod, TestRunAttrs, VerifierLogLevel,
     maps::{MapData, PerCpuValues},
     programs::{
         LsmAttachType, ProgramType, RawTracePointRunOptions, RawTracePointTestRunResult,
@@ -222,7 +222,7 @@ pub(crate) fn bpf_load_program(
     bpf_prog_load(&mut attr)
 }
 
-fn lookup<K: Pod, V: Pod>(
+fn lookup<K: IntoBytes, V: FromBytes>(
     fd: BorrowedFd<'_>,
     key: Option<&K>,
     flags: u64,
@@ -246,7 +246,7 @@ fn lookup<K: Pod, V: Pod>(
     }
 }
 
-pub(crate) fn bpf_map_lookup_elem<K: Pod, V: Pod>(
+pub(crate) fn bpf_map_lookup_elem<K: IntoBytes, V: FromBytes>(
     fd: BorrowedFd<'_>,
     key: &K,
     flags: u64,
@@ -254,7 +254,7 @@ pub(crate) fn bpf_map_lookup_elem<K: Pod, V: Pod>(
     lookup(fd, Some(key), flags, bpf_cmd::BPF_MAP_LOOKUP_ELEM)
 }
 
-pub(crate) fn bpf_map_lookup_and_delete_elem<K: Pod, V: Pod>(
+pub(crate) fn bpf_map_lookup_and_delete_elem<K: IntoBytes, V: FromBytes>(
     fd: BorrowedFd<'_>,
     key: Option<&K>,
     flags: u64,
@@ -275,7 +275,7 @@ pub(crate) fn bpf_map_lookup_elem_per_cpu<K: Pod, V: Pod>(
     }
 }
 
-pub(crate) fn bpf_map_lookup_elem_ptr<K: Pod, V>(
+pub(crate) fn bpf_map_lookup_elem_ptr<K: IntoBytes, V>(
     fd: BorrowedFd<'_>,
     key: Option<&K>,
     value: *mut V,
@@ -317,7 +317,7 @@ pub(crate) fn bpf_map_peek_elem<V: Pod>(
     }
 }
 
-pub(crate) fn bpf_map_update_elem<K: Pod, V: Pod>(
+pub(crate) fn bpf_map_update_elem<K: IntoBytes, V: IntoBytes>(
     fd: BorrowedFd<'_>,
     key: Option<&K>,
     value: &V,
@@ -336,7 +336,7 @@ pub(crate) fn bpf_map_update_elem<K: Pod, V: Pod>(
     unit_sys_bpf(bpf_cmd::BPF_MAP_UPDATE_ELEM, &mut attr)
 }
 
-pub(crate) fn bpf_map_push_elem<V: Pod>(
+pub(crate) fn bpf_map_push_elem<V: IntoBytes>(
     fd: BorrowedFd<'_>,
     value: &V,
     flags: u64,
@@ -378,7 +378,7 @@ pub(crate) fn bpf_map_update_elem_per_cpu<K: Pod, V: Pod>(
     bpf_map_update_elem_ptr(fd, key, mem.as_mut_ptr(), flags)
 }
 
-pub(crate) fn bpf_map_delete_elem<K: Pod>(fd: BorrowedFd<'_>, key: &K) -> io::Result<()> {
+pub(crate) fn bpf_map_delete_elem<K: IntoBytes>(fd: BorrowedFd<'_>, key: &K) -> io::Result<()> {
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
 
     let u = unsafe { &mut attr.__bindgen_anon_2 };
