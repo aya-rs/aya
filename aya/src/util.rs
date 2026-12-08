@@ -170,8 +170,23 @@ impl KernelVersion {
         // terminated by a null byte ('\0').
         let s = unsafe { CStr::from_ptr(info.version.as_ptr()) };
         let s = s.to_str()?;
+        Self::parse_debian_kernel_version(s)
+    }
+
+    fn parse_debian_kernel_version(s: &str) -> Result<Option<Self>, CurrentKernelVersionError> {
         let Some((_prefix, kernel_version_string)) = s.split_once("Debian ") else {
             return Ok(None);
+        };
+        // The package version may start with an epoch, as on Raspberry Pi OS
+        // ("Debian 1:6.18.50-1+rpt1"): the kernel version follows the colon.
+        let kernel_version_string = if let Some((epoch, rest)) =
+            kernel_version_string.split_once(':')
+            && !epoch.is_empty()
+            && epoch.bytes().all(|b| b.is_ascii_digit())
+        {
+            rest
+        } else {
+            kernel_version_string
         };
         Self::parse_kernel_version_string(kernel_version_string).map(Some)
     }
@@ -533,22 +548,76 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn test_parse_kernel_version_string() {
-        // cat /proc/version_signature on Proxmox VE 8.1.4.
-        assert_matches!(KernelVersion::parse_ubuntu_kernel_version(""), Err(CurrentKernelVersionError::ParseError(s)) if s.is_empty());
-        // cat /proc/version_signature on Ubuntu 22.04.
-        assert_matches!(KernelVersion::parse_ubuntu_kernel_version( "Ubuntu 5.15.0-82.91-generic 5.15.111"), Ok(Some(kernel_version)) => {
-            assert_eq!(kernel_version, KernelVersion::new(5, 15, 111))
+    #[rstest]
+    // WSL.
+    #[case::wsl("5.15.90.1-microsoft-standard-WSL2", KernelVersion::new(5, 15, 90))]
+    // uname -r on Fedora.
+    #[case::fedora("6.3.11-200.fc38.x86_64", KernelVersion::new(6, 3, 11))]
+    fn test_parse_kernel_version_string(#[case] data: &str, #[case] expected: KernelVersion) {
+        assert_matches!(KernelVersion::parse_kernel_version_string(data), Ok(kernel_version) => {
+            assert_eq!(kernel_version, expected)
         });
-        // WSL.
-        assert_matches!(KernelVersion::parse_kernel_version_string("5.15.90.1-microsoft-standard-WSL2"), Ok(kernel_version) => {
-            assert_eq!(kernel_version, KernelVersion::new(5, 15, 90))
+    }
+
+    #[rstest]
+    // cat /proc/version_signature on Ubuntu 22.04.
+    #[case::ubuntu_22_04("Ubuntu 5.15.0-82.91-generic 5.15.111", KernelVersion::new(5, 15, 111))]
+    fn test_parse_ubuntu_kernel_version(#[case] data: &str, #[case] expected: KernelVersion) {
+        assert_matches!(KernelVersion::parse_ubuntu_kernel_version(data), Ok(Some(kernel_version)) => {
+            assert_eq!(kernel_version, expected)
         });
-        // uname -r on Fedora.
-        assert_matches!(KernelVersion::parse_kernel_version_string("6.3.11-200.fc38.x86_64"), Ok(kernel_version) => {
-            assert_eq!(kernel_version, KernelVersion::new(6, 3, 11))
+    }
+
+    #[rstest]
+    // cat /proc/version_signature on Proxmox VE 8.1.4.
+    #[case::proxmox_ve_8_1_4("")]
+    fn test_parse_invalid_ubuntu_kernel_version(#[case] data: &str) {
+        assert_matches!(KernelVersion::parse_ubuntu_kernel_version(data), Err(CurrentKernelVersionError::ParseError(s)) if s == data);
+    }
+
+    #[rstest]
+    // uname -v on Debian 12.
+    #[case::debian_12(
+        "#1 SMP PREEMPT_DYNAMIC Debian 6.1.187-1 (2026-09-07)",
+        Some(KernelVersion::new(6, 1, 187))
+    )]
+    // uname -v on Debian 13 with a backports kernel.
+    #[case::debian_13_backports(
+        "#1 SMP PREEMPT_DYNAMIC Debian 7.1.13-1~bpo13+1 (2026-09-15)",
+        Some(KernelVersion::new(7, 1, 13))
+    )]
+    // uname -v on Raspberry Pi OS, whose kernel package version has an epoch.
+    #[case::raspberry_pi_os_epoch(
+        "#1 SMP PREEMPT Debian 1:6.18.50-1+rpt1 (2026-09-11)",
+        Some(KernelVersion::new(6, 18, 50))
+    )]
+    // A colon after the version, as in a time, is not an epoch.
+    #[case::timestamp_colon(
+        "#1 SMP Debian 6.1.187-1 Wed Sep  2 14:29:37 UTC 2026",
+        Some(KernelVersion::new(6, 1, 187))
+    )]
+    // uname -v on Ubuntu 26.04: not a Debian version string.
+    #[case::not_debian_ubuntu_26_04(
+        "#34-Ubuntu SMP PREEMPT_DYNAMIC Wed Sep  2 14:29:37 UTC 2026",
+        None
+    )]
+    fn test_parse_debian_kernel_version(
+        #[case] data: &str,
+        #[case] expected: Option<KernelVersion>,
+    ) {
+        assert_matches!(KernelVersion::parse_debian_kernel_version(data), Ok(kernel_version) => {
+            assert_eq!(kernel_version, expected)
         });
+    }
+
+    #[rstest]
+    // An epoch has at least one digit.
+    #[case::empty_epoch("#1 SMP PREEMPT Debian :6.18.50-1+rpt1 (2026-09-11)")]
+    fn test_parse_invalid_debian_kernel_version(#[case] data: &str) {
+        assert_matches!(
+            KernelVersion::parse_debian_kernel_version(data),
+            Err(CurrentKernelVersionError::ParseError(_))
+        );
     }
 
     #[rstest]
