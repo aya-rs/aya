@@ -20,6 +20,9 @@ pub struct PerfEventValue {
     pub running_nanos: u64,
 }
 
+// SAFETY: the C layout consists of three consecutive u64 fields.
+unsafe impl crate::Pod for PerfEventValue {}
+
 #[inline(always)]
 pub(crate) fn read_value(map: *mut c_void, index: u32) -> Result<PerfEventValue, i32> {
     let mut value = MaybeUninit::uninit();
