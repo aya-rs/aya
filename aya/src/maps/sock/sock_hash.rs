@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{
         IterableMap, MapData, MapError, MapIter, MapKeys, check_kv_size, hash_map, sock::SockMapFd,
     },
@@ -67,7 +67,7 @@ pub struct SockHash<T, K> {
     _k: PhantomData<K>,
 }
 
-impl<T: Borrow<MapData>, K: Pod> SockHash<T, K> {
+impl<T: Borrow<MapData>, K> SockHash<T, K> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<K, u32>(data)?;
@@ -79,19 +79,28 @@ impl<T: Borrow<MapData>, K: Pod> SockHash<T, K> {
     }
 
     /// Returns the fd of the socket stored at the given key.
-    pub fn get(&self, key: &K, flags: u64) -> Result<RawFd, MapError> {
+    pub fn get(&self, key: &K, flags: u64) -> Result<RawFd, MapError>
+    where
+        K: IntoBytes,
+    {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
     /// An iterator visiting all key-value pairs in arbitrary order. The
     /// iterator item type is `Result<(K, V), MapError>`.
-    pub fn iter(&self) -> MapIter<'_, K, RawFd, Self> {
+    pub fn iter(&self) -> MapIter<'_, K, RawFd, Self>
+    where
+        K: FromBytes + IntoBytes,
+    {
         MapIter::new(self)
     }
 
     /// An iterator visiting all keys in arbitrary order. The iterator element
     /// type is `Result<K, MapError>`.
-    pub fn keys(&self) -> MapKeys<'_, K> {
+    pub fn keys(&self) -> MapKeys<'_, K>
+    where
+        K: FromBytes + IntoBytes,
+    {
         MapKeys::new(self.inner.borrow())
     }
 
@@ -107,7 +116,7 @@ impl<T: Borrow<MapData>, K: Pod> SockHash<T, K> {
     }
 }
 
-impl<'a, T: Borrow<MapData>, K: Pod> IntoIterator for &'a SockHash<T, K> {
+impl<'a, T: Borrow<MapData>, K: FromBytes + IntoBytes> IntoIterator for &'a SockHash<T, K> {
     type Item = Result<(K, RawFd), MapError>;
     type IntoIter = MapIter<'a, K, RawFd, SockHash<T, K>>;
 
@@ -116,7 +125,7 @@ impl<'a, T: Borrow<MapData>, K: Pod> IntoIterator for &'a SockHash<T, K> {
     }
 }
 
-impl<T: BorrowMut<MapData>, K: Pod> SockHash<T, K> {
+impl<T: BorrowMut<MapData>, K: IntoBytes> SockHash<T, K> {
     /// Inserts a socket under the given key.
     pub fn insert<I: AsRawFd>(&mut self, key: &K, value: I, flags: u64) -> Result<(), MapError> {
         hash_map::insert(self.inner.borrow_mut(), key, &value.as_raw_fd(), flags)
@@ -128,7 +137,7 @@ impl<T: BorrowMut<MapData>, K: Pod> SockHash<T, K> {
     }
 }
 
-impl<T: Borrow<MapData>, K: Pod> IterableMap<K, RawFd> for SockHash<T, K> {
+impl<T: Borrow<MapData>, K: IntoBytes> IterableMap<K, RawFd> for SockHash<T, K> {
     fn map(&self) -> &MapData {
         self.inner.borrow()
     }
