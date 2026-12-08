@@ -1,6 +1,7 @@
 use std::{
     ffi::CStr,
     net::Ipv4Addr,
+    num::NonZeroU32,
     os::fd::{AsRawFd as _, BorrowedFd},
 };
 
@@ -110,7 +111,7 @@ pub(crate) fn create(
 
 pub(crate) fn assign(
     sock: &NetlinkSocket,
-    if_index: u32,
+    if_index: NonZeroU32,
     local: Ipv4Addr,
     peer: Ipv4Addr,
     peer_mac: [u8; 6],
@@ -121,7 +122,7 @@ pub(crate) fn assign(
         ifa_prefixlen: 24,
         ifa_flags: 0,
         ifa_scope: 0,
-        ifa_index: if_index,
+        ifa_index: if_index.get(),
     };
     let local_addr = attr(IFA_LOCAL, Some(&local));
     let addr = attr(IFA_ADDRESS, Some(&local));
@@ -142,7 +143,7 @@ pub(crate) fn assign(
         ndm_family: AF_INET as u8,
         ndm_pad1: 0,
         ndm_pad2: 0,
-        ndm_ifindex: if_index as i32,
+        ndm_ifindex: if_index.get() as i32,
         ndm_state: NUD_PERMANENT,
         ndm_flags: 0,
         ndm_type: 0,

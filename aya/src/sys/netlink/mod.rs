@@ -1,6 +1,7 @@
 use std::{
     ffi::{CStr, CString, FromBytesWithNulError},
     io, iter, mem,
+    num::NonZeroU32,
     os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _},
     ptr,
 };
@@ -93,7 +94,7 @@ impl NetlinkError {
 }
 
 pub(crate) fn netlink_set_xdp_fd(
-    if_index: i32,
+    if_index: NonZeroU32,
     fd: Option<BorrowedFd<'_>>,
     expected_fd: Option<BorrowedFd<'_>>,
     mode: XdpMode,
@@ -118,7 +119,7 @@ pub(crate) fn netlink_set_xdp_fd(
         ifi_family: AF_UNSPEC as u8,
         __ifi_pad: 0,
         ifi_type: 0,
-        ifi_index: if_index,
+        ifi_index: if_index.get() as i32,
         ifi_flags: 0,
         ifi_change: 0,
     })
@@ -130,14 +131,14 @@ pub(crate) fn netlink_set_xdp_fd(
     Ok(())
 }
 
-pub(crate) fn netlink_qdisc_add_clsact(if_index: i32) -> Result<(), NetlinkError> {
+pub(crate) fn netlink_qdisc_add_clsact(if_index: NonZeroU32) -> Result<(), NetlinkError> {
     let sock = NetlinkSocket::open()?;
 
     request::Tc::add_clsact(tcmsg {
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
         tcm__pad2: 0,
-        tcm_ifindex: if_index,
+        tcm_ifindex: if_index.get() as i32,
         tcm_handle: tc_handler_make(TC_H_CLSACT, TC_H_UNSPEC),
         tcm_parent: tc_handler_make(TC_H_CLSACT, TC_H_INGRESS),
         tcm_info: 0,
@@ -155,7 +156,7 @@ pub(crate) fn netlink_qdisc_add_clsact(if_index: i32) -> Result<(), NetlinkError
 
 #[expect(clippy::too_many_arguments, reason = "internal netlink helper")]
 pub(crate) fn netlink_qdisc_attach(
-    if_index: i32,
+    if_index: NonZeroU32,
     parent: TcHandle,
     prog_fd: BorrowedFd<'_>,
     prog_name: &CStr,
@@ -190,7 +191,7 @@ pub(crate) fn netlink_qdisc_attach(
             tcm_family: AF_UNSPEC as u8,
             tcm__pad1: 0,
             tcm__pad2: 0,
-            tcm_ifindex: if_index,
+            tcm_ifindex: if_index.get() as i32,
             tcm_handle: handle.into(),
             tcm_parent: parent.into(),
             tcm_info: tc_handler_make(
@@ -239,7 +240,7 @@ pub(crate) fn netlink_qdisc_attach(
 }
 
 pub(crate) fn netlink_qdisc_detach(
-    if_index: i32,
+    if_index: NonZeroU32,
     parent: TcHandle,
     priority: u16,
     handle: TcHandle,
@@ -250,7 +251,7 @@ pub(crate) fn netlink_qdisc_detach(
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
         tcm__pad2: 0,
-        tcm_ifindex: if_index,
+        tcm_ifindex: if_index.get() as i32,
         tcm_handle: handle.into(),
         tcm_parent: parent.into(),
         tcm_info: tc_handler_make(
@@ -269,7 +270,7 @@ pub(crate) fn netlink_qdisc_detach(
 
 pub(crate) fn netlink_find_filter_with_name(
     sock: &NetlinkSocket,
-    if_index: i32,
+    if_index: NonZeroU32,
     parent: TcHandle,
     name: &CStr,
 ) -> Result<impl Iterator<Item = Result<(u16, TcHandle), NetlinkError>>, NetlinkError> {
@@ -277,7 +278,7 @@ pub(crate) fn netlink_find_filter_with_name(
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
         tcm__pad2: 0,
-        tcm_ifindex: if_index,
+        tcm_ifindex: if_index.get() as i32,
         tcm_handle: 0,
         tcm_parent: parent.into(),
         tcm_info: 0,
@@ -330,12 +331,15 @@ pub(crate) fn netlink_find_filter_with_name(
 }
 
 #[cfg(feature = "test-helpers")]
-pub(crate) fn netlink_set_link_up(sock: &NetlinkSocket, if_index: i32) -> Result<(), NetlinkError> {
+pub(crate) fn netlink_set_link_up(
+    sock: &NetlinkSocket,
+    if_index: NonZeroU32,
+) -> Result<(), NetlinkError> {
     request::Link::new(ifinfomsg {
         ifi_family: AF_UNSPEC as u8,
         __ifi_pad: 0,
         ifi_type: 0,
-        ifi_index: if_index,
+        ifi_index: if_index.get() as i32,
         ifi_flags: libc::IFF_UP as u32,
         ifi_change: libc::IFF_UP as u32,
     })
