@@ -143,21 +143,21 @@ pub(crate) fn bpf_get_object(path: &CStr) -> io::Result<crate::MockableFd> {
 }
 
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
-    pub(crate) name: Option<CString>,
     pub(crate) ty: bpf_prog_type,
     pub(crate) insns: &'a [bpf_insn],
     pub(crate) license: &'a CStr,
     pub(crate) kernel_version: u32,
+    pub(crate) flags: u32,
+    pub(crate) name: Option<CString>,
     pub(crate) expected_attach_type: Option<bpf_attach_type>,
     pub(crate) prog_btf_fd: Option<BorrowedFd<'a>>,
-    pub(crate) attach_btf_obj_fd: Option<BorrowedFd<'a>>,
-    pub(crate) attach_btf_id: Option<u32>,
-    pub(crate) attach_prog_fd: Option<BorrowedFd<'a>>,
     pub(crate) func_info_rec_size: usize,
     pub(crate) func_info: FuncSecInfo,
     pub(crate) line_info_rec_size: usize,
     pub(crate) line_info: LineSecInfo,
-    pub(crate) flags: u32,
+    pub(crate) attach_btf_id: Option<u32>,
+    pub(crate) attach_prog_fd: Option<BorrowedFd<'a>>,
+    pub(crate) attach_btf_obj_fd: Option<BorrowedFd<'a>>,
 }
 
 pub(crate) fn bpf_load_program(
@@ -165,43 +165,60 @@ pub(crate) fn bpf_load_program(
     log_buf: &mut [u8],
     verifier_log_level: VerifierLogLevel,
 ) -> io::Result<crate::MockableFd> {
+    let EbpfLoadProgramAttrs {
+        ty,
+        insns,
+        license,
+        kernel_version,
+        flags,
+        name,
+        expected_attach_type,
+        prog_btf_fd,
+        func_info_rec_size,
+        func_info,
+        line_info_rec_size,
+        line_info,
+        attach_btf_id,
+        attach_prog_fd,
+        attach_btf_obj_fd,
+    } = aya_attr;
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
 
     let u = unsafe { &mut attr.__bindgen_anon_3 };
 
-    if let Some(name) = &aya_attr.name {
+    if let Some(name) = name {
         let name_bytes = name.to_bytes();
         let len = cmp::min(name_bytes.len(), u.prog_name.len() - 1); // Ensure NULL termination.
         u.prog_name[..len]
             .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
     }
 
-    u.prog_flags = aya_attr.flags;
-    u.prog_type = aya_attr.ty as u32;
-    if let Some(v) = aya_attr.expected_attach_type {
-        u.expected_attach_type = v as u32;
+    u.prog_flags = *flags;
+    u.prog_type = *ty as u32;
+    if let Some(v) = expected_attach_type {
+        u.expected_attach_type = *v as u32;
     }
-    u.insns = aya_attr.insns.as_ptr().expose_provenance() as u64;
-    u.insn_cnt = aya_attr.insns.len() as u32;
-    u.license = aya_attr.license.as_ptr().expose_provenance() as u64;
-    u.kern_version = aya_attr.kernel_version;
+    u.insns = insns.as_ptr().expose_provenance() as u64;
+    u.insn_cnt = insns.len() as u32;
+    u.license = license.as_ptr().expose_provenance() as u64;
+    u.kern_version = *kernel_version;
 
     // these must be allocated here to ensure the slice outlives the pointer
     // so .as_ptr below won't point to garbage
-    let line_info_buf = aya_attr.line_info.line_info_bytes();
-    let func_info_buf = aya_attr.func_info.func_info_bytes();
+    let line_info_buf = line_info.line_info_bytes();
+    let func_info_buf = func_info.func_info_bytes();
 
-    if let Some(btf_fd) = aya_attr.prog_btf_fd {
+    if let Some(btf_fd) = prog_btf_fd {
         u.prog_btf_fd = btf_fd.as_raw_fd() as u32;
-        if aya_attr.line_info_rec_size > 0 {
+        if *line_info_rec_size > 0 {
             u.line_info = line_info_buf.as_ptr().expose_provenance() as u64;
-            u.line_info_cnt = aya_attr.line_info.len() as u32;
-            u.line_info_rec_size = aya_attr.line_info_rec_size as u32;
+            u.line_info_cnt = line_info.len() as u32;
+            u.line_info_rec_size = *line_info_rec_size as u32;
         }
-        if aya_attr.func_info_rec_size > 0 {
+        if *func_info_rec_size > 0 {
             u.func_info = func_info_buf.as_ptr().expose_provenance() as u64;
-            u.func_info_cnt = aya_attr.func_info.len() as u32;
-            u.func_info_rec_size = aya_attr.func_info_rec_size as u32;
+            u.func_info_cnt = func_info.len() as u32;
+            u.func_info_rec_size = *func_info_rec_size as u32;
         }
     }
     if !log_buf.is_empty() {
@@ -209,15 +226,15 @@ pub(crate) fn bpf_load_program(
         u.log_buf = log_buf.as_mut_ptr().expose_provenance() as u64;
         u.log_size = log_buf.len() as u32;
     }
-    if let Some(v) = aya_attr.attach_btf_obj_fd {
+    if let Some(v) = attach_btf_obj_fd {
         u.__bindgen_anon_1.attach_btf_obj_fd = v.as_raw_fd() as u32;
     }
-    if let Some(v) = aya_attr.attach_prog_fd {
+    if let Some(v) = attach_prog_fd {
         u.__bindgen_anon_1.attach_prog_fd = v.as_raw_fd() as u32;
     }
 
-    if let Some(v) = aya_attr.attach_btf_id {
-        u.attach_btf_id = v;
+    if let Some(v) = attach_btf_id {
+        u.attach_btf_id = *v;
     }
     bpf_prog_load(&mut attr)
 }

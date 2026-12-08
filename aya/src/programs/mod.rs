@@ -848,21 +848,21 @@ fn load_program<T: Link>(
     };
 
     let attr = EbpfLoadProgramAttrs {
-        name: prog_name,
         ty: prog_type,
         insns: instructions,
         license,
         kernel_version: target_kernel_version,
+        flags: *flags,
+        name: prog_name,
         expected_attach_type,
         prog_btf_fd: btf_fd.as_ref().map(|f| f.as_fd()),
-        attach_btf_obj_fd: attach_btf_obj_fd.as_ref().map(|fd| fd.as_fd()),
-        attach_btf_id: *attach_btf_id,
-        attach_prog_fd: attach_prog_fd.as_ref().map(|fd| fd.as_fd()),
         func_info_rec_size: *func_info_rec_size,
         func_info: func_info.clone(),
         line_info_rec_size: *line_info_rec_size,
         line_info: line_info.clone(),
-        flags: *flags,
+        attach_btf_id: *attach_btf_id,
+        attach_prog_fd: attach_prog_fd.as_ref().map(|fd| fd.as_fd()),
+        attach_btf_obj_fd: attach_btf_obj_fd.as_ref().map(|fd| fd.as_fd()),
     };
 
     let (ret, verifier_log) = retry_with_verifier_logs(10, |logger| {
