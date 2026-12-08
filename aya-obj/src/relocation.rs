@@ -585,14 +585,25 @@ impl<'a> FunctionLinker<'a> {
     }
 
     fn relocate(&mut self, program: &mut Function, fun: &Function) -> Result<(), RelocationError> {
-        let relocations = self.relocations.get(&fun.section_index);
+        let Function {
+            address: _,
+            name,
+            section_index: section_index @ SectionIndex(section_number),
+            section_offset,
+            instructions: source_instructions,
+            func_info: _,
+            line_info: _,
+            func_info_rec_size: _,
+            line_info_rec_size: _,
+        } = fun;
+        let relocations = self.relocations.get(section_index);
 
-        let n_instructions = fun.instructions.len();
+        let n_instructions = source_instructions.len();
         let start_ins = program.instructions.len() - n_instructions;
 
         debug!(
             "relocating program `{}` function `{}` size {}",
-            program.name, fun.name, n_instructions
+            program.name, name, n_instructions
         );
 
         // process all the instructions. We can't only loop over relocations since we need to
@@ -604,7 +615,7 @@ impl<'a> FunctionLinker<'a> {
             let rel = relocations
                 .and_then(|relocations| {
                     relocations
-                        .get(&((fun.section_offset + (ins_index - start_ins) * INS_SIZE) as u64))
+                        .get(&((*section_offset + (ins_index - start_ins) * INS_SIZE) as u64))
                 })
                 .and_then(|rel| {
                     // get the symbol for the relocation
@@ -628,25 +639,40 @@ impl<'a> FunctionLinker<'a> {
             }
 
             let (callee_section_index, callee_address) = if let Some((rel, sym)) = rel {
-                let address = match sym.kind {
-                    SymbolKind::Text => sym.address,
+                let Relocation {
+                    offset: _,
+                    size,
+                    symbol_index: _,
+                } = rel;
+                let Symbol {
+                    index: _,
+                    section_index,
+                    name: _,
+                    address,
+                    size: _,
+                    is_definition: _,
+                    kind,
+                    is_weak: _,
+                } = sym;
+                let address = match kind {
+                    SymbolKind::Text => *address,
                     // R_BPF_64_32 this is a call
-                    SymbolKind::Section if rel.size == 32 => {
-                        sym.address + (ins.imm + 1) as u64 * INS_SIZE as u64
+                    SymbolKind::Section if *size == 32 => {
+                        *address + (ins.imm + 1) as u64 * INS_SIZE as u64
                     }
                     // R_BPF_64_64 this is a ld_imm64 text relocation
-                    SymbolKind::Section if rel.size == 64 => sym.address + ins.imm as u64,
+                    SymbolKind::Section if *size == 64 => *address + ins.imm as u64,
                     #[expect(clippy::todo, reason = "TODO")]
                     kind => todo!("FIXME: return an error here for kind={kind:?}"),
                 };
-                (sym.section_index.unwrap(), address)
+                (section_index.unwrap(), address)
             } else {
                 // The caller and the callee are in the same ELF section and this is a pc-relative
                 // call. Resolve the pc-relative imm to an absolute address.
                 let ins_size = INS_SIZE as i64;
                 (
-                    fun.section_index.0,
-                    (fun.section_offset as i64
+                    *section_number,
+                    (*section_offset as i64
                         + ((ins_index - start_ins) as i64) * ins_size
                         + i64::from(ins.imm + 1) * ins_size) as u64,
                 )
@@ -671,7 +697,7 @@ impl<'a> FunctionLinker<'a> {
                 .get(&(callee_section_index, callee_address))
                 .ok_or_else(|| RelocationError::UnknownFunction {
                     address: callee_address,
-                    caller_name: fun.name.clone(),
+                    caller_name: name.clone(),
                 })?;
 
             debug!("callee is `{}`", callee.name);
@@ -692,7 +718,7 @@ impl<'a> FunctionLinker<'a> {
 
         debug!(
             "finished relocating program `{}` function `{}`",
-            program.name, fun.name
+            program.name, name
         );
 
         Ok(())
