@@ -62,7 +62,11 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
     let active = is_bpf_lsm_active();
     let result = Array::<_, TestResult>::try_from(bpf.map(result_map).unwrap()).unwrap();
     let TestResult { stack_id, ran } = result.get(&0, 0).unwrap();
-    assert_eq!(ran, active, "unexpected stack-recording state for {prog}");
+    assert_eq!(
+        ran,
+        u32::from(active),
+        "unexpected stack-recording state for {prog}"
+    );
 
     if active {
         let stacks = StackTraceMap::try_from(bpf.map(stacks_map).unwrap()).unwrap();

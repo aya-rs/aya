@@ -60,8 +60,7 @@ pub mod fexit {
         pub error: i32,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for TestResult {}
 }
 
 pub mod bpf_probe_read {
@@ -71,11 +70,12 @@ pub mod bpf_probe_read {
     #[repr(C)]
     pub struct TestResult {
         pub buf: [u8; RESULT_BUF_LEN],
-        pub len: Option<Result<usize, i32>>,
+        /// Length including the terminator on success, a negative errno on
+        /// failure, or zero until the probe records its result.
+        pub result: i64,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for TestResult {}
 }
 
 pub mod cgroup_array {
@@ -92,11 +92,10 @@ pub mod cgroup_array {
         /// `current_task_under_cgroup` for `NOT_UNDER_INDEX`.
         pub not_under: i64,
         /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
+        pub ran: u64,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for TestResult {}
 }
 
 pub mod log {
@@ -109,8 +108,7 @@ pub mod log {
         pub len: usize,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for Buffer {}
+    unsafe impl aya_types::Pod for Buffer {}
 }
 
 pub mod raw_tracepoint {
@@ -121,8 +119,7 @@ pub mod raw_tracepoint {
         pub syscall_id: i64,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for SysEnterEvent {}
+    unsafe impl aya_types::Pod for SysEnterEvent {}
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -131,8 +128,7 @@ pub mod raw_tracepoint {
         pub comm_addr: u64,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TaskRenameEvent {}
+    unsafe impl aya_types::Pod for TaskRenameEvent {}
 }
 
 pub mod ring_buf {
@@ -140,8 +136,7 @@ pub mod ring_buf {
     #[derive(Clone, Copy)]
     pub struct AlignedEvent(pub [u64; 4]);
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for AlignedEvent {}
+    unsafe impl aya_types::Pod for AlignedEvent {}
 
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
@@ -150,17 +145,7 @@ pub mod ring_buf {
         pub rejected: u64,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for Registers {}
-}
-
-pub mod strncmp {
-    #[derive(Copy, Clone)]
-    #[repr(C)]
-    pub struct TestResult(pub core::cmp::Ordering);
-
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for Registers {}
 }
 
 pub mod linear_data_structures {
@@ -205,31 +190,22 @@ pub mod btf_map_of_maps {
         pub ran: u32,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for TestResult {}
 }
 
 pub mod sk_storage {
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     #[repr(C)]
-    pub enum Ip {
-        V4(u32),
-        V6([u32; 4]),
-    }
-
-    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-    #[repr(C)]
     pub struct Value {
         pub user_family: u32,
-        pub user_ip: Ip,
+        pub user_ip: [u32; 4],
         pub user_port: u32,
         pub family: u32,
         pub type_: u32,
         pub protocol: u32,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for Value {}
+    unsafe impl aya_types::Pod for Value {}
 }
 
 pub mod local_storage {
@@ -249,11 +225,10 @@ pub mod lpm_trie {
     pub struct TestResult {
         pub value: u32,
         /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
+        pub ran: u32,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for TestResult {}
 }
 
 pub mod sk_reuseport {
@@ -285,11 +260,10 @@ pub mod stack_trace {
         pub stack_id: u32,
 
         /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
+        pub ran: u32,
     }
 
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
+    unsafe impl aya_types::Pod for TestResult {}
 }
 
 pub mod tc_classid {

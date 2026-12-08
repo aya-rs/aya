@@ -50,7 +50,7 @@ macro_rules! define_lsm_stack_test {
             unsafe {
                 *slot = TestResult {
                     stack_id: id as u32,
-                    ran: true,
+                    ran: 1,
                 };
             }
             retval

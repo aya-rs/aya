@@ -14,7 +14,4 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-aya = { path = "../../aya", optional = true }
-
-[features]
-user = ["aya"]
+aya-types = { path = "../../aya-types" }

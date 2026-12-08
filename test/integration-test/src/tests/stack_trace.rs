@@ -52,7 +52,7 @@ fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] pr
 
     let result = Array::<_, TestResult>::try_from(bpf.map(result_map).unwrap()).unwrap();
     let TestResult { stack_id, ran } = result.get(&0, 0).unwrap();
-    assert!(ran, "probe {prog} did not run");
+    assert_eq!(ran, 1, "probe {prog} did not run");
 
     let stacks = StackTraceMap::try_from(bpf.map(stacks_map).unwrap()).unwrap();
     let trace = stacks

@@ -7,7 +7,7 @@ use aya_ebpf::{
     macros::{btf_map, cgroup_sock_addr},
     programs::SockAddrContext,
 };
-use integration_common::sk_storage::{Ip, Value};
+use integration_common::sk_storage::Value;
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
@@ -23,7 +23,7 @@ pub(crate) fn sk_storage_connect4(ctx: SockAddrContext) -> i32 {
         unsafe {
             *storage = Value {
                 user_family: sock_addr.user_family,
-                user_ip: Ip::V4(sock_addr.user_ip4),
+                user_ip: [sock_addr.user_ip4, 0, 0, 0],
                 user_port: sock_addr.user_port,
                 family: sock_addr.family,
                 type_: sock_addr.type_,
@@ -64,7 +64,7 @@ pub(crate) fn sk_storage_connect6(ctx: SockAddrContext) -> i32 {
             user_ip6[3] = sock_addr.user_ip6[3];
             *storage = Value {
                 user_family: sock_addr.user_family,
-                user_ip: Ip::V6(user_ip6),
+                user_ip: user_ip6,
                 user_port: sock_addr.user_port,
                 family: sock_addr.family,
                 type_: sock_addr.type_,
