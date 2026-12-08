@@ -38,6 +38,7 @@ use core::{
 
 pub use aya_ebpf_cty as cty;
 pub use aya_ebpf_macros as macros;
+pub use aya_types::{FromBytes, IntoBytes, Pod};
 use cty::c_void;
 pub use helpers::TASK_COMM_LEN;
 use helpers::{
@@ -207,8 +208,8 @@ pub(crate) const ENOENT: i32 = 2;
 /// ```
 #[repr(transparent)]
 pub struct Global<T> {
-    // `MaybeUninit` is used to inhibit compiler analysis and optimizations that may
-    // cause unexpected behavior; in reality, this value is always be initialized with a valid `T`.
+    // The loader can replace the initial bytes before the program runs.
+    // Keep those bytes untyped until load checks that T allows any bit pattern.
     value: MaybeUninit<T>,
 }
 
@@ -228,14 +229,13 @@ impl<T: Default> Default for Global<T> {
     }
 }
 
-impl<T> Global<T>
-where
-    T: Copy,
-{
+impl<T: FromBytes> Global<T> {
     /// Load the contents of this global variable. Internally, uses a [volatile read](ptr::read_volatile) to avoid
     /// compiler optimizations reordering/removing loads (as would normally be done for a read-only static).
     #[inline]
     pub fn load(&self) -> T {
+        // SAFETY: Global::new initializes the bytes, and any replacement
+        // bit pattern is valid for T.
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
     }
 }

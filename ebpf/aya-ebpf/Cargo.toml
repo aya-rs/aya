@@ -14,6 +14,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+aya-types = { path = "../../aya-types", version = "^0.1.0", default-features = false }
 aya-ebpf-bindings = { version = "^0.3.0", path = "../aya-ebpf-bindings" }
 aya-ebpf-cty = { version = "^0.4.0", path = "../aya-ebpf-cty" }
 aya-ebpf-macros = { version = "^0.4.0", path = "../../aya-ebpf-macros" }

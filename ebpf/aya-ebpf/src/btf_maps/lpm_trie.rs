@@ -91,7 +91,10 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRI
     ///
     /// Returns `None` if no prefix in the trie matches.
     #[inline(always)]
-    pub fn get(&self, key: &Key<K>) -> Option<&V> {
+    pub fn get(&self, key: &Key<K>) -> Option<&V>
+    where
+        V: crate::FromBytes,
+    {
         let () = Self::CHECK;
         lookup(self.as_ptr(), key).map(|p| unsafe { p.as_ref() })
     }
