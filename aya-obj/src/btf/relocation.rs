@@ -323,13 +323,14 @@ fn relocate_btf_functions<'target>(
 
         let instructions = &mut function.instructions;
         let ins_index = (ins_offset - function.section_offset) / size_of::<bpf_insn>();
-        if ins_index >= instructions.len() {
-            return Err(RelocationError::InvalidInstructionIndex {
+        let ins = instructions
+            .get(ins_index)
+            .ok_or(RelocationError::InvalidInstructionIndex {
                 index: ins_index,
                 num_instructions: instructions.len(),
                 relocation_number: number,
-            });
-        }
+            })?;
+        let next = instructions.get(ins_index + 1);
 
         let local_ty = local_btf.type_by_id(type_id)?;
         let local_name = &*local_btf.type_name(local_ty)?;
@@ -357,51 +358,46 @@ fn relocate_btf_functions<'target>(
                     type_id: _,
                 } = candidate;
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
-                    let comp_rel =
-                        ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
-                    matches.push((name.as_ref(), candidate_spec, comp_rel));
+                    let values =
+                        RelocationValues::compute(rel, &local_spec, Some(&candidate_spec), *ins)?;
+                    matches.push((name.as_ref(), candidate_spec, values));
                 }
             }
 
             matches
         };
 
-        let comp_rel = if matches.is_empty() {
-            // there are no candidate matches and therefore no target_spec. This might mean
-            // that matching failed, or that the relocation can be applied looking at local
-            // types only (eg with EnumVariantExists, FieldExists etc)
-            ComputedRelocation::new(rel, &local_spec, None)?
-        } else {
-            let mut matches = matches.into_iter();
-            let (_, target_spec, target_comp_rel) = matches.next().unwrap();
-
-            // if there's more than one candidate, make sure that they all resolve to the
-            // same value, else the relocation is ambiguous and can't be applied
-            let conflicts = matches
-                .filter_map(|(cand_name, cand_spec, cand_comp_rel)| {
-                    if cand_spec.bit_offset != target_spec.bit_offset {
-                        return Some(cand_name.to_string());
-                    } else if let (Some(cand_comp_rel_target), Some(target_comp_rel_target)) = (
-                        cand_comp_rel.target.as_ref(),
-                        target_comp_rel.target.as_ref(),
-                    ) && cand_comp_rel_target.value != target_comp_rel_target.value
-                    {
-                        return Some(cand_name.to_string());
-                    }
-
-                    None
-                })
-                .collect::<Vec<_>>();
+        let make_patch = |values: RelocationValues, scalar| {
+            values.patch(rel, (local_btf, target_btf), *ins, next, ins_index, scalar)
+        };
+        let mut matches = matches.into_iter();
+        let patch = if let Some((_, target_spec, values)) = matches.next() {
+            let scalar = ScalarLayout::for_candidates(
+                rel.kind,
+                &values,
+                matches.as_slice().iter().map(|(_, _, values)| values),
+            );
+            let target_patch = make_patch(values, scalar)?;
+            let mut conflicts = Vec::new();
+            for (name, spec, values) in matches {
+                let patch = make_patch(values, scalar)?;
+                if spec.bit_offset != target_spec.bit_offset || patch != target_patch {
+                    conflicts.push(name.to_string());
+                }
+            }
             if !conflicts.is_empty() {
                 return Err(RelocationError::ConflictingCandidates {
                     type_name: local_name.to_string(),
                     candidates: conflicts,
                 });
             }
-            target_comp_rel
+            target_patch
+        } else {
+            let values = RelocationValues::compute(rel, &local_spec, None, *ins)?;
+            make_patch(values, ScalarLayout::Individual)?
         };
 
-        comp_rel.apply(function, rel, local_btf, target_btf)?;
+        patch.apply(instructions, ins_index, rel.number)?;
 
         last_function_opt = Some(function);
     }
@@ -1006,17 +1002,220 @@ struct Candidate<'a> {
     type_id: u32,
 }
 
-#[derive(Debug)]
-struct ComputedRelocation {
-    local: ComputedRelocationValue,
-    target: Option<ComputedRelocationValue>,
-}
-
 #[derive(Clone, Copy, Debug)]
 struct ComputedRelocationValue {
     value: u64,
     size: u32,
     type_id: Option<u32>,
+    bitfield_span: Option<BitfieldSpan>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct BitfieldSpan {
+    bit_offset: u64,
+    bit_width: u64,
+    base_size: u32,
+    record_start: u64,
+    record_end: u64,
+}
+
+impl BitfieldSpan {
+    const fn contains_bytes(self, start: u64, end: u64) -> bool {
+        self.record_start <= start && end <= self.record_end
+    }
+
+    fn covers_field(self, start: u64, end: u64) -> bool {
+        start <= self.bit_offset / 8
+            && self
+                .bit_offset
+                .checked_add(self.bit_width)
+                .is_some_and(|field_end| field_end.div_ceil(8) <= end)
+    }
+
+    // Unrelocated shifts require the same bit width and bit position
+    // relative to the starting address, even when that address moves.
+    fn translate(self, target: Self, address: u64) -> Option<u64> {
+        if self.bit_width != target.bit_width || self.bit_offset % 8 != target.bit_offset % 8 {
+            return None;
+        }
+        let delta = i128::from(target.bit_offset / 8) - i128::from(self.bit_offset / 8);
+        u64::try_from(i128::from(address) + delta).ok()
+    }
+
+    fn compiler_extent(self) -> (u64, u64) {
+        // LLVM caps the record alignment at eight for scalar extraction.
+        // Wide metadata may describe the entire declared storage unit.
+        let member_byte = self.bit_offset / 8 - self.record_start;
+        let word_start = self.record_start + member_byte / 8 * 8;
+        let word_end = word_start + 8;
+        if self.covers_field(word_start, word_end) {
+            (word_start, word_end.min(self.record_end))
+        } else {
+            (self.record_start, self.record_end)
+        }
+    }
+
+    fn property(self, kind: RelocationKind, (size, offset): (u32, u64)) -> Option<u64> {
+        match kind {
+            RelocationKind::FieldByteOffset => Some(offset),
+            RelocationKind::FieldByteSize => Some(u64::from(size)),
+            RelocationKind::FieldLShift64 => {
+                if !size.is_power_of_two() {
+                    return None;
+                }
+                field_left_shift(self.bit_offset, self.bit_width, size, offset)
+            }
+            _ => None,
+        }
+    }
+
+    fn window(self, size: u32) -> Option<(u32, u64)> {
+        let member_byte = self.bit_offset / 8 - self.record_start;
+        let bytes = u64::from(size);
+        let start = self.record_start + member_byte / bytes * bytes;
+        let end = start.checked_add(bytes)?;
+        (end <= self.record_end && self.covers_field(start, end)).then_some((size, start))
+    }
+
+    // BTF omits the record alignment LLVM used when choosing storage.
+    // Select the same in-bounds window for each matching target flavor.
+    fn storage(self, others: impl Clone + Iterator<Item = Self>) -> Result<(u32, u64), BtfError> {
+        let base_size = others
+            .clone()
+            .fold(self.base_size, |size, field| size.min(field.base_size));
+        let window = |size| {
+            let layout = self.window(size)?;
+            others
+                .clone()
+                .all(|field| field.window(size) == Some(layout))
+                .then_some(layout)
+        };
+        let widths = [1, 2, 4, 8];
+        let layout = widths
+            .into_iter()
+            .filter(|&size| size >= base_size)
+            .chain(widths.into_iter().rev().filter(|&size| size < base_size))
+            .find_map(window);
+        if let Some(layout) = layout.or_else(|| window(base_size)) {
+            return Ok(layout);
+        }
+        // A packed field can have no aligned word covering it inside the
+        // record. Its occupied bytes still define a metadata offset and size.
+        let start = self.bit_offset / 8;
+        let end = self
+            .bit_offset
+            .checked_add(self.bit_width)
+            .ok_or(BtfError::InvalidTypeInfo)?
+            .div_ceil(8);
+        let size = u32::try_from(end - start)
+            .map_err(|std::num::TryFromIntError { .. }| BtfError::InvalidTypeInfo)?;
+        Ok((size, start))
+    }
+}
+
+const fn field_left_shift(bit_offset: u64, bit_width: u64, size: u32, offset: u64) -> Option<u64> {
+    if size > 8 || bit_width > 64 {
+        return None;
+    }
+    let within = bit_offset - offset * 8;
+    cfg_select! {
+        target_endian = "little" => 64u64.checked_sub(within + bit_width),
+        target_endian = "big" => Some((8 - size) as u64 * 8 + within),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ScalarLayout {
+    Individual,
+    Compiler,
+    Common(Option<u64>),
+}
+
+impl ScalarLayout {
+    fn for_candidates<'a>(
+        kind: RelocationKind,
+        first: &RelocationValues,
+        candidates: impl Clone + Iterator<Item = &'a RelocationValues>,
+    ) -> Self {
+        let Some(field) = first.target.and_then(|target| target.bitfield_span) else {
+            return Self::Individual;
+        };
+        let spans = candidates.map(|candidate| {
+            let target = candidate.target?;
+            target.bitfield_span
+        });
+        if !spans.clone().all(|span| {
+            span.is_some_and(|span| {
+                span.bit_offset == field.bit_offset && span.bit_width == field.bit_width
+            })
+        }) {
+            return Self::Individual;
+        }
+        let others = spans.flatten();
+        if let Some(local) = first.local.bitfield_span
+            && local.bit_offset == field.bit_offset
+            && local.bit_width == field.bit_width
+        {
+            let (start, end) = local.compiler_extent();
+            if field.contains_bytes(start, end)
+                && others.clone().all(|other| other.contains_bytes(start, end))
+            {
+                return Self::Compiler;
+            }
+        }
+        if others.clone().next().is_none() {
+            return Self::Individual;
+        }
+        let value = field
+            .storage(others)
+            .ok()
+            .and_then(|storage| field.property(kind, storage));
+        Self::Common(value)
+    }
+}
+
+impl ComputedRelocationValue {
+    fn access_span(self) -> Option<BitfieldSpan> {
+        self.bitfield_span.or_else(|| {
+            let size = u64::from(self.size);
+            Some(BitfieldSpan {
+                bit_offset: self.value.checked_mul(8)?,
+                bit_width: size * 8,
+                base_size: self.size,
+                record_start: self.value,
+                record_end: self.value.checked_add(size)?,
+            })
+        })
+    }
+    // A fixed load can move only by whole bytes: its unrelocated extraction
+    // instructions still expect the bits at the same position in the load.
+    fn fixed_field_offset(&self, target: &Self, ins: bpf_insn) -> Option<u64> {
+        let local = self.access_span()?;
+        let target = target.access_span()?;
+        let old_start = u64::try_from(ins.off).ok()?;
+        let new_start = local.translate(target, old_start)?;
+        let size = match u32::from(ins.code) & 0x18 {
+            BPF_B => 1,
+            BPF_H => 2,
+            BPF_W => 4,
+            BPF_DW => 8,
+            _ => return None,
+        };
+        if !local.contains_bytes(old_start, old_start + size)
+            || !target.contains_bytes(new_start, new_start.checked_add(size)?)
+        {
+            return None;
+        }
+        // Clang can split a packed field across several instructions and
+        // relocate only the first. The others retain their original offsets.
+        if !local.covers_field(old_start, old_start + size)
+            && (local.bit_offset != target.bit_offset
+                || !target.contains_bytes(local.record_start, local.record_end))
+        {
+            return None;
+        }
+        Some(new_start)
+    }
 }
 
 fn poison_insn(ins: &mut bpf_insn) {
@@ -1027,82 +1226,171 @@ fn poison_insn(ins: &mut bpf_insn) {
     ins.imm = 0xBAD2310;
 }
 
-impl ComputedRelocation {
-    fn new(
+#[derive(Debug, PartialEq, Eq)]
+enum InstructionPatch {
+    Poison,
+    Immediate(i32),
+    Immediate64(u64),
+    Memory { offset: i16, code: u8 },
+}
+
+impl InstructionPatch {
+    fn apply(
+        self,
+        instructions: &mut [bpf_insn],
+        index: usize,
+        relocation_number: usize,
+    ) -> Result<(), RelocationError> {
+        let num_instructions = instructions.len();
+        // The relocation lookup has already checked the first instruction.
+        let (ins, following) = instructions
+            .get_mut(index..)
+            .and_then(<[_]>::split_first_mut)
+            .ok_or(RelocationError::InvalidInstructionIndex {
+                index,
+                num_instructions,
+                relocation_number,
+            })?;
+        let next = following
+            .first_mut()
+            .ok_or(RelocationError::InvalidInstructionIndex {
+                index: index + 1,
+                num_instructions,
+                relocation_number,
+            });
+        match self {
+            Self::Poison => {
+                if ins.code == (BPF_LD | BPF_DW) as u8 {
+                    let next = next?;
+                    poison_insn(next);
+                }
+                poison_insn(ins);
+            }
+            Self::Immediate(value) => ins.imm = value,
+            Self::Immediate64(value) => {
+                let next = next?;
+                ins.imm = value as i32;
+                next.imm = (value >> 32) as i32;
+            }
+            Self::Memory { offset, code } => {
+                ins.off = offset;
+                ins.code = code;
+            }
+        }
+        Ok(())
+    }
+}
+
+struct RelocationValues {
+    local: ComputedRelocationValue,
+    target: Option<ComputedRelocationValue>,
+}
+
+impl RelocationValues {
+    fn compute(
         rel: &Relocation,
         local_spec: &AccessSpec<'_>,
         target_spec: Option<&AccessSpec<'_>>,
+        ins: bpf_insn,
     ) -> Result<Self, RelocationError> {
-        let ret = match rel.kind {
+        let class = u32::from(ins.code & 0x07);
+        let direct = matches!(rel.kind, RelocationKind::FieldByteOffset)
+            && matches!(class, BPF_LDX | BPF_ST | BPF_STX);
+        let (local, target) = match rel.kind {
             RelocationKind::FieldByteOffset
             | RelocationKind::FieldByteSize
             | RelocationKind::FieldExists
             | RelocationKind::FieldSigned
             | RelocationKind::FieldLShift64
-            | RelocationKind::FieldRShift64 => Self {
-                local: Self::compute_field_relocation(rel, Some(local_spec))?,
-                target: Self::compute_field_relocation(rel, target_spec).ok(),
-            },
+            | RelocationKind::FieldRShift64 => {
+                let local = ComputedRelocationValue::compute_field_relocation(
+                    rel,
+                    Some(local_spec),
+                    direct,
+                )?;
+                let target =
+                    ComputedRelocationValue::compute_field_relocation(rel, target_spec, direct)
+                        .ok();
+                (local, target)
+            }
             RelocationKind::TypeIdLocal
             | RelocationKind::TypeIdTarget
             | RelocationKind::TypeExists
-            | RelocationKind::TypeSize => Self {
-                local: Self::compute_type_relocation(rel, local_spec, target_spec)?,
-                target: Self::compute_type_relocation(rel, local_spec, target_spec).ok(),
-            },
-            RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => Self {
-                local: Self::compute_enum_relocation(rel, Some(local_spec))?,
-                target: Self::compute_enum_relocation(rel, target_spec).ok(),
-            },
+            | RelocationKind::TypeSize => {
+                let value =
+                    ComputedRelocationValue::compute_type_relocation(rel, local_spec, target_spec)?;
+                (value, Some(value))
+            }
+            RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => {
+                let local =
+                    ComputedRelocationValue::compute_enum_relocation(rel, Some(local_spec))?;
+                let target =
+                    ComputedRelocationValue::compute_enum_relocation(rel, target_spec).ok();
+                (local, target)
+            }
         };
 
-        Ok(ret)
+        Ok(Self { local, target })
     }
 
-    fn apply(
-        &self,
-        function: &mut Function,
+    fn patch(
+        self,
         rel: &Relocation,
-        local_btf: &Btf,
-        target_btf: &Btf,
-    ) -> Result<(), RelocationError> {
-        let instructions = &mut function.instructions;
-        let num_instructions = instructions.len();
-        let ins_index = (rel.ins_offset - function.section_offset) / size_of::<bpf_insn>();
-        let ins =
-            instructions
-                .get_mut(ins_index)
-                .ok_or(RelocationError::InvalidInstructionIndex {
-                    index: rel.ins_offset,
-                    num_instructions,
-                    relocation_number: rel.number,
-                })?;
-
-        let Some(target) = self.target.as_ref() else {
-            let is_ld_imm64 = ins.code == (BPF_LD | BPF_DW) as u8;
-
-            poison_insn(ins);
-
-            if is_ld_imm64 {
-                let next_ins = instructions.get_mut(ins_index + 1).ok_or(
-                    RelocationError::InvalidInstructionIndex {
-                        index: (ins_index + 1) * size_of::<bpf_insn>(),
-                        num_instructions,
+        (local_btf, target_btf): (&Btf, &Btf),
+        ins: bpf_insn,
+        next: Option<&bpf_insn>,
+        ins_index: usize,
+        layout: ScalarLayout,
+    ) -> Result<InstructionPatch, RelocationError> {
+        let Self { local, target } = self;
+        let Some(mut target) = target else {
+            return Ok(InstructionPatch::Poison);
+        };
+        let class = u32::from(ins.code & 0x07);
+        let direct = matches!(rel.kind, RelocationKind::FieldByteOffset)
+            && matches!(class, BPF_LDX | BPF_ST | BPF_STX);
+        if let ScalarLayout::Common(value) = layout
+            && !direct
+        {
+            let Some(value) = value else {
+                return Ok(InstructionPatch::Poison);
+            };
+            target.value = value;
+        }
+        let scalar = || {
+            let low = u64::from(ins.imm as u32);
+            let original = match (class, next) {
+                (BPF_LD, Some(high)) => low | (u64::from(high.imm as u32) << 32),
+                _ => low,
+            };
+            let value = if matches!(layout, ScalarLayout::Compiler) {
+                original
+            } else {
+                target.value
+            };
+            if matches!(rel.kind, RelocationKind::FieldByteOffset)
+                && (local.bitfield_span.is_some() || target.bitfield_span.is_some())
+            {
+                // LLVM emits FIELD_BYTE_OFFSET both for a query and for an
+                // address hoisted out of a fixed extraction. Its later load
+                // and shifts may have no relocations. Both interpretations
+                // must put the field at the same position within that load.
+                let fixed = local
+                    .access_span()
+                    .zip(target.access_span())
+                    .and_then(|(source, destination)| source.translate(destination, original));
+                if fixed != Some(value) {
+                    return Err(RelocationError::InvalidInstruction {
+                        index: ins_index,
                         relocation_number: rel.number,
-                    },
-                )?;
-
-                poison_insn(next_ins);
+                        error: "ambiguous bitfield byte offset: the target storage would change a fixed extraction".into(),
+                    });
+                }
             }
-
-            return Ok(());
+            Ok(value)
         };
 
-        let class = u32::from(ins.code & 0x07);
-
-        let target_value = target.value;
-
-        match class {
+        let patch = match class {
             BPF_ALU | BPF_ALU64 => {
                 let src_reg = ins.src_reg();
                 if src_reg != BPF_K as u8 {
@@ -1113,31 +1401,41 @@ impl ComputedRelocation {
                     });
                 }
 
-                ins.imm = target_value as i32;
+                let value = scalar()?;
+                InstructionPatch::Immediate(value as i32)
             }
             BPF_LDX | BPF_ST | BPF_STX => {
-                if target_value > i16::MAX as u64 {
-                    return Err(RelocationError::InvalidInstruction {
-                        relocation_number: rel.number,
-                        index: ins_index,
-                        error: format!("value `{target_value}` overflows 16 bits offset field")
-                            .into(),
-                    });
-                }
-
-                if self.local.size != target.size {
-                    let (Some(local_id), Some(target_id)) = (self.local.type_id, target.type_id)
-                    else {
-                        return Err(RelocationError::InvalidInstruction {
+                let fixed_bitfield =
+                    direct && (local.bitfield_span.is_some() || target.bitfield_span.is_some());
+                let offset = if fixed_bitfield {
+                    local.fixed_field_offset(&target, ins).ok_or_else(|| {
+                        RelocationError::InvalidInstruction {
                             relocation_number: rel.number,
                             index: ins_index,
-                            error:
-                                "cannot resize load or store across bitfield and ordinary member"
-                                    .into(),
-                        });
+                            error: "cannot preserve fixed-width bitfield access in target record"
+                                .into(),
+                        }
+                    })?
+                } else {
+                    target.value
+                };
+                let offset =
+                    i16::try_from(offset).map_err(|std::num::TryFromIntError { .. }| {
+                        RelocationError::InvalidInstruction {
+                            relocation_number: rel.number,
+                            index: ins_index,
+                            error: format!("value `{offset}` overflows 16 bits offset field")
+                                .into(),
+                        }
+                    })?;
+                let mut code = ins.code;
+                if !fixed_bitfield && local.size != target.size {
+                    let (Some(local_type), Some(target_type)) = (local.type_id, target.type_id)
+                    else {
+                        return Err(BtfError::InvalidTypeInfo.into());
                     };
-                    let local_ty = local_btf.type_by_id(local_id)?;
-                    let target_ty = target_btf.type_by_id(target_id)?;
+                    let local_ty = local_btf.type_by_id(local_type)?;
+                    let target_ty = target_btf.type_by_id(target_type)?;
                     let unsigned = |info: u32| ((info >> 24) & 0x0F) & BTF_INT_SIGNED == 0;
                     match (local_ty, target_ty) {
                         (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
@@ -1150,7 +1448,7 @@ impl ComputedRelocation {
                                 error: format!(
                                     "original type {} has size {} but target type {} has size {}",
                                     err_type_name(&local_btf.err_type_name(local_ty)),
-                                    self.local.size,
+                                    local.size,
                                     err_type_name(&target_btf.err_type_name(target_ty)),
                                     target.size,
                                 )
@@ -1172,21 +1470,13 @@ impl ComputedRelocation {
                             });
                         }
                     } as u8;
-                    ins.code = ins.code & 0xE0 | size | ins.code & 0x07;
+                    code = code & 0xE0 | size | code & 0x07;
                 }
-                ins.off = target_value as i16;
+                InstructionPatch::Memory { offset, code }
             }
             BPF_LD => {
-                ins.imm = target_value as i32;
-                let next_ins = instructions.get_mut(ins_index + 1).ok_or(
-                    RelocationError::InvalidInstructionIndex {
-                        index: ins_index + 1,
-                        num_instructions,
-                        relocation_number: rel.number,
-                    },
-                )?;
-
-                next_ins.imm = (target_value >> 32) as i32;
+                let value = scalar()?;
+                InstructionPatch::Immediate64(value)
             }
             class => {
                 return Err(RelocationError::InvalidInstruction {
@@ -1195,15 +1485,17 @@ impl ComputedRelocation {
                     error: format!("invalid instruction class {class:x}").into(),
                 });
             }
-        }
+        };
 
-        Ok(())
+        Ok(patch)
     }
+}
 
+impl ComputedRelocationValue {
     fn compute_enum_relocation(
         rel: &Relocation,
         spec: Option<&AccessSpec<'_>>,
-    ) -> Result<ComputedRelocationValue, RelocationError> {
+    ) -> Result<Self, RelocationError> {
         let value = match (rel.kind, spec) {
             (RelocationKind::EnumVariantExists, spec) => u64::from(spec.is_some()),
             (RelocationKind::EnumVariantValue, Some(spec)) => {
@@ -1246,9 +1538,10 @@ impl ComputedRelocation {
             }
         };
 
-        Ok(ComputedRelocationValue {
+        Ok(Self {
             value,
             size: 0,
+            bitfield_span: None,
             type_id: None,
         })
     }
@@ -1256,7 +1549,8 @@ impl ComputedRelocation {
     fn compute_field_relocation(
         rel: &Relocation,
         spec: Option<&AccessSpec<'_>>,
-    ) -> Result<ComputedRelocationValue, RelocationError> {
+        direct: bool,
+    ) -> Result<Self, RelocationError> {
         let Relocation {
             kind,
             ins_offset,
@@ -1267,9 +1561,10 @@ impl ComputedRelocation {
         if matches!(kind, RelocationKind::FieldExists) {
             // this is the bpf_preserve_field_info(member_access, FIELD_EXISTENCE) case. If we
             // managed to build a spec, it means the field exists.
-            return Ok(ComputedRelocationValue {
+            return Ok(Self {
                 value: u64::from(spec.is_some()),
                 size: 0,
+                bitfield_span: None,
                 type_id: None,
             });
         }
@@ -1290,10 +1585,10 @@ impl ComputedRelocation {
             relocation: _,
             bit_offset,
         } = spec;
-        let Some(&Accessor {
+        let Some(Accessor {
             index,
             type_id,
-            ref name,
+            name,
         }) = accessors.last()
         else {
             return Err(BtfError::InvalidTypeInfo.into());
@@ -1301,18 +1596,26 @@ impl ComputedRelocation {
         if name.is_none() {
             // the last accessor is unnamed, meaning that this is an array access
             return match kind {
-                RelocationKind::FieldByteOffset => Ok(ComputedRelocationValue {
-                    value: *bit_offset / 8,
-                    size: btf.type_size(type_id)? as u32,
-                    type_id: Some(type_id),
-                }),
-                RelocationKind::FieldByteSize => Ok(ComputedRelocationValue {
-                    value: btf.type_size(type_id)? as u64,
-                    size: 0,
-                    type_id: Some(type_id),
-                }),
+                RelocationKind::FieldByteOffset => {
+                    let size = btf.type_size(*type_id)?;
+                    Ok(Self {
+                        value: *bit_offset / 8,
+                        size: size as u32,
+                        bitfield_span: None,
+                        type_id: Some(*type_id),
+                    })
+                }
+                RelocationKind::FieldByteSize => {
+                    let size = btf.type_size(*type_id)?;
+                    Ok(Self {
+                        value: size as u64,
+                        size: 0,
+                        bitfield_span: None,
+                        type_id: Some(*type_id),
+                    })
+                }
                 rel_kind => {
-                    let ty = btf.type_by_id(type_id)?;
+                    let ty = btf.type_by_id(*type_id)?;
                     return Err(RelocationError::InvalidRelocationKindForType {
                         relocation_number: number,
                         relocation_kind: format!("{rel_kind:?}"),
@@ -1323,14 +1626,14 @@ impl ComputedRelocation {
             };
         }
 
-        let ty = btf.type_by_id(type_id)?;
-        let member = match ty {
-            BtfType::Struct(t) => t.members.get(index),
-            BtfType::Union(t) => t.members.get(index),
+        let ty = btf.type_by_id(*type_id)?;
+        let (ll_ty, member) = match ty {
+            BtfType::Struct(t) => (ty, t.members.get(*index)),
+            BtfType::Union(t) => (ty, t.members.get(*index)),
             _ => {
                 return Err(RelocationError::InvalidRelocationKindForType {
                     relocation_number: number,
-                    relocation_kind: format!("{:?}", kind),
+                    relocation_kind: format!("{kind:?}"),
                     type_kind: format!("{:?}", ty.kind()),
                     error: "field relocation on a type that doesn't have fields",
                 });
@@ -1346,98 +1649,95 @@ impl ComputedRelocation {
         let member_type_id = btf.resolve_type(*btf_type)?;
         let member_ty = btf.type_by_id(member_type_id)?;
 
-        let mut value = ComputedRelocationValue {
-            value: 0,
-            size: 0,
-            type_id: None,
-        };
         if matches!(kind, RelocationKind::FieldSigned) {
-            value.value = match member_ty {
+            let value = match member_ty {
                 BtfType::Enum(en) => u64::from(en.is_signed()),
                 BtfType::Enum64(en) => u64::from(en.is_signed()),
                 BtfType::Int(i) => i.encoding() as u64 & IntEncoding::Signed as u64,
                 _ => 0,
             };
-            return Ok(value);
+            return Ok(Self {
+                value,
+                size: 0,
+                bitfield_span: None,
+                type_id: None,
+            });
         }
 
-        let bit_width = ty
+        let bit_off = *bit_offset;
+        let bit_width = ll_ty
             .member_bit_field_size(member)
             .ok_or(BtfError::InvalidTypeInfo)? as u64;
+        let bitfield_span = if bit_width == 0 {
+            None
+        } else {
+            let base_size = member_ty
+                .size()
+                .filter(|size| *size != 0)
+                .ok_or(BtfError::InvalidTypeInfo)?;
+            let span = Self::bitfield_span(ll_ty, member, bit_off, bit_width, base_size)?;
+            Some(span)
+        };
         let field_size = || {
             let size = btf.type_size(member_type_id)?;
             u32::try_from(size)
                 .map_err(|std::num::TryFromIntError { .. }| BtfError::InvalidTypeInfo)
         };
         let layout = || {
-            if bit_width == 0 {
+            if let Some(span) = bitfield_span {
+                span.storage(std::iter::empty())
+            } else {
                 let size = field_size()?;
-                return Ok((size, *bit_offset / 8));
-            }
-            let mut size = member_ty
-                .size()
-                .filter(|size| *size != 0)
-                .ok_or(BtfError::InvalidTypeInfo)?;
-            loop {
-                let bits = u64::from(size) * 8;
-                let within = *bit_offset % bits;
-                if within + bit_width <= bits {
-                    return Ok((size, (*bit_offset - within) / 8));
-                }
-                if size >= 8 {
-                    return Err(BtfError::InvalidTypeInfo);
-                }
-                size *= 2;
+                Ok((size, bit_off / 8))
             }
         };
 
+        let mut value = Self {
+            value: 0,
+            size: 0,
+            bitfield_span,
+            type_id: None,
+        };
         value.value = match kind {
             RelocationKind::FieldByteOffset => {
-                let (size, offset) = layout()?;
-                if bit_width == 0 {
-                    value.size = size;
-                    value.type_id = Some(member_type_id);
+                if direct && bitfield_span.is_some() {
+                    bit_off / 8
+                } else {
+                    let (size, offset) = layout()?;
+                    if bitfield_span.is_none() {
+                        value.size = size;
+                        value.type_id = Some(member_type_id);
+                    }
+                    offset
                 }
-                offset
             }
             RelocationKind::FieldByteSize => {
                 let (size, _) = layout()?;
                 u64::from(size)
             }
             RelocationKind::FieldLShift64 => {
-                let (byte_size, offset) = layout()?;
-                let within = *bit_offset - offset * 8;
-                let bits = if bit_width == 0 {
-                    u64::from(byte_size) * 8
-                } else {
+                let (size, offset) = layout()?;
+                let bits = if bitfield_span.is_some() {
                     bit_width
+                } else {
+                    u64::from(size) * 8
                 };
-                if bits > 64 {
+                if bitfield_span.is_some() && !size.is_power_of_two() {
                     return Err(BtfError::InvalidTypeInfo.into());
                 }
-                cfg_select! {
-                    target_endian = "little" => 64u64
-                        .checked_sub(within + bits)
-                        .ok_or(BtfError::InvalidTypeInfo)?,
-                    target_endian = "big" => {
-                        let unused = 8u32
-                            .checked_sub(byte_size)
-                            .ok_or(BtfError::InvalidTypeInfo)?;
-                        u64::from(unused) * 8 + within
-                    }
-                }
+                field_left_shift(bit_off, bits, size, offset).ok_or(BtfError::InvalidTypeInfo)?
             }
             RelocationKind::FieldRShift64 => {
-                let bits = if bit_width == 0 {
-                    let size = field_size()?;
-                    u64::from(size) * 8
-                } else {
+                value.bitfield_span = None;
+                let bits = if bitfield_span.is_some() {
                     bit_width
+                } else {
+                    u64::from(field_size()?) * 8
                 };
                 64u64.checked_sub(bits).ok_or(BtfError::InvalidTypeInfo)?
             }
-            kind @ (RelocationKind::FieldExists
-            | RelocationKind::FieldSigned
+            kind @ (RelocationKind::FieldSigned
+            | RelocationKind::FieldExists
             | RelocationKind::TypeIdLocal
             | RelocationKind::TypeIdTarget
             | RelocationKind::TypeExists
@@ -1449,7 +1749,7 @@ impl ComputedRelocation {
                     reason = "unexpected relocation kinds indicate an internal bug"
                 )]
                 {
-                    unreachable!("unexpected relocation kind {:?}", kind)
+                    unreachable!("unexpected relocation kind {kind:?}")
                 }
             }
         };
@@ -1457,11 +1757,40 @@ impl ComputedRelocation {
         Ok(value)
     }
 
+    fn bitfield_span(
+        record: &BtfType,
+        member: &BtfMember,
+        bit_offset: u64,
+        bit_width: u64,
+        base_size: u32,
+    ) -> Result<BitfieldSpan, BtfError> {
+        let member_offset = record
+            .member_bit_offset(member)
+            .ok_or(BtfError::InvalidTypeInfo)?;
+        let record_start = bit_offset
+            .checked_sub(member_offset as u64)
+            .ok_or(BtfError::InvalidTypeInfo)?
+            / 8;
+        let record_size = record.size().ok_or(BtfError::InvalidTypeInfo)?;
+        let record_end = record_start + u64::from(record_size);
+        let span = BitfieldSpan {
+            bit_offset,
+            bit_width,
+            base_size,
+            record_start,
+            record_end,
+        };
+        if !span.covers_field(record_start, record_end) {
+            return Err(BtfError::InvalidTypeInfo);
+        }
+        Ok(span)
+    }
+
     fn compute_type_relocation(
         rel: &Relocation,
         local_spec: &AccessSpec<'_>,
         target_spec: Option<&AccessSpec<'_>>,
-    ) -> Result<ComputedRelocationValue, RelocationError> {
+    ) -> Result<Self, RelocationError> {
         let value = match (rel.kind, target_spec) {
             (RelocationKind::TypeIdLocal, _) => u64::from(local_spec.root_type_id),
             (RelocationKind::TypeIdTarget, Some(target_spec)) => {
@@ -1480,9 +1809,10 @@ impl ComputedRelocation {
             }
         };
 
-        Ok(ComputedRelocationValue {
+        Ok(Self {
             value,
             size: 0,
+            bitfield_span: None,
             type_id: None,
         })
     }
@@ -1493,7 +1823,157 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::btf::Int;
+    use crate::{
+        btf::Int,
+        generated::{BPF_MEM, BPF_MOV},
+    };
+
+    #[rstest]
+    #[case::size(RelocationKind::FieldByteSize, 8, 1)]
+    #[case::shift(RelocationKind::FieldLShift64, 48, 56)]
+    fn known_bitfield_layout_replaces_immediates(
+        #[case] kind: RelocationKind,
+        #[case] original: i32,
+        #[case] relocated: i32,
+    ) {
+        let instruction = immediate(original);
+        let target = (1, 2, 8, 8);
+        let ins = relocate_field(kind, instruction, (16, 16, 8, 8), target).unwrap();
+        assert_eq!(ins.imm, relocated);
+    }
+
+    #[test]
+    fn ambiguous_offset_immediate() {
+        let result = relocate_field(
+            RelocationKind::FieldByteOffset,
+            immediate(0),
+            (16, 16, 8, 8),
+            (1, 2, 8, 8),
+        );
+        assert!(
+            matches!(result, Err(RelocationError::InvalidInstruction { .. })),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn known_non_bitfield_offset_replaces_wide_bitfield_immediate() {
+        let target = (1, 8, 32, 0);
+        let ins = relocate_field(
+            RelocationKind::FieldByteOffset,
+            immediate(0),
+            (16, 16, 0, 8),
+            target,
+        )
+        .unwrap();
+        assert_eq!(ins.imm, 4);
+    }
+
+    #[rstest]
+    #[case::within_record((16, 16, 8, 8), (1, 2, 8, 8), BPF_H, true)]
+    #[case::bitfield_to_integer((4, 4, 0, 8), (1, 1, 0, 0), BPF_B, true)]
+    #[case::integer_to_bitfield((1, 1, 0, 0), (4, 4, 0, 8), BPF_B, true)]
+    #[case::different_field_width((1, 1, 0, 0), (4, 4, 0, 7), BPF_B, false)]
+    #[case::outside_record((16, 16, 8, 8), (1, 2, 8, 8), BPF_DW, false)]
+    #[case::split_load((4, 2, 4, 12), (4, 2, 4, 12), BPF_B, true)]
+    #[case::split_load_in_smaller_record((4, 3, 4, 12), (4, 2, 4, 12), BPF_B, false)]
+    fn preserved_fixed_load_must_fit_target(
+        #[case] local: (u32, u32, u32, u32),
+        #[case] target: (u32, u32, u32, u32),
+        #[case] width: u32,
+        #[case] fits: bool,
+    ) {
+        let code = (BPF_LDX | BPF_MEM | width) as u8;
+        let mut instruction = immediate(0);
+        instruction.code = code;
+        let result = relocate_field(RelocationKind::FieldByteOffset, instruction, local, target);
+        if fits {
+            let ins = result.unwrap();
+            assert_eq!(ins.off, 0);
+            assert_eq!(ins.code, code);
+        } else {
+            assert!(
+                matches!(result, Err(RelocationError::InvalidInstruction { .. })),
+                "{result:?}"
+            );
+        }
+    }
+
+    #[rstest]
+    #[case::offset(RelocationKind::FieldByteOffset, 0, 0)]
+    #[case::size(RelocationKind::FieldByteSize, 4, 1)]
+    #[case::left_shift(RelocationKind::FieldLShift64, 56, 56)]
+    #[case::right_shift(RelocationKind::FieldRShift64, 56, 56)]
+    fn packed_target_uses_one_byte_storage(
+        #[case] kind: RelocationKind,
+        #[case] original: i32,
+        #[case] expected: i32,
+    ) {
+        let ins = relocate_field(kind, immediate(original), (4, 4, 0, 8), (4, 1, 0, 8)).unwrap();
+        assert_eq!(ins.imm, expected);
+    }
+
+    #[rstest]
+    #[case::compiler_width(16, 4)]
+    #[case::narrower_target(2, 2)]
+    fn wide_base_storage_size(#[case] record_size: u32, #[case] expected: i32) {
+        let ins = relocate_field(
+            RelocationKind::FieldByteSize,
+            immediate(4),
+            (16, 16, 8, 8),
+            (16, record_size, 8, 8),
+        )
+        .unwrap();
+        assert_eq!(ins.imm, expected);
+    }
+
+    #[rstest]
+    #[case::root_index(RelocationKind::FieldByteOffset, "1:0", (16, 16, 60, 8), Some(16))]
+    #[case::offset(RelocationKind::FieldByteOffset, "0:0", (16, 16, 60, 8), Some(0))]
+    #[case::size(RelocationKind::FieldByteSize, "0:0", (16, 16, 60, 8), Some(16))]
+    #[case::packed_offset(RelocationKind::FieldByteOffset, "0:0", (16, 9, 0, 65), Some(0))]
+    #[case::packed_size(RelocationKind::FieldByteSize, "0:0", (16, 9, 0, 65), Some(9))]
+    #[case::zero_base(RelocationKind::FieldByteSize, "0:0", (0, 1, 0, 8), None)]
+    #[case::wide_shift(RelocationKind::FieldRShift64, "0:0", (16, 16, 0, 65), None)]
+    #[case::cross_word_shift(RelocationKind::FieldLShift64, "0:0", (16, 16, 60, 8), None)]
+    fn field_relocation(
+        #[case] kind: RelocationKind,
+        #[case] path: &str,
+        #[case] field: (u32, u32, u32, u32),
+        #[case] expected: Option<u64>,
+    ) {
+        let mut btf = Btf::new();
+        let type_id = add_field(&mut btf, "record", field);
+        let rel = Relocation {
+            kind,
+            ins_offset: 0,
+            type_id,
+            access_str_offset: 0,
+            number: 0,
+        };
+        let spec = AccessSpec::new(&btf, type_id, path, rel).unwrap();
+        let result = ComputedRelocationValue::compute_field_relocation(&rel, Some(&spec), false);
+        if let Some(expected) = expected {
+            assert_eq!(result.unwrap().value, expected);
+        } else {
+            assert!(
+                matches!(
+                    result,
+                    Err(RelocationError::BtfError(BtfError::InvalidTypeInfo))
+                ),
+                "{result:?}"
+            );
+        }
+    }
+
+    fn immediate(imm: i32) -> bpf_insn {
+        bpf_insn {
+            code: (BPF_ALU64 | BPF_MOV | BPF_K) as u8,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm,
+        }
+    }
 
     fn add_field(
         btf: &mut Btf,
@@ -1517,39 +1997,85 @@ mod tests {
     }
 
     #[rstest]
-    #[case::root_index(RelocationKind::FieldByteOffset, "1:0", (16, 16, 60, 8), Some(16))]
-    #[case::offset(RelocationKind::FieldByteOffset, "0:0", (16, 16, 60, 8), Some(0))]
-    #[case::size(RelocationKind::FieldByteSize, "0:0", (16, 16, 60, 8), Some(16))]
-    #[case::zero_base(RelocationKind::FieldByteSize, "0:0", (0, 1, 0, 8), None)]
-    #[case::wide_shift(RelocationKind::FieldRShift64, "0:0", (16, 16, 0, 65), None)]
-    #[case::cross_word_shift(RelocationKind::FieldLShift64, "0:0", (16, 16, 60, 8), None)]
-    fn field_relocation(
-        #[case] kind: RelocationKind,
-        #[case] path: &str,
-        #[case] field: (u32, u32, u32, u32),
-        #[case] expected: Option<u64>,
+    #[case::smaller_first([(8, 8, 8, 8), (8, 16, 8, 8)], Some(2))]
+    #[case::larger_first([(8, 16, 8, 8), (8, 8, 8, 8)], Some(2))]
+    #[case::common_smaller_window([(8, 8, 8, 8), (4, 4, 8, 8)], Some(4))]
+    #[case::different_offsets([(8, 16, 8, 8), (8, 16, 16, 8)], None)]
+    fn resolve_bitfield_flavors(
+        #[case] targets: [(u32, u32, u32, u32); 2],
+        #[case] expected: Option<i32>,
     ) {
-        let mut btf = Btf::new();
-        let type_id = add_field(&mut btf, "record", field);
+        let mut local = Btf::new();
+        let type_id = add_field(&mut local, "record", (16, 16, 8, 8));
+        let access_str_offset = local.add_string("0:0");
+        let mut target = Btf::new();
+        let [first, second] = targets;
+        add_field(&mut target, "record", first);
+        add_field(&mut target, "record___other", second);
+        let function = Function {
+            address: 0,
+            name: "bitfield".into(),
+            section_index: SectionIndex(0),
+            section_offset: 0,
+            instructions: vec![immediate(2)],
+            func_info: Default::default(),
+            line_info: Default::default(),
+            func_info_rec_size: 0,
+            line_info_rec_size: 0,
+        };
+        let mut functions = BTreeMap::from([((0, 0), function)]);
         let rel = Relocation {
-            kind,
+            kind: RelocationKind::FieldByteSize,
             ins_offset: 0,
             type_id,
-            access_str_offset: 0,
+            access_str_offset,
             number: 0,
         };
-        let spec = AccessSpec::new(&btf, type_id, path, rel).unwrap();
-        let result = ComputedRelocation::compute_field_relocation(&rel, Some(&spec));
+        let result = relocate_btf_functions(
+            SectionIndex(0),
+            &mut functions,
+            &[rel],
+            &local,
+            &target,
+            &mut HashMap::new(),
+            &mut HashMap::new(),
+        );
         if let Some(expected) = expected {
-            assert_eq!(result.unwrap().value, expected);
+            result.unwrap();
+            assert_eq!(functions[&(0, 0)].instructions[0].imm, expected);
         } else {
             assert!(
-                matches!(
-                    result,
-                    Err(RelocationError::BtfError(BtfError::InvalidTypeInfo))
-                ),
+                matches!(result, Err(RelocationError::ConflictingCandidates { .. })),
                 "{result:?}"
             );
         }
+    }
+
+    fn relocate_field(
+        kind: RelocationKind,
+        ins: bpf_insn,
+        local: (u32, u32, u32, u32),
+        target: (u32, u32, u32, u32),
+    ) -> Result<bpf_insn, RelocationError> {
+        let mut local_btf = Btf::new();
+        let local_id = add_field(&mut local_btf, "record", local);
+        let mut target_btf = Btf::new();
+        let target_id = add_field(&mut target_btf, "record", target);
+        let rel = Relocation {
+            kind,
+            ins_offset: 0,
+            type_id: local_id,
+            access_str_offset: 0,
+            number: 0,
+        };
+        let local_spec = AccessSpec::new(&local_btf, local_id, "0:0", rel)?;
+        let target_spec = AccessSpec::new(&target_btf, target_id, "0:0", rel)?;
+        let values = RelocationValues::compute(&rel, &local_spec, Some(&target_spec), ins)?;
+        let layout = ScalarLayout::for_candidates(rel.kind, &values, std::iter::empty());
+        let computed = values.patch(&rel, (&local_btf, &target_btf), ins, None, 0, layout)?;
+        let mut instructions = [ins];
+        computed.apply(&mut instructions, 0, rel.number)?;
+        let [ins] = instructions;
+        Ok(ins)
     }
 }

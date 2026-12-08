@@ -86,6 +86,8 @@ fn main() -> Result<()> {
         ("enum_unsigned_32_reloc.bpf.c", true),
         ("enum_unsigned_64_checked_variants_reloc.bpf.c", true),
         ("enum_unsigned_64_reloc.bpf.c", true),
+        ("bitfield_reloc.bpf.c", true),
+        ("hoisted_bitfield_reloc.bpf.c", true),
         ("field_reloc.bpf.c", true),
         ("flex_array_reloc.bpf.c", true),
         ("nonfinal_zero_array_reloc.bpf.c", false),
