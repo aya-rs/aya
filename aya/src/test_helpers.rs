@@ -8,6 +8,7 @@ use std::{
     io::{self, BufRead as _, BufReader, Write as _},
     marker::PhantomData,
     net::Ipv4Addr,
+    num::NonZeroU32,
     os::{
         fd::{AsFd, BorrowedFd},
         unix::ffi::OsStrExt as _,
@@ -317,6 +318,11 @@ pub struct NetNsGuard {
 }
 
 impl NetNsGuard {
+    /// Linux assigns index 1 to the loopback device in each new network namespace.
+    // https://github.com/torvalds/linux/blob/adc218676/include/net/flow.h#L24
+    // https://github.com/torvalds/linux/blob/adc218676/drivers/net/loopback.c#L221
+    pub const LOOPBACK_IFINDEX: NonZeroU32 = NonZeroU32::MIN;
+
     /// The directory where network namespaces are persisted for user-space access.
     const PERSIST_DIR: &str = "/var/run/netns/";
 
@@ -446,14 +452,7 @@ impl NetNsGuard {
 
         // By default, the loopback in a new netns is down. Set it up.
         let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
-        let idx = NetworkInterface::from(c"lo")
-            .if_index()
-            .map_err(|source| AyaTestError::Io {
-                op: "lookup interface index",
-                path: PathBuf::from("lo"),
-                source,
-            })?;
-        netlink_set_link_up(&sock, idx as i32)?;
+        netlink_set_link_up(&sock, Self::LOOPBACK_IFINDEX)?;
 
         Ok((ns, sock))
     }
@@ -553,7 +552,7 @@ impl NetNsGuard {
         // Configure static neighbors so ARP does not enter AF_XDP.
         crate::sys::netlink_assign_veth(sock, if_index, local, peer, peer_mac)
             .map_err(NetlinkError::from)?;
-        netlink_set_link_up(sock, if_index as i32)?;
+        netlink_set_link_up(sock, if_index)?;
         Ok(())
     }
 }

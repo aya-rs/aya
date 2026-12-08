@@ -3,6 +3,7 @@
 use std::{
     convert::Infallible,
     hash::Hash,
+    num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd},
     path::Path,
 };
@@ -103,7 +104,7 @@ impl Xdp {
 
     /// Attaches the program to an interface specified by name or index.
     ///
-    /// Pass a name such as `c"eth0"`, an interface index, or a [`NetworkInterface`].
+    /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
     /// Names are resolved in the calling thread's network namespace at the time of
     /// this call. Indices are used without an interface lookup and must refer to an
@@ -160,7 +161,6 @@ impl Xdp {
         let link = if let Some(link_fd) = link_fd {
             XdpLinkInner::Fd(FdLink::new(link_fd))
         } else {
-            let if_index = if_index as i32;
             netlink_set_xdp_fd(if_index, Some(prog_fd), None, mode)
                 .map_err(XdpError::NetlinkError)?;
 
@@ -240,13 +240,13 @@ impl Xdp {
 
 #[derive(Debug)]
 pub(crate) struct NlLink {
-    if_index: i32,
+    if_index: NonZeroU32,
     prog_fd: RawFd,
     mode: XdpMode,
 }
 
 #[derive(Debug, Hash, Eq, PartialEq)]
-pub(crate) struct NlLinkId(i32, RawFd);
+pub(crate) struct NlLinkId(NonZeroU32, RawFd);
 
 impl Link for NlLink {
     type Id = NlLinkId;
