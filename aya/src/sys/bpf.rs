@@ -31,7 +31,7 @@ use libc::{
 use log::warn;
 
 use crate::{
-    Btf, FromBytes, IntoBytes, Pod, TestRunAttrs, VerifierLogLevel,
+    Btf, FromBytes, IntoBytes, TestRunAttrs, VerifierLogLevel,
     maps::{MapData, PerCpuValues},
     programs::{
         LsmAttachType, ProgramType, RawTracePointRunOptions, RawTracePointTestRunResult,
@@ -262,7 +262,7 @@ pub(crate) fn bpf_map_lookup_and_delete_elem<K: IntoBytes, V: FromBytes>(
     lookup(fd, key, flags, bpf_cmd::BPF_MAP_LOOKUP_AND_DELETE_ELEM)
 }
 
-pub(crate) fn bpf_map_lookup_elem_per_cpu<K: Pod, V: Pod>(
+pub(crate) fn bpf_map_lookup_elem_per_cpu<K: IntoBytes, V: FromBytes>(
     fd: BorrowedFd<'_>,
     key: &K,
     flags: u64,
@@ -298,7 +298,7 @@ pub(crate) fn bpf_map_lookup_elem_ptr<K: IntoBytes, V>(
     }
 }
 
-pub(crate) fn bpf_map_peek_elem<V: Pod>(
+pub(crate) fn bpf_map_peek_elem<V: IntoBytes>(
     fd: BorrowedFd<'_>,
     value: &V,
     flags: u64,
@@ -368,7 +368,7 @@ pub(crate) fn bpf_map_update_elem_ptr<K, V>(
     unit_sys_bpf(bpf_cmd::BPF_MAP_UPDATE_ELEM, &mut attr)
 }
 
-pub(crate) fn bpf_map_update_elem_per_cpu<K: Pod, V: Pod>(
+pub(crate) fn bpf_map_update_elem_per_cpu<K: IntoBytes, V: IntoBytes>(
     fd: BorrowedFd<'_>,
     key: &K,
     values: &PerCpuValues<V>,
@@ -388,7 +388,7 @@ pub(crate) fn bpf_map_delete_elem<K: IntoBytes>(fd: BorrowedFd<'_>, key: &K) -> 
     unit_sys_bpf(bpf_cmd::BPF_MAP_DELETE_ELEM, &mut attr)
 }
 
-pub(crate) fn bpf_map_get_next_key<K: Pod>(
+pub(crate) fn bpf_map_get_next_key<K: FromBytes + IntoBytes>(
     fd: BorrowedFd<'_>,
     key: Option<&K>,
 ) -> io::Result<Option<K>> {
