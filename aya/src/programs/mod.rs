@@ -78,6 +78,7 @@ use std::{
     convert::Infallible,
     ffi::{CStr, CString, NulError},
     io,
+    num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
     sync::Arc,
@@ -155,27 +156,25 @@ use crate::{
 pub enum NetworkInterface<'a> {
     /// The name of the interface, such as `c"eth0"`.
     Name(&'a CStr),
-    /// The interface index.
-    Index(u32),
+    /// A nonzero interface index.
+    // BPF_PROG_LOAD interprets zero as an unbound load and skips device lookup.
+    // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/syscall.c#L2771-L2805
+    Index(NonZeroU32),
 }
 
 impl NetworkInterface<'_> {
-    pub(crate) fn if_index(self) -> io::Result<u32> {
+    pub(crate) fn if_index(self) -> io::Result<NonZeroU32> {
         match self {
             Self::Name(name) => {
                 // SAFETY: name is a valid NUL-terminated string.
                 let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
-                if index == 0 {
-                    Err(io::Error::last_os_error())
-                } else {
-                    Ok(index)
-                }
+                NonZeroU32::new(index).ok_or_else(io::Error::last_os_error)
             }
             Self::Index(index) => Ok(index),
         }
     }
 
-    pub(crate) fn if_index_for_program(self) -> Result<u32, ProgramError> {
+    pub(crate) fn if_index_for_program(self) -> Result<NonZeroU32, ProgramError> {
         self.if_index().map_err(|io_error| {
             match (self, io_error.raw_os_error()) {
                 // if_nametoindex uses SIOCGIFINDEX, which returns ENODEV for a missing interface.
@@ -198,8 +197,8 @@ impl<'a, T: AsRef<CStr> + ?Sized> From<&'a T> for NetworkInterface<'a> {
     }
 }
 
-impl From<u32> for NetworkInterface<'_> {
-    fn from(index: u32) -> Self {
+impl From<NonZeroU32> for NetworkInterface<'_> {
+    fn from(index: NonZeroU32) -> Self {
         Self::Index(index)
     }
 }
@@ -1723,18 +1722,17 @@ pub fn loaded_links() -> impl Iterator<Item = Result<LinkInfo, LinkError>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{borrow::Cow, ffi::CStr, rc::Rc, sync::Arc};
+    use std::{borrow::Cow, ffi::CStr, num::NonZeroU32, rc::Rc, sync::Arc};
 
     use assert_matches::assert_matches;
     use rstest::rstest;
 
     use super::{NetworkInterface, ProgramError};
 
-    #[rstest]
-    #[case(0)]
-    #[case(u32::MAX)]
-    fn network_interface_index_is_not_validated(#[case] index: u32) {
-        assert_eq!(NetworkInterface::from(index).if_index().unwrap(), index);
+    #[test]
+    fn network_interface_index_does_not_require_lookup() {
+        let index = NetworkInterface::from(NonZeroU32::MAX).if_index().unwrap();
+        assert_eq!(index, NonZeroU32::MAX);
     }
 
     #[rstest]
@@ -1748,8 +1746,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "`if_nametoindex` is not supported by Miri")]
     fn network_interface_resolves_c_string_names(#[case] name: impl AsRef<CStr>) {
         let interface = NetworkInterface::from(&name);
-        let index = interface.if_index_for_program().unwrap();
-        assert_ne!(index, 0);
+        interface.if_index_for_program().unwrap();
     }
 
     #[rstest]
