@@ -8,12 +8,11 @@ use aya_ebpf::{
     maps::Array,
     programs::ProbeContext,
 };
-use integration_common::strncmp::TestResult;
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
 #[map]
-static RESULT: Array<TestResult> = Array::with_max_entries(1, 0);
+static RESULT: Array<i8> = Array::with_max_entries(1, 0);
 
 #[uprobe]
 fn test_bpf_strncmp(ctx: ProbeContext) -> Result<(), c_long> {
@@ -23,8 +22,8 @@ fn test_bpf_strncmp(ctx: ProbeContext) -> Result<(), c_long> {
 
     let ptr = RESULT.get_ptr_mut(0).ok_or(-1)?;
     let dst = unsafe { ptr.as_mut() };
-    let TestResult(dst_res) = dst.ok_or(-1)?;
-    *dst_res = bpf_strncmp(&b1, c"ff");
+    let dst_res = dst.ok_or(-1)?;
+    *dst_res = bpf_strncmp(&b1, c"ff") as i8;
 
     Ok(())
 }

@@ -25,7 +25,7 @@ aya-log = { path = "../../aya-log", version = "^0.4.0", default-features = false
 aya-obj = { path = "../../aya-obj", version = "^0.6.0" }
 epoll = { workspace = true }
 futures = { workspace = true, features = ["alloc"] }
-integration-common = { path = "../integration-common", features = ["user"] }
+integration-common = { path = "../integration-common" }
 libbpf-rs = { workspace = true, features = ["static", "vendored"] }
 libc = { workspace = true }
 log = { workspace = true }

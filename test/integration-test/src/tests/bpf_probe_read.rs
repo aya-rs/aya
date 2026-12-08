@@ -89,9 +89,9 @@ fn set_kernel_buffer_element(bpf: &mut Ebpf, bytes: &[u8]) {
 #[track_caller]
 fn result_bytes(bpf: &Ebpf) -> Vec<u8> {
     let m = Array::<_, TestResult>::try_from(bpf.map("RESULT").unwrap()).unwrap();
-    let TestResult { buf, len } = m.get(&0, 0).unwrap();
-    let len = len.unwrap();
-    let len = len.unwrap();
+    let TestResult { buf, result } = m.get(&0, 0).unwrap();
+    assert!(result > 0, "probe returned {result}");
+    let len = usize::try_from(result - 1).unwrap();
     // assert that the buffer is always null terminated
     assert_eq!(buf[len], 0);
     buf[..len].to_vec()
