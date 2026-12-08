@@ -147,7 +147,11 @@ pub(crate) fn try_redirect_map(
 pub(crate) unsafe fn lookup_inner<'a, M: private::MapDef>(
     inner_map: core::ptr::NonNull<M>,
     key: &M::Key,
-) -> Option<&'a M::Value> {
+) -> Option<&'a M::Value>
+where
+    M::Key: crate::IntoBytes,
+    M::Value: crate::FromBytes,
+{
     // SAFETY: Both pointers are returned by BPF helpers and are valid for
     // the duration of the program. We only produce a shared reference.
     unsafe { crate::lookup::<M::Key, M::Value>(inner_map.as_ptr().cast(), key).map(|p| p.as_ref()) }
@@ -158,7 +162,10 @@ pub(crate) unsafe fn lookup_inner<'a, M: private::MapDef>(
 pub(crate) fn lookup_inner_ptr_mut<M: private::MapDef>(
     inner_map: core::ptr::NonNull<M>,
     key: &M::Key,
-) -> Option<*mut M::Value> {
+) -> Option<*mut M::Value>
+where
+    M::Key: crate::IntoBytes,
+{
     crate::lookup::<M::Key, M::Value>(inner_map.as_ptr().cast(), key)
         .map(core::ptr::NonNull::as_ptr)
 }

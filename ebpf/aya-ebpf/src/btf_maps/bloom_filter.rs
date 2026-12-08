@@ -33,7 +33,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize>
     BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
 {
     #[inline(always)]
-    pub fn contains(&self, value: &T) -> Result<(), i32> {
+    pub fn contains(&self, value: &T) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         let value = ptr::from_ref(value);
         match unsafe { bpf_map_peek_elem(self.as_ptr(), value.cast_mut().cast()) } {
             0 => Ok(()),
@@ -42,7 +45,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize>
     }
 
     #[inline(always)]
-    pub fn insert(&self, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn insert(&self, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         let value = ptr::from_ref(value);
         match unsafe { bpf_map_push_elem(self.as_ptr(), value.cast(), flags) } {
             0 => Ok(()),

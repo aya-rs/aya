@@ -30,7 +30,9 @@ btf_map_def!(
     inner_map: V,
 );
 
-impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> HashOfMaps<K, V, MAX_ENTRIES, FLAGS> {
+impl<K: crate::IntoBytes, V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize>
+    HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
+{
     /// Retrieve the inner map associated with `key` from the map.
     ///
     /// # Safety
@@ -50,11 +52,7 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> HashOfMaps<K, V, MAX_EN
     unsafe fn lookup(&self, key: &K) -> Option<NonNull<V>> {
         lookup(self.as_ptr(), key)
     }
-}
 
-impl<K, V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize>
-    HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
-{
     /// Looks up a value directly in the inner map associated with `outer_key`.
     ///
     /// Performs both the outer and inner `bpf_map_lookup_elem` calls in a
@@ -65,7 +63,11 @@ impl<K, V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize
     ///
     /// See [`get`](Self::get).
     #[inline(always)]
-    pub unsafe fn get_value(&self, outer_key: &K, inner_key: &V::Key) -> Option<&V::Value> {
+    pub unsafe fn get_value(&self, outer_key: &K, inner_key: &V::Key) -> Option<&V::Value>
+    where
+        V::Key: crate::IntoBytes,
+        V::Value: crate::FromBytes,
+    {
         let inner: NonNull<V> = lookup(self.as_ptr(), outer_key)?;
         // SAFETY: The caller upholds the aliasing invariants (see `get`).
         unsafe { crate::btf_maps::lookup_inner(inner, inner_key) }
@@ -81,7 +83,10 @@ impl<K, V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize
         &self,
         outer_key: &K,
         inner_key: &V::Key,
-    ) -> Option<*mut V::Value> {
+    ) -> Option<*mut V::Value>
+    where
+        V::Key: crate::IntoBytes,
+    {
         let inner: NonNull<V> = lookup(self.as_ptr(), outer_key)?;
         crate::btf_maps::lookup_inner_ptr_mut(inner, inner_key)
     }
