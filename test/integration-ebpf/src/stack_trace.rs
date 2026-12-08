@@ -35,7 +35,7 @@ macro_rules! define_stack_trace_test {
             unsafe {
                 *slot = TestResult {
                     stack_id: id as u32,
-                    ran: true,
+                    ran: 1,
                 };
             }
             Ok(())

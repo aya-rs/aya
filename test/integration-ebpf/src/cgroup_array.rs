@@ -44,7 +44,7 @@ macro_rules! define_current_task_under_cgroup_test {
                 *ptr = TestResult {
                     under,
                     not_under,
-                    ran: true,
+                    ran: 1,
                 };
             }
             Ok(())
