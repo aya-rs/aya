@@ -19,7 +19,6 @@ use libc::{
 use thiserror::Error;
 
 use crate::{
-    Pod,
     programs::{TcHandle, XdpMode},
     util::tc_handler_make,
 };
@@ -39,13 +38,6 @@ const NLA_HDR_LEN: usize = size_of::<nlattr>();
 /// The kernel's `NLA_NUL_STRING` limit excludes the terminator.
 /// <https://github.com/torvalds/linux/blob/05f7e89ab/net/sched/cls_bpf.c#L28>
 const CLS_BPF_NAME_LEN: usize = 256 + 1;
-
-// These wire structures contain only integers, with all padding represented by
-// explicit fields in the kernel headers.
-unsafe impl Pod for nlmsghdr {}
-unsafe impl Pod for ifinfomsg {}
-unsafe impl Pod for tcmsg {}
-unsafe impl Pod for nlattr {}
 
 /// A private error type for internal use in this module.
 #[derive(Error, Debug)]

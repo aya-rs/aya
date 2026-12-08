@@ -16,6 +16,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+aya-types = { path = "../aya-types", version = "^0.1.0", default-features = false, features = ["libc"] }
 anyhow = { workspace = true, optional = true }
 assert_matches = { workspace = true }
 aya-obj = { path = "../aya-obj", version = "^0.6.0" }

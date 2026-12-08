@@ -1,0 +1,23 @@
+pub mod aya_types
+pub unsafe trait aya_types::FromBytes: core::marker::Copy + 'static
+impl<T: aya_types::Pod> aya_types::FromBytes for T
+pub unsafe trait aya_types::IntoBytes: core::marker::Copy + 'static
+impl<T: aya_types::Pod> aya_types::IntoBytes for T
+pub unsafe trait aya_types::Pod: core::marker::Copy + 'static
+impl aya_types::Pod for f32
+impl aya_types::Pod for f64
+impl aya_types::Pod for i128
+impl aya_types::Pod for i16
+impl aya_types::Pod for i32
+impl aya_types::Pod for i64
+impl aya_types::Pod for i8
+impl aya_types::Pod for isize
+impl aya_types::Pod for libc::new::linux_uapi::linux::netlink::nlattr
+impl aya_types::Pod for libc::new::linux_uapi::linux::netlink::nlmsghdr
+impl aya_types::Pod for u128
+impl aya_types::Pod for u16
+impl aya_types::Pod for u32
+impl aya_types::Pod for u64
+impl aya_types::Pod for u8
+impl aya_types::Pod for usize
+impl<T: aya_types::Pod, const N: usize> aya_types::Pod for [T; N]

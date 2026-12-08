@@ -18,8 +18,6 @@ use crate::{
     sys::{SyscallError, bpf_map_lookup_elem_per_cpu, bpf_map_update_elem_per_cpu},
 };
 
-unsafe impl Pod for bpf_cgroup_storage_key {}
-
 /// A key into a [`CgroupStorage`] or [`PerCpuCgroupStorage`] map.
 ///
 /// The kernel keys cgroup storage entries by the cgroup inode id and the attach
@@ -40,15 +38,18 @@ impl CgroupStorageKey {
         }
     }
 
-    const fn to_kernel(self) -> bpf_cgroup_storage_key {
+    fn to_kernel(self) -> [u8; size_of::<bpf_cgroup_storage_key>()] {
         let Self {
             cgroup_inode_id,
             attach_type,
         } = self;
-        bpf_cgroup_storage_key {
-            cgroup_inode_id,
-            attach_type,
-        }
+        // Keep the kernel ABI's trailing padding initialized on every target.
+        let mut key = [0; size_of::<bpf_cgroup_storage_key>()];
+        let (inode, rest) = key.split_at_mut(size_of::<u64>());
+        let (attach, _) = rest.split_at_mut(size_of::<u32>());
+        inode.copy_from_slice(&cgroup_inode_id.to_ne_bytes());
+        attach.copy_from_slice(&attach_type.to_ne_bytes());
+        key
     }
 }
 

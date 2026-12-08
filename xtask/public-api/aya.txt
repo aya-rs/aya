@@ -2,31 +2,34 @@ pub mod aya
 pub use aya::Btf
 pub use aya::BtfError
 pub use aya::Endianness
+pub use aya::FromBytes
+pub use aya::IntoBytes
 pub use aya::PinningType
+pub use aya::Pod
 pub use aya::bpf_map_def
 pub mod aya::maps
 pub mod aya::maps::array
-pub struct aya::maps::array::Array<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::array::Array<T, V>
+pub struct aya::maps::array::Array<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::get(&self, &u32, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::array::Array<T, V>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = core::result::Result<V, aya::maps::MapError>> + '_
 pub fn aya::maps::array::Array<T, V>::len(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::array::Array<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::array::Array<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::set(&mut self, u32, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::array::Array<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::array::Array<aya::maps::MapData, V>
 pub fn aya::maps::array::Array<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::array::Array<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::array::Array<&'a aya::maps::MapData, V>
 pub type aya::maps::array::Array<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::array::Array<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::array::Array<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::array::Array<&'a mut aya::maps::MapData, V>
 pub type aya::maps::array::Array<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::array::Array<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, V> for aya::maps::array::Array<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, V> for aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::get(&self, &u32) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::array::Array<T, V>::map(&self) -> &aya::maps::MapData
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::array::Array<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::array::Array<aya::maps::MapData, V>
 pub type aya::maps::array::Array<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::array::Array<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::array::Array<T, V>
@@ -64,27 +67,27 @@ impl<T> core::marker::Unpin for aya::maps::CgroupArray<T> where T: core::marker:
 impl<T> core::marker::UnsafeUnpin for aya::maps::CgroupArray<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::CgroupArray<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::CgroupArray<T> where T: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::array::PerCpuArray<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::PerCpuArray<T, V>
+pub struct aya::maps::array::PerCpuArray<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::get(&self, &u32, u64) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::PerCpuArray<T, V>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>> + '_
 pub fn aya::maps::PerCpuArray<T, V>::len(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::set(&mut self, u32, aya::maps::PerCpuValues<V>, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::PerCpuArray<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::PerCpuArray<aya::maps::MapData, V>
 pub fn aya::maps::PerCpuArray<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::PerCpuArray<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::PerCpuArray<&'a aya::maps::MapData, V>
 pub type aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>
 pub type aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::get(&self, &u32) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::PerCpuArray<T, V>::map(&self) -> &aya::maps::MapData
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::PerCpuArray<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::PerCpuArray<aya::maps::MapData, V>
 pub type aya::maps::PerCpuArray<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::PerCpuArray<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::PerCpuArray<T, V>
@@ -123,24 +126,24 @@ impl<T> core::marker::UnsafeUnpin for aya::maps::ProgramArray<T> where T: core::
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ProgramArray<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::ProgramArray<T> where T: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::bloom_filter
-pub struct aya::maps::bloom_filter::BloomFilter<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
+pub struct aya::maps::bloom_filter::BloomFilter<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::contains(&self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::insert(&mut self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
 pub fn aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>
 pub type aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>
 pub type aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::bloom_filter::BloomFilter<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
 pub type aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::bloom_filter::BloomFilter<T, V>
@@ -153,22 +156,22 @@ impl<T, V> core::marker::UnsafeUnpin for aya::maps::bloom_filter::BloomFilter<T,
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::bloom_filter::BloomFilter<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::bloom_filter::BloomFilter<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::cgroup_storage
-pub struct aya::maps::cgroup_storage::CgroupStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
+pub struct aya::maps::cgroup_storage::CgroupStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::get(&self, aya::maps::cgroup_storage::CgroupStorageKey, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::insert(&mut self, aya::maps::cgroup_storage::CgroupStorageKey, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::cgroup_storage::CgroupStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::cgroup_storage::CgroupStorage<T, V>
@@ -197,22 +200,22 @@ impl core::marker::Unpin for aya::maps::cgroup_storage::CgroupStorageKey
 impl core::marker::UnsafeUnpin for aya::maps::cgroup_storage::CgroupStorageKey
 impl core::panic::unwind_safe::RefUnwindSafe for aya::maps::cgroup_storage::CgroupStorageKey
 impl core::panic::unwind_safe::UnwindSafe for aya::maps::cgroup_storage::CgroupStorageKey
-pub struct aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+pub struct aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::get(&self, aya::maps::cgroup_storage::CgroupStorageKey, u64) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::insert(&mut self, aya::maps::cgroup_storage::CgroupStorageKey, aya::maps::PerCpuValues<V>, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
@@ -225,23 +228,23 @@ impl<T, V> core::marker::UnsafeUnpin for aya::maps::cgroup_storage::PerCpuCgroup
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::cgrp_storage
-pub struct aya::maps::cgrp_storage::CgrpStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
+pub struct aya::maps::cgrp_storage::CgrpStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::get(&self, &impl std::os::fd::raw::AsRawFd, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::insert(&mut self, &impl std::os::fd::raw::AsRawFd, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::remove(&mut self, &impl std::os::fd::raw::AsRawFd) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::cgrp_storage::CgrpStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>
 pub type aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::cgrp_storage::CgrpStorage<T, V>
@@ -255,31 +258,31 @@ impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::cgrp_storage::
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::cgrp_storage::CgrpStorage<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::hash_map
 pub struct aya::maps::hash_map::HashMap<T, K, V>
-impl<K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
 pub fn aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::get(&self, &K, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::iter(&self) -> aya::maps::MapIter<'_, K, V, Self>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::insert(&mut self, &K, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::HashMap<T, K, V>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::HashMap<T, K, V>
 pub type &'a aya::maps::hash_map::HashMap<T, K, V>::IntoIter = aya::maps::MapIter<'a, K, V, aya::maps::hash_map::HashMap<T, K, V>>
 pub type &'a aya::maps::hash_map::HashMap<T, K, V>::Item = core::result::Result<(K, V), aya::maps::MapError>
 pub fn &'a aya::maps::hash_map::HashMap<T, K, V>::into_iter(self) -> Self::IntoIter
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, V> for aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, V> for aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::get(&self, &K) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<T: core::fmt::Debug, K: core::fmt::Debug, V: core::fmt::Debug> core::fmt::Debug for aya::maps::hash_map::HashMap<T, K, V>
@@ -293,32 +296,32 @@ impl<T, K, V> core::marker::Unpin for aya::maps::hash_map::HashMap<T, K, V> wher
 impl<T, K, V> core::marker::UnsafeUnpin for aya::maps::hash_map::HashMap<T, K, V> where T: core::marker::UnsafeUnpin, core::marker::PhantomData<(K, V)>: core::marker::UnsafeUnpin
 impl<T, K, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::hash_map::HashMap<T, K, V> where T: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, K, V> core::panic::unwind_safe::UnwindSafe for aya::maps::hash_map::HashMap<T, K, V> where T: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::hash_map::PerCpuHashMap<T, K: aya::Pod, V: aya::Pod>
-impl<K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
+pub struct aya::maps::hash_map::PerCpuHashMap<T, K: aya_types::Pod, V: aya_types::Pod>
+impl<K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::get(&self, &K, u64) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::iter(&self) -> aya::maps::MapIter<'_, K, aya::maps::PerCpuValues<V>, Self>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::insert(&mut self, &K, aya::maps::PerCpuValues<V>, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub type &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>::IntoIter = aya::maps::MapIter<'a, K, aya::maps::PerCpuValues<V>, aya::maps::hash_map::PerCpuHashMap<T, K, V>>
 pub type &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>::Item = core::result::Result<(K, aya::maps::PerCpuValues<V>), aya::maps::MapError>
 pub fn &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>::into_iter(self) -> Self::IntoIter
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::get(&self, &K) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<T, K, V> core::marker::Forget for aya::maps::hash_map::PerCpuHashMap<T, K, V>
@@ -331,23 +334,23 @@ impl<T, K, V> core::marker::UnsafeUnpin for aya::maps::hash_map::PerCpuHashMap<T
 impl<T, K, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::hash_map::PerCpuHashMap<T, K, V> where T: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, K, V> core::panic::unwind_safe::UnwindSafe for aya::maps::hash_map::PerCpuHashMap<T, K, V> where T: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::inode_storage
-pub struct aya::maps::inode_storage::InodeStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::inode_storage::InodeStorage<T, V>
+pub struct aya::maps::inode_storage::InodeStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::get(&self, &impl std::os::fd::raw::AsRawFd, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::inode_storage::InodeStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::inode_storage::InodeStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::insert(&mut self, &impl std::os::fd::raw::AsRawFd, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::remove(&mut self, &impl std::os::fd::raw::AsRawFd) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::inode_storage::InodeStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>
 pub type aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::inode_storage::InodeStorage<T, V>
@@ -361,15 +364,15 @@ impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::inode_storage:
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::inode_storage::InodeStorage<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::lpm_trie
 #[repr(C, packed(1))] pub struct aya::maps::lpm_trie::Key<K>
-impl<K: aya::Pod> aya::maps::lpm_trie::Key<K>
+impl<K: aya_types::Pod> aya::maps::lpm_trie::Key<K>
 pub const fn aya::maps::lpm_trie::Key<K>::data(&self) -> K
 pub const fn aya::maps::lpm_trie::Key<K>::new(u32, K) -> Self
 pub const fn aya::maps::lpm_trie::Key<K>::prefix_len(&self) -> u32
-impl<K: aya::Pod> aya::Pod for aya::maps::lpm_trie::Key<K>
+impl<K: aya_types::Pod> aya_types::Pod for aya::maps::lpm_trie::Key<K>
 impl<K: core::clone::Clone + core::marker::Copy> core::clone::Clone for aya::maps::lpm_trie::Key<K>
 pub fn aya::maps::lpm_trie::Key<K>::clone(&self) -> Self
 impl<K: core::marker::Copy> core::marker::Copy for aya::maps::lpm_trie::Key<K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::get(&self, &aya::maps::lpm_trie::Key<K>) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<K> core::marker::Forget for aya::maps::lpm_trie::Key<K>
@@ -382,31 +385,31 @@ impl<K> core::marker::UnsafeUnpin for aya::maps::lpm_trie::Key<K> where K: core:
 impl<K> core::panic::unwind_safe::RefUnwindSafe for aya::maps::lpm_trie::Key<K> where K: core::panic::unwind_safe::RefUnwindSafe
 impl<K> core::panic::unwind_safe::UnwindSafe for aya::maps::lpm_trie::Key<K> where K: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::lpm_trie::LpmTrie<T, K, V>
-impl<K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::get(&self, &aya::maps::lpm_trie::Key<K>, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::iter(&self) -> aya::maps::MapIter<'_, aya::maps::lpm_trie::Key<K>, V, Self>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, aya::maps::lpm_trie::Key<K>>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::insert(&mut self, &aya::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::remove(&mut self, &aya::maps::lpm_trie::Key<K>) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>
 pub type aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub type &'a aya::maps::lpm_trie::LpmTrie<T, K, V>::IntoIter = aya::maps::MapIter<'a, aya::maps::lpm_trie::Key<K>, V, aya::maps::lpm_trie::LpmTrie<T, K, V>>
 pub type &'a aya::maps::lpm_trie::LpmTrie<T, K, V>::Item = core::result::Result<(aya::maps::lpm_trie::Key<K>, V), aya::maps::MapError>
 pub fn &'a aya::maps::lpm_trie::LpmTrie<T, K, V>::into_iter(self) -> Self::IntoIter
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
 pub type aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::get(&self, &aya::maps::lpm_trie::Key<K>) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<T: core::fmt::Debug, K: core::fmt::Debug, V: core::fmt::Debug> core::fmt::Debug for aya::maps::lpm_trie::LpmTrie<T, K, V>
@@ -454,23 +457,23 @@ impl<T, V> core::marker::UnsafeUnpin for aya::maps::ArrayOfMaps<T, V> where T: c
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ArrayOfMaps<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::ArrayOfMaps<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::of_maps::HashOfMaps<T, K, V>
-impl<K: aya::Pod, V> aya::maps::HashOfMaps<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V> aya::maps::HashOfMaps<aya::maps::MapData, K, V>
 pub fn aya::maps::HashOfMaps<aya::maps::MapData, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::maps::FromMapData> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya::maps::FromMapData> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::get(&self, &K, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::maps::InnerMap> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya::maps::InnerMap> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::insert(&mut self, &K, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::HashOfMaps<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::HashOfMaps<aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T: core::fmt::Debug, K, V> core::fmt::Debug for aya::maps::HashOfMaps<T, K, V>
@@ -573,23 +576,23 @@ impl core::marker::UnsafeUnpin for aya::maps::perf::PerfEventArrayBuffer where h
 impl core::panic::unwind_safe::RefUnwindSafe for aya::maps::perf::PerfEventArrayBuffer where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::maps::perf::PerfEventArrayBuffer where core::ptr::non_null::NonNull<core::ffi::c_void>: core::panic::unwind_safe::UnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::queue
-pub struct aya::maps::queue::Queue<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::queue::Queue<T, V>
+pub struct aya::maps::queue::Queue<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::queue::Queue<T, V>
 pub fn aya::maps::queue::Queue<T, V>::capacity(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::queue::Queue<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::queue::Queue<T, V>
 pub fn aya::maps::queue::Queue<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::queue::Queue<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::queue::Queue<T, V>
 pub fn aya::maps::queue::Queue<T, V>::pop(&mut self, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::queue::Queue<T, V>::push(&mut self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::queue::Queue<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::queue::Queue<aya::maps::MapData, V>
 pub fn aya::maps::queue::Queue<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::queue::Queue<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::queue::Queue<&'a aya::maps::MapData, V>
 pub type aya::maps::queue::Queue<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::queue::Queue<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>
 pub type aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::queue::Queue<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::queue::Queue<aya::maps::MapData, V>
 pub type aya::maps::queue::Queue<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::queue::Queue<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::queue::Queue<T, V>
@@ -647,23 +650,23 @@ impl<'a> core::marker::UnsafeUnpin for aya::maps::ring_buf::RingBufItem<'a> wher
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ring_buf::RingBufItem<'a>
 impl<'a> !core::panic::unwind_safe::UnwindSafe for aya::maps::ring_buf::RingBufItem<'a>
 pub mod aya::maps::sk_storage
-pub struct aya::maps::sk_storage::SkStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::sk_storage::SkStorage<T, V>
+pub struct aya::maps::sk_storage::SkStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::get(&self, &impl std::os::fd::raw::AsRawFd, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::sk_storage::SkStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::sk_storage::SkStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::insert(&mut self, &impl std::os::fd::raw::AsRawFd, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::remove(&mut self, &impl std::os::fd::raw::AsRawFd) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::sk_storage::SkStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>
 pub type aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::sk_storage::SkStorage<T, V>
@@ -703,30 +706,30 @@ impl<T> core::marker::UnsafeUnpin for aya::maps::ReusePortSockArray<T> where T: 
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ReusePortSockArray<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::ReusePortSockArray<T> where T: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::sock::SockHash<T, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> aya::maps::SockHash<T, K>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::fd(&self) -> &aya::maps::sock::SockMapFd
 pub fn aya::maps::SockHash<T, K>::get(&self, &K, u64) -> core::result::Result<std::os::fd::raw::RawFd, aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::iter(&self) -> aya::maps::MapIter<'_, K, std::os::fd::raw::RawFd, Self>
 pub fn aya::maps::SockHash<T, K>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::SockHash<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::SockHash<T, V>
 pub fn aya::maps::SockHash<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod> aya::maps::SockHash<T, K>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod> aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::insert<I: std::os::fd::raw::AsRawFd>(&mut self, &K, I, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::SockHash<T, K>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::SockHash<T, K>
 pub type &'a aya::maps::SockHash<T, K>::IntoIter = aya::maps::MapIter<'a, K, i32, aya::maps::SockHash<T, K>>
 pub type &'a aya::maps::SockHash<T, K>::Item = core::result::Result<(K, i32), aya::maps::MapError>
 pub fn &'a aya::maps::SockHash<T, K>::into_iter(self) -> Self::IntoIter
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::SockHash<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::SockHash<&'a aya::maps::MapData, V>
 pub type aya::maps::SockHash<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::SockHash<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::SockHash<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::SockHash<&'a mut aya::maps::MapData, V>
 pub type aya::maps::SockHash<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::SockHash<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> aya::maps::IterableMap<K, i32> for aya::maps::SockHash<T, K>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> aya::maps::IterableMap<K, i32> for aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::get(&self, &K) -> core::result::Result<std::os::fd::raw::RawFd, aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::map(&self) -> &aya::maps::MapData
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::SockHash<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::SockHash<aya::maps::MapData, V>
 pub type aya::maps::SockHash<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::SockHash<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, K> core::marker::Forget for aya::maps::SockHash<T, K>
@@ -780,23 +783,23 @@ impl core::marker::UnsafeUnpin for aya::maps::sock::SockMapFd where core::num::n
 impl core::panic::unwind_safe::RefUnwindSafe for aya::maps::sock::SockMapFd where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::maps::sock::SockMapFd where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe
 pub mod aya::maps::stack
-pub struct aya::maps::stack::Stack<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::stack::Stack<T, V>
+pub struct aya::maps::stack::Stack<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::stack::Stack<T, V>
 pub fn aya::maps::stack::Stack<T, V>::capacity(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::stack::Stack<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::stack::Stack<T, V>
 pub fn aya::maps::stack::Stack<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::stack::Stack<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::stack::Stack<T, V>
 pub fn aya::maps::stack::Stack<T, V>::pop(&mut self, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::stack::Stack<T, V>::push(&mut self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::stack::Stack<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::stack::Stack<aya::maps::MapData, V>
 pub fn aya::maps::stack::Stack<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::stack::Stack<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::stack::Stack<&'a aya::maps::MapData, V>
 pub type aya::maps::stack::Stack<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::stack::Stack<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>
 pub type aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::stack::Stack<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::stack::Stack<aya::maps::MapData, V>
 pub type aya::maps::stack::Stack<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::stack::Stack<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::stack::Stack<T, V>
@@ -1074,102 +1077,102 @@ pub type aya::maps::stack_trace::StackTraceMap<aya::maps::MapData>::Error = aya:
 pub fn aya::maps::stack_trace::StackTraceMap<aya::maps::MapData>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for aya::maps::Map
 pub fn aya::maps::Map::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>
-pub type aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>
-pub type aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>
-pub type aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>
-pub type aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>
-pub type aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>
-pub type aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::PerCpuArray<&'a aya::maps::MapData, V>
-pub type aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::SockHash<&'a aya::maps::MapData, V>
-pub type aya::maps::SockHash<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::SockHash<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::array::Array<&'a aya::maps::MapData, V>
-pub type aya::maps::array::Array<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::array::Array<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>
-pub type aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>
-pub type aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>
-pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>
-pub type aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>
-pub type aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::queue::Queue<&'a aya::maps::MapData, V>
-pub type aya::maps::queue::Queue<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::queue::Queue<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>
-pub type aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::stack::Stack<&'a aya::maps::MapData, V>
-pub type aya::maps::stack::Stack<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::stack::Stack<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>
-pub type aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::SockHash<&'a mut aya::maps::MapData, V>
-pub type aya::maps::SockHash<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::SockHash<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::array::Array<&'a mut aya::maps::MapData, V>
-pub type aya::maps::array::Array<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::array::Array<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>
-pub type aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>
-pub type aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>
-pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>
-pub type aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>
-pub type aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>
-pub type aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>
-pub type aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>
-pub type aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>
+pub type aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>
+pub type aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>
+pub type aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>
+pub type aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>
+pub type aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>
+pub type aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<'a, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::ArrayOfMaps<&'a aya::maps::MapData, V>
 pub type aya::maps::ArrayOfMaps<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::ArrayOfMaps<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<'a, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::ArrayOfMaps<&'a mut aya::maps::MapData, V>
 pub type aya::maps::ArrayOfMaps<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::ArrayOfMaps<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::PerCpuArray<&'a aya::maps::MapData, V>
+pub type aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::SockHash<&'a aya::maps::MapData, V>
+pub type aya::maps::SockHash<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::SockHash<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::array::Array<&'a aya::maps::MapData, V>
+pub type aya::maps::array::Array<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::array::Array<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>
+pub type aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>
+pub type aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>
+pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>
+pub type aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>
+pub type aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::queue::Queue<&'a aya::maps::MapData, V>
+pub type aya::maps::queue::Queue<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::queue::Queue<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>
+pub type aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::stack::Stack<&'a aya::maps::MapData, V>
+pub type aya::maps::stack::Stack<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::stack::Stack<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>
+pub type aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::SockHash<&'a mut aya::maps::MapData, V>
+pub type aya::maps::SockHash<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::SockHash<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::array::Array<&'a mut aya::maps::MapData, V>
+pub type aya::maps::array::Array<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::array::Array<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>
+pub type aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>
+pub type aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>
+pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>
+pub type aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>
+pub type aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>
+pub type aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>
+pub type aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>
+pub type aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<'a> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::CgroupArray<&'a aya::maps::MapData>
 pub type aya::maps::CgroupArray<&'a aya::maps::MapData>::Error = aya::maps::MapError
 pub fn aya::maps::CgroupArray<&'a aya::maps::MapData>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
@@ -1236,54 +1239,54 @@ pub fn aya::maps::ring_buf::RingBuf<&'a mut aya::maps::MapData>::try_from(&'a mu
 impl<'a> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack_trace::StackTraceMap<&'a mut aya::maps::MapData>
 pub type aya::maps::stack_trace::StackTraceMap<&'a mut aya::maps::MapData>::Error = aya::maps::MapError
 pub fn aya::maps::stack_trace::StackTraceMap<&'a mut aya::maps::MapData>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
-pub type aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
-pub type aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
-pub type aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::Error = aya::maps::MapError
-pub fn aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::HashOfMaps<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::HashOfMaps<aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::PerCpuArray<aya::maps::MapData, V>
-pub type aya::maps::PerCpuArray<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::PerCpuArray<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::SockHash<aya::maps::MapData, V>
-pub type aya::maps::SockHash<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::SockHash<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::array::Array<aya::maps::MapData, V>
-pub type aya::maps::array::Array<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::array::Array<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
-pub type aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>
-pub type aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>
-pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>
-pub type aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>
-pub type aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::queue::Queue<aya::maps::MapData, V>
-pub type aya::maps::queue::Queue<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::queue::Queue<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>
-pub type aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::stack::Stack<aya::maps::MapData, V>
-pub type aya::maps::stack::Stack<aya::maps::MapData, V>::Error = aya::maps::MapError
-pub fn aya::maps::stack::Stack<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
+pub type aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
+pub type aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
+pub type aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::Error = aya::maps::MapError
+pub fn aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::ArrayOfMaps<aya::maps::MapData, V>
 pub type aya::maps::ArrayOfMaps<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::ArrayOfMaps<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::PerCpuArray<aya::maps::MapData, V>
+pub type aya::maps::PerCpuArray<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::PerCpuArray<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::SockHash<aya::maps::MapData, V>
+pub type aya::maps::SockHash<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::SockHash<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::array::Array<aya::maps::MapData, V>
+pub type aya::maps::array::Array<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::array::Array<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
+pub type aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>
+pub type aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>
+pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>
+pub type aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>
+pub type aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::queue::Queue<aya::maps::MapData, V>
+pub type aya::maps::queue::Queue<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::queue::Queue<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>
+pub type aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::stack::Stack<aya::maps::MapData, V>
+pub type aya::maps::stack::Stack<aya::maps::MapData, V>::Error = aya::maps::MapError
+pub fn aya::maps::stack::Stack<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl core::marker::Forget for aya::maps::Map
 impl core::marker::Freeze for aya::maps::Map where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::num::niche_types::I32NotAllOnes: core::marker::Freeze
 impl core::marker::Move for aya::maps::Map
@@ -1418,27 +1421,27 @@ impl core::marker::Unpin for aya::maps::MapType
 impl core::marker::UnsafeUnpin for aya::maps::MapType
 impl core::panic::unwind_safe::RefUnwindSafe for aya::maps::MapType
 impl core::panic::unwind_safe::UnwindSafe for aya::maps::MapType
-pub struct aya::maps::Array<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::array::Array<T, V>
+pub struct aya::maps::Array<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::get(&self, &u32, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::array::Array<T, V>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = core::result::Result<V, aya::maps::MapError>> + '_
 pub fn aya::maps::array::Array<T, V>::len(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::array::Array<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::array::Array<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::set(&mut self, u32, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::array::Array<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::array::Array<aya::maps::MapData, V>
 pub fn aya::maps::array::Array<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::array::Array<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::array::Array<&'a aya::maps::MapData, V>
 pub type aya::maps::array::Array<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::array::Array<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::array::Array<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::array::Array<&'a mut aya::maps::MapData, V>
 pub type aya::maps::array::Array<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::array::Array<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, V> for aya::maps::array::Array<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, V> for aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::get(&self, &u32) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::array::Array<T, V>::map(&self) -> &aya::maps::MapData
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::array::Array<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::array::Array<aya::maps::MapData, V>
 pub type aya::maps::array::Array<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::array::Array<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::array::Array<T, V>
@@ -1482,24 +1485,24 @@ impl<T, V> core::marker::Unpin for aya::maps::ArrayOfMaps<T, V> where V: core::m
 impl<T, V> core::marker::UnsafeUnpin for aya::maps::ArrayOfMaps<T, V> where T: core::marker::UnsafeUnpin, core::marker::PhantomData<V>: core::marker::UnsafeUnpin
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ArrayOfMaps<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::ArrayOfMaps<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::BloomFilter<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
+pub struct aya::maps::BloomFilter<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::contains(&self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::insert(&mut self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
 pub fn aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>
 pub type aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::bloom_filter::BloomFilter<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>
 pub type aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::bloom_filter::BloomFilter<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::bloom_filter::BloomFilter<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::bloom_filter::BloomFilter<T, V>
 pub fn aya::maps::bloom_filter::BloomFilter<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>
 pub type aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::bloom_filter::BloomFilter<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::bloom_filter::BloomFilter<T, V>
@@ -1537,22 +1540,22 @@ impl<T> core::marker::Unpin for aya::maps::CgroupArray<T> where T: core::marker:
 impl<T> core::marker::UnsafeUnpin for aya::maps::CgroupArray<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::CgroupArray<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::CgroupArray<T> where T: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::CgroupStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
+pub struct aya::maps::CgroupStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::get(&self, aya::maps::cgroup_storage::CgroupStorageKey, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::insert(&mut self, aya::maps::cgroup_storage::CgroupStorageKey, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::CgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::CgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::cgroup_storage::CgroupStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::cgroup_storage::CgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::CgroupStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::CgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::cgroup_storage::CgroupStorage<T, V>
@@ -1581,23 +1584,23 @@ impl core::marker::Unpin for aya::maps::cgroup_storage::CgroupStorageKey
 impl core::marker::UnsafeUnpin for aya::maps::cgroup_storage::CgroupStorageKey
 impl core::panic::unwind_safe::RefUnwindSafe for aya::maps::cgroup_storage::CgroupStorageKey
 impl core::panic::unwind_safe::UnwindSafe for aya::maps::cgroup_storage::CgroupStorageKey
-pub struct aya::maps::CgrpStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
+pub struct aya::maps::CgrpStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::get(&self, &impl std::os::fd::raw::AsRawFd, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::insert(&mut self, &impl std::os::fd::raw::AsRawFd, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::remove(&mut self, &impl std::os::fd::raw::AsRawFd) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgrp_storage::CgrpStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgrp_storage::CgrpStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::cgrp_storage::CgrpStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::cgrp_storage::CgrpStorage<T, V>
 pub fn aya::maps::cgrp_storage::CgrpStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>
 pub type aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgrp_storage::CgrpStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::cgrp_storage::CgrpStorage<T, V>
@@ -1696,31 +1699,31 @@ impl<T> core::marker::UnsafeUnpin for aya::maps::DevMapHash<T> where T: core::ma
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::DevMapHash<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::DevMapHash<T> where T: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::HashMap<T, K, V>
-impl<K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
 pub fn aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::get(&self, &K, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::iter(&self) -> aya::maps::MapIter<'_, K, V, Self>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::insert(&mut self, &K, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::HashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::HashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::HashMap<T, K, V>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::HashMap<T, K, V>
 pub type &'a aya::maps::hash_map::HashMap<T, K, V>::IntoIter = aya::maps::MapIter<'a, K, V, aya::maps::hash_map::HashMap<T, K, V>>
 pub type &'a aya::maps::hash_map::HashMap<T, K, V>::Item = core::result::Result<(K, V), aya::maps::MapError>
 pub fn &'a aya::maps::hash_map::HashMap<T, K, V>::into_iter(self) -> Self::IntoIter
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::HashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, V> for aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, V> for aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::get(&self, &K) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<T: core::fmt::Debug, K: core::fmt::Debug, V: core::fmt::Debug> core::fmt::Debug for aya::maps::hash_map::HashMap<T, K, V>
@@ -1735,23 +1738,23 @@ impl<T, K, V> core::marker::UnsafeUnpin for aya::maps::hash_map::HashMap<T, K, V
 impl<T, K, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::hash_map::HashMap<T, K, V> where T: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, K, V> core::panic::unwind_safe::UnwindSafe for aya::maps::hash_map::HashMap<T, K, V> where T: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::HashOfMaps<T, K, V>
-impl<K: aya::Pod, V> aya::maps::HashOfMaps<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V> aya::maps::HashOfMaps<aya::maps::MapData, K, V>
 pub fn aya::maps::HashOfMaps<aya::maps::MapData, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::maps::FromMapData> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya::maps::FromMapData> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::get(&self, &K, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::maps::InnerMap> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya::maps::InnerMap> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::insert(&mut self, &K, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V> aya::maps::HashOfMaps<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V> aya::maps::HashOfMaps<T, K, V>
 pub fn aya::maps::HashOfMaps<T, K, V>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<K: aya::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::HashOfMaps<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya::maps::InnerMap> core::convert::TryFrom<aya::maps::Map> for aya::maps::HashOfMaps<aya::maps::MapData, K, V>
 pub type aya::maps::HashOfMaps<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::HashOfMaps<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T: core::fmt::Debug, K, V> core::fmt::Debug for aya::maps::HashOfMaps<T, K, V>
@@ -1765,23 +1768,23 @@ impl<T, K, V> core::marker::Unpin for aya::maps::HashOfMaps<T, K, V> where V: co
 impl<T, K, V> core::marker::UnsafeUnpin for aya::maps::HashOfMaps<T, K, V> where T: core::marker::UnsafeUnpin, core::marker::PhantomData<(K, V)>: core::marker::UnsafeUnpin
 impl<T, K, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::HashOfMaps<T, K, V> where T: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, K, V> core::panic::unwind_safe::UnwindSafe for aya::maps::HashOfMaps<T, K, V> where T: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::InodeStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::inode_storage::InodeStorage<T, V>
+pub struct aya::maps::InodeStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::get(&self, &impl std::os::fd::raw::AsRawFd, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::inode_storage::InodeStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::inode_storage::InodeStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::insert(&mut self, &impl std::os::fd::raw::AsRawFd, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::remove(&mut self, &impl std::os::fd::raw::AsRawFd) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::inode_storage::InodeStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::inode_storage::InodeStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::inode_storage::InodeStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::inode_storage::InodeStorage<T, V>
 pub fn aya::maps::inode_storage::InodeStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>
 pub type aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::inode_storage::InodeStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::inode_storage::InodeStorage<T, V>
@@ -1794,31 +1797,31 @@ impl<T, V> core::marker::UnsafeUnpin for aya::maps::inode_storage::InodeStorage<
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::inode_storage::InodeStorage<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::inode_storage::InodeStorage<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::LpmTrie<T, K, V>
-impl<K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::get(&self, &aya::maps::lpm_trie::Key<K>, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::iter(&self) -> aya::maps::MapIter<'_, aya::maps::lpm_trie::Key<K>, V, Self>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, aya::maps::lpm_trie::Key<K>>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::insert(&mut self, &aya::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::remove(&mut self, &aya::maps::lpm_trie::Key<K>) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>
 pub type aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::lpm_trie::LpmTrie<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::lpm_trie::LpmTrie<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub type &'a aya::maps::lpm_trie::LpmTrie<T, K, V>::IntoIter = aya::maps::MapIter<'a, aya::maps::lpm_trie::Key<K>, V, aya::maps::lpm_trie::LpmTrie<T, K, V>>
 pub type &'a aya::maps::lpm_trie::LpmTrie<T, K, V>::Item = core::result::Result<(aya::maps::lpm_trie::Key<K>, V), aya::maps::MapError>
 pub fn &'a aya::maps::lpm_trie::LpmTrie<T, K, V>::into_iter(self) -> Self::IntoIter
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>
 pub type aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::lpm_trie::LpmTrie<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::get(&self, &aya::maps::lpm_trie::Key<K>) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<T: core::fmt::Debug, K: core::fmt::Debug, V: core::fmt::Debug> core::fmt::Debug for aya::maps::lpm_trie::LpmTrie<T, K, V>
@@ -1890,8 +1893,8 @@ impl core::marker::Unpin for aya::maps::MapInfo
 impl core::marker::UnsafeUnpin for aya::maps::MapInfo
 impl core::panic::unwind_safe::RefUnwindSafe for aya::maps::MapInfo
 impl core::panic::unwind_safe::UnwindSafe for aya::maps::MapInfo
-pub struct aya::maps::MapIter<'coll, K: aya::Pod, V, I: aya::maps::IterableMap<K, V>>
-impl<K: aya::Pod, V, I: aya::maps::IterableMap<K, V>> core::iter::traits::iterator::Iterator for aya::maps::MapIter<'_, K, V, I>
+pub struct aya::maps::MapIter<'coll, K: aya_types::Pod, V, I: aya::maps::IterableMap<K, V>>
+impl<K: aya_types::Pod, V, I: aya::maps::IterableMap<K, V>> core::iter::traits::iterator::Iterator for aya::maps::MapIter<'_, K, V, I>
 pub type aya::maps::MapIter<'_, K, V, I>::Item = core::result::Result<(K, V), aya::maps::MapError>
 pub fn aya::maps::MapIter<'_, K, V, I>::next(&mut self) -> core::option::Option<Self::Item>
 impl<'coll, K, V, I> core::marker::Forget for aya::maps::MapIter<'coll, K, V, I>
@@ -1903,8 +1906,8 @@ impl<'coll, K, V, I> core::marker::Unpin for aya::maps::MapIter<'coll, K, V, I> 
 impl<'coll, K, V, I> core::marker::UnsafeUnpin for aya::maps::MapIter<'coll, K, V, I> where &'coll aya::maps::MapData: core::marker::UnsafeUnpin, K: core::marker::UnsafeUnpin, &'coll I: core::marker::UnsafeUnpin, core::marker::PhantomData<V>: core::marker::UnsafeUnpin
 impl<'coll, K, V, I> core::panic::unwind_safe::RefUnwindSafe for aya::maps::MapIter<'coll, K, V, I> where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe, I: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<'coll, K, V, I> core::panic::unwind_safe::UnwindSafe for aya::maps::MapIter<'coll, K, V, I> where &'coll aya::maps::MapData: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, &'coll I: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::MapKeys<'coll, K: aya::Pod>
-impl<K: aya::Pod> core::iter::traits::iterator::Iterator for aya::maps::MapKeys<'_, K>
+pub struct aya::maps::MapKeys<'coll, K: aya_types::Pod>
+impl<K: aya_types::Pod> core::iter::traits::iterator::Iterator for aya::maps::MapKeys<'_, K>
 pub type aya::maps::MapKeys<'_, K>::Item = core::result::Result<K, aya::maps::MapError>
 pub fn aya::maps::MapKeys<'_, K>::next(&mut self) -> core::option::Option<core::result::Result<K, aya::maps::MapError>>
 impl<'coll, K> core::marker::Forget for aya::maps::MapKeys<'coll, K>
@@ -1916,27 +1919,27 @@ impl<'coll, K> core::marker::Unpin for aya::maps::MapKeys<'coll, K> where K: cor
 impl<'coll, K> core::marker::UnsafeUnpin for aya::maps::MapKeys<'coll, K> where &'coll aya::maps::MapData: core::marker::UnsafeUnpin, K: core::marker::UnsafeUnpin
 impl<'coll, K> core::panic::unwind_safe::RefUnwindSafe for aya::maps::MapKeys<'coll, K> where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe
 impl<'coll, K> core::panic::unwind_safe::UnwindSafe for aya::maps::MapKeys<'coll, K> where &'coll aya::maps::MapData: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::PerCpuArray<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::PerCpuArray<T, V>
+pub struct aya::maps::PerCpuArray<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::get(&self, &u32, u64) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::PerCpuArray<T, V>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>> + '_
 pub fn aya::maps::PerCpuArray<T, V>::len(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::set(&mut self, u32, aya::maps::PerCpuValues<V>, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::PerCpuArray<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::PerCpuArray<aya::maps::MapData, V>
 pub fn aya::maps::PerCpuArray<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::PerCpuArray<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::PerCpuArray<&'a aya::maps::MapData, V>
 pub type aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::PerCpuArray<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>
 pub type aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::PerCpuArray<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::get(&self, &u32) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::PerCpuArray<T, V>::map(&self) -> &aya::maps::MapData
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::PerCpuArray<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::PerCpuArray<aya::maps::MapData, V>
 pub type aya::maps::PerCpuArray<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::PerCpuArray<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::PerCpuArray<T, V>
@@ -1948,22 +1951,22 @@ impl<T, V> core::marker::Unpin for aya::maps::PerCpuArray<T, V> where V: core::m
 impl<T, V> core::marker::UnsafeUnpin for aya::maps::PerCpuArray<T, V> where T: core::marker::UnsafeUnpin, core::marker::PhantomData<V>: core::marker::UnsafeUnpin
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::PerCpuArray<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::PerCpuArray<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::PerCpuCgroupStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+pub struct aya::maps::PerCpuCgroupStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::get(&self, aya::maps::cgroup_storage::CgroupStorageKey, u64) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::insert(&mut self, aya::maps::cgroup_storage::CgroupStorageKey, aya::maps::PerCpuValues<V>, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>
 pub type aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::cgroup_storage::PerCpuCgroupStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V>
@@ -1975,32 +1978,32 @@ impl<T, V> core::marker::Unpin for aya::maps::cgroup_storage::PerCpuCgroupStorag
 impl<T, V> core::marker::UnsafeUnpin for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V> where T: core::marker::UnsafeUnpin, core::marker::PhantomData<V>: core::marker::UnsafeUnpin
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::cgroup_storage::PerCpuCgroupStorage<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::PerCpuHashMap<T, K: aya::Pod, V: aya::Pod>
-impl<K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
+pub struct aya::maps::PerCpuHashMap<T, K: aya_types::Pod, V: aya_types::Pod>
+impl<K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::get(&self, &K, u64) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::iter(&self) -> aya::maps::MapIter<'_, K, aya::maps::PerCpuValues<V>, Self>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::insert(&mut self, &K, aya::maps::PerCpuValues<V>, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::PerCpuHashMap<&'a aya::maps::MapData, K, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, K: aya::Pod, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>
+impl<'a, K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::PerCpuHashMap<&'a mut aya::maps::MapData, K, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub type &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>::IntoIter = aya::maps::MapIter<'a, K, aya::maps::PerCpuValues<V>, aya::maps::hash_map::PerCpuHashMap<T, K, V>>
 pub type &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>::Item = core::result::Result<(K, aya::maps::PerCpuValues<V>), aya::maps::MapError>
 pub fn &'a aya::maps::hash_map::PerCpuHashMap<T, K, V>::into_iter(self) -> Self::IntoIter
-impl<K: aya::Pod, V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
+impl<K: aya_types::Pod, V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>
 pub type aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::Error = aya::maps::MapError
 pub fn aya::maps::hash_map::PerCpuHashMap<aya::maps::MapData, K, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::get(&self, &K) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::map(&self) -> &aya::maps::MapData
 impl<T, K, V> core::marker::Forget for aya::maps::hash_map::PerCpuHashMap<T, K, V>
@@ -2012,20 +2015,20 @@ impl<T, K, V> core::marker::Unpin for aya::maps::hash_map::PerCpuHashMap<T, K, V
 impl<T, K, V> core::marker::UnsafeUnpin for aya::maps::hash_map::PerCpuHashMap<T, K, V> where T: core::marker::UnsafeUnpin, core::marker::PhantomData<(K, V)>: core::marker::UnsafeUnpin
 impl<T, K, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::hash_map::PerCpuHashMap<T, K, V> where T: core::panic::unwind_safe::RefUnwindSafe, K: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, K, V> core::panic::unwind_safe::UnwindSafe for aya::maps::hash_map::PerCpuHashMap<T, K, V> where T: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::PerCpuValues<T: aya::Pod>
-impl<T: aya::Pod> core::convert::TryFrom<alloc::vec::Vec<T>> for aya::maps::PerCpuValues<T>
+pub struct aya::maps::PerCpuValues<T: aya_types::Pod>
+impl<T: aya_types::Pod> core::convert::TryFrom<alloc::vec::Vec<T>> for aya::maps::PerCpuValues<T>
 pub type aya::maps::PerCpuValues<T>::Error = core::io::error::Error
 pub fn aya::maps::PerCpuValues<T>::try_from(alloc::vec::Vec<T>) -> core::result::Result<Self, Self::Error>
-impl<T: aya::Pod> core::ops::deref::Deref for aya::maps::PerCpuValues<T>
+impl<T: aya_types::Pod> core::ops::deref::Deref for aya::maps::PerCpuValues<T>
 pub type aya::maps::PerCpuValues<T>::Target = alloc::boxed::Box<[T]>
 pub fn aya::maps::PerCpuValues<T>::deref(&self) -> &Self::Target
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::get(&self, &K) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::get(&self, &u32) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::PerCpuArray<T, V>::map(&self) -> &aya::maps::MapData
-impl<T: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::PerCpuValues<T>
+impl<T: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::PerCpuValues<T>
 pub fn aya::maps::PerCpuValues<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Forget for aya::maps::PerCpuValues<T>
 impl<T> core::marker::Freeze for aya::maps::PerCpuValues<T> where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[T]>: core::marker::Freeze
@@ -2086,23 +2089,23 @@ impl<T> core::marker::Unpin for aya::maps::ProgramArray<T> where T: core::marker
 impl<T> core::marker::UnsafeUnpin for aya::maps::ProgramArray<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ProgramArray<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::ProgramArray<T> where T: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::Queue<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::queue::Queue<T, V>
+pub struct aya::maps::Queue<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::queue::Queue<T, V>
 pub fn aya::maps::queue::Queue<T, V>::capacity(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::queue::Queue<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::queue::Queue<T, V>
 pub fn aya::maps::queue::Queue<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::queue::Queue<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::queue::Queue<T, V>
 pub fn aya::maps::queue::Queue<T, V>::pop(&mut self, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::queue::Queue<T, V>::push(&mut self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::queue::Queue<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::queue::Queue<aya::maps::MapData, V>
 pub fn aya::maps::queue::Queue<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::queue::Queue<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::queue::Queue<&'a aya::maps::MapData, V>
 pub type aya::maps::queue::Queue<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::queue::Queue<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>
 pub type aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::queue::Queue<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::queue::Queue<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::queue::Queue<aya::maps::MapData, V>
 pub type aya::maps::queue::Queue<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::queue::Queue<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::queue::Queue<T, V>
@@ -2167,23 +2170,23 @@ impl<T> core::marker::Unpin for aya::maps::ring_buf::RingBuf<T> where T: core::m
 impl<T> core::marker::UnsafeUnpin for aya::maps::ring_buf::RingBuf<T> where T: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::ring_buf::RingBuf<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::ring_buf::RingBuf<T> where T: core::panic::unwind_safe::UnwindSafe, core::ptr::non_null::NonNull<core::ffi::c_void>: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::SkStorage<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::sk_storage::SkStorage<T, V>
+pub struct aya::maps::SkStorage<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::get(&self, &impl std::os::fd::raw::AsRawFd, u64) -> core::result::Result<V, aya::maps::MapError>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::sk_storage::SkStorage<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::sk_storage::SkStorage<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::insert(&mut self, &impl std::os::fd::raw::AsRawFd, &V, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::remove(&mut self, &impl std::os::fd::raw::AsRawFd) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>
 pub type aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::sk_storage::SkStorage<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>
 pub type aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::sk_storage::SkStorage<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::fmt::Debug, V: core::fmt::Debug + aya::Pod> core::fmt::Debug for aya::maps::sk_storage::SkStorage<T, V>
+impl<T: core::fmt::Debug, V: core::fmt::Debug + aya_types::Pod> core::fmt::Debug for aya::maps::sk_storage::SkStorage<T, V>
 pub fn aya::maps::sk_storage::SkStorage<T, V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>
 pub type aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::sk_storage::SkStorage<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::sk_storage::SkStorage<T, V>
@@ -2196,30 +2199,30 @@ impl<T, V> core::marker::UnsafeUnpin for aya::maps::sk_storage::SkStorage<T, V> 
 impl<T, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::sk_storage::SkStorage<T, V> where T: core::panic::unwind_safe::RefUnwindSafe, V: core::panic::unwind_safe::RefUnwindSafe
 impl<T, V> core::panic::unwind_safe::UnwindSafe for aya::maps::sk_storage::SkStorage<T, V> where T: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::SockHash<T, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> aya::maps::SockHash<T, K>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::fd(&self) -> &aya::maps::sock::SockMapFd
 pub fn aya::maps::SockHash<T, K>::get(&self, &K, u64) -> core::result::Result<std::os::fd::raw::RawFd, aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::iter(&self) -> aya::maps::MapIter<'_, K, std::os::fd::raw::RawFd, Self>
 pub fn aya::maps::SockHash<T, K>::keys(&self) -> aya::maps::MapKeys<'_, K>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::SockHash<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::SockHash<T, V>
 pub fn aya::maps::SockHash<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya::Pod> aya::maps::SockHash<T, K>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, K: aya_types::Pod> aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::insert<I: std::os::fd::raw::AsRawFd>(&mut self, &K, I, u64) -> core::result::Result<(), aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::remove(&mut self, &K) -> core::result::Result<(), aya::maps::MapError>
-impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::SockHash<T, K>
+impl<'a, T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> core::iter::traits::collect::IntoIterator for &'a aya::maps::SockHash<T, K>
 pub type &'a aya::maps::SockHash<T, K>::IntoIter = aya::maps::MapIter<'a, K, i32, aya::maps::SockHash<T, K>>
 pub type &'a aya::maps::SockHash<T, K>::Item = core::result::Result<(K, i32), aya::maps::MapError>
 pub fn &'a aya::maps::SockHash<T, K>::into_iter(self) -> Self::IntoIter
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::SockHash<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::SockHash<&'a aya::maps::MapData, V>
 pub type aya::maps::SockHash<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::SockHash<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::SockHash<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::SockHash<&'a mut aya::maps::MapData, V>
 pub type aya::maps::SockHash<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::SockHash<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> aya::maps::IterableMap<K, i32> for aya::maps::SockHash<T, K>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> aya::maps::IterableMap<K, i32> for aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::get(&self, &K) -> core::result::Result<std::os::fd::raw::RawFd, aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::map(&self) -> &aya::maps::MapData
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::SockHash<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::SockHash<aya::maps::MapData, V>
 pub type aya::maps::SockHash<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::SockHash<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, K> core::marker::Forget for aya::maps::SockHash<T, K>
@@ -2258,23 +2261,23 @@ impl<T> core::marker::Unpin for aya::maps::SockMap<T> where T: core::marker::Unp
 impl<T> core::marker::UnsafeUnpin for aya::maps::SockMap<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::maps::SockMap<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya::maps::SockMap<T> where T: core::panic::unwind_safe::UnwindSafe
-pub struct aya::maps::Stack<T, V: aya::Pod>
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::stack::Stack<T, V>
+pub struct aya::maps::Stack<T, V: aya_types::Pod>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::stack::Stack<T, V>
 pub fn aya::maps::stack::Stack<T, V>::capacity(&self) -> u32
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::stack::Stack<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::stack::Stack<T, V>
 pub fn aya::maps::stack::Stack<T, V>::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<(), aya::pin::PinError>
-impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya::Pod> aya::maps::stack::Stack<T, V>
+impl<T: core::borrow::BorrowMut<aya::maps::MapData>, V: aya_types::Pod> aya::maps::stack::Stack<T, V>
 pub fn aya::maps::stack::Stack<T, V>::pop(&mut self, u64) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::stack::Stack<T, V>::push(&mut self, &V, u64) -> core::result::Result<(), aya::maps::MapError>
-impl<V: aya::Pod> aya::maps::stack::Stack<aya::maps::MapData, V>
+impl<V: aya_types::Pod> aya::maps::stack::Stack<aya::maps::MapData, V>
 pub fn aya::maps::stack::Stack<aya::maps::MapData, V>::create(u32, u32) -> core::result::Result<Self, aya::maps::MapError>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::stack::Stack<&'a aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a aya::maps::Map> for aya::maps::stack::Stack<&'a aya::maps::MapData, V>
 pub type aya::maps::stack::Stack<&'a aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::stack::Stack<&'a aya::maps::MapData, V>::try_from(&'a aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<'a, V: aya::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>
+impl<'a, V: aya_types::Pod> core::convert::TryFrom<&'a mut aya::maps::Map> for aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>
 pub type aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::stack::Stack<&'a mut aya::maps::MapData, V>::try_from(&'a mut aya::maps::Map) -> core::result::Result<Self, Self::Error>
-impl<V: aya::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::stack::Stack<aya::maps::MapData, V>
+impl<V: aya_types::Pod> core::convert::TryFrom<aya::maps::Map> for aya::maps::stack::Stack<aya::maps::MapData, V>
 pub type aya::maps::stack::Stack<aya::maps::MapData, V>::Error = aya::maps::MapError
 pub fn aya::maps::stack::Stack<aya::maps::MapData, V>::try_from(aya::maps::Map) -> core::result::Result<Self, Self::Error>
 impl<T, V> core::marker::Forget for aya::maps::stack::Stack<T, V>
@@ -2352,25 +2355,25 @@ pub trait aya::maps::FromMapData: aya::maps::sealed::FromMapData
 impl<T: aya::maps::sealed::FromMapData> aya::maps::FromMapData for T
 pub trait aya::maps::InnerMap: aya::maps::sealed::InnerMap
 impl<T: aya::maps::sealed::InnerMap> aya::maps::InnerMap for T
-pub trait aya::maps::IterableMap<K: aya::Pod, V>
+pub trait aya::maps::IterableMap<K: aya_types::Pod, V>
 pub fn aya::maps::IterableMap::get(&self, &K) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::IterableMap::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, V> for aya::maps::hash_map::HashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, V> for aya::maps::hash_map::HashMap<T, K, V>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::get(&self, &K) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::hash_map::HashMap<T, K, V>::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<K, aya::maps::PerCpuValues<V>> for aya::maps::hash_map::PerCpuHashMap<T, K, V>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::get(&self, &K) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::hash_map::PerCpuHashMap<T, K, V>::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod, V: aya::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod, V: aya_types::Pod> aya::maps::IterableMap<aya::maps::lpm_trie::Key<K>, V> for aya::maps::lpm_trie::LpmTrie<T, K, V>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::get(&self, &aya::maps::lpm_trie::Key<K>) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::lpm_trie::LpmTrie<T, K, V>::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya::Pod> aya::maps::IterableMap<K, i32> for aya::maps::SockHash<T, K>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, K: aya_types::Pod> aya::maps::IterableMap<K, i32> for aya::maps::SockHash<T, K>
 pub fn aya::maps::SockHash<T, K>::get(&self, &K) -> core::result::Result<std::os::fd::raw::RawFd, aya::maps::MapError>
 pub fn aya::maps::SockHash<T, K>::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, V> for aya::maps::array::Array<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, V> for aya::maps::array::Array<T, V>
 pub fn aya::maps::array::Array<T, V>::get(&self, &u32) -> core::result::Result<V, aya::maps::MapError>
 pub fn aya::maps::array::Array<T, V>::map(&self) -> &aya::maps::MapData
-impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
+impl<T: core::borrow::Borrow<aya::maps::MapData>, V: aya_types::Pod> aya::maps::IterableMap<u32, aya::maps::PerCpuValues<V>> for aya::maps::PerCpuArray<T, V>
 pub fn aya::maps::PerCpuArray<T, V>::get(&self, &u32) -> core::result::Result<aya::maps::PerCpuValues<V>, aya::maps::MapError>
 pub fn aya::maps::PerCpuArray<T, V>::map(&self) -> &aya::maps::MapData
 impl<T: core::borrow::Borrow<aya::maps::MapData>> aya::maps::IterableMap<u32, aya::maps::stack_trace::StackTrace> for aya::maps::stack_trace::StackTraceMap<T>
@@ -8759,9 +8762,9 @@ impl<'a> core::marker::UnsafeUnpin for aya::EbpfLoader<'a> where &'a aya_obj::bt
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::EbpfLoader<'a> where aya_obj::btf::btf::Btf: core::panic::unwind_safe::RefUnwindSafe, std::path::PathBuf: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya::EbpfLoader<'a> where &'a aya_obj::btf::btf::Btf: core::panic::unwind_safe::UnwindSafe, aya_obj::btf::btf::Btf: core::panic::unwind_safe::UnwindSafe, alloc::boxed::BoxRaw<(dyn core::ops::function::Fn(&(dyn core::ops::function::Fn(&[u8]) -> core::result::Result<aya_obj::btf::btf::Btf, aya_obj::btf::btf::BtfError> + 'static)) -> core::result::Result<aya_obj::btf::btf::Btf, aya::EbpfError> + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::UnwindSafe)>: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<&'a str, (&'a [u8], bool)>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<&'a str, u32>: core::panic::unwind_safe::UnwindSafe, std::collections::hash::map::HashMap<&'a str, alloc::borrow::Cow<'a, std::path::Path>>: core::panic::unwind_safe::UnwindSafe, core::ptr::non_null::NonNull<u8>: core::panic::unwind_safe::UnwindSafe, &'a str: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub struct aya::GlobalData<'a>
-impl<'a, T: aya::Pod> core::convert::From<&'a T> for aya::GlobalData<'a>
+impl<'a, T: aya_types::IntoBytes> core::convert::From<&'a T> for aya::GlobalData<'a>
 pub fn aya::GlobalData<'a>::from(&'a T) -> Self
-impl<'a, T: aya::Pod> core::convert::From<&'a [T]> for aya::GlobalData<'a>
+impl<'a, T: aya_types::IntoBytes> core::convert::From<&'a [T]> for aya::GlobalData<'a>
 pub fn aya::GlobalData<'a>::from(&'a [T]) -> Self
 impl<'a> core::marker::Forget for aya::GlobalData<'a>
 impl<'a> core::marker::Freeze for aya::GlobalData<'a> where &'a [u8]: core::marker::Freeze
@@ -8952,26 +8955,6 @@ impl core::marker::Unpin for aya::VerifierLogLevel where InternalBitFlags: core:
 impl core::marker::UnsafeUnpin for aya::VerifierLogLevel where InternalBitFlags: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::VerifierLogLevel where InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::VerifierLogLevel where InternalBitFlags: core::panic::unwind_safe::UnwindSafe
-pub unsafe trait aya::Pod: core::marker::Copy + 'static
-impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_cgroup_storage_key
-impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_cpumap_val
-impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::bpf_devmap_val
-impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::ifinfomsg
-impl aya::Pod for aya_obj::generated::linux_bindings_x86_64::tcmsg
-impl aya::Pod for i128
-impl aya::Pod for i16
-impl aya::Pod for i32
-impl aya::Pod for i64
-impl aya::Pod for i8
-impl aya::Pod for libc::new::linux_uapi::linux::netlink::nlattr
-impl aya::Pod for libc::new::linux_uapi::linux::netlink::nlmsghdr
-impl aya::Pod for u128
-impl aya::Pod for u16
-impl aya::Pod for u32
-impl aya::Pod for u64
-impl aya::Pod for u8
-impl<K: aya::Pod> aya::Pod for aya::maps::lpm_trie::Key<K>
-impl<T: aya::Pod, const N: usize> aya::Pod for [T; N]
 pub trait aya::TestRun
 pub type aya::TestRun::Opts<'a>
 pub type aya::TestRun::Result

@@ -10,7 +10,6 @@ use aya_obj::generated::bpf_devmap_val;
 
 use super::{XdpMapError, check_value_layout};
 use crate::{
-    Pod,
     maps::{IterableMap, MapData, MapError, check_bounds, hash_map},
     programs::ProgramFd,
 };
@@ -117,8 +116,6 @@ impl<T: Borrow<MapData>> IterableMap<u32, DevMapValue> for DevMap<T> {
         self.get(*key, 0)
     }
 }
-
-unsafe impl Pod for bpf_devmap_val {}
 
 #[derive(Clone, Copy, Debug)]
 #[expect(
