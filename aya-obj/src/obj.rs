@@ -1329,34 +1329,43 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
 // Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
 // bytes and are relocated based on their section index.
 fn parse_data_map_section(section: &Section<'_>) -> Map {
-    let (def, data) = match section.kind {
+    let Section {
+        index: SectionIndex(section_index),
+        kind,
+        address: _,
+        name: _,
+        data,
+        size,
+        relocations: _,
+    } = section;
+    let (def, data) = match kind {
         EbpfSectionKind::Data | EbpfSectionKind::Rodata => {
             let def = bpf_map_def {
                 map_type: BPF_MAP_TYPE_ARRAY as u32,
                 key_size: size_of::<u32>() as u32,
                 // We need to use section.size here since
                 // .bss will always have data.len() == 0
-                value_size: section.size as u32,
+                value_size: *size as u32,
                 max_entries: 1,
-                map_flags: if section.kind == EbpfSectionKind::Rodata {
+                map_flags: if *kind == EbpfSectionKind::Rodata {
                     BPF_F_RDONLY_PROG
                 } else {
                     0
                 },
                 ..Default::default()
             };
-            (def, section.data.to_vec())
+            (def, data.to_vec())
         }
         EbpfSectionKind::Bss => {
             let def = bpf_map_def {
                 map_type: BPF_MAP_TYPE_ARRAY as u32,
                 key_size: size_of::<u32>() as u32,
-                value_size: section.size as u32,
+                value_size: *size as u32,
                 max_entries: 1,
                 map_flags: 0,
                 ..Default::default()
             };
-            (def, vec![0; section.size as usize])
+            (def, vec![0; *size as usize])
         }
         #[expect(clippy::unreachable, reason = "unexpected section kind")]
         kind => {
@@ -1364,8 +1373,8 @@ fn parse_data_map_section(section: &Section<'_>) -> Map {
         }
     };
     Map::Legacy(LegacyMap {
-        section_index: section.index.0,
-        section_kind: section.kind,
+        section_index: *section_index,
+        section_kind: *kind,
         // Data maps don't require symbols to be relocated
         symbol_index: None,
         def,
