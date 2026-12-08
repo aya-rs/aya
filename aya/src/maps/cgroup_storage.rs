@@ -13,7 +13,7 @@ use std::{
 use aya_obj::generated::bpf_cgroup_storage_key;
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{MapData, MapError, PerCpuValues, check_kv_size, hash_map},
     sys::{SyscallError, bpf_map_lookup_elem_per_cpu, bpf_map_update_elem_per_cpu},
 };
@@ -70,12 +70,12 @@ impl CgroupStorageKey {
 )]
 #[doc(alias = "BPF_MAP_TYPE_CGROUP_STORAGE")]
 #[derive(Debug)]
-pub struct CgroupStorage<T, V: Pod> {
+pub struct CgroupStorage<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> CgroupStorage<T, V> {
+impl<T: Borrow<MapData>, V> CgroupStorage<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<bpf_cgroup_storage_key, V>(data)?;
@@ -87,12 +87,15 @@ impl<T: Borrow<MapData>, V: Pod> CgroupStorage<T, V> {
     }
 
     /// Returns the value stored for `key`.
-    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<V, MapError>
+    where
+        V: FromBytes,
+    {
         hash_map::get(self.inner.borrow(), &key.to_kernel(), flags)
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> CgroupStorage<T, V> {
+impl<T: BorrowMut<MapData>, V: IntoBytes> CgroupStorage<T, V> {
     /// Updates the value stored for `key`.
     ///
     /// Only existing entries can be updated; the kernel returns `ENOENT` for a
@@ -116,12 +119,12 @@ impl<T: BorrowMut<MapData>, V: Pod> CgroupStorage<T, V> {
 )]
 #[doc(alias = "BPF_MAP_TYPE_PERCPU_CGROUP_STORAGE")]
 #[derive(Debug)]
-pub struct PerCpuCgroupStorage<T, V: Pod> {
+pub struct PerCpuCgroupStorage<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
+impl<T: Borrow<MapData>, V> PerCpuCgroupStorage<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<bpf_cgroup_storage_key, V>(data)?;
@@ -133,7 +136,10 @@ impl<T: Borrow<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
     }
 
     /// Returns a slice of values - one for each CPU - stored for `key`.
-    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<PerCpuValues<V>, MapError> {
+    pub fn get(&self, key: CgroupStorageKey, flags: u64) -> Result<PerCpuValues<V>, MapError>
+    where
+        V: FromBytes,
+    {
         let fd = self.inner.borrow().fd().as_fd();
         let values =
             bpf_map_lookup_elem_per_cpu(fd, &key.to_kernel(), flags).map_err(|io_error| {
@@ -146,7 +152,7 @@ impl<T: Borrow<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
+impl<T: BorrowMut<MapData>, V: IntoBytes> PerCpuCgroupStorage<T, V> {
     /// Updates the per-CPU values stored for `key`.
     ///
     /// Only existing entries can be updated; the kernel returns `ENOENT` for a

@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{MapData, MapError, check_kv_size, hash_map},
 };
 
@@ -23,12 +23,12 @@ use crate::{
 /// The minimum kernel version required to use this feature is 6.2.
 #[doc(alias = "BPF_MAP_TYPE_CGRP_STORAGE")]
 #[derive(Debug)]
-pub struct CgrpStorage<T, V: Pod> {
+pub struct CgrpStorage<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> CgrpStorage<T, V> {
+impl<T: Borrow<MapData>, V> CgrpStorage<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<i32, V>(data)?;
@@ -40,14 +40,20 @@ impl<T: Borrow<MapData>, V: Pod> CgrpStorage<T, V> {
     }
 
     /// Returns the value associated with `cgroup`.
-    pub fn get(&self, cgroup: &impl AsRawFd, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, cgroup: &impl AsRawFd, flags: u64) -> Result<V, MapError>
+    where
+        V: FromBytes,
+    {
         hash_map::get(self.inner.borrow(), &cgroup.as_raw_fd(), flags)
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> CgrpStorage<T, V> {
+impl<T: BorrowMut<MapData>, V> CgrpStorage<T, V> {
     /// Creates or updates the value associated with `cgroup`.
-    pub fn insert(&mut self, cgroup: &impl AsRawFd, value: &V, flags: u64) -> Result<(), MapError> {
+    pub fn insert(&mut self, cgroup: &impl AsRawFd, value: &V, flags: u64) -> Result<(), MapError>
+    where
+        V: IntoBytes,
+    {
         hash_map::insert(self.inner.borrow_mut(), &cgroup.as_raw_fd(), value, flags)
     }
 

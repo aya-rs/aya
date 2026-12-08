@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{IterableMap, MapData, MapError, MapIter, MapKeys, check_kv_size, hash_map},
 };
 
@@ -68,7 +68,7 @@ pub struct Key<K> {
     data: K,
 }
 
-impl<K: Pod> Key<K> {
+impl<K> Key<K> {
     /// Creates a new key.
     ///
     /// `prefix_len` is the number of bits in the data to match against.
@@ -95,15 +95,21 @@ impl<K: Pod> Key<K> {
     }
 
     /// Returns the data stored in the Key.
-    pub const fn data(&self) -> K {
+    pub const fn data(&self) -> K
+    where
+        K: Copy,
+    {
         self.data
     }
 }
 
-// A Pod impl is required as Key struct is a key for a map.
-unsafe impl<K: Pod> Pod for Key<K> {}
+// SAFETY: Every bit pattern is valid for the prefix length and for K.
+unsafe impl<K: FromBytes> FromBytes for Key<K> {}
 
-impl<T: Borrow<MapData>, K: Pod, V: Pod> LpmTrie<T, K, V> {
+// SAFETY: The packed key has no padding between or after its initialized fields.
+unsafe impl<K: IntoBytes> IntoBytes for Key<K> {}
+
+impl<T: Borrow<MapData>, K, V> LpmTrie<T, K, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<Key<K>, V>(data)?;
@@ -115,24 +121,37 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> LpmTrie<T, K, V> {
     }
 
     /// Returns a copy of the value associated with the longest prefix matching key in the [`LpmTrie`].
-    pub fn get(&self, key: &Key<K>, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: &Key<K>, flags: u64) -> Result<V, MapError>
+    where
+        K: IntoBytes,
+        V: FromBytes,
+    {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
     /// An iterator visiting all key-value pairs. The
     /// iterator item type is `Result<(K, V), MapError>`.
-    pub fn iter(&self) -> MapIter<'_, Key<K>, V, Self> {
+    pub fn iter(&self) -> MapIter<'_, Key<K>, V, Self>
+    where
+        K: FromBytes + IntoBytes,
+        V: FromBytes,
+    {
         MapIter::new(self)
     }
 
     /// An iterator visiting all keys. The iterator element
     /// type is `Result<Key<K>, MapError>`.
-    pub fn keys(&self) -> MapKeys<'_, Key<K>> {
+    pub fn keys(&self) -> MapKeys<'_, Key<K>>
+    where
+        K: FromBytes + IntoBytes,
+    {
         MapKeys::new(self.inner.borrow())
     }
 }
 
-impl<'a, T: Borrow<MapData>, K: Pod, V: Pod> IntoIterator for &'a LpmTrie<T, K, V> {
+impl<'a, T: Borrow<MapData>, K: FromBytes + IntoBytes, V: FromBytes> IntoIterator
+    for &'a LpmTrie<T, K, V>
+{
     type Item = Result<(Key<K>, V), MapError>;
     type IntoIter = MapIter<'a, Key<K>, V, LpmTrie<T, K, V>>;
 
@@ -141,21 +160,28 @@ impl<'a, T: Borrow<MapData>, K: Pod, V: Pod> IntoIterator for &'a LpmTrie<T, K, 
     }
 }
 
-impl<T: BorrowMut<MapData>, K: Pod, V: Pod> LpmTrie<T, K, V> {
+impl<T: BorrowMut<MapData>, K, V> LpmTrie<T, K, V> {
     /// Inserts a key value pair into the map.
-    pub fn insert(&mut self, key: &Key<K>, value: &V, flags: u64) -> Result<(), MapError> {
+    pub fn insert(&mut self, key: &Key<K>, value: &V, flags: u64) -> Result<(), MapError>
+    where
+        K: IntoBytes,
+        V: IntoBytes,
+    {
         hash_map::insert(self.inner.borrow_mut(), key, value, flags)
     }
 
     /// Removes an element from the map.
     ///
     /// Both the prefix and data must match exactly - this method does not do a longest prefix match.
-    pub fn remove(&mut self, key: &Key<K>) -> Result<(), MapError> {
+    pub fn remove(&mut self, key: &Key<K>) -> Result<(), MapError>
+    where
+        K: IntoBytes,
+    {
         hash_map::remove(self.inner.borrow_mut(), key)
     }
 }
 
-impl<T: Borrow<MapData>, K: Pod, V: Pod> IterableMap<Key<K>, V> for LpmTrie<T, K, V> {
+impl<T: Borrow<MapData>, K: IntoBytes, V: FromBytes> IterableMap<Key<K>, V> for LpmTrie<T, K, V> {
     fn map(&self) -> &MapData {
         self.inner.borrow()
     }
