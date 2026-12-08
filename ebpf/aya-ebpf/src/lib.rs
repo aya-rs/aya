@@ -38,6 +38,7 @@ use core::{
 
 pub use aya_ebpf_cty as cty;
 pub use aya_ebpf_macros as macros;
+pub use aya_types::{FromBytes, IntoBytes, Pod};
 use cty::c_void;
 pub use helpers::TASK_COMM_LEN;
 use helpers::{
@@ -163,7 +164,12 @@ pub fn check_bounds_signed<T: Into<i64>>(value: T, lower: T, upper: T) -> bool {
 }
 
 #[inline]
-fn insert<K, V>(def: *mut c_void, key: &K, value: &V, flags: u64) -> Result<(), i32> {
+fn insert<K: IntoBytes, V: IntoBytes>(
+    def: *mut c_void,
+    key: &K,
+    value: &V,
+    flags: u64,
+) -> Result<(), i32> {
     let key = ptr::from_ref(key);
     let value = ptr::from_ref(value);
     match unsafe { bpf_map_update_elem(def, key.cast(), value.cast(), flags) } {
@@ -173,7 +179,7 @@ fn insert<K, V>(def: *mut c_void, key: &K, value: &V, flags: u64) -> Result<(), 
 }
 
 #[inline]
-fn remove<K>(def: *mut c_void, key: &K) -> Result<(), i32> {
+fn remove<K: IntoBytes>(def: *mut c_void, key: &K) -> Result<(), i32> {
     let key = ptr::from_ref(key);
     match unsafe { bpf_map_delete_elem(def, key.cast()) } {
         0 => Ok(()),
@@ -182,7 +188,7 @@ fn remove<K>(def: *mut c_void, key: &K) -> Result<(), i32> {
 }
 
 #[inline]
-fn lookup<K, V>(def: *mut c_void, key: &K) -> Option<NonNull<V>> {
+fn lookup<K: IntoBytes, V>(def: *mut c_void, key: &K) -> Option<NonNull<V>> {
     let key = ptr::from_ref(key);
     NonNull::new(unsafe { bpf_map_lookup_elem(def, key.cast()) }.cast())
 }
@@ -207,8 +213,8 @@ pub(crate) const ENOENT: i32 = 2;
 /// ```
 #[repr(transparent)]
 pub struct Global<T> {
-    // `MaybeUninit` is used to inhibit compiler analysis and optimizations that may
-    // cause unexpected behavior; in reality, this value is always be initialized with a valid `T`.
+    // The loader can replace the initial bytes before the program runs.
+    // Keep those bytes untyped until load checks that T allows any bit pattern.
     value: MaybeUninit<T>,
 }
 
@@ -228,14 +234,22 @@ impl<T: Default> Default for Global<T> {
     }
 }
 
-impl<T> Global<T>
-where
-    T: Copy,
-{
+impl<T: FromBytes> Global<T> {
     /// Load the contents of this global variable. Internally, uses a [volatile read](ptr::read_volatile) to avoid
     /// compiler optimizations reordering/removing loads (as would normally be done for a read-only static).
+    ///
+    /// A loader can supply bytes other than `0` and `1`, so a global cannot
+    /// be read as a Rust `bool`.
+    ///
+    /// ```compile_fail,E0599
+    /// use aya_ebpf::Global;
+    ///
+    /// let _ = Global::new(false).load();
+    /// ```
     #[inline]
     pub fn load(&self) -> T {
+        // SAFETY: Global::new stores a valid T. FromBytes allows every
+        // initialized bit pattern the loader could supply in its place.
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
     }
 }

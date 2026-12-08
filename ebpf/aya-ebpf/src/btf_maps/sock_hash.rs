@@ -59,7 +59,10 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     };
 
     /// Inserts the socket from `sk_ops` into the map under `key`.
-    pub fn update(&self, key: &mut K, sk_ops: &mut bpf_sock_ops, flags: u64) -> Result<(), i32> {
+    pub fn update(&self, key: &mut K, sk_ops: &mut bpf_sock_ops, flags: u64) -> Result<(), i32>
+    where
+        K: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         let ret = unsafe {
             bpf_sock_hash_update(
@@ -73,7 +76,10 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     }
 
     /// Redirects the message in `ctx` to the socket at `key`.
-    pub fn redirect_msg(&self, ctx: &SkMsgContext, key: &mut K, flags: u64) -> c_long {
+    pub fn redirect_msg(&self, ctx: &SkMsgContext, key: &mut K, flags: u64) -> c_long
+    where
+        K: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         unsafe {
             bpf_msg_redirect_hash(
@@ -86,7 +92,10 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     }
 
     /// Redirects the socket buffer in `ctx` to the socket at `key`.
-    pub fn redirect_skb(&self, ctx: &SkBuffContext, key: &mut K, flags: u64) -> c_long {
+    pub fn redirect_skb(&self, ctx: &SkBuffContext, key: &mut K, flags: u64) -> c_long
+    where
+        K: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         unsafe {
             bpf_sk_redirect_hash(
@@ -112,12 +121,10 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     /// propagates the [`bpf_sk_assign`] errno.
     ///
     /// [`bpf_sk_assign`]: https://docs.ebpf.io/linux/helper-function/bpf_sk_assign/
-    pub fn redirect_sk_lookup(
-        &self,
-        ctx: &SkLookupContext,
-        key: &K,
-        flags: u64,
-    ) -> Result<(), i32> {
+    pub fn redirect_sk_lookup(&self, ctx: &SkLookupContext, key: &K, flags: u64) -> Result<(), i32>
+    where
+        K: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         let sk = lookup(self.as_ptr(), key).ok_or(-ENOENT)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };

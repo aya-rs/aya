@@ -59,7 +59,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Queue<T, MAX_ENTRIES, FLAG
     /// `flags` is forwarded to `bpf_map_push_elem`; setting `BPF_EXIST`
     /// evicts the oldest element when the queue is full.
     #[inline(always)]
-    pub fn push(&self, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn push(&self, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         let ret = unsafe { bpf_map_push_elem(self.as_ptr(), ptr::from_ref(value).cast(), flags) };
         (ret == 0).then_some(()).ok_or(ret as i32)
@@ -76,7 +79,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Queue<T, MAX_ENTRIES, FLAG
     ///
     /// [`bpf_map_pop_elem`]: https://docs.ebpf.io/linux/helper-function/bpf_map_pop_elem/
     #[inline(always)]
-    pub fn pop(&self) -> Result<Option<T>, i32> {
+    pub fn pop(&self) -> Result<Option<T>, i32>
+    where
+        T: crate::FromBytes,
+    {
         let () = Self::CHECK;
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
@@ -99,7 +105,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Queue<T, MAX_ENTRIES, FLAG
     ///
     /// [`bpf_map_peek_elem`]: https://docs.ebpf.io/linux/helper-function/bpf_map_peek_elem/
     #[inline(always)]
-    pub fn peek(&self) -> Result<Option<T>, i32> {
+    pub fn peek(&self) -> Result<Option<T>, i32>
+    where
+        T: crate::FromBytes,
+    {
         let () = Self::CHECK;
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();

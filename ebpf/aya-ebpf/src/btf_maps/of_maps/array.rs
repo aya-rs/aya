@@ -30,7 +30,9 @@ btf_map_def!(
     inner_map: V,
 );
 
-impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> ArrayOfMaps<V, MAX_ENTRIES, FLAGS> {
+impl<V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize>
+    ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
+{
     /// Retrieves a reference to the inner map at the given index.
     ///
     /// Returns `None` if the index is out of bounds or if no map is stored
@@ -57,7 +59,11 @@ impl<V: crate::btf_maps::SafeInnerLookup, const MAX_ENTRIES: usize, const FLAGS:
     /// single method, producing fewer BPF instructions between the two
     /// helpers. This reduces verifier state explosion in tight loops.
     #[inline(always)]
-    pub fn get_value(&self, outer_index: u32, inner_key: &V::Key) -> Option<&V::Value> {
+    pub fn get_value(&self, outer_index: u32, inner_key: &V::Key) -> Option<&V::Value>
+    where
+        V::Key: crate::IntoBytes,
+        V::Value: crate::FromBytes,
+    {
         let inner: NonNull<V> = lookup(self.as_ptr(), &outer_index)?;
         // SAFETY: `V: SafeInnerLookup` guarantees the kernel returns a
         // reference that stays valid for the lifetime of the BPF program,
@@ -77,7 +83,10 @@ impl<V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize>
     /// is not enforced by Rust; it is the caller's responsibility to ensure
     /// dereferences are sound for the inner map type.
     #[inline(always)]
-    pub fn get_value_ptr_mut(&self, outer_index: u32, inner_key: &V::Key) -> Option<*mut V::Value> {
+    pub fn get_value_ptr_mut(&self, outer_index: u32, inner_key: &V::Key) -> Option<*mut V::Value>
+    where
+        V::Key: crate::IntoBytes,
+    {
         let inner: NonNull<V> = lookup(self.as_ptr(), &outer_index)?;
         crate::btf_maps::lookup_inner_ptr_mut(inner, inner_key)
     }

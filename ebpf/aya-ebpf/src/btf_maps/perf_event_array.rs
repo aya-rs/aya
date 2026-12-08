@@ -69,11 +69,17 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> PerfEventArray<MAX_ENTRIES, F
         read_value(self.as_ptr(), index)
     }
 
-    pub fn output<T, C: EbpfContext>(&self, ctx: &C, data: &T, flags: u32) {
+    pub fn output<T, C: EbpfContext>(&self, ctx: &C, data: &T, flags: u32)
+    where
+        T: crate::IntoBytes,
+    {
         self.output_at_index(ctx, BPF_F_CURRENT_CPU as u32, data, flags);
     }
 
-    pub fn output_at_index<T, C: EbpfContext>(&self, ctx: &C, index: u32, data: &T, flags: u32) {
+    pub fn output_at_index<T, C: EbpfContext>(&self, ctx: &C, index: u32, data: &T, flags: u32)
+    where
+        T: crate::IntoBytes,
+    {
         let flags = (u64::from(flags) << 32) | u64::from(index);
         unsafe {
             bpf_perf_event_output(
