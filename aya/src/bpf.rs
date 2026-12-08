@@ -522,10 +522,8 @@ impl<'a> EbpfLoader<'a> {
                         }
                     }
 
-                    if obj.has_btf_relocations() {
-                        return Err(EbpfError::BtfError(err));
-                    }
-
+                    // CO-RE relocations are applied below against the target
+                    // BTF, so they do not need the object BTF in the kernel.
                     warn!("object BTF couldn't be loaded in the kernel: {err}");
 
                     None
