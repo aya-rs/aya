@@ -56,7 +56,8 @@ macro_rules! define_array_test {
         #[uprobe]
         fn $get_prog(ctx: ProbeContext) -> Result<(), c_long> {
             let index = ctx.arg(0).ok_or(-1)?;
-            let value = $array_map.get(index).ok_or(-1)?;
+            // SAFETY: The test issues the u32 reads and writes in separate synchronous probes.
+            let value = unsafe { $array_map.get(index) }.ok_or(-1)?;
             $result_set_fn(GET_INDEX, *value)?;
             Ok(())
         }

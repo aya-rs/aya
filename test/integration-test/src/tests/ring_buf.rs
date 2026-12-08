@@ -264,18 +264,23 @@ fn ring_buf_mismatch_large() {
 #[case(RING_BUF_ALIGNED, "ring_buf_output_aligned")]
 #[case(RING_BUF_LEGACY, "ring_buf_output_aligned_legacy")]
 fn ring_buf_output_alignment(#[case] map: &'static str, #[case] prog: &'static str) {
+    let value = AlignedEvent([1, 2, 3, 4]);
     let RingBufTest {
         mut ring_buf,
-        mut bpf,
+        bpf: _bpf,
         regs: _,
-    } = RingBufTest::new(RingBufVariant {
-        map,
-        regs: "REGISTERS",
-        prog,
-    });
-    let value = AlignedEvent([1, 2, 3, 4]);
-    let mut source = Array::try_from(bpf.map_mut("ALIGNED_SOURCE").unwrap()).unwrap();
-    source.set(0, &value, 0).unwrap();
+    } = RingBufTest::new_with_mutators(
+        RingBufVariant {
+            map,
+            regs: "REGISTERS",
+            prog,
+        },
+        |_loader| {},
+        |bpf| {
+            let mut source = Array::try_from(bpf.map_mut("ALIGNED_SOURCE").unwrap()).unwrap();
+            source.set(0, &value, 0).unwrap();
+        },
+    );
 
     ring_buf_trigger_ebpf_program(0);
     {

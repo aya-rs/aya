@@ -79,8 +79,13 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> PerCpuArray<T, MAX_ENTRIES
 
     /// Returns a reference to the current CPU's slot at `index`, or `None`
     /// if `index` is out of bounds.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `T` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T>
+    pub unsafe fn get(&self, index: u32) -> Option<&T>
     where
         T: crate::FromBytes,
     {

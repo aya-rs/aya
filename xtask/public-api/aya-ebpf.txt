@@ -11,7 +11,7 @@ pub mod aya_ebpf::btf_maps
 pub mod aya_ebpf::btf_maps::array
 #[repr(C)] pub struct aya_ebpf::btf_maps::array::Array<T, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32> where T: aya_types::IntoBytes
@@ -316,7 +316,7 @@ impl<K> core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::lpm_trie::Ke
 impl<K> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::lpm_trie::Key<K> where K: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
 pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32> where K: aya_types::IntoBytes, V: aya_types::IntoBytes
 pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32> where K: aya_types::IntoBytes
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
@@ -341,11 +341,10 @@ pub const fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::new() -> Se
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<V: aya_ebpf::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&V>
-impl<V: aya_ebpf::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
+pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*mut V>
 pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_value_ptr_mut(&self, u32, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<*mut <V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes
 impl<V: aya_ebpf::btf_maps::SafeInnerLookup, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_value(&self, u32, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<&<V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes, <V as aya_ebpf::btf_maps::private::MapDef>::Value: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_value(&self, u32, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<&<V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes, <V as aya_ebpf::btf_maps::private::MapDef>::Value: aya_types::FromBytes
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
@@ -363,9 +362,9 @@ pub const fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::new() -> 
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<K: aya_types::IntoBytes, V: aya_ebpf::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
-pub unsafe fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
+pub fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*mut V>
 pub unsafe fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_value(&self, &K, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<&<V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes, <V as aya_ebpf::btf_maps::private::MapDef>::Value: aya_types::FromBytes
-pub unsafe fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_value_ptr_mut(&self, &K, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<*mut <V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes
+pub fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_value_ptr_mut(&self, &K, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<*mut <V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
@@ -380,7 +379,7 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_saf
 pub mod aya_ebpf::btf_maps::per_cpu_array
 #[repr(C)] pub struct aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32> where T: aya_types::IntoBytes
@@ -648,7 +647,7 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::Ref
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::xsk_map::XskMap<MAX_ENTRIES, FLAGS> where *const [i32; 17]: core::panic::unwind_safe::UnwindSafe, *const u32: core::panic::unwind_safe::UnwindSafe, *const [i32; MAX_ENTRIES]: core::panic::unwind_safe::UnwindSafe, *const [i32; FLAGS]: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::Array<T, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32> where T: aya_types::IntoBytes
@@ -673,11 +672,10 @@ pub const fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::new() -> Se
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<V: aya_ebpf::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&V>
-impl<V: aya_ebpf::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
+pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*mut V>
 pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_value_ptr_mut(&self, u32, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<*mut <V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes
 impl<V: aya_ebpf::btf_maps::SafeInnerLookup, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_value(&self, u32, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<&<V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes, <V as aya_ebpf::btf_maps::private::MapDef>::Value: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::get_value(&self, u32, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<&<V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes, <V as aya_ebpf::btf_maps::private::MapDef>::Value: aya_types::FromBytes
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
@@ -850,9 +848,9 @@ pub const fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::new() -> 
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<K: aya_types::IntoBytes, V: aya_ebpf::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
-pub unsafe fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
+pub fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*mut V>
 pub unsafe fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_value(&self, &K, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<&<V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes, <V as aya_ebpf::btf_maps::private::MapDef>::Value: aya_types::FromBytes
-pub unsafe fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_value_ptr_mut(&self, &K, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<*mut <V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes
+pub fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::get_value_ptr_mut(&self, &K, &<V as aya_ebpf::btf_maps::private::MapDef>::Key) -> core::option::Option<*mut <V as aya_ebpf::btf_maps::private::MapDef>::Value> where <V as aya_ebpf::btf_maps::private::MapDef>::Key: aya_types::IntoBytes
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS>
@@ -886,7 +884,7 @@ impl<T> core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::btf_maps::inode_st
 impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::inode_storage::InodeStorage<T> where *const [i32; 28]: core::panic::unwind_safe::UnwindSafe, *const i32: core::panic::unwind_safe::UnwindSafe, *const T: core::panic::unwind_safe::UnwindSafe, *const [i32; 0]: core::panic::unwind_safe::UnwindSafe, *const [i32; 1]: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::LpmTrie<K, V, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
 pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32> where K: aya_types::IntoBytes, V: aya_types::IntoBytes
 pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32> where K: aya_types::IntoBytes
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
@@ -950,7 +948,7 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_saf
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS> where *const [i32; 10]: core::panic::unwind_safe::UnwindSafe, *const K: core::panic::unwind_safe::UnwindSafe, *const V: core::panic::unwind_safe::UnwindSafe, *const [i32; MAX_ENTRIES]: core::panic::unwind_safe::UnwindSafe, *const [i32; FLAGS]: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::PerCpuArray<T, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32> where T: aya_types::IntoBytes
@@ -1255,7 +1253,7 @@ pub mod aya_ebpf::maps
 pub mod aya_ebpf::maps::array
 #[repr(transparent)] pub struct aya_ebpf::maps::array::Array<T>
 impl<T> aya_ebpf::maps::array::Array<T>
-pub fn aya_ebpf::maps::array::Array<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::maps::array::Array<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::array::Array<T>::pinned(u32, u32) -> Self
@@ -1425,7 +1423,7 @@ impl<K> core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::lpm_trie::Ke
 impl<K> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::lpm_trie::Key<K> where K: core::panic::unwind_safe::UnwindSafe
 #[repr(transparent)] pub struct aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
 impl<K, V> aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
-pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
+pub unsafe fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
 pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32> where K: aya_types::IntoBytes, V: aya_types::IntoBytes
 pub const fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32> where K: aya_types::IntoBytes
@@ -1442,7 +1440,7 @@ impl<K, V> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::lpm_trie::Lp
 pub mod aya_ebpf::maps::per_cpu_array
 #[repr(transparent)] pub struct aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
 impl<T> aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
-pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::pinned(u32, u32) -> Self
@@ -1759,7 +1757,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::XskMap
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::XskMap
 #[repr(transparent)] pub struct aya_ebpf::maps::Array<T>
 impl<T> aya_ebpf::maps::array::Array<T>
-pub fn aya_ebpf::maps::array::Array<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::maps::array::Array<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::array::Array<T>::pinned(u32, u32) -> Self
@@ -1885,7 +1883,7 @@ impl<K, V> !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::hash_map
 impl<K, V> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::hash_map::HashMap<K, V> where K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 #[repr(transparent)] pub struct aya_ebpf::maps::LpmTrie<K, V>
 impl<K, V> aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
-pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
+pub unsafe fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V> where K: aya_types::IntoBytes, V: aya_types::FromBytes
 pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32> where K: aya_types::IntoBytes, V: aya_types::IntoBytes
 pub const fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32> where K: aya_types::IntoBytes
@@ -1937,7 +1935,7 @@ impl<K, V> !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::hash_map
 impl<K, V> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V> where K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 #[repr(transparent)] pub struct aya_ebpf::maps::PerCpuArray<T>
 impl<T> aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
-pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
+pub unsafe fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get(&self, u32) -> core::option::Option<&T> where T: aya_types::FromBytes
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::pinned(u32, u32) -> Self

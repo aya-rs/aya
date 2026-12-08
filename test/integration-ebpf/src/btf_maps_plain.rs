@@ -26,7 +26,8 @@ static BTF_RING_BUF: RingBuf<u32, 4096> = RingBuf::new();
 
 #[uprobe]
 fn btf_maps_plain(_ctx: ProbeContext) -> u32 {
-    if let Some(value) = BTF_ARRAY.get(0) {
+    // SAFETY: The fixture owns this array of u32s and has no writer while the probe runs.
+    if let Some(value) = unsafe { BTF_ARRAY.get(0) } {
         let [_, row] = value;
         let [_, _, value] = row;
         *value

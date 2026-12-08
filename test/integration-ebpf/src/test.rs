@@ -59,7 +59,8 @@ static LSM_TARGET_TGID: Array<u32> = Array::with_max_entries(1, 0);
 
 #[lsm(hook = "socket_bind")]
 fn test_lsm(ctx: LsmContext) -> i32 {
-    if LSM_TARGET_TGID.get(0) != Some(&ctx.tgid()) {
+    // SAFETY: The harness sets this u32 before attaching and never updates it afterward.
+    if unsafe { LSM_TARGET_TGID.get(0) } != Some(&ctx.tgid()) {
         // Preserve the preceding LSM program's result for other processes.
         return ctx.arg(3);
     }
