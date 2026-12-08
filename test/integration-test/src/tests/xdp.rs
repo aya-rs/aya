@@ -1,5 +1,4 @@
 use std::{
-    ffi::CStr,
     io,
     net::{SocketAddr, UdpSocket},
     num::NonZeroU32,
@@ -13,7 +12,7 @@ use aya::{
     maps::{
         Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, XskMap, xdp::XdpMapError,
     },
-    programs::{Xdp, XdpMode},
+    programs::{NetworkInterface, Xdp, XdpMode},
     sys::is_devmap_prog_id_supported,
     test_helpers::{NetNsGuard, with_netlink_xdp},
     util::KernelVersion,
@@ -30,12 +29,6 @@ use xdpilone::{BufIdx, IfInfo, Socket, SocketConfig, Umem, UmemConfig};
 
 use super::veth::VethPair;
 
-fn ifinfo(name: &CStr) -> IfInfo {
-    let mut iface = IfInfo::invalid();
-    iface.from_name(name).unwrap();
-    iface
-}
-
 #[test_log::test]
 fn netlink_attach_to_link_replaces_program() {
     if KernelVersion::current().unwrap() < KernelVersion::new(5, 7, 0) {
@@ -43,12 +36,17 @@ fn netlink_attach_to_link_replaces_program() {
         return;
     }
     let _netns = NetNsGuard::new().unwrap();
-    let if_index = ifinfo(c"lo").ifindex();
+    let if_index = NetworkInterface::Name(c"lo").if_index().unwrap();
     let attached_program = || {
         let mut id = 0;
         // SAFETY: The output pointer is writable. Query the generic attachment on this interface.
-        let result =
-            unsafe { bpf_xdp_query_id(if_index as i32, XDP_FLAGS_SKB_MODE as i32, &raw mut id) };
+        let result = unsafe {
+            bpf_xdp_query_id(
+                if_index.get() as i32,
+                XDP_FLAGS_SKB_MODE as i32,
+                &raw mut id,
+            )
+        };
         assert_eq!(result, 0);
         id
     };
@@ -139,7 +137,8 @@ async fn run_af_xdp(socks_name: &str, prog_name: &str) {
         unsafe { Umem::new(UmemConfig::default(), mem).unwrap() }
     };
 
-    let iface = ifinfo(VethPair::IFACE);
+    let mut iface = IfInfo::invalid();
+    iface.from_name(VethPair::IFACE).unwrap();
     let sock = match Socket::with_shared(&iface, &umem) {
         Ok(sock) => sock,
         Err(err) => {
@@ -378,7 +377,7 @@ fn devmap_set(
     let mut devs: DevMap<_> = bpf.take_map(devs_name).unwrap().try_into().unwrap();
     let mut devs_hash: DevMapHash<_> = bpf.take_map(devs_hash_name).unwrap().try_into().unwrap();
 
-    let if_index = ifinfo(c"lo").ifindex();
+    let if_index = NetworkInterface::Name(c"lo").if_index().unwrap().get();
     devs.set(0, if_index, None, 0).unwrap();
     devs_hash.insert(10, if_index, None, 0).unwrap();
 
@@ -426,11 +425,7 @@ fn devmap_4byte() {
     let mut devs_hash: DevMapHash<_> = bpf.take_map("DEVS_HASH_4B").unwrap().try_into().unwrap();
     assert_eq!(devs_hash.map().info().unwrap().value_size(), 4);
 
-    let lo = {
-        let idx = unsafe { libc::if_nametoindex(c"lo".as_ptr()) };
-        assert!(idx != 0, "interface `lo` not found");
-        idx
-    };
+    let lo = NetworkInterface::Name(c"lo").if_index().unwrap().get();
 
     // Round-trip interface index with no chained program.
     devs.set(0, lo, None, 0).unwrap();
