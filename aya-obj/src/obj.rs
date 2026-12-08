@@ -727,19 +727,39 @@ impl<'a> Object<'a> {
         name: String,
         symbol: &Symbol,
     ) -> Result<(Program<'a>, Function), ParseError> {
-        let offset = symbol.address as usize - section.address as usize;
+        let Section {
+            index: section_index,
+            kind: _,
+            address: section_address,
+            name: _,
+            data,
+            size: _,
+            relocations: _,
+        } = section;
+        let &SectionIndex(section_number) = section_index;
+        let Symbol {
+            index: _,
+            section_index: _,
+            name: _,
+            address,
+            size,
+            is_definition: _,
+            kind: _,
+            is_weak: _,
+        } = symbol;
+        let offset = *address as usize - *section_address as usize;
         let (func_info, line_info, func_info_rec_size, line_info_rec_size) =
             get_func_and_line_info(self.btf_ext.as_ref(), symbol, section, offset, true);
-
-        let start = symbol.address as usize;
-        let end = (symbol.address + symbol.size) as usize;
+        let start = *address as usize;
+        let end = (*address + *size) as usize;
+        let instructions = copy_instructions(&data[start..end])?;
 
         let function = Function {
             name,
-            address: symbol.address,
-            section_index: section.index,
+            address: *address,
+            section_index: *section_index,
             section_offset: start,
-            instructions: copy_instructions(&section.data[start..end])?,
+            instructions,
             func_info,
             line_info,
             func_info_rec_size,
@@ -751,60 +771,91 @@ impl<'a> Object<'a> {
                 license: self.license.clone(),
                 kernel_version: self.kernel_version,
                 section: program_section,
-                section_index: section.index.0,
-                address: symbol.address,
+                section_index: section_number,
+                address: *address,
             },
             function,
         ))
     }
 
     fn parse_text_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
+        let Section {
+            index,
+            kind: _,
+            address: section_address,
+            name: _,
+            data,
+            size: _,
+            relocations,
+        } = &section;
+        let &SectionIndex(section_number) = index;
         let mut symbols_by_address = HashMap::new();
-
         for sym in self.symbol_table.values() {
-            if sym.is_definition
-                && sym.kind == SymbolKind::Text
-                && sym.section_index == Some(section.index.0)
+            let Symbol {
+                index: _,
+                section_index,
+                name: _,
+                address,
+                size: _,
+                is_definition,
+                kind,
+                is_weak: _,
+            } = sym;
+            if *is_definition && *kind == SymbolKind::Text && *section_index == Some(section_number)
             {
-                if symbols_by_address.contains_key(&sym.address) {
-                    return Err(ParseError::SymbolTableConflict {
-                        section_index: section.index.0,
-                        address: sym.address,
-                    });
+                match symbols_by_address.entry(*address) {
+                    std::collections::hash_map::Entry::Occupied(entry) => {
+                        return Err(ParseError::SymbolTableConflict {
+                            section_index: section_number,
+                            address: *entry.key(),
+                        });
+                    }
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        entry.insert(sym);
+                    }
                 }
-                symbols_by_address.insert(sym.address, sym);
             }
         }
 
         let mut offset = 0;
-        while offset < section.data.len() {
-            let address = section.address + offset as u64;
+        while offset < data.len() {
+            let address = *section_address + offset as u64;
             let sym = symbols_by_address
                 .get(&address)
                 .ok_or(ParseError::UnknownSymbol {
-                    section_index: section.index.0,
+                    section_index: section_number,
                     address,
                 })?;
-            if sym.size == 0 {
+            let Symbol {
+                index: symbol_index,
+                section_index: _,
+                name,
+                address: _,
+                size,
+                is_definition: _,
+                kind: _,
+                is_weak: _,
+            } = sym;
+            if *size == 0 {
                 return Err(ParseError::InvalidSymbol {
-                    index: sym.index,
-                    name: sym.name.clone(),
+                    index: *symbol_index,
+                    name: name.clone(),
                 });
             }
+            let next_offset = offset + *size as usize;
+            let instructions = copy_instructions(&data[offset..next_offset])?;
 
             let (func_info, line_info, func_info_rec_size, line_info_rec_size) =
                 get_func_and_line_info(self.btf_ext.as_ref(), sym, &section, offset, false);
 
             self.functions.insert(
-                (section.index.0, sym.address),
+                (section_number, address),
                 Function {
                     address,
-                    name: sym.name.clone().unwrap(),
-                    section_index: section.index,
+                    name: name.clone().unwrap(),
+                    section_index: *index,
                     section_offset: offset,
-                    instructions: copy_instructions(
-                        &section.data[offset..offset + sym.size as usize],
-                    )?,
+                    instructions,
                     func_info,
                     line_info,
                     func_info_rec_size,
@@ -812,16 +863,23 @@ impl<'a> Object<'a> {
                 },
             );
 
-            offset += sym.size as usize;
+            offset = next_offset;
         }
 
-        if !section.relocations.is_empty() {
+        if !relocations.is_empty() {
             self.relocations.insert(
-                section.index,
-                section
-                    .relocations
-                    .into_iter()
-                    .map(|rel| (rel.offset, rel))
+                *index,
+                relocations
+                    .iter()
+                    .copied()
+                    .map(|rel| {
+                        let Relocation {
+                            offset,
+                            size: _,
+                            symbol_index: _,
+                        } = rel;
+                        (offset, rel)
+                    })
                     .collect(),
             );
         }
@@ -885,6 +943,15 @@ impl<'a> Object<'a> {
         section: &Section<'_>,
         symbols: I,
     ) -> Result<(), ParseError> {
+        let Section {
+            index: SectionIndex(section_index),
+            kind,
+            address: _,
+            name: section_name,
+            data,
+            size: _,
+            relocations: _,
+        } = section;
         let mut have_symbols = false;
         // each symbol in the section is a separate map
         for i in symbols {
@@ -894,20 +961,29 @@ impl<'a> Object<'a> {
                 .ok_or_else(|| ParseError::SymbolNotFound {
                     name: i.to_string(),
                 })?;
-            let start = sym.address as usize;
-            let end = start + sym.size as usize;
-            let data = &section.data[start..end];
-            let name = sym
-                .name
+            let Symbol {
+                index: symbol_index,
+                section_index: _,
+                name,
+                address,
+                size,
+                is_definition: _,
+                kind: _,
+                is_weak: _,
+            } = sym;
+            let start = *address as usize;
+            let end = start + *size as usize;
+            let data = &data[start..end];
+            let name = name
                 .as_ref()
                 .ok_or(ParseError::MapSymbolNameNotFound { i: *i })?;
             let def = parse_map_def(name, data)?;
             maps.insert(
                 name.clone(),
                 Map::Legacy(LegacyMap {
-                    section_index: section.index.0,
-                    section_kind: section.kind,
-                    symbol_index: Some(sym.index),
+                    section_index: *section_index,
+                    section_kind: *kind,
+                    symbol_index: Some(*symbol_index),
                     def,
                     inner_def: None,
                     data: Vec::new(),
@@ -917,7 +993,7 @@ impl<'a> Object<'a> {
         }
         if !have_symbols {
             return Err(ParseError::NoSymbolsForSection {
-                section_name: section.name.to_owned(),
+                section_name: (*section_name).to_owned(),
             });
         }
 

@@ -600,10 +600,21 @@ impl<'a> FunctionLinker<'a> {
             } else {
                 // The caller and the callee are in the same ELF section and this is a pc-relative
                 // call. Resolve the pc-relative imm to an absolute address.
+                let Function {
+                    address: _,
+                    name: _,
+                    section_index: SectionIndex(section_index),
+                    section_offset,
+                    instructions: _,
+                    func_info: _,
+                    line_info: _,
+                    func_info_rec_size: _,
+                    line_info_rec_size: _,
+                } = fun;
                 let ins_size = INS_SIZE as i64;
                 (
-                    fun.section_index.0,
-                    (fun.section_offset as i64
+                    *section_index,
+                    (*section_offset as i64
                         + ((ins_index - start_ins) as i64) * ins_size
                         + i64::from(ins.imm + 1) * ins_size) as u64,
                 )
