@@ -3,6 +3,7 @@
 use std::{
     convert::Infallible,
     hash::Hash,
+    num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd},
     path::Path,
 };
@@ -160,7 +161,6 @@ impl Xdp {
         let link = if let Some(link_fd) = link_fd {
             XdpLinkInner::Fd(FdLink::new(link_fd))
         } else {
-            let if_index = if_index as i32;
             netlink_set_xdp_fd(if_index, Some(prog_fd), None, mode)
                 .map_err(XdpError::NetlinkError)?;
 
@@ -240,13 +240,13 @@ impl Xdp {
 
 #[derive(Debug)]
 pub(crate) struct NlLink {
-    if_index: i32,
+    if_index: NonZeroU32,
     prog_fd: RawFd,
     mode: XdpMode,
 }
 
 #[derive(Debug, Hash, Eq, PartialEq)]
-pub(crate) struct NlLinkId(i32, RawFd);
+pub(crate) struct NlLinkId(NonZeroU32, RawFd);
 
 impl Link for NlLink {
     type Id = NlLinkId;

@@ -78,6 +78,7 @@ use std::{
     convert::Infallible,
     ffi::{CStr, CString, NulError},
     io,
+    num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
     sync::Arc,
@@ -160,22 +161,26 @@ pub enum NetworkInterface<'a> {
 }
 
 impl NetworkInterface<'_> {
-    pub(crate) fn if_index(self) -> io::Result<u32> {
+    pub(crate) fn if_index(self) -> io::Result<NonZeroU32> {
         match self {
             Self::Name(name) => {
                 // SAFETY: name is a valid NUL-terminated string.
                 let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
-                if index == 0 {
-                    Err(io::Error::last_os_error())
-                } else {
-                    Ok(index)
-                }
+                NonZeroU32::new(index).ok_or_else(io::Error::last_os_error)
             }
-            Self::Index(index) => Ok(index),
+            // BPF_PROG_LOAD skips device lookup for index zero, so a requested binding
+            // could silently become an unbound load.
+            // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/syscall.c#L2771-L2805
+            Self::Index(index) => NonZeroU32::new(index).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "interface index must be nonzero",
+                )
+            }),
         }
     }
 
-    pub(crate) fn if_index_for_program(self) -> Result<u32, ProgramError> {
+    pub(crate) fn if_index_for_program(self) -> Result<NonZeroU32, ProgramError> {
         self.if_index().map_err(|io_error| {
             match (self, io_error.raw_os_error()) {
                 // if_nametoindex uses SIOCGIFINDEX, which returns ENODEV for a missing interface.
@@ -1730,11 +1735,16 @@ mod tests {
 
     use super::{NetworkInterface, ProgramError};
 
-    #[rstest]
-    #[case(0)]
-    #[case(u32::MAX)]
-    fn network_interface_index_is_not_validated(#[case] index: u32) {
-        assert_eq!(NetworkInterface::from(index).if_index().unwrap(), index);
+    #[test]
+    fn network_interface_index_does_not_require_lookup() {
+        let index = NetworkInterface::from(u32::MAX).if_index().unwrap();
+        assert_eq!(index.get(), u32::MAX);
+    }
+
+    #[test]
+    fn network_interface_rejects_zero_index() {
+        let err = NetworkInterface::from(0).if_index().unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
     }
 
     #[rstest]
@@ -1748,8 +1758,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "`if_nametoindex` is not supported by Miri")]
     fn network_interface_resolves_c_string_names(#[case] name: impl AsRef<CStr>) {
         let interface = NetworkInterface::from(&name);
-        let index = interface.if_index_for_program().unwrap();
-        assert_ne!(index, 0);
+        interface.if_index_for_program().unwrap();
     }
 
     #[rstest]
