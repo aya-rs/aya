@@ -1,5 +1,5 @@
 //! Network traffic control programs.
-use std::{ffi::CString, io, os::fd::AsFd as _, path::Path};
+use std::{ffi::CString, io, num::NonZeroU32, os::fd::AsFd as _, path::Path};
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
@@ -224,7 +224,7 @@ impl SchedClassifier {
 
     /// Attaches the program to an interface specified by name or index.
     ///
-    /// Pass a name such as `c"eth0"`, an interface index, or a [`NetworkInterface`].
+    /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
     /// Names are resolved in the calling thread's network namespace at the time of
     /// this call. Indices are used without an interface lookup and must refer to an
@@ -393,7 +393,7 @@ impl SchedClassifier {
 
     fn attach_netlink(
         &mut self,
-        if_index: u32,
+        if_index: NonZeroU32,
         parent: TcHandle,
         options: NlOptions,
         create: bool,
@@ -405,7 +405,7 @@ impl SchedClassifier {
         // TODO: avoid this unwrap by adding a new error variant.
         let name = CString::new(name).unwrap();
         let (priority, handle) = netlink_qdisc_attach(
-            if_index as i32,
+            if_index,
             parent,
             prog_fd,
             &name,
@@ -429,7 +429,7 @@ impl SchedClassifier {
 
     fn attach_tcx(
         &mut self,
-        if_index: u32,
+        if_index: NonZeroU32,
         attach_type: TcAttachType,
         order: LinkOrder,
     ) -> Result<SchedClassifierLinkId, ProgramError> {
@@ -466,7 +466,7 @@ impl SchedClassifier {
 
     /// Queries a given interface for attached TCX programs.
     ///
-    /// Pass a name such as `c"eth0"`, an interface index, or a [`NetworkInterface`].
+    /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
     /// Names are resolved in the calling thread's network namespace at the time of
     /// this call. Indices are used without an interface lookup and must refer to an
@@ -519,11 +519,11 @@ impl SchedClassifier {
 }
 
 #[derive(Debug, Hash, Eq, PartialEq)]
-pub(crate) struct NlLinkId(u32, TcHandle, u16, TcHandle);
+pub(crate) struct NlLinkId(NonZeroU32, TcHandle, u16, TcHandle);
 
 #[derive(Debug)]
 pub(crate) struct NlLink {
-    if_index: u32,
+    if_index: NonZeroU32,
     parent: TcHandle,
     priority: u16,
     handle: TcHandle,
@@ -546,7 +546,7 @@ impl Link for NlLink {
             handle,
             classid: _classid,
         } = self;
-        netlink_qdisc_detach(if_index as i32, parent, priority, handle)
+        netlink_qdisc_detach(if_index, parent, priority, handle)
             .map_err(ProgramError::NetlinkError)?;
         Ok(())
     }
@@ -623,16 +623,16 @@ impl SchedClassifierLink {
     /// Note: If you create a link for a program that you do not own, detaching it may have
     /// unintended consequences.
     ///
-    /// Pass a name such as `c"eth0"`, an interface index, or a [`NetworkInterface`].
+    /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
     /// Names are resolved in the calling thread's network namespace at the time of
     /// this call. Indices are used without an interface lookup and must refer to an
     /// interface in the same namespace.
     ///
     /// # Errors
-    /// Returns [`io::Error`] if the interface name cannot be resolved. Interface indices
-    /// and the other parameters are not validated by this call; invalid values will cause a later
-    /// [`SchedClassifierLink::detach`] to return [`TcError::NetlinkError`].
+    /// Returns [`io::Error`] if the interface name cannot be resolved.
+    /// For a numeric index, the kernel checks the interface and filter parameters
+    /// when [`SchedClassifierLink::detach`] runs.
     ///
     /// # Examples
     /// ```no_run
@@ -730,19 +730,19 @@ impl SchedClassifierLink {
 /// The `clsact` qdisc must be added before attaching a [`SchedClassifier`]
 /// through netlink at its ingress or egress parent. TCX does not require it.
 ///
-/// Pass a name such as `c"eth0"`, an interface index, or a [`NetworkInterface`].
+/// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
 /// Names are resolved in the calling thread's network namespace at the time of
 /// this call. Indices are used without an interface lookup and must refer to an
 /// interface in the same namespace.
 pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Result<(), TcError> {
     let if_index = interface.into().if_index()?;
-    netlink_qdisc_add_clsact(if_index as i32).map_err(TcError::NetlinkError)
+    netlink_qdisc_add_clsact(if_index).map_err(TcError::NetlinkError)
 }
 
 /// Detaches the programs with the given name.
 ///
-/// Pass an interface name such as `c"eth0"`, an interface index, or a [`NetworkInterface`].
+/// Pass an interface name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
 /// Names are resolved in the calling thread's network namespace at the time of
 /// this call. Indices are used without an interface lookup and must refer to an
@@ -761,7 +761,7 @@ pub fn qdisc_detach_program<'a>(
     name: &str,
 ) -> Result<(), TcError> {
     let cstr = CString::new(name).map_err(TcError::NulError)?;
-    let if_index = interface.into().if_index()? as i32;
+    let if_index = interface.into().if_index()?;
 
     let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
     let filter_info = netlink_find_filter_with_name(&sock, if_index, parent, &cstr)?;
