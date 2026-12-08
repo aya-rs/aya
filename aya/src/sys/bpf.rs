@@ -3,6 +3,7 @@ use std::{
     ffi::{CStr, CString, c_char},
     fmt, io, iter,
     mem::{self, MaybeUninit},
+    num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
     ptr,
 };
@@ -436,7 +437,7 @@ pub(crate) fn bpf_map_freeze(fd: BorrowedFd<'_>) -> io::Result<()> {
 
 pub(crate) enum LinkTarget<'f> {
     Fd(BorrowedFd<'f>),
-    IfIndex(u32),
+    IfIndex(NonZeroU32),
     Iter,
     None,
 }
@@ -478,7 +479,7 @@ pub(crate) fn bpf_link_create(
             attr.link_create.__bindgen_anon_2.target_fd = fd.as_raw_fd() as u32;
         }
         LinkTarget::IfIndex(ifindex) => {
-            attr.link_create.__bindgen_anon_2.target_ifindex = ifindex;
+            attr.link_create.__bindgen_anon_2.target_ifindex = ifindex.get();
         }
         // When attaching to an iterator program, no target FD is needed. In
         // fact, the kernel explicitly rejects non-zero target FDs for
@@ -644,7 +645,7 @@ pub(crate) fn bpf_prog_detach(
 #[derive(Debug)]
 pub(crate) enum ProgQueryTarget<'a> {
     Fd(BorrowedFd<'a>),
-    IfIndex(u32),
+    IfIndex(NonZeroU32),
 }
 
 pub(crate) fn bpf_prog_query(
@@ -663,7 +664,7 @@ pub(crate) fn bpf_prog_query(
             attr.query.__bindgen_anon_1.target_fd = fd.as_raw_fd() as u32;
         }
         ProgQueryTarget::IfIndex(ifindex) => {
-            attr.query.__bindgen_anon_1.target_ifindex = *ifindex;
+            attr.query.__bindgen_anon_1.target_ifindex = ifindex.get();
         }
     }
     attr.query.attach_type = attach_type as u32;
@@ -1181,7 +1182,7 @@ pub(crate) fn probe_perf_link() -> io::Result<bool> {
         // Uses an invalid target FD so we get EBADF if supported.
         let link = bpf_link_create(
             fd,
-            LinkTarget::IfIndex(u32::MAX),
+            LinkTarget::IfIndex(NonZeroU32::MAX),
             bpf_attach_type::BPF_PERF_EVENT,
             0,
             None,

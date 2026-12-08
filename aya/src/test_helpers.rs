@@ -453,7 +453,7 @@ impl NetNsGuard {
                 path: PathBuf::from("lo"),
                 source,
             })?;
-        netlink_set_link_up(&sock, idx as i32)?;
+        netlink_set_link_up(&sock, idx)?;
 
         Ok((ns, sock))
     }
@@ -553,7 +553,7 @@ impl NetNsGuard {
         // Configure static neighbors so ARP does not enter AF_XDP.
         crate::sys::netlink_assign_veth(sock, if_index, local, peer, peer_mac)
             .map_err(NetlinkError::from)?;
-        netlink_set_link_up(sock, if_index as i32)?;
+        netlink_set_link_up(sock, if_index)?;
         Ok(())
     }
 }

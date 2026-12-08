@@ -43,12 +43,17 @@ fn netlink_attach_to_link_replaces_program() {
         return;
     }
     let _netns = NetNsGuard::new().unwrap();
-    let if_index = ifinfo(c"lo").ifindex();
+    let if_index = NonZeroU32::new(ifinfo(c"lo").ifindex()).unwrap();
     let attached_program = || {
         let mut id = 0;
         // SAFETY: The output pointer is writable. Query the generic attachment on this interface.
-        let result =
-            unsafe { bpf_xdp_query_id(if_index as i32, XDP_FLAGS_SKB_MODE as i32, &raw mut id) };
+        let result = unsafe {
+            bpf_xdp_query_id(
+                if_index.get() as i32,
+                XDP_FLAGS_SKB_MODE as i32,
+                &raw mut id,
+            )
+        };
         assert_eq!(result, 0);
         id
     };
