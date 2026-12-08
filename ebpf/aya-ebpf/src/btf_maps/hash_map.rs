@@ -58,6 +58,8 @@ macro_rules! define_btf_hash_map {
             };
 
             $(#[$get_attr])+
+            /// No code, including userspace or another program, may write the
+            /// value while the returned reference is live.
             #[inline(always)]
             pub unsafe fn get(&self, key: &K) -> Option<&V>
             where

@@ -37,7 +37,8 @@ macro_rules! define_lsm_stack_test {
             // `socket_bind(sock, addr, addrlen)` has 3 arguments; the prior LSM
             // program's return value is exposed as a synthetic last argument.
             let retval: i32 = ctx.arg(3);
-            let target = TARGET_TGID.get(0).copied().unwrap_or(0);
+            // SAFETY: The harness sets this u32 before attaching and never updates it afterward.
+            let target = unsafe { TARGET_TGID.get(0) }.copied().unwrap_or(0);
             if target == 0 || ctx.tgid() != target {
                 return retval;
             }

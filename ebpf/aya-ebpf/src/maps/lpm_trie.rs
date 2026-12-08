@@ -40,8 +40,14 @@ impl<K> Key<K> {
 impl<K, V> LpmTrie<K, V> {
     map_constructors!(Key<K>, V, BPF_MAP_TYPE_LPM_TRIE, extra_flags BPF_F_NO_PREALLOC, phantom _kv);
 
+    /// Borrows the value at the requested key.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `V` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline]
-    pub fn get(&self, key: &Key<K>) -> Option<&V>
+    pub unsafe fn get(&self, key: &Key<K>) -> Option<&V>
     where
         K: crate::IntoBytes,
         V: crate::FromBytes,

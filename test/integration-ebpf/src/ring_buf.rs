@@ -108,14 +108,16 @@ define_ring_buf_mismatch!(ring_buf_mismatch_large, u64);
 
 #[uprobe]
 fn ring_buf_output_aligned(_ctx: ProbeContext) {
-    if let Some(value) = ALIGNED_SOURCE.get(0) {
+    // SAFETY: Slot zero is page-aligned and initialized before the probe is attached.
+    if let Some(value) = unsafe { ALIGNED_SOURCE.get(0) } {
         let _result = RING_BUF_ALIGNED.output(value, 0);
     }
 }
 
 #[uprobe]
 fn ring_buf_output_aligned_legacy(_ctx: ProbeContext) {
-    if let Some(value) = ALIGNED_SOURCE.get(0) {
+    // SAFETY: Slot zero is page-aligned and initialized before the probe is attached.
+    if let Some(value) = unsafe { ALIGNED_SOURCE.get(0) } {
         let _result = RING_BUF_LEGACY.output(value, 0);
     }
 }

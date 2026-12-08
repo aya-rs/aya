@@ -15,7 +15,7 @@ rust_doc_test(
     size = "small",
     crate = ":aya-ebpf",
     rustdoc_flags = [
-        "--test-args=maps::ring_buf::RingBuf Global",
+        "--test-args=maps::ring_buf::RingBuf Global maps::array::Array",
     ],
 )
 
