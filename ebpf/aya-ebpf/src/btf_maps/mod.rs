@@ -69,12 +69,7 @@ mod private {
         type Pinned: core::ops::Deref<Target = Self>;
     }
 
-    /// Sealed marker for inner-map types whose `bpf_map_lookup_elem` returns
-    /// a reference that stays valid for the lifetime of the BPF program. Only
-    /// implemented for map families whose entries occupy stable, preallocated
-    /// slots (BPF arrays and per-CPU arrays); hash families opt out because
-    /// the entry behind a reference can be reused by any subsequent `insert`,
-    /// `remove`, or LRU eviction.
+    /// Sealed marker for inner-map families with stable element addresses.
     #[expect(
         unnameable_types,
         reason = "sealed trait pattern requires pub trait in private mod"
@@ -107,13 +102,11 @@ impl<T: private::MapDef> MapDef for T {}
 /// Inner-map templates must use the original, unpinned map type.
 pub type Pinned<M> = <M as private::MapDef>::Pinned;
 
-/// Marks a BTF map type whose fused inner lookup via [`ArrayOfMaps::get_value`]
-/// is safe without an additional `unsafe` contract from the caller.
+/// An inner map whose preallocated slots stay at stable addresses.
 ///
-/// Implemented for [`Array`] and [`PerCpuArray`]. Hash families do not
-/// implement this trait because their kernel-side allocators reuse slots on
-/// `insert`/`remove`/eviction, so a reference obtained by a previous lookup
-/// can alias an unrelated entry.
+/// Implemented for [`Array`] and [`PerCpuArray`]. Callers of
+/// [`ArrayOfMaps::get_value`] must still ensure that the slot is suitably
+/// aligned and that nobody modifies it while it is borrowed.
 ///
 /// This trait is sealed and cannot be implemented outside this crate.
 pub trait SafeInnerLookup: private::SafeInnerLookup {}
@@ -135,39 +128,6 @@ pub(crate) fn try_redirect_map(
         crate::bindings::xdp_action::XDP_REDIRECT => Ok(crate::bindings::xdp_action::XDP_REDIRECT),
         ret => Err(ret),
     }
-}
-
-/// Performs the inner half of a fused map-of-maps lookup, returning a shared reference.
-///
-/// # Safety
-///
-/// The caller must ensure the returned reference does not alias a mutable
-/// pointer obtained from the same map element.
-#[inline(always)]
-pub(crate) unsafe fn lookup_inner<'a, M: private::MapDef>(
-    inner_map: core::ptr::NonNull<M>,
-    key: &M::Key,
-) -> Option<&'a M::Value>
-where
-    M::Key: crate::IntoBytes,
-    M::Value: crate::FromBytes,
-{
-    // SAFETY: Both pointers are returned by BPF helpers and are valid for
-    // the duration of the program. We only produce a shared reference.
-    unsafe { crate::lookup::<M::Key, M::Value>(inner_map.as_ptr().cast(), key).map(|p| p.as_ref()) }
-}
-
-/// Same as [`lookup_inner`] but returns a mutable pointer.
-#[inline(always)]
-pub(crate) fn lookup_inner_ptr_mut<M: private::MapDef>(
-    inner_map: core::ptr::NonNull<M>,
-    key: &M::Key,
-) -> Option<*mut M::Value>
-where
-    M::Key: crate::IntoBytes,
-{
-    crate::lookup::<M::Key, M::Value>(inner_map.as_ptr().cast(), key)
-        .map(core::ptr::NonNull::as_ptr)
 }
 
 /// Defines a BTF-compatible map struct with flat `#[repr(C)]` layout.

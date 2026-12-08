@@ -41,6 +41,8 @@ macro_rules! define_hash_map {
             ///
             /// # Safety
             ///
+            /// The entry must be aligned for `V` and remain live and unmodified
+            /// throughout the borrow, including accesses from userspace and other programs.
             /// Unless the map flag `BPF_F_NO_PREALLOC` is used, the kernel does not guarantee the
             /// atomicity of `insert` or `remove`, and any element removed from the map might get
             /// aliased by another element in the map, causing garbage to be read, or corruption in

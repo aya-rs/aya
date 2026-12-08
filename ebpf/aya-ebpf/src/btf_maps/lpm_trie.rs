@@ -90,8 +90,13 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRI
     /// Looks up the value for the longest prefix in the trie that matches `key`.
     ///
     /// Returns `None` if no prefix in the trie matches.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `V` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, key: &Key<K>) -> Option<&V>
+    pub unsafe fn get(&self, key: &Key<K>) -> Option<&V>
     where
         K: crate::IntoBytes,
         V: crate::FromBytes,

@@ -34,6 +34,8 @@ macro_rules! define_lpm_trie_test {
         fn $probe_name(_ctx: ProbeContext) -> u32 {
             let record = |slot: u32, key: &Key<[u8; 4]>| {
                 if let Some(ptr) = $results_map.get_ptr_mut(slot) {
+                    // The four-byte key leaves the u32 value aligned. The
+                    // only removal runs after the probe has copied the value.
                     unsafe {
                         if let Some(val) = $routes_map.get(key) {
                             (*ptr).value = *val;

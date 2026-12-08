@@ -29,8 +29,14 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> crate::btf_maps::private::
 }
 
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Array<T, MAX_ENTRIES, FLAGS> {
+    /// Borrows the value at the requested index.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `T` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T>
+    pub unsafe fn get(&self, index: u32) -> Option<&T>
     where
         T: crate::FromBytes,
     {
