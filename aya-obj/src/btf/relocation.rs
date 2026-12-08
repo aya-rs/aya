@@ -1184,7 +1184,14 @@ impl ComputedRelocation {
         rel: &Relocation,
         spec: Option<&AccessSpec<'_>>,
     ) -> Result<ComputedRelocationValue, RelocationError> {
-        if matches!(rel.kind, RelocationKind::FieldExists) {
+        let Relocation {
+            kind,
+            ins_offset,
+            type_id,
+            access_str_offset: _,
+            number,
+        } = *rel;
+        if matches!(kind, RelocationKind::FieldExists) {
             // this is the bpf_preserve_field_info(member_access, FIELD_EXISTENCE) case. If we
             // managed to build a spec, it means the field exists.
             return Ok(ComputedRelocationValue {
@@ -1196,30 +1203,42 @@ impl ComputedRelocation {
 
         let Some(spec) = spec else {
             return Err(RelocationError::MissingTargetDefinition {
-                kind: rel.kind,
-                type_id: rel.type_id,
-                ins_index: rel.ins_offset / size_of::<bpf_insn>(),
+                kind,
+                type_id,
+                ins_index: ins_offset / size_of::<bpf_insn>(),
             });
         };
 
-        let accessor = spec.accessors.last().unwrap();
-        if accessor.name.is_none() {
+        let AccessSpec {
+            btf,
+            root_type_id: _,
+            parts: _,
+            accessors,
+            relocation: _,
+            bit_offset,
+        } = spec;
+        let &Accessor {
+            index,
+            type_id,
+            ref name,
+        } = accessors.last().unwrap();
+        if name.is_none() {
             // the last accessor is unnamed, meaning that this is an array access
-            return match rel.kind {
+            return match kind {
                 RelocationKind::FieldByteOffset => Ok(ComputedRelocationValue {
-                    value: (spec.bit_offset / 8) as u64,
-                    size: spec.btf.type_size(accessor.type_id)? as u32,
-                    type_id: Some(accessor.type_id),
+                    value: (*bit_offset / 8) as u64,
+                    size: btf.type_size(type_id)? as u32,
+                    type_id: Some(type_id),
                 }),
                 RelocationKind::FieldByteSize => Ok(ComputedRelocationValue {
-                    value: spec.btf.type_size(accessor.type_id)? as u64,
+                    value: btf.type_size(type_id)? as u64,
                     size: 0,
-                    type_id: Some(accessor.type_id),
+                    type_id: Some(type_id),
                 }),
                 rel_kind => {
-                    let ty = spec.btf.type_by_id(accessor.type_id)?;
+                    let ty = btf.type_by_id(type_id)?;
                     return Err(RelocationError::InvalidRelocationKindForType {
-                        relocation_number: rel.number,
+                        relocation_number: number,
                         relocation_kind: format!("{rel_kind:?}"),
                         type_kind: format!("{:?}", ty.kind()),
                         error: "invalid relocation kind for array type",
@@ -1228,23 +1247,28 @@ impl ComputedRelocation {
             };
         }
 
-        let ty = spec.btf.type_by_id(accessor.type_id)?;
+        let ty = btf.type_by_id(type_id)?;
         let (ll_ty, member) = match ty {
-            BtfType::Struct(t) => (ty, &t.members[accessor.index]),
-            BtfType::Union(t) => (ty, &t.members[accessor.index]),
+            BtfType::Struct(t) => (ty, &t.members[index]),
+            BtfType::Union(t) => (ty, &t.members[index]),
             _ => {
                 return Err(RelocationError::InvalidRelocationKindForType {
-                    relocation_number: rel.number,
-                    relocation_kind: format!("{:?}", rel.kind),
+                    relocation_number: number,
+                    relocation_kind: format!("{:?}", kind),
                     type_kind: format!("{:?}", ty.kind()),
                     error: "field relocation on a type that doesn't have fields",
                 });
             }
         };
 
-        let bit_off = spec.bit_offset as u32;
-        let member_type_id = spec.btf.resolve_type(member.btf_type)?;
-        let member_ty = spec.btf.type_by_id(member_type_id)?;
+        let bit_off = *bit_offset as u32;
+        let BtfMember {
+            name_offset: _,
+            btf_type,
+            offset: _,
+        } = member;
+        let member_type_id = btf.resolve_type(*btf_type)?;
+        let member_ty = btf.type_by_id(member_type_id)?;
 
         let mut byte_size;
         let mut byte_off;
@@ -1263,9 +1287,9 @@ impl ComputedRelocation {
                 byte_off = bit_off / 8 / byte_size * byte_size;
             }
         } else {
-            byte_size = spec.btf.type_size(member_type_id)? as u32;
+            byte_size = btf.type_size(member_type_id)? as u32;
             bit_size = byte_size * 8;
-            byte_off = spec.bit_offset as u32 / 8;
+            byte_off = *bit_offset as u32 / 8;
         }
 
         let mut value = ComputedRelocationValue {
@@ -1274,7 +1298,7 @@ impl ComputedRelocation {
             type_id: None,
         };
 
-        match rel.kind {
+        match kind {
             RelocationKind::FieldByteOffset => {
                 value.value = u64::from(byte_off);
                 if !is_bitfield {
