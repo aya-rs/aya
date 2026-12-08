@@ -382,12 +382,27 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
     symbol_table: &HashMap<usize, Symbol>,
     text_sections: &HashSet<usize>,
 ) -> Result<(), RelocationError> {
-    let section_offset = fun.section_offset;
-    let instructions = &mut fun.instructions;
+    let Function {
+        address: _,
+        name: _,
+        section_index: SectionIndex(function_section),
+        section_offset,
+        instructions,
+        func_info: _,
+        line_info: _,
+        func_info_rec_size: _,
+        line_info_rec_size: _,
+    } = fun;
+    let section_offset = *section_offset;
     let function_size = instructions.len() * INS_SIZE;
 
     for (rel_n, rel) in relocations.enumerate() {
-        let rel_offset = rel.offset as usize;
+        let Relocation {
+            offset,
+            size: _,
+            symbol_index,
+        } = *rel;
+        let rel_offset = offset as usize;
         if rel_offset < section_offset || rel_offset >= section_offset + function_size {
             // the relocation doesn't apply to this function
             continue;
@@ -397,7 +412,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
         let ins_offset = rel_offset - section_offset;
         if !ins_offset.is_multiple_of(INS_SIZE) {
             return Err(RelocationError::InvalidRelocationOffset {
-                offset: rel.offset,
+                offset,
                 relocation_number: rel_n,
             });
         }
@@ -405,12 +420,22 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
 
         // a map relocation points to the ELF section that contains the map
         let sym = symbol_table
-            .get(&rel.symbol_index)
+            .get(&symbol_index)
             .ok_or(RelocationError::UnknownSymbol {
-                index: rel.symbol_index,
+                index: symbol_index,
             })?;
 
-        let Some(section_index) = sym.section_index else {
+        let Symbol {
+            index: _,
+            section_index,
+            name: symbol_name,
+            address,
+            size: _,
+            is_definition: _,
+            kind: _,
+            is_weak: _,
+        } = sym;
+        let Some(section_index) = *section_index else {
             // this is not a map relocation
             continue;
         };
@@ -420,31 +445,29 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             continue;
         }
 
-        let (_name, fd, map) = if let Some(m) = maps_by_symbol.get(&rel.symbol_index) {
-            let map = &m.2;
+        let (fd, map) = if let Some((_, fd, map)) = maps_by_symbol.get(&symbol_index) {
             debug!(
                 "relocating map by symbol index {:?}, kind {:?} at insn {ins_index} in section {}",
                 map.symbol_index(),
                 map.section_kind(),
-                fun.section_index.0
+                *function_section
             );
-            debug_assert_eq!(map.symbol_index().unwrap(), rel.symbol_index);
-            m
+            debug_assert_eq!(map.symbol_index().unwrap(), symbol_index);
+            (fd, map)
         } else {
-            let Some(m) = maps_by_section.get(&section_index) else {
+            let Some((_, fd, map)) = maps_by_section.get(&section_index) else {
                 debug!("failed relocating map by section index {section_index}");
                 return Err(RelocationError::SectionNotFound {
-                    symbol_index: rel.symbol_index,
-                    symbol_name: sym.name.clone(),
+                    symbol_index,
+                    symbol_name: symbol_name.clone(),
                     section_index,
                 });
             };
-            let map = &m.2;
             debug!(
                 "relocating map by section index {}, kind {:?} at insn {ins_index} in section {}",
                 map.section_index(),
                 map.section_kind(),
-                fun.section_index.0,
+                *function_section,
             );
 
             debug_assert_eq!(map.symbol_index(), None);
@@ -452,7 +475,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
                 map.section_kind(),
                 EbpfSectionKind::Bss | EbpfSectionKind::Data | EbpfSectionKind::Rodata
             ));
-            m
+            (fd, map)
         };
         debug_assert_eq!(map.section_index(), section_index);
 
@@ -460,7 +483,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             instructions[ins_index].set_src_reg(BPF_PSEUDO_MAP_FD as u8);
         } else {
             instructions[ins_index].set_src_reg(BPF_PSEUDO_MAP_VALUE as u8);
-            instructions[ins_index + 1].imm = instructions[ins_index].imm + sym.address as i32;
+            instructions[ins_index + 1].imm = instructions[ins_index].imm + *address as i32;
         }
         instructions[ins_index].imm = *fd;
     }
