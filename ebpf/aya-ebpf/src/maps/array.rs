@@ -21,7 +21,10 @@ impl<T> Array<T> {
     map_constructors!(u32, T, BPF_MAP_TYPE_ARRAY, phantom _t);
 
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
+    pub fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::FromBytes,
+    {
         unsafe { self.lookup(index).map(|p| p.as_ref()) }
     }
 
@@ -42,7 +45,10 @@ impl<T> Array<T> {
 
     /// Sets the value of the element at the given index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         insert(self.def.as_ptr(), &index, value, flags)
     }
 }

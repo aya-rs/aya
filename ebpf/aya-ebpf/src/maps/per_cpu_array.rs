@@ -21,7 +21,10 @@ impl<T> PerCpuArray<T> {
     map_constructors!(u32, T, BPF_MAP_TYPE_PERCPU_ARRAY, phantom _t);
 
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
+    pub fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::FromBytes,
+    {
         unsafe {
             // FIXME: alignment
             self.lookup(index).map(|p| p.as_ref())
@@ -45,7 +48,10 @@ impl<T> PerCpuArray<T> {
 
     /// Sets the value of the current CPU's slot at the given index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         insert(self.def.as_ptr(), &index, value, flags)
     }
 }

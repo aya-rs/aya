@@ -197,7 +197,7 @@ impl RingBuf {
     ///
     /// [`reserve`]: RingBuf::reserve
     /// [`submit`]: RingBufEntry::submit
-    pub fn output<T: ?Sized>(&self, data: &T, flags: u64) -> Result<(), i32> {
+    pub fn output<T: crate::IntoBytes + ?Sized>(&self, data: &T, flags: u64) -> Result<(), i32> {
         let ret = unsafe {
             bpf_ringbuf_output(
                 self.def.as_ptr().cast(),

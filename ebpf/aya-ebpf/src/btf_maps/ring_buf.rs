@@ -65,7 +65,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
     }
 
     /// Copy `data` to the ring buffer output using the map's `T`.
-    pub fn output(&self, data: &T, flags: u64) -> Result<(), i32> {
+    pub fn output(&self, data: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         self.output_untyped::<T>(data, flags)
     }
 
@@ -82,7 +85,11 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
     ///
     /// [`reserve`]: RingBuf::reserve
     /// [`submit`]: RingBufEntry::submit
-    pub fn output_untyped<U: ?Sized>(&self, data: &U, flags: u64) -> Result<(), i32> {
+    pub fn output_untyped<U: crate::IntoBytes + ?Sized>(
+        &self,
+        data: &U,
+        flags: u64,
+    ) -> Result<(), i32> {
         let ret = unsafe {
             bpf_ringbuf_output(
                 self.as_ptr(),
