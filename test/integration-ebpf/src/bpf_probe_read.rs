@@ -26,10 +26,10 @@ fn read_str_bytes(
         return;
     };
     let dst = unsafe { ptr.as_mut() };
-    let Some(TestResult { buf, len }) = dst else {
+    let Some(TestResult { buf, result }) = dst else {
         return;
     };
-    *len = None;
+    *result = 0;
 
     // len comes from ctx.arg(1) so it's dynamic and the verifier doesn't see any bounds. We slice
     // here to ensure that the verifier can see the upper bound, or you get:
@@ -44,7 +44,10 @@ fn read_str_bytes(
         return;
     };
 
-    *len = Some(unsafe { fun(iptr, buf) }.map(<[_]>::len));
+    *result = match unsafe { fun(iptr, buf) } {
+        Ok(bytes) => bytes.len() as i64 + 1,
+        Err(errno) => i64::from(errno),
+    };
 }
 
 #[map]

@@ -91,7 +91,7 @@ fn current_task_under_cgroup(
         not_under: not_under_result,
         ran,
     } = result.get(&0, 0).unwrap();
-    assert!(ran, "uprobe did not run");
+    assert_eq!(ran, 1, "uprobe did not run");
     assert_eq!(under, 1);
     assert_eq!(not_under_result, 0);
 }
