@@ -534,9 +534,8 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), ()> {
 
         match tag {
             RecordFieldKind::Target => {
-                let target =
-                    target.replace(str::from_utf8(value).map_err(|str::Utf8Error { .. }| ())?);
-                if target.is_some() {
+                let text = str::from_utf8(value).map_err(|str::Utf8Error { .. }| ())?;
+                if target.replace(text).is_some() {
                     return Err(());
                 }
             }
@@ -556,35 +555,30 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), ()> {
                 }
             }
             RecordFieldKind::Module => {
-                let module =
-                    module.replace(str::from_utf8(value).map_err(|str::Utf8Error { .. }| ())?);
-                if module.is_some() {
+                let text = str::from_utf8(value).map_err(|str::Utf8Error { .. }| ())?;
+                if module.replace(text).is_some() {
                     return Err(());
                 }
             }
             RecordFieldKind::File => {
-                let file = file.replace(str::from_utf8(value).map_err(|str::Utf8Error { .. }| ())?);
-                if file.is_some() {
+                let text = str::from_utf8(value).map_err(|str::Utf8Error { .. }| ())?;
+                if file.replace(text).is_some() {
                     return Err(());
                 }
             }
             RecordFieldKind::Line => {
-                let line = line.replace(u32::from_ne_bytes(
-                    value
-                        .try_into()
-                        .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                ));
-                if line.is_some() {
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                if line.replace(u32::from_ne_bytes(bytes)).is_some() {
                     return Err(());
                 }
             }
             RecordFieldKind::NumArgs => {
-                let num_args = num_args.replace(u32::from_ne_bytes(
-                    value
-                        .try_into()
-                        .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                ));
-                if num_args.is_some() {
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                if num_args.replace(u32::from_ne_bytes(bytes)).is_some() {
                     return Err(());
                 }
             }
@@ -606,156 +600,137 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), ()> {
                 last_hint = Some(unsafe { ptr::read_unaligned(value.as_ptr().cast()) });
             }
             ArgumentKind::I8 => {
-                full_log_msg.push_str(
-                    &i8::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = i8::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::I16 => {
-                full_log_msg.push_str(
-                    &i16::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = i16::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::I32 => {
-                full_log_msg.push_str(
-                    &i32::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = i32::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::I64 => {
-                full_log_msg.push_str(
-                    &i64::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = i64::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::Isize => {
-                full_log_msg.push_str(
-                    &isize::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = isize::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::U8 => {
-                full_log_msg.push_str(
-                    &u8::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = u8::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::U16 => {
-                full_log_msg.push_str(
-                    &u16::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = u16::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::U32 => {
-                full_log_msg.push_str(
-                    &u32::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = u32::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::U64 => {
-                full_log_msg.push_str(
-                    &u64::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = u64::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::Usize => {
-                full_log_msg.push_str(
-                    &usize::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = usize::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::F32 => {
-                full_log_msg.push_str(
-                    &f32::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = f32::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::F64 => {
-                full_log_msg.push_str(
-                    &f64::from_ne_bytes(
-                        value
-                            .try_into()
-                            .map_err(|std::array::TryFromSliceError { .. }| ())?,
-                    )
-                    .format(last_hint.take())?,
-                );
+                let bytes = value
+                    .try_into()
+                    .map_err(|std::array::TryFromSliceError { .. }| ())?;
+                let value = f64::from_ne_bytes(bytes);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::Ipv4Addr => {
                 let value: [u8; 4] = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
                 let value = Ipv4Addr::from(value);
-                full_log_msg.push_str(&value.format(last_hint.take())?)
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::Ipv6Addr => {
                 let value: [u8; 16] = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
                 let value = Ipv6Addr::from(value);
-                full_log_msg.push_str(&value.format(last_hint.take())?)
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::ArrU8Len4 => {
                 let value: [u8; 4] = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                full_log_msg.push_str(&value.format(last_hint.take())?);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::ArrU8Len6 => {
                 let value: [u8; 6] = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                full_log_msg.push_str(&value.format(last_hint.take())?);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::ArrU8Len16 => {
                 let value: [u8; 16] = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                full_log_msg.push_str(&value.format(last_hint.take())?);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::ArrU16Len8 => {
                 let (chunks, []) = value.as_chunks::<2>() else {
@@ -765,10 +740,12 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), ()> {
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
                 let value = chunks.map(u16::from_ne_bytes);
-                full_log_msg.push_str(&value.format(last_hint.take())?);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::Bytes => {
-                full_log_msg.push_str(&value.format(last_hint.take())?);
+                let formatted = value.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
             ArgumentKind::Str => match str::from_utf8(value) {
                 Ok(v) => {
@@ -781,18 +758,21 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), ()> {
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
                 let ptr = ptr::without_provenance::<()>(usize::from_ne_bytes(value));
-                full_log_msg.push_str(&ptr.format(last_hint.take())?);
+                let formatted = ptr.format(last_hint.take())?;
+                full_log_msg.push_str(&formatted);
             }
         }
 
         buf = rest;
     }
 
+    let target = target.ok_or(())?;
+    let level = level.ok_or(())?;
     logger.log(
         &Record::builder()
             .args(format_args!("{full_log_msg}"))
-            .target(target.ok_or(())?)
-            .level(level.ok_or(())?)
+            .target(target)
+            .level(level)
             .module_path(module)
             .file(file)
             .line(line)
