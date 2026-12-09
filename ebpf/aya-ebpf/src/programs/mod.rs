@@ -1,3 +1,47 @@
+/// Implements accessors for a socket's addresses and ports, which
+/// `bpf_sock_ops` and `sk_msg_md` expose under the same names.
+macro_rules! impl_sock_addrs {
+    ($ty:ty, $field:ident) => {
+        impl $ty {
+            /// Returns the address family, as an `AF_*` value.
+            pub fn family(&self) -> u32 {
+                unsafe { (*self.$field).family }
+            }
+
+            /// Returns the remote IPv4 address, in network byte order.
+            pub fn remote_ip4(&self) -> u32 {
+                unsafe { (*self.$field).remote_ip4 }
+            }
+
+            /// Returns the local IPv4 address, in network byte order.
+            pub fn local_ip4(&self) -> u32 {
+                unsafe { (*self.$field).local_ip4 }
+            }
+
+            /// Returns the remote IPv6 address, in network byte order.
+            pub fn remote_ip6(&self) -> [u32; 4] {
+                unsafe { (*self.$field).remote_ip6 }
+            }
+
+            /// Returns the local IPv6 address, in network byte order.
+            pub fn local_ip6(&self) -> [u32; 4] {
+                unsafe { (*self.$field).local_ip6 }
+            }
+
+            /// Returns the local port, in host byte order.
+            pub fn local_port(&self) -> u32 {
+                unsafe { (*self.$field).local_port }
+            }
+
+            /// Returns the remote port, in network byte order.
+            pub fn remote_port(&self) -> u32 {
+                unsafe { (*self.$field).remote_port }
+            }
+        }
+    };
+}
+use impl_sock_addrs;
+
 pub mod device;
 pub mod fentry;
 pub mod fexit;

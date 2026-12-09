@@ -2477,6 +2477,14 @@ pub const fn aya_ebpf::programs::sk_msg::SkMsgContext::new(*mut aya_ebpf_binding
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pop_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::push_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::size(&self) -> u32
+impl aya_ebpf::programs::sk_msg::SkMsgContext
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::family(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::local_ip4(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::local_ip6(&self) -> [u32; 4]
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::local_port(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::remote_ip4(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::remote_ip6(&self) -> [u32; 4]
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::remote_port(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::as_ptr(&self) -> *mut core::ffi::c_void
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], i32>
@@ -2572,17 +2580,18 @@ pub aya_ebpf::programs::sock_ops::SockOpsContext::ops: *mut aya_ebpf_bindings::x
 impl aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::arg(&self, usize) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::cb_flags(&self) -> u32
+pub const fn aya_ebpf::programs::sock_ops::SockOpsContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops) -> Self
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::op(&self) -> u32
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_reply(&self, u32)
+impl aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::family(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::local_ip4(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::local_ip6(&self) -> [u32; 4]
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::local_port(&self) -> u32
-pub const fn aya_ebpf::programs::sock_ops::SockOpsContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops) -> Self
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::op(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip4(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip6(&self) -> [u32; 4]
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_port(&self) -> u32
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), i32>
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_reply(&self, u32)
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::as_ptr(&self) -> *mut core::ffi::c_void
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], i32>
@@ -3032,6 +3041,14 @@ pub const fn aya_ebpf::programs::sk_msg::SkMsgContext::new(*mut aya_ebpf_binding
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pop_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::push_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::size(&self) -> u32
+impl aya_ebpf::programs::sk_msg::SkMsgContext
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::family(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::local_ip4(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::local_ip6(&self) -> [u32; 4]
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::local_port(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::remote_ip4(&self) -> u32
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::remote_ip6(&self) -> [u32; 4]
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::remote_port(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::as_ptr(&self) -> *mut core::ffi::c_void
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], i32>
@@ -3123,17 +3140,18 @@ pub aya_ebpf::programs::SockOpsContext::ops: *mut aya_ebpf_bindings::x86_64::bin
 impl aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::arg(&self, usize) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::cb_flags(&self) -> u32
+pub const fn aya_ebpf::programs::sock_ops::SockOpsContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops) -> Self
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::op(&self) -> u32
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_reply(&self, u32)
+impl aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::family(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::local_ip4(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::local_ip6(&self) -> [u32; 4]
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::local_port(&self) -> u32
-pub const fn aya_ebpf::programs::sock_ops::SockOpsContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops) -> Self
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::op(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip4(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip6(&self) -> [u32; 4]
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_port(&self) -> u32
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), i32>
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_reply(&self, u32)
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::as_ptr(&self) -> *mut core::ffi::c_void
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], i32>

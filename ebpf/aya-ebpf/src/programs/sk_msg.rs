@@ -10,6 +10,8 @@ pub struct SkMsgContext {
     pub msg: *mut sk_msg_md,
 }
 
+super::impl_sock_addrs!(SkMsgContext, msg);
+
 impl SkMsgContext {
     pub const fn new(msg: *mut sk_msg_md) -> Self {
         Self { msg }
