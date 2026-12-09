@@ -5,6 +5,8 @@ use std::ffi::OsStr;
 use aya::{EbpfLoader, maps::Array, programs::UProbe};
 use integration_common::btf_maps::ArrayValue;
 
+use super::c_path;
+
 #[test_log::test]
 fn aya_can_load_multidimensional_array() {
     let directory = tempfile::Builder::new()
@@ -12,7 +14,7 @@ fn aya_can_load_multidimensional_array() {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut ebpf = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
+        .default_map_pin_directory(c_path(directory.path()))
         .load(crate::BTF_MAPS_PLAIN)
         .unwrap();
     for name in ["BTF_ARRAY", "BTF_OUTER"] {
