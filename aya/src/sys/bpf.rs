@@ -136,12 +136,15 @@ fn copy_object_name(name: &CStr, field: &mut [c_char]) {
     }
 }
 
-pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> io::Result<()> {
+pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> Result<(), SyscallError> {
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
     let u = unsafe { &mut attr.__bindgen_anon_4 };
     u.bpf_fd = fd.as_raw_fd() as u32;
     u.pathname = path.as_ptr().expose_provenance() as u64;
-    unit_sys_bpf(bpf_cmd::BPF_OBJ_PIN, &mut attr)
+    unit_sys_bpf(bpf_cmd::BPF_OBJ_PIN, &mut attr).map_err(|io_error| SyscallError {
+        call: "BPF_OBJ_PIN",
+        io_error,
+    })
 }
 
 /// Introduced in kernel v4.4.

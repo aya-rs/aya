@@ -1068,10 +1068,7 @@ impl MapData {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn pin(&self, path: &CStr) -> Result<(), PinError> {
-        bpf_pin_object(self.fd.as_fd(), path).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_PIN",
-            io_error,
-        })?;
+        bpf_pin_object(self.fd.as_fd(), path)?;
         Ok(())
     }
 
