@@ -65,6 +65,9 @@ fn test_loaded_programs() {
         UProbe::from_program_info(info, c"test_uprobe", aya::programs::ProbeKind::Entry).unwrap()
     };
 
+    // Reopening by ID gives us no pin to remove.
+    p.unpin().unwrap();
+
     // Ensure we can perform basic operations on the re-created program.
     let res = p
         .attach(
