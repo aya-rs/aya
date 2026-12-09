@@ -7,7 +7,7 @@ use aya::{
 use integration_common::Outcome;
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{c_path, run_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -30,7 +30,7 @@ fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] pr
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut bpf = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
+        .default_map_pin_directory(c_path(directory.path()))
         .load(crate::STACK_TRACE)
         .expect("load stack_trace program");
 
