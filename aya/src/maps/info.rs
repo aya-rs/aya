@@ -1,9 +1,8 @@
 //! Metadata information about an eBPF map.
 
 use std::{
-    ffi::CString,
+    ffi::CStr,
     os::fd::{AsFd as _, BorrowedFd},
-    path::Path,
 };
 
 use aya_obj::generated::{bpf_map_info, bpf_map_type};
@@ -113,12 +112,8 @@ impl MapInfo {
     /// Loads a map from a pinned path in bpffs.
     ///
     /// Uses kernel v4.4 and v4.13 features.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, MapError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // TODO: avoid this unwrap by adding a new error variant.
-        let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string)?;
+    pub fn from_pin(path: &CStr) -> Result<Self, MapError> {
+        let fd = bpf_get_object(path)?;
 
         Self::new_from_fd(fd.as_fd())
     }
