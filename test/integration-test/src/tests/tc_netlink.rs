@@ -125,9 +125,8 @@ fn netlink_program_name(#[case] len: usize, #[case] valid: bool) {
     let prog: &mut SchedClassifier = bpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
-    let name = "a".repeat(len);
-    let mut prog =
-        SchedClassifier::from_program_info(prog.info().unwrap(), name.clone().into()).unwrap();
+    let name = std::ffi::CString::new("a".repeat(len)).unwrap();
+    let mut prog = SchedClassifier::from_program_info(prog.info().unwrap(), &name).unwrap();
     let result = prog.attach(
         c"lo",
         TcAttach::Netlink {
