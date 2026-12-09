@@ -2,7 +2,7 @@
 use std::{
     collections::BTreeMap,
     error::Error,
-    ffi::CStr,
+    ffi::{CStr, CString},
     fmt::Display,
     fs::{self, File},
     io::{self, BufRead, BufReader},
@@ -439,6 +439,16 @@ pub(crate) const fn bytes_of_slice<T: Pod>(val: &[T]) -> &[u8] {
     // The size is determined in this function.
     // The Pod trait ensures the type is valid to cast to bytes.
     unsafe { slice::from_raw_parts(val.as_ptr().cast(), size) }
+}
+
+/// Concatenates C strings.
+pub(crate) fn concat_c_strs(parts: &[&CStr]) -> CString {
+    let bytes = parts
+        .iter()
+        .flat_map(|part| part.to_bytes())
+        .copied()
+        .collect::<Vec<_>>();
+    CString::new(bytes).expect("C strings have no interior NUL")
 }
 
 pub(crate) fn bytes_of_bpf_name(bpf_name: &[core::ffi::c_char; 16]) -> &[u8] {

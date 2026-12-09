@@ -43,7 +43,7 @@ fn inode_storage() {
         };
         assert_matches!(error, EbpfError::MapError(error) => {
             assert_matches!(error, MapError::CreateError { name, map_type, io_error } => {
-                assert_eq!(name, "INODE_STORAGE");
+                assert_eq!(name.as_c_str(), c"INODE_STORAGE");
                 assert_eq!(map_type, MapType::InodeStorage as u32);
                 let errno = if available { libc::EOPNOTSUPP } else { libc::EINVAL };
                 assert_eq!(io_error.raw_os_error(), Some(errno));
