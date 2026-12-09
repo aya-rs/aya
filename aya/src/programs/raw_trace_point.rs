@@ -1,5 +1,5 @@
 //! Raw tracepoints.
-use std::ffi::CString;
+use std::ffi::CStr;
 
 use aya_obj::generated::bpf_prog_type::BPF_PROG_TYPE_RAW_TRACEPOINT;
 
@@ -29,7 +29,7 @@ use crate::programs::{
 ///
 /// let program: &mut RawTracePoint = bpf.program_mut("sys_enter").unwrap().try_into()?;
 /// program.load()?;
-/// program.attach("sys_enter")?;
+/// program.attach(c"sys_enter")?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
@@ -51,9 +51,8 @@ impl RawTracePoint {
     /// Attaches the program to the given tracepoint.
     ///
     /// The returned value can be used to detach, see [`RawTracePoint::detach`].
-    pub fn attach(&mut self, tp_name: &str) -> Result<RawTracePointLinkId, ProgramError> {
-        let tp_name_c = CString::new(tp_name).unwrap();
-        attach_raw_tracepoint(&mut self.data, Some(&tp_name_c))
+    pub fn attach(&mut self, tp_name: &CStr) -> Result<RawTracePointLinkId, ProgramError> {
+        attach_raw_tracepoint(&mut self.data, Some(tp_name))
     }
 }
 
