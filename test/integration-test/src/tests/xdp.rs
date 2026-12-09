@@ -548,6 +548,6 @@ fn pinned_map_layout_mismatch_rejected() {
             property: "value_size",
             expected: 4,
             actual: 8,
-        })) if name == "DEVS_4B"
+        })) if name.as_c_str() == c"DEVS_4B"
     );
 }
