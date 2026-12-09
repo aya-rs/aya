@@ -668,12 +668,12 @@ impl<'a> EbpfLoader<'a> {
                 MapData::create_pinned_by_name(
                     pin_path,
                     map_obj,
-                    name.as_str(),
+                    name.as_c_str(),
                     btf_fd,
                     inner_map_obj,
                 )?
             } else {
-                MapData::create_with_inner_map(map_obj, name.as_str(), btf_fd, inner_map_obj)?
+                MapData::create_with_inner_map(map_obj, name.as_c_str(), btf_fd, inner_map_obj)?
             };
             map.finalize()?;
             maps.insert(name, map);
