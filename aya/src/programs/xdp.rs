@@ -2,10 +2,10 @@
 
 use std::{
     convert::Infallible,
+    ffi::CStr,
     hash::Hash,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd},
-    path::Path,
 };
 
 use aya_obj::{
@@ -206,7 +206,7 @@ impl Xdp {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(
+    pub fn from_pin<P: AsRef<CStr>>(
         path: P,
         attach_type: XdpAttachType,
     ) -> Result<Self, ProgramError> {
