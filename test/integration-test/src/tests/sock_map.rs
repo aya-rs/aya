@@ -19,6 +19,8 @@ use aya_obj::generated::bpf_attach_type::{
 };
 use rstest::rstest;
 
+use super::c_path;
+
 #[rstest]
 #[case::message("message", BPF_SK_MSG_VERDICT)]
 #[case::parser("parser", BPF_SK_SKB_STREAM_PARSER)]
@@ -67,7 +69,7 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
             .prefix("sockmap-")
             .tempdir_in("/sys/fs/bpf")
             .unwrap();
-        let path = directory.path().join("link");
+        let path = c_path(directory.path().join("link"));
         let link = link.pin(&path).unwrap();
         drop(link);
         assert_eq!(attached_program(map, attach_type), Some(program_id));
