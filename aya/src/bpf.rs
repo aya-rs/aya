@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    ffi::CString,
     fmt, fs, io, iter,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _},
@@ -712,9 +713,14 @@ impl<'a> EbpfLoader<'a> {
             .map(|(name, prog_obj)| {
                 let function_obj = obj.functions[&prog_obj.function_key()].clone();
 
-                let prog_name = FEATURES
-                    .is_supported(Feature::BpfName)
-                    .then(|| name.clone().into());
+                let prog_name = if FEATURES.is_supported(Feature::BpfName) {
+                    let name = CString::new(name.as_str()).map_err(|error| {
+                        ProgramError::IOError(io::Error::new(io::ErrorKind::InvalidData, error))
+                    })?;
+                    Some(name.into())
+                } else {
+                    None
+                };
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
@@ -893,9 +899,9 @@ impl<'a> EbpfLoader<'a> {
                         }
                     }
                 };
-                (name, program)
+                Ok((name, program))
             })
-            .collect();
+            .collect::<Result<_, EbpfError>>()?;
         let maps = maps
             .drain()
             .map(|data| parse_map(data, *allow_unsupported_maps))

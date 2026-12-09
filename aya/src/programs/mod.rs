@@ -76,7 +76,7 @@ pub mod xdp;
 use std::{
     borrow::Cow,
     convert::Infallible,
-    ffi::{CStr, CString, NulError},
+    ffi::{CStr, CString},
     io,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
@@ -291,13 +291,6 @@ pub enum ProgramError {
     /// An error occurred while working with BTF.
     #[error(transparent)]
     Btf(#[from] BtfError),
-
-    /// The program is not attached.
-    #[error("the program name `{name}` is invalid")]
-    InvalidName {
-        /// program name
-        name: String,
-    },
 
     /// An error occurred while working with IO.
     #[error(transparent)]
@@ -606,7 +599,7 @@ impl Program {
 
 #[derive(Debug)]
 pub(crate) struct ProgramData<T: Link> {
-    pub(crate) name: Option<Cow<'static, str>>,
+    pub(crate) name: Option<Cow<'static, CStr>>,
     pub(crate) obj: Option<(aya_obj::Program<'static>, aya_obj::Function)>,
     pub(crate) fd: Option<ProgramFd>,
     pub(crate) links: Links<T>,
@@ -637,7 +630,11 @@ impl<T: Link> ProgramData<T> {
         use std::os::unix::ffi::OsStrExt as _;
 
         let fd = fd.as_ref().ok_or_else(|| PinError::NoFd {
-            name: name.as_deref().unwrap_or("<unknown program>").to_string(),
+            name: name
+                .as_deref()
+                .unwrap_or(c"<unknown program>")
+                .to_string_lossy()
+                .into_owned(),
         })?;
         let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
             PinError::InvalidPinPath {
@@ -675,7 +672,7 @@ impl<T: Link> ProgramData<T> {
     }
 
     pub(crate) fn new(
-        name: Option<Cow<'static, str>>,
+        name: Option<Cow<'static, CStr>>,
         obj: (aya_obj::Program<'static>, aya_obj::Function),
         btf_fd: Option<Arc<crate::MockableFd>>,
         verifier_log_level: VerifierLogLevel,
@@ -696,7 +693,7 @@ impl<T: Link> ProgramData<T> {
     }
 
     pub(crate) fn from_bpf_prog_info(
-        name: Option<Cow<'static, str>>,
+        name: Option<Cow<'static, CStr>>,
         fd: crate::MockableFd,
         path: &Path,
         info: bpf_prog_info,
@@ -735,9 +732,12 @@ impl<T: Link> ProgramData<T> {
             io_error,
         })?;
 
-        let info = ProgramInfo::new_from_fd(fd.as_fd())?;
-        let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
-        Self::from_bpf_prog_info(name, fd, path.as_ref(), info.0, verifier_log_level)
+        let ProgramInfo(info) = ProgramInfo::new_from_fd(fd.as_fd())?;
+        let name_bytes = info.name.map(|byte| byte as u8);
+        let name = CStr::from_bytes_until_nul(&name_bytes)
+            .ok()
+            .map(|name| name.to_owned().into());
+        Self::from_bpf_prog_info(name, fd, path.as_ref(), info, verifier_log_level)
     }
 }
 
@@ -836,19 +836,8 @@ fn load_program<T: Link>(
     let target_kernel_version =
         kernel_version.unwrap_or_else(|| KernelVersion::current().map_or(0, KernelVersion::code));
 
-    let prog_name = if let Some(name) = name.as_deref() {
-        let prog_name = CString::new(name).map_err(|err @ NulError { .. }| {
-            let name = err.into_vec();
-            let name = unsafe { String::from_utf8_unchecked(name) };
-            ProgramError::InvalidName { name }
-        })?;
-        Some(prog_name)
-    } else {
-        None
-    };
-
     let attr = EbpfLoadProgramAttrs {
-        name: prog_name.as_deref().map(CStr::to_bytes),
+        name: name.as_deref().map(CStr::to_bytes),
         ty: prog_type,
         insns: instructions,
         license,
@@ -1445,7 +1434,7 @@ macro_rules! impl_from_prog_info {
             pub $($safety)?
             fn from_program_info(
                 info: ProgramInfo,
-                name: Cow<'static, str>,
+                name: Cow<'static, CStr>,
                 $($var: $var_ty,)?
             ) -> Result<Self, ProgramError> {
                 if info.program_type() != Self::PROGRAM_TYPE.into() {

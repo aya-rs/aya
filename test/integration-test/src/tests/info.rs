@@ -62,7 +62,7 @@ fn test_loaded_programs() {
     };
 
     let mut p: UProbe = unsafe {
-        UProbe::from_program_info(info, "test_uprobe".into(), aya::programs::ProbeKind::Entry)
+        UProbe::from_program_info(info, c"test_uprobe".into(), aya::programs::ProbeKind::Entry)
             .unwrap()
     };
 
