@@ -11,6 +11,8 @@ use aya::{
 use integration_common::cgroup_array::{NOT_UNDER_INDEX, TestResult, UNDER_INDEX};
 use rstest::rstest;
 
+use super::c_path;
+
 #[unsafe(no_mangle)]
 #[inline(never)]
 extern "C" fn trigger_current_task_under_cgroup() {
@@ -44,7 +46,7 @@ fn current_task_under_cgroup(
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut bpf = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
+        .default_map_pin_directory(c_path(directory.path()))
         .load(crate::CGROUP_ARRAY)
         .expect("load cgroup_array program");
 
@@ -108,7 +110,7 @@ fn skb_under_cgroup_loads() {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut bpf = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
+        .default_map_pin_directory(c_path(directory.path()))
         .load(crate::CGROUP_ARRAY)
         .expect("load cgroup_array program");
 

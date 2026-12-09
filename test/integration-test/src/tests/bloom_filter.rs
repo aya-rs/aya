@@ -9,7 +9,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{c_path, run_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -54,7 +54,7 @@ fn bloom_filter_basic(
         .unwrap();
     let Some(mut bpf) = super::map_load_or_expect_unsupported(
         EbpfLoader::new()
-            .default_map_pin_directory(directory.path())
+            .default_map_pin_directory(c_path(directory.path()))
             .load(crate::BLOOM_FILTER),
         &[MapType::BloomFilter],
     ) else {
