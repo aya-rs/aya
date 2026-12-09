@@ -1,6 +1,6 @@
 //! Cgroup socket address programs.
 
-use std::{hash::Hash, os::fd::AsFd, path::Path};
+use std::{ffi::CStr, hash::Hash, os::fd::AsFd};
 
 use aya_obj::generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_CGROUP_SOCK_ADDR};
 pub use aya_obj::programs::CgroupSockAddrAttachType;
@@ -146,7 +146,7 @@ impl CgroupSockAddr {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(
+    pub fn from_pin<P: AsRef<CStr>>(
         path: P,
         attach_type: CgroupSockAddrAttachType,
     ) -> Result<Self, ProgramError> {

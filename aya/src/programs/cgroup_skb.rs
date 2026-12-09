@@ -1,6 +1,6 @@
 //! Cgroup skb programs.
 
-use std::{hash::Hash, os::fd::AsFd, path::Path};
+use std::{ffi::CStr, hash::Hash, os::fd::AsFd};
 
 use aya_obj::generated::bpf_prog_type::BPF_PROG_TYPE_CGROUP_SKB;
 pub use aya_obj::programs::CgroupSkbAttachType;
@@ -127,7 +127,7 @@ impl CgroupSkb {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(
+    pub fn from_pin<P: AsRef<CStr>>(
         path: P,
         expected_attach_type: CgroupSkbAttachType,
     ) -> Result<Self, ProgramError> {
