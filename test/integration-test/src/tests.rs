@@ -12,9 +12,11 @@ use std::{
     borrow::BorrowMut,
     collections::HashSet,
     error::Error as _,
+    ffi::CString,
     fmt::Display,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
+    os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
     ptr,
 };
@@ -30,6 +32,11 @@ use aya::{
 };
 use aya_obj::relocation::RelocationError;
 use integration_common::{Outcome, Status};
+
+/// Converts `path` for Aya's pinning APIs, which take C strings.
+fn c_path(path: impl AsRef<Path>) -> CString {
+    CString::new(path.as_ref().as_os_str().as_bytes()).unwrap()
+}
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
 /// program that reads them with `bpf_probe_read_user_str`.
