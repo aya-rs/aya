@@ -5964,14 +5964,14 @@ impl core::marker::StructuralPartialEq for aya::programs::uprobe::UProbeLinkId
 impl equivalent::Equivalent<aya::programs::uprobe::UProbeLink> for aya::programs::uprobe::UProbeLinkId
 pub fn aya::programs::uprobe::UProbeLinkId::equivalent(&self, &aya::programs::uprobe::UProbeLink) -> bool
 impl core::marker::Forget for aya::programs::uprobe::UProbeLinkId
-impl core::marker::Freeze for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Freeze, aya::programs::perf_attach::PerfLinkId: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<PerfLinkIdInner>: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Freeze, aya::programs::perf_attach::PerfLinkId: core::marker::Freeze
 impl core::marker::Move for aya::programs::uprobe::UProbeLinkId
-impl core::marker::Send for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Send, aya::programs::perf_attach::PerfLinkId: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
-impl core::marker::Sync for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Sync, aya::programs::perf_attach::PerfLinkId: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
-impl core::marker::Unpin for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Unpin, aya::programs::perf_attach::PerfLinkId: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::UnsafeUnpin, aya::programs::perf_attach::PerfLinkId: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<PerfLinkIdInner>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Send, aya::programs::perf_attach::PerfLinkId: core::marker::Send
+impl core::marker::Sync for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Sync, aya::programs::perf_attach::PerfLinkId: core::marker::Sync
+impl core::marker::Unpin for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::Unpin, aya::programs::perf_attach::PerfLinkId: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::marker::UnsafeUnpin, aya::programs::perf_attach::PerfLinkId: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::RefUnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::UnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::uprobe::UProbeLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::UnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::UnwindSafe
 pub mod aya::programs::xdp
 pub enum aya::programs::xdp::XdpError
 pub aya::programs::xdp::XdpError::NetlinkError(aya::sys::NetlinkError)

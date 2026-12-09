@@ -3,7 +3,7 @@ use std::{
     ffi::OsStr,
     fmt::{self, Write},
     io,
-    os::fd::BorrowedFd,
+    os::fd::{AsFd as _, BorrowedFd},
     path::{Path, PathBuf},
 };
 
@@ -17,7 +17,7 @@ use crate::{
         ProgramData, ProgramError, ProgramType, define_link_wrapper, impl_try_from_fdlink,
         impl_try_into_fdlink, load_program_without_attach_type,
         perf_attach::{PerfLinkIdInner, PerfLinkInner},
-        probe::{Probe, ProbeEventArgs, ProbeKind, attach},
+        probe::{Probe, ProbeEventArgs, ProbeKind, attach_impl},
     },
     sys::{SyscallError, bpf_link_create_kprobe_multi, perf_rejects_kprobe_multi},
 };
@@ -90,8 +90,8 @@ impl KProbe {
         offset: u64,
     ) -> Result<KProbeLinkId, ProgramError> {
         let Self { data, kind } = self;
-        attach::<Self, _>(
-            data,
+        let link = attach_impl::<Self>(
+            data.fd()?.as_fd(),
             ProbeEventArgs {
                 target: KProbeAttachTarget {
                     function: fn_name.as_ref(),
@@ -100,7 +100,8 @@ impl KProbe {
                 kind: *kind,
             },
             None,
-        )
+        )?;
+        data.links.insert(KProbeLink::from(link))
     }
 
     /// Creates a program from a pinned entry on a bpffs.
