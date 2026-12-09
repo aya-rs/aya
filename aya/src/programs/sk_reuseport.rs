@@ -1,8 +1,8 @@
 //! Socket load balancing with `SO_REUSEPORT`.
 use std::{
+    ffi::CStr,
     io,
     os::fd::{AsFd, AsRawFd as _},
-    path::Path,
     ptr,
 };
 
@@ -196,10 +196,7 @@ impl SkReuseport {
     /// Dropping the returned value unloads the local program FD, but does not
     /// detach the program from any `SO_REUSEPORT` group. This will also not
     /// unload the program from the kernel while it remains pinned.
-    pub fn from_pin<P: AsRef<Path>>(
-        path: P,
-        attach_type: SkReuseportAttachType,
-    ) -> Result<Self, ProgramError> {
+    pub fn from_pin(path: &CStr, attach_type: SkReuseportAttachType) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data, attach_type })
     }
