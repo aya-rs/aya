@@ -1,10 +1,9 @@
 //! Program links.
 use std::{
     convert::Infallible,
-    ffi::CString,
+    ffi::{CStr, CString},
     io,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd},
-    path::{Path, PathBuf},
 };
 
 use aya_obj::{
@@ -246,7 +245,7 @@ pub struct FdLinkId(pub(crate) RawFd);
 /// let link_id = program.attach(c"try_to_wake_up", 0)?;
 /// let link = program.take_link(link_id).unwrap();
 /// let fd_link: FdLink = link.try_into().unwrap();
-/// fd_link.pin("/sys/fs/bpf/intercept_wakeups_link").unwrap();
+/// fd_link.pin(c"/sys/fs/bpf/intercept_wakeups_link").unwrap();
 ///
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
@@ -286,24 +285,12 @@ impl FdLink {
     /// let link_id = prog.attach()?;
     /// let owned_link = prog.take_link(link_id)?;
     /// let fd_link: FdLink = owned_link.into();
-    /// let pinned_link = fd_link.pin("/sys/fs/bpf/example")?;
+    /// let pinned_link = fd_link.pin(c"/sys/fs/bpf/example")?;
     /// # Ok::<(), Error>(())
     /// ```
-    pub fn pin<P: AsRef<Path>>(self, path: P) -> Result<PinnedLink, PinError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        let path = path.as_ref();
-        let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
-            PinError::InvalidPinPath {
-                path: path.into(),
-                error,
-            }
-        })?;
-        bpf_pin_object(self.fd.as_fd(), &path_string).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_PIN",
-            io_error,
-        })?;
-        Ok(PinnedLink::new(path.into(), self))
+    pub fn pin(self, path: &CStr) -> Result<PinnedLink, PinError> {
+        bpf_pin_object(self.fd.as_fd(), path)?;
+        Ok(PinnedLink::new(path.to_owned(), self))
     }
 
     /// Returns the kernel information about this link.
@@ -346,27 +333,23 @@ impl From<PinnedLink> for FdLink {
 #[derive(Debug)]
 pub struct PinnedLink {
     inner: FdLink,
-    path: PathBuf,
+    path: CString,
 }
 
 impl PinnedLink {
-    const fn new(path: PathBuf, link: FdLink) -> Self {
+    const fn new(path: CString, link: FdLink) -> Self {
         Self { inner: link, path }
     }
 
     /// Creates a [`crate::programs::links::PinnedLink`] from a valid path on bpffs.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, LinkError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // TODO: avoid this unwrap by adding a new error variant.
-        let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string)?;
-        Ok(Self::new(path.as_ref().to_path_buf(), FdLink::new(fd)))
+    pub fn from_pin(path: &CStr) -> Result<Self, LinkError> {
+        let fd = bpf_get_object(path)?;
+        Ok(Self::new(path.to_owned(), FdLink::new(fd)))
     }
 
     /// Removes the pinned link from the filesystem and returns an [`FdLink`].
     pub fn unpin(self) -> Result<FdLink, io::Error> {
-        std::fs::remove_file(self.path)?;
+        crate::pin::unpin(&self.path)?;
         Ok(self.inner)
     }
 }
@@ -927,7 +910,8 @@ mod tests {
         File::create(&pin).expect("unable to create file in tmpdir");
         assert!(pin.exists());
 
-        let pinned_link = fd_link.pin(&pin).expect("pin failed");
+        let c_pin = std::ffi::CString::new(pin.as_os_str().as_encoded_bytes()).unwrap();
+        let pinned_link = fd_link.pin(&c_pin).expect("pin failed");
         pinned_link.unpin().expect("unpin failed");
         assert!(!pin.exists());
     }
