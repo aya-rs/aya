@@ -885,12 +885,12 @@ pub fn aya::maps::xdp::XdpMapError::fmt(&self, &mut core::fmt::Formatter<'_>) ->
 impl core::fmt::Display for aya::maps::xdp::XdpMapError
 pub fn aya::maps::xdp::XdpMapError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::maps::xdp::XdpMapError
-impl core::marker::Freeze for aya::maps::xdp::XdpMapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, &'static str: core::marker::Freeze
+impl core::marker::Freeze for aya::maps::xdp::XdpMapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, &'static str: core::marker::Freeze
 impl core::marker::Move for aya::maps::xdp::XdpMapError
-impl core::marker::Send for aya::maps::xdp::XdpMapError where alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send, &'static str: core::marker::Send
-impl core::marker::Sync for aya::maps::xdp::XdpMapError where alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
-impl core::marker::Unpin for aya::maps::xdp::XdpMapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::maps::xdp::XdpMapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::maps::xdp::XdpMapError where alloc::raw_vec::RawVecInner: core::marker::Send, alloc::boxed::BoxRaw<[u8]>: core::marker::Send, core::io::error::repr::Repr: core::marker::Send, &'static str: core::marker::Send
+impl core::marker::Sync for aya::maps::xdp::XdpMapError where alloc::raw_vec::RawVecInner: core::marker::Sync, alloc::boxed::BoxRaw<[u8]>: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
+impl core::marker::Unpin for aya::maps::xdp::XdpMapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<[u8]>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::maps::xdp::XdpMapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::maps::xdp::XdpMapError
 impl !core::panic::unwind_safe::UnwindSafe for aya::maps::xdp::XdpMapError
 pub struct aya::maps::xdp::CpuMap<T>
@@ -1297,12 +1297,12 @@ pub enum aya::maps::MapError
 pub aya::maps::MapError::CreateError
 pub aya::maps::MapError::CreateError::io_error: core::io::error::Error
 pub aya::maps::MapError::CreateError::map_type: u32
-pub aya::maps::MapError::CreateError::name: alloc::string::String
+pub aya::maps::MapError::CreateError::name: alloc::ffi::c_str::CString
 pub aya::maps::MapError::ElementNotFound
 pub aya::maps::MapError::IncompatiblePinnedMap
 pub aya::maps::MapError::IncompatiblePinnedMap::actual: u64
 pub aya::maps::MapError::IncompatiblePinnedMap::expected: u64
-pub aya::maps::MapError::IncompatiblePinnedMap::name: alloc::string::String
+pub aya::maps::MapError::IncompatiblePinnedMap::name: alloc::ffi::c_str::CString
 pub aya::maps::MapError::IncompatiblePinnedMap::property: &'static str
 pub aya::maps::MapError::InvalidKeySize
 pub aya::maps::MapError::InvalidKeySize::expected: usize
@@ -1326,7 +1326,7 @@ pub aya::maps::MapError::OutOfBounds::index: u32
 pub aya::maps::MapError::OutOfBounds::max_entries: u32
 pub aya::maps::MapError::PinError
 pub aya::maps::MapError::PinError::error: aya::pin::PinError
-pub aya::maps::MapError::PinError::name: core::option::Option<alloc::string::String>
+pub aya::maps::MapError::PinError::name: core::option::Option<alloc::ffi::c_str::CString>
 pub aya::maps::MapError::ProgIdNotSupported
 pub aya::maps::MapError::ProgramNotLoaded
 pub aya::maps::MapError::SyscallError(aya::sys::SyscallError)
@@ -1355,12 +1355,12 @@ pub fn aya::maps::MapError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::f
 impl core::fmt::Display for aya::maps::MapError
 pub fn aya::maps::MapError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::maps::MapError
-impl core::marker::Freeze for aya::maps::MapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, &'static str: core::marker::Freeze
+impl core::marker::Freeze for aya::maps::MapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, &'static str: core::marker::Freeze
 impl core::marker::Move for aya::maps::MapError
-impl core::marker::Send for aya::maps::MapError where alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send, &'static str: core::marker::Send
-impl core::marker::Sync for aya::maps::MapError where alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
-impl core::marker::Unpin for aya::maps::MapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::maps::MapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::maps::MapError where alloc::raw_vec::RawVecInner: core::marker::Send, alloc::boxed::BoxRaw<[u8]>: core::marker::Send, core::io::error::repr::Repr: core::marker::Send, &'static str: core::marker::Send
+impl core::marker::Sync for aya::maps::MapError where alloc::raw_vec::RawVecInner: core::marker::Sync, alloc::boxed::BoxRaw<[u8]>: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
+impl core::marker::Unpin for aya::maps::MapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<[u8]>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::maps::MapError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::maps::MapError
 impl !core::panic::unwind_safe::UnwindSafe for aya::maps::MapError
 #[non_exhaustive] pub enum aya::maps::MapType
@@ -1835,7 +1835,7 @@ impl<T, K, V> core::panic::unwind_safe::RefUnwindSafe for aya::maps::lpm_trie::L
 impl<T, K, V> core::panic::unwind_safe::UnwindSafe for aya::maps::lpm_trie::LpmTrie<T, K, V> where T: core::panic::unwind_safe::UnwindSafe, K: core::panic::unwind_safe::UnwindSafe, V: core::panic::unwind_safe::UnwindSafe
 pub struct aya::maps::MapData
 impl aya::maps::MapData
-pub fn aya::maps::MapData::create(aya_obj::maps::Map, &str, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>) -> core::result::Result<Self, aya::maps::MapError>
+pub fn aya::maps::MapData::create<N: core::convert::AsRef<core::ffi::c_str::CStr>>(aya_obj::maps::Map, N, core::option::Option<std::os::fd::owned::BorrowedFd<'_>>) -> core::result::Result<Self, aya::maps::MapError>
 pub const fn aya::maps::MapData::fd(&self) -> &aya::maps::MapFd
 pub fn aya::maps::MapData::from_fd(std::os::fd::owned::OwnedFd) -> core::result::Result<Self, aya::maps::MapError>
 pub fn aya::maps::MapData::from_id(u32) -> core::result::Result<Self, aya::maps::MapError>
