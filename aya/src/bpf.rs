@@ -1411,7 +1411,6 @@ impl Ebpf {
     ///
     /// # Examples
     /// ```no_run
-    /// # use std::path::Path;
     /// # #[derive(thiserror::Error, Debug)]
     /// # enum Error {
     /// #     #[error(transparent)]
@@ -1420,7 +1419,7 @@ impl Ebpf {
     /// #     Pin(#[from] aya::pin::PinError)
     /// # }
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let pin_path = Path::new("/tmp/pin_path");
+    /// # let pin_path = c"/tmp/pin_path";
     /// for (_, program) in bpf.programs_mut() {
     ///     program.pin(pin_path)?;
     /// }

@@ -1,6 +1,9 @@
 //! Pinning BPF objects to the BPF filesystem.
 
-use std::ffi::CString;
+use std::{
+    ffi::{CStr, CString},
+    io,
+};
 
 use thiserror::Error;
 
@@ -15,17 +18,15 @@ pub enum PinError {
         /// Object name.
         name: CString,
     },
-    /// The path for the BPF object is not valid.
-    #[error("invalid pin path `{}`", path.display())]
-    InvalidPinPath {
-        /// The path.
-        path: std::path::PathBuf,
-
-        #[source]
-        /// The source error.
-        error: std::ffi::NulError,
-    },
     /// An error occurred making a syscall.
     #[error(transparent)]
     SyscallError(#[from] SyscallError),
+}
+
+pub(crate) fn unpin(path: &CStr) -> io::Result<()> {
+    // SAFETY: path points to a NUL-terminated string for the duration of unlink.
+    if unsafe { libc::unlink(path.as_ptr()) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
