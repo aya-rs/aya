@@ -2380,9 +2380,6 @@ pub fn aya::maps::stack_trace::StackTraceMap<T>::map(&self) -> &aya::maps::MapDa
 pub fn aya::maps::loaded_maps() -> impl core::iter::traits::iterator::Iterator<Item = core::result::Result<aya::maps::MapInfo, aya::maps::MapError>>
 pub mod aya::pin
 pub enum aya::pin::PinError
-pub aya::pin::PinError::InvalidPinPath
-pub aya::pin::PinError::InvalidPinPath::error: alloc::ffi::c_str::NulError
-pub aya::pin::PinError::InvalidPinPath::path: std::path::PathBuf
 pub aya::pin::PinError::NoFd
 pub aya::pin::PinError::NoFd::name: alloc::ffi::c_str::CString
 pub aya::pin::PinError::SyscallError(aya::sys::SyscallError)
@@ -2395,12 +2392,12 @@ pub fn aya::pin::PinError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fm
 impl core::fmt::Display for aya::pin::PinError
 pub fn aya::pin::PinError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::pin::PinError
-impl core::marker::Freeze for aya::pin::PinError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, &'static str: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
+impl core::marker::Freeze for aya::pin::PinError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze, &'static str: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
 impl core::marker::Move for aya::pin::PinError
-impl core::marker::Send for aya::pin::PinError where alloc::boxed::BoxRaw<[u8]>: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send, &'static str: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
-impl core::marker::Sync for aya::pin::PinError where alloc::boxed::BoxRaw<[u8]>: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
-impl core::marker::Unpin for aya::pin::PinError where alloc::boxed::Box<[u8]>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::pin::PinError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::pin::PinError where alloc::boxed::BoxRaw<[u8]>: core::marker::Send, &'static str: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
+impl core::marker::Sync for aya::pin::PinError where alloc::boxed::BoxRaw<[u8]>: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
+impl core::marker::Unpin for aya::pin::PinError where alloc::boxed::Box<[u8]>: core::marker::Unpin, &'static str: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::pin::PinError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::pin::PinError
 impl !core::panic::unwind_safe::UnwindSafe for aya::pin::PinError
 pub mod aya::programs
@@ -2423,12 +2420,12 @@ pub fn aya::programs::cgroup_device::CgroupDevice::take_link(&mut self, aya::pro
 impl aya::programs::cgroup_device::CgroupDevice
 pub fn aya::programs::cgroup_device::CgroupDevice::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_device::CgroupDevice::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_device::CgroupDevice::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_device::CgroupDevice::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_device::CgroupDevice::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_device::CgroupDevice::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_device::CgroupDevice::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::cgroup_device::CgroupDevice
-pub fn aya::programs::cgroup_device::CgroupDevice::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_device::CgroupDevice::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::cgroup_device::CgroupDevice
 pub fn aya::programs::cgroup_device::CgroupDevice::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::cgroup_device::CgroupDevice
@@ -2503,7 +2500,7 @@ impl aya::programs::cgroup_skb::CgroupSkb
 pub const aya::programs::cgroup_skb::CgroupSkb::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_skb::CgroupSkb::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya_obj::programs::cgroup_skb::CgroupSkbAttachType, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_skb::CgroupSkbLinkId, aya::programs::ProgramError>
 pub const fn aya::programs::cgroup_skb::CgroupSkb::expected_attach_type(&self) -> &core::option::Option<aya_obj::programs::cgroup_skb::CgroupSkbAttachType>
-pub fn aya::programs::cgroup_skb::CgroupSkb::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_skb::CgroupSkbAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_skb::CgroupSkb::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_skb::CgroupSkbAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_skb::CgroupSkb
 pub fn aya::programs::cgroup_skb::CgroupSkb::detach(&mut self, aya::programs::cgroup_skb::CgroupSkbLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -2511,7 +2508,7 @@ pub fn aya::programs::cgroup_skb::CgroupSkb::take_link(&mut self, aya::programs:
 impl aya::programs::cgroup_skb::CgroupSkb
 pub fn aya::programs::cgroup_skb::CgroupSkb::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_skb::CgroupSkb::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_skb::CgroupSkb::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_skb::CgroupSkb::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -2595,7 +2592,7 @@ pub struct aya::programs::cgroup_sock::CgroupSock
 impl aya::programs::cgroup_sock::CgroupSock
 pub const aya::programs::cgroup_sock::CgroupSock::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_sock::CgroupSock::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_sock::CgroupSockLinkId, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock::CgroupSock::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_sock::CgroupSockAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sock::CgroupSock::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_sock::CgroupSockAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock::CgroupSock::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_sock::CgroupSock
 pub fn aya::programs::cgroup_sock::CgroupSock::detach(&mut self, aya::programs::cgroup_sock::CgroupSockLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -2603,7 +2600,7 @@ pub fn aya::programs::cgroup_sock::CgroupSock::take_link(&mut self, aya::program
 impl aya::programs::cgroup_sock::CgroupSock
 pub fn aya::programs::cgroup_sock::CgroupSock::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock::CgroupSock::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock::CgroupSock::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sock::CgroupSock::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sock::CgroupSock::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sock::CgroupSock::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock::CgroupSock::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -2682,7 +2679,7 @@ impl aya::programs::cgroup_sock_addr::CgroupSockAddr
 pub const aya::programs::cgroup_sock_addr::CgroupSockAddr::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_sock_addr::CgroupSockAddrLinkId, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::attach_to_link(&mut self, aya::programs::cgroup_sock_addr::CgroupSockAddrLink) -> core::result::Result<aya::programs::cgroup_sock_addr::CgroupSockAddrLinkId, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_sock_addr::CgroupSockAddrAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_sock_addr::CgroupSockAddrAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_sock_addr::CgroupSockAddr
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::detach(&mut self, aya::programs::cgroup_sock_addr::CgroupSockAddrLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -2690,7 +2687,7 @@ pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::take_link(&mut self, aya
 impl aya::programs::cgroup_sock_addr::CgroupSockAddr
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -2771,7 +2768,7 @@ pub struct aya::programs::cgroup_sockopt::CgroupSockopt
 impl aya::programs::cgroup_sockopt::CgroupSockopt
 pub const aya::programs::cgroup_sockopt::CgroupSockopt::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_sockopt::CgroupSockoptLinkId, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sockopt::CgroupSockopt::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_sockopt::CgroupSockoptAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sockopt::CgroupSockopt::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_sockopt::CgroupSockoptAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_sockopt::CgroupSockopt
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::detach(&mut self, aya::programs::cgroup_sockopt::CgroupSockoptLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -2779,7 +2776,7 @@ pub fn aya::programs::cgroup_sockopt::CgroupSockopt::take_link(&mut self, aya::p
 impl aya::programs::cgroup_sockopt::CgroupSockopt
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sockopt::CgroupSockopt::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sockopt::CgroupSockopt::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -2862,12 +2859,12 @@ pub fn aya::programs::cgroup_sysctl::CgroupSysctl::take_link(&mut self, aya::pro
 impl aya::programs::cgroup_sysctl::CgroupSysctl
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sysctl::CgroupSysctl::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sysctl::CgroupSysctl::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::cgroup_sysctl::CgroupSysctl
-pub fn aya::programs::cgroup_sysctl::CgroupSysctl::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sysctl::CgroupSysctl::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::cgroup_sysctl::CgroupSysctl
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::cgroup_sysctl::CgroupSysctl
@@ -2966,12 +2963,12 @@ pub fn aya::programs::extension::Extension::take_link(&mut self, aya::programs::
 impl aya::programs::extension::Extension
 pub fn aya::programs::extension::Extension::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::extension::Extension::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::extension::Extension::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::extension::Extension::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::extension::Extension::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::extension::Extension::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::extension::Extension::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::extension::Extension
-pub fn aya::programs::extension::Extension::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::extension::Extension::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::extension::Extension
 pub fn aya::programs::extension::Extension::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::extension::Extension
@@ -3055,12 +3052,12 @@ pub fn aya::programs::fentry::FEntry::take_link(&mut self, aya::programs::fentry
 impl aya::programs::fentry::FEntry
 pub fn aya::programs::fentry::FEntry::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::fentry::FEntry::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::fentry::FEntry::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::fentry::FEntry::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::fentry::FEntry::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::fentry::FEntry::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fentry::FEntry::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::fentry::FEntry
-pub fn aya::programs::fentry::FEntry::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::fentry::FEntry::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::fentry::FEntry
 pub unsafe fn aya::programs::fentry::FEntry::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::fentry::FEntry
@@ -3144,12 +3141,12 @@ pub fn aya::programs::fexit::FExit::take_link(&mut self, aya::programs::fexit::F
 impl aya::programs::fexit::FExit
 pub fn aya::programs::fexit::FExit::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::fexit::FExit::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::fexit::FExit::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::fexit::FExit::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::fexit::FExit::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::fexit::FExit::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fexit::FExit::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::fexit::FExit
-pub fn aya::programs::fexit::FExit::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::fexit::FExit::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::fexit::FExit
 pub unsafe fn aya::programs::fexit::FExit::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::TestRun for aya::programs::fexit::FExit
@@ -3237,12 +3234,12 @@ pub fn aya::programs::flow_dissector::FlowDissector::take_link(&mut self, aya::p
 impl aya::programs::flow_dissector::FlowDissector
 pub fn aya::programs::flow_dissector::FlowDissector::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::flow_dissector::FlowDissector::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::flow_dissector::FlowDissector::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::flow_dissector::FlowDissector::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::flow_dissector::FlowDissector::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::flow_dissector::FlowDissector::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::flow_dissector::FlowDissector::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::flow_dissector::FlowDissector
-pub fn aya::programs::flow_dissector::FlowDissector::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::flow_dissector::FlowDissector::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::TestRun for aya::programs::flow_dissector::FlowDissector
 pub type aya::programs::flow_dissector::FlowDissector::Opts<'a> = aya::programs::TestRunOptions<'a>
 pub type aya::programs::flow_dissector::FlowDissector::Result = aya::programs::TestRunResult
@@ -3327,12 +3324,12 @@ pub fn aya::programs::iter::Iter::take_link(&mut self, aya::programs::iter::Iter
 impl aya::programs::iter::Iter
 pub fn aya::programs::iter::Iter::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::iter::Iter::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::iter::Iter::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::iter::Iter::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::iter::Iter::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::iter::Iter::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::iter::Iter::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::iter::Iter
-pub fn aya::programs::iter::Iter::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::iter::Iter::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::iter::Iter
 pub fn aya::programs::iter::Iter::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::iter::Iter
@@ -3448,7 +3445,7 @@ pub struct aya::programs::kprobe::KProbe
 impl aya::programs::kprobe::KProbe
 pub const aya::programs::kprobe::KProbe::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::kprobe::KProbe::attach(&mut self, &core::ffi::c_str::CStr, u64) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
-pub fn aya::programs::kprobe::KProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::from_pin(&core::ffi::c_str::CStr, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::kprobe::KProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::kprobe::KProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::kprobe::KProbe
@@ -3457,7 +3454,7 @@ pub fn aya::programs::kprobe::KProbe::take_link(&mut self, aya::programs::kprobe
 impl aya::programs::kprobe::KProbe
 pub fn aya::programs::kprobe::KProbe::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::kprobe::KProbe::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::kprobe::KProbe::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::kprobe::KProbe::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::kprobe::KProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -3619,7 +3616,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkType
 pub struct aya::programs::links::FdLink
 impl aya::programs::links::FdLink
 pub fn aya::programs::links::FdLink::info(&self) -> core::result::Result<aya::programs::links::LinkInfo, aya::programs::links::LinkError>
-pub fn aya::programs::links::FdLink::pin<P: core::convert::AsRef<std::path::Path>>(self, P) -> core::result::Result<aya::programs::links::PinnedLink, aya::pin::PinError>
+pub fn aya::programs::links::FdLink::pin(self, &core::ffi::c_str::CStr) -> core::result::Result<aya::programs::links::PinnedLink, aya::pin::PinError>
 impl aya::programs::links::Link for aya::programs::links::FdLink
 pub type aya::programs::links::FdLink::Error = never
 pub type aya::programs::links::FdLink::Id = aya::programs::links::FdLinkId
@@ -3805,21 +3802,21 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::LinkOrder
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkOrder where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::links::PinnedLink
 impl aya::programs::links::PinnedLink
-pub fn aya::programs::links::PinnedLink::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::links::LinkError>
+pub fn aya::programs::links::PinnedLink::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::links::LinkError>
 pub fn aya::programs::links::PinnedLink::unpin(self) -> core::result::Result<aya::programs::links::FdLink, core::io::error::Error>
 impl core::convert::From<aya::programs::links::PinnedLink> for aya::programs::links::FdLink
 pub fn aya::programs::links::FdLink::from(aya::programs::links::PinnedLink) -> Self
 impl core::fmt::Debug for aya::programs::links::PinnedLink
 pub fn aya::programs::links::PinnedLink::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::links::PinnedLink
-impl core::marker::Freeze for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze
 impl core::marker::Move for aya::programs::links::PinnedLink
-impl core::marker::Send for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
-impl core::marker::Sync for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
-impl core::marker::Unpin for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Send, alloc::boxed::BoxRaw<[u8]>: core::marker::Send
+impl core::marker::Sync for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Sync, alloc::boxed::BoxRaw<[u8]>: core::marker::Sync
+impl core::marker::Unpin for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, alloc::boxed::Box<[u8]>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::PinnedLink where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, alloc::boxed::BoxRaw<[u8]>: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::links::ProgAttachLink
 impl aya::programs::links::Link for aya::programs::links::ProgAttachLink
 pub type aya::programs::links::ProgAttachLink::Error = aya::programs::ProgramError
@@ -4071,12 +4068,12 @@ pub fn aya::programs::lirc_mode2::LircMode2::take_link(&mut self, aya::programs:
 impl aya::programs::lirc_mode2::LircMode2
 pub fn aya::programs::lirc_mode2::LircMode2::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::lirc_mode2::LircMode2::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::lirc_mode2::LircMode2::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::lirc_mode2::LircMode2::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::lirc_mode2::LircMode2::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::lirc_mode2::LircMode2::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lirc_mode2::LircMode2::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::lirc_mode2::LircMode2
-pub fn aya::programs::lirc_mode2::LircMode2::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::lirc_mode2::LircMode2::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::lirc_mode2::LircMode2
 pub fn aya::programs::lirc_mode2::LircMode2::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::lirc_mode2::LircMode2
@@ -4110,12 +4107,12 @@ pub fn aya::programs::lsm::Lsm::take_link(&mut self, aya::programs::lsm::LsmLink
 impl aya::programs::lsm::Lsm
 pub fn aya::programs::lsm::Lsm::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::lsm::Lsm::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::lsm::Lsm::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::lsm::Lsm::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::lsm::Lsm::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::lsm::Lsm::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm::Lsm::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::lsm::Lsm
-pub fn aya::programs::lsm::Lsm::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::lsm::Lsm::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::lsm::Lsm
 pub fn aya::programs::lsm::Lsm::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::lsm::Lsm
@@ -4191,7 +4188,7 @@ pub mod aya::programs::lsm_cgroup
 pub struct aya::programs::lsm_cgroup::LsmCgroup
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::attach<T: std::os::fd::owned::AsFd>(&mut self, T) -> core::result::Result<aya::programs::lsm_cgroup::LsmLinkId, aya::programs::ProgramError>
-pub fn aya::programs::lsm_cgroup::LsmCgroup::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::lsm_cgroup::LsmCgroup::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::detach(&mut self, aya::programs::lsm_cgroup::LsmLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -4199,7 +4196,7 @@ pub fn aya::programs::lsm_cgroup::LsmCgroup::take_link(&mut self, aya::programs:
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::lsm_cgroup::LsmCgroup::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::lsm_cgroup::LsmCgroup::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -4538,12 +4535,12 @@ pub fn aya::programs::perf_event::PerfEvent::take_link(&mut self, aya::programs:
 impl aya::programs::perf_event::PerfEvent
 pub fn aya::programs::perf_event::PerfEvent::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::perf_event::PerfEvent::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::perf_event::PerfEvent::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::perf_event::PerfEvent::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::perf_event::PerfEvent::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::perf_event::PerfEvent::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::perf_event::PerfEvent::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::perf_event::PerfEvent
-pub fn aya::programs::perf_event::PerfEvent::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::perf_event::PerfEvent::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::perf_event::PerfEvent
 pub fn aya::programs::perf_event::PerfEvent::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::perf_event::PerfEvent
@@ -4690,12 +4687,12 @@ pub fn aya::programs::raw_trace_point::RawTracePoint::take_link(&mut self, aya::
 impl aya::programs::raw_trace_point::RawTracePoint
 pub fn aya::programs::raw_trace_point::RawTracePoint::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::raw_trace_point::RawTracePoint::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::raw_trace_point::RawTracePoint::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::raw_trace_point::RawTracePoint::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::raw_trace_point::RawTracePoint
-pub fn aya::programs::raw_trace_point::RawTracePoint::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::raw_trace_point::RawTracePoint::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::raw_trace_point::RawTracePoint
 pub fn aya::programs::raw_trace_point::RawTracePoint::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::TestRun for aya::programs::raw_trace_point::RawTracePoint
@@ -4783,12 +4780,12 @@ pub fn aya::programs::sk_lookup::SkLookup::take_link(&mut self, aya::programs::s
 impl aya::programs::sk_lookup::SkLookup
 pub fn aya::programs::sk_lookup::SkLookup::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_lookup::SkLookup::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_lookup::SkLookup::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_lookup::SkLookup::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_lookup::SkLookup::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_lookup::SkLookup::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_lookup::SkLookup::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::sk_lookup::SkLookup
-pub fn aya::programs::sk_lookup::SkLookup::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_lookup::SkLookup::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::sk_lookup::SkLookup
 pub fn aya::programs::sk_lookup::SkLookup::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::sk_lookup::SkLookup
@@ -4872,12 +4869,12 @@ pub fn aya::programs::sk_msg::SkMsg::take_link(&mut self, aya::programs::sk_msg:
 impl aya::programs::sk_msg::SkMsg
 pub fn aya::programs::sk_msg::SkMsg::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_msg::SkMsg::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_msg::SkMsg::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_msg::SkMsg::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_msg::SkMsg::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_msg::SkMsg::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_msg::SkMsg::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::sk_msg::SkMsg
-pub fn aya::programs::sk_msg::SkMsg::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_msg::SkMsg::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::sk_msg::SkMsg
 pub fn aya::programs::sk_msg::SkMsg::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::sk_msg::SkMsg
@@ -4978,12 +4975,12 @@ impl aya::programs::sk_reuseport::SkReuseport
 pub const aya::programs::sk_reuseport::SkReuseport::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::sk_reuseport::SkReuseport::attach<T: std::os::fd::owned::AsFd>(&self, T) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::detach<T: std::os::fd::owned::AsFd>(T) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::sk_reuseport::SkReuseport::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::sk_reuseport::SkReuseportAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_reuseport::SkReuseport::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::sk_reuseport::SkReuseportAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::sk_reuseport::SkReuseport
 pub fn aya::programs::sk_reuseport::SkReuseport::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_reuseport::SkReuseport::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_reuseport::SkReuseport::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_reuseport::SkReuseport::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_reuseport::SkReuseport::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -5014,7 +5011,7 @@ pub struct aya::programs::sk_skb::SkSkb
 impl aya::programs::sk_skb::SkSkb
 pub const aya::programs::sk_skb::SkSkb::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::sk_skb::SkSkb::attach(&mut self, &aya::maps::sock::SockMapFd) -> core::result::Result<aya::programs::sk_skb::SkSkbLinkId, aya::programs::ProgramError>
-pub fn aya::programs::sk_skb::SkSkb::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::sk_skb::SkSkbKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_skb::SkSkb::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::sk_skb::SkSkbKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::sk_skb::SkSkb::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::sk_skb::SkSkb
 pub fn aya::programs::sk_skb::SkSkb::detach(&mut self, aya::programs::sk_skb::SkSkbLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -5022,7 +5019,7 @@ pub fn aya::programs::sk_skb::SkSkb::take_link(&mut self, aya::programs::sk_skb:
 impl aya::programs::sk_skb::SkSkb
 pub fn aya::programs::sk_skb::SkSkb::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_skb::SkSkb::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_skb::SkSkb::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_skb::SkSkb::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_skb::SkSkb::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_skb::SkSkb::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_skb::SkSkb::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -5110,12 +5107,12 @@ pub fn aya::programs::sock_ops::SockOps::take_link(&mut self, aya::programs::soc
 impl aya::programs::sock_ops::SockOps
 pub fn aya::programs::sock_ops::SockOps::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sock_ops::SockOps::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sock_ops::SockOps::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sock_ops::SockOps::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sock_ops::SockOps::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sock_ops::SockOps::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sock_ops::SockOps::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::sock_ops::SockOps
-pub fn aya::programs::sock_ops::SockOps::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sock_ops::SockOps::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::sock_ops::SockOps
 pub fn aya::programs::sock_ops::SockOps::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::sock_ops::SockOps
@@ -5213,12 +5210,12 @@ impl aya::programs::socket_filter::ReusePortSocketFilter
 pub const aya::programs::socket_filter::ReusePortSocketFilter::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::attach<T: std::os::fd::owned::AsFd>(&self, T) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::detach<T: std::os::fd::owned::AsFd>(T) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::ReusePortSocketFilter::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::socket_filter::ReusePortSocketFilter::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::socket_filter::ReusePortSocketFilter
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::ReusePortSocketFilter::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::socket_filter::ReusePortSocketFilter::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -5252,12 +5249,12 @@ impl aya::programs::socket_filter::SocketFilter
 pub const aya::programs::socket_filter::SocketFilter::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::socket_filter::SocketFilter::attach<T: std::os::fd::owned::AsFd>(&self, T) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::detach<T: std::os::fd::owned::AsFd>(T) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::SocketFilter::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::socket_filter::SocketFilter::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::socket_filter::SocketFilter
 pub fn aya::programs::socket_filter::SocketFilter::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::SocketFilter::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::socket_filter::SocketFilter::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::socket_filter::SocketFilter::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::socket_filter::SocketFilter::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -5390,7 +5387,7 @@ impl aya::programs::tc::SchedClassifier
 pub const aya::programs::tc::SchedClassifier::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::tc::SchedClassifier::attach<'a>(&mut self, impl core::convert::Into<aya::programs::NetworkInterface<'a>>, impl core::convert::Into<aya::programs::tc::TcAttach>) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::attach_to_link(&mut self, aya::programs::tc::SchedClassifierLink) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
-pub fn aya::programs::tc::SchedClassifier::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::tc::SchedClassifier::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 impl aya::programs::tc::SchedClassifier
@@ -5399,7 +5396,7 @@ pub fn aya::programs::tc::SchedClassifier::take_link(&mut self, aya::programs::t
 impl aya::programs::tc::SchedClassifier
 pub fn aya::programs::tc::SchedClassifier::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::tc::SchedClassifier::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::tc::SchedClassifier::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::tc::SchedClassifier::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::tc::SchedClassifier::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -5540,12 +5537,12 @@ pub fn aya::programs::tp_btf::BtfTracePoint::take_link(&mut self, aya::programs:
 impl aya::programs::tp_btf::BtfTracePoint
 pub fn aya::programs::tp_btf::BtfTracePoint::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::tp_btf::BtfTracePoint::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::tp_btf::BtfTracePoint::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::tp_btf::BtfTracePoint::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::tp_btf::BtfTracePoint::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::tp_btf::BtfTracePoint::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tp_btf::BtfTracePoint::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::tp_btf::BtfTracePoint
-pub fn aya::programs::tp_btf::BtfTracePoint::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::tp_btf::BtfTracePoint::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::tp_btf::BtfTracePoint
 pub unsafe fn aya::programs::tp_btf::BtfTracePoint::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::tp_btf::BtfTracePoint
@@ -5650,12 +5647,12 @@ pub fn aya::programs::trace_point::TracePoint::take_link(&mut self, aya::program
 impl aya::programs::trace_point::TracePoint
 pub fn aya::programs::trace_point::TracePoint::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::trace_point::TracePoint::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::trace_point::TracePoint::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::trace_point::TracePoint::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::trace_point::TracePoint::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::trace_point::TracePoint::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::trace_point::TracePoint::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::trace_point::TracePoint
-pub fn aya::programs::trace_point::TracePoint::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::trace_point::TracePoint::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::trace_point::TracePoint
 pub fn aya::programs::trace_point::TracePoint::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::trace_point::TracePoint
@@ -5862,7 +5859,7 @@ pub struct aya::programs::uprobe::UProbe
 impl aya::programs::uprobe::UProbe
 pub const aya::programs::uprobe::UProbe::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::uprobe::UProbe::attach<'a, T, I>(&mut self, I, T, aya::programs::uprobe::UProbeScope) -> core::result::Result<aya::programs::uprobe::UProbeLinkId, aya::programs::ProgramError> where T: core::convert::AsRef<std::path::Path>, I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::uprobe::UProbeAttachPoint<'a>>
-pub fn aya::programs::uprobe::UProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::uprobe::UProbe::from_pin(&core::ffi::c_str::CStr, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::uprobe::UProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::uprobe::UProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::uprobe::UProbe
@@ -5871,7 +5868,7 @@ pub fn aya::programs::uprobe::UProbe::take_link(&mut self, aya::programs::uprobe
 impl aya::programs::uprobe::UProbe
 pub fn aya::programs::uprobe::UProbe::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::uprobe::UProbe::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::uprobe::UProbe::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::uprobe::UProbe::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::uprobe::UProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -6025,7 +6022,7 @@ impl aya::programs::xdp::Xdp
 pub const aya::programs::xdp::Xdp::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::xdp::Xdp::attach<'a>(&mut self, impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::xdp::XdpMode) -> core::result::Result<aya::programs::xdp::XdpLinkId, aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::attach_to_link(&mut self, aya::programs::xdp::XdpLink) -> core::result::Result<aya::programs::xdp::XdpLinkId, aya::programs::ProgramError>
-pub fn aya::programs::xdp::Xdp::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::xdp::XdpAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::xdp::Xdp::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::xdp::XdpAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::load(&mut self, core::option::Option<aya::programs::NetworkInterface<'_>>) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::xdp::Xdp
 pub fn aya::programs::xdp::Xdp::detach(&mut self, aya::programs::xdp::XdpLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -6033,7 +6030,7 @@ pub fn aya::programs::xdp::Xdp::take_link(&mut self, aya::programs::xdp::XdpLink
 impl aya::programs::xdp::Xdp
 pub fn aya::programs::xdp::Xdp::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::xdp::Xdp::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::xdp::Xdp::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::xdp::Xdp::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::xdp::Xdp::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -6271,7 +6268,7 @@ pub aya::programs::Program::Xdp(aya::programs::xdp::Xdp)
 impl aya::programs::Program
 pub fn aya::programs::Program::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::Program::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::Program::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::Program::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub const fn aya::programs::Program::prog_type(&self) -> aya::programs::ProgramType
 pub fn aya::programs::Program::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::Program::unload(self) -> core::result::Result<(), aya::programs::ProgramError>
@@ -6823,12 +6820,12 @@ pub fn aya::programs::tp_btf::BtfTracePoint::take_link(&mut self, aya::programs:
 impl aya::programs::tp_btf::BtfTracePoint
 pub fn aya::programs::tp_btf::BtfTracePoint::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::tp_btf::BtfTracePoint::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::tp_btf::BtfTracePoint::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::tp_btf::BtfTracePoint::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::tp_btf::BtfTracePoint::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::tp_btf::BtfTracePoint::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tp_btf::BtfTracePoint::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::tp_btf::BtfTracePoint
-pub fn aya::programs::tp_btf::BtfTracePoint::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::tp_btf::BtfTracePoint::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::tp_btf::BtfTracePoint
 pub unsafe fn aya::programs::tp_btf::BtfTracePoint::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::tp_btf::BtfTracePoint
@@ -6862,12 +6859,12 @@ pub fn aya::programs::cgroup_device::CgroupDevice::take_link(&mut self, aya::pro
 impl aya::programs::cgroup_device::CgroupDevice
 pub fn aya::programs::cgroup_device::CgroupDevice::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_device::CgroupDevice::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_device::CgroupDevice::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_device::CgroupDevice::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_device::CgroupDevice::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_device::CgroupDevice::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_device::CgroupDevice::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::cgroup_device::CgroupDevice
-pub fn aya::programs::cgroup_device::CgroupDevice::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_device::CgroupDevice::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::cgroup_device::CgroupDevice
 pub fn aya::programs::cgroup_device::CgroupDevice::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::cgroup_device::CgroupDevice
@@ -6894,7 +6891,7 @@ impl aya::programs::cgroup_skb::CgroupSkb
 pub const aya::programs::cgroup_skb::CgroupSkb::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_skb::CgroupSkb::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya_obj::programs::cgroup_skb::CgroupSkbAttachType, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_skb::CgroupSkbLinkId, aya::programs::ProgramError>
 pub const fn aya::programs::cgroup_skb::CgroupSkb::expected_attach_type(&self) -> &core::option::Option<aya_obj::programs::cgroup_skb::CgroupSkbAttachType>
-pub fn aya::programs::cgroup_skb::CgroupSkb::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_skb::CgroupSkbAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_skb::CgroupSkb::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_skb::CgroupSkbAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_skb::CgroupSkb
 pub fn aya::programs::cgroup_skb::CgroupSkb::detach(&mut self, aya::programs::cgroup_skb::CgroupSkbLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -6902,7 +6899,7 @@ pub fn aya::programs::cgroup_skb::CgroupSkb::take_link(&mut self, aya::programs:
 impl aya::programs::cgroup_skb::CgroupSkb
 pub fn aya::programs::cgroup_skb::CgroupSkb::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_skb::CgroupSkb::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_skb::CgroupSkb::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_skb::CgroupSkb::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_skb::CgroupSkb::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -6935,7 +6932,7 @@ pub struct aya::programs::CgroupSock
 impl aya::programs::cgroup_sock::CgroupSock
 pub const aya::programs::cgroup_sock::CgroupSock::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_sock::CgroupSock::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_sock::CgroupSockLinkId, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock::CgroupSock::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_sock::CgroupSockAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sock::CgroupSock::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_sock::CgroupSockAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock::CgroupSock::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_sock::CgroupSock
 pub fn aya::programs::cgroup_sock::CgroupSock::detach(&mut self, aya::programs::cgroup_sock::CgroupSockLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -6943,7 +6940,7 @@ pub fn aya::programs::cgroup_sock::CgroupSock::take_link(&mut self, aya::program
 impl aya::programs::cgroup_sock::CgroupSock
 pub fn aya::programs::cgroup_sock::CgroupSock::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock::CgroupSock::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock::CgroupSock::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sock::CgroupSock::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sock::CgroupSock::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sock::CgroupSock::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock::CgroupSock::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -6971,7 +6968,7 @@ impl aya::programs::cgroup_sock_addr::CgroupSockAddr
 pub const aya::programs::cgroup_sock_addr::CgroupSockAddr::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_sock_addr::CgroupSockAddrLinkId, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::attach_to_link(&mut self, aya::programs::cgroup_sock_addr::CgroupSockAddrLink) -> core::result::Result<aya::programs::cgroup_sock_addr::CgroupSockAddrLinkId, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_sock_addr::CgroupSockAddrAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_sock_addr::CgroupSockAddrAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_sock_addr::CgroupSockAddr
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::detach(&mut self, aya::programs::cgroup_sock_addr::CgroupSockAddrLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -6979,7 +6976,7 @@ pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::take_link(&mut self, aya
 impl aya::programs::cgroup_sock_addr::CgroupSockAddr
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sock_addr::CgroupSockAddr::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7006,7 +7003,7 @@ pub struct aya::programs::CgroupSockopt
 impl aya::programs::cgroup_sockopt::CgroupSockopt
 pub const aya::programs::cgroup_sockopt::CgroupSockopt::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::attach<T: std::os::fd::owned::AsFd>(&mut self, T, aya::programs::links::CgroupAttachMode) -> core::result::Result<aya::programs::cgroup_sockopt::CgroupSockoptLinkId, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sockopt::CgroupSockopt::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::cgroup_sockopt::CgroupSockoptAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sockopt::CgroupSockopt::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::cgroup_sockopt::CgroupSockoptAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::cgroup_sockopt::CgroupSockopt
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::detach(&mut self, aya::programs::cgroup_sockopt::CgroupSockoptLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -7014,7 +7011,7 @@ pub fn aya::programs::cgroup_sockopt::CgroupSockopt::take_link(&mut self, aya::p
 impl aya::programs::cgroup_sockopt::CgroupSockopt
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sockopt::CgroupSockopt::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sockopt::CgroupSockopt::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sockopt::CgroupSockopt::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7050,12 +7047,12 @@ pub fn aya::programs::cgroup_sysctl::CgroupSysctl::take_link(&mut self, aya::pro
 impl aya::programs::cgroup_sysctl::CgroupSysctl
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::cgroup_sysctl::CgroupSysctl::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::cgroup_sysctl::CgroupSysctl::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::cgroup_sysctl::CgroupSysctl
-pub fn aya::programs::cgroup_sysctl::CgroupSysctl::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::cgroup_sysctl::CgroupSysctl::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::cgroup_sysctl::CgroupSysctl
 pub fn aya::programs::cgroup_sysctl::CgroupSysctl::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::cgroup_sysctl::CgroupSysctl
@@ -7089,12 +7086,12 @@ pub fn aya::programs::extension::Extension::take_link(&mut self, aya::programs::
 impl aya::programs::extension::Extension
 pub fn aya::programs::extension::Extension::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::extension::Extension::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::extension::Extension::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::extension::Extension::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::extension::Extension::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::extension::Extension::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::extension::Extension::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::extension::Extension
-pub fn aya::programs::extension::Extension::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::extension::Extension::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::extension::Extension
 pub fn aya::programs::extension::Extension::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::extension::Extension
@@ -7127,12 +7124,12 @@ pub fn aya::programs::fentry::FEntry::take_link(&mut self, aya::programs::fentry
 impl aya::programs::fentry::FEntry
 pub fn aya::programs::fentry::FEntry::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::fentry::FEntry::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::fentry::FEntry::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::fentry::FEntry::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::fentry::FEntry::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::fentry::FEntry::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fentry::FEntry::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::fentry::FEntry
-pub fn aya::programs::fentry::FEntry::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::fentry::FEntry::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::fentry::FEntry
 pub unsafe fn aya::programs::fentry::FEntry::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::fentry::FEntry
@@ -7165,12 +7162,12 @@ pub fn aya::programs::fexit::FExit::take_link(&mut self, aya::programs::fexit::F
 impl aya::programs::fexit::FExit
 pub fn aya::programs::fexit::FExit::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::fexit::FExit::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::fexit::FExit::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::fexit::FExit::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::fexit::FExit::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::fexit::FExit::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fexit::FExit::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::fexit::FExit
-pub fn aya::programs::fexit::FExit::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::fexit::FExit::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::fexit::FExit
 pub unsafe fn aya::programs::fexit::FExit::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::TestRun for aya::programs::fexit::FExit
@@ -7207,12 +7204,12 @@ pub fn aya::programs::flow_dissector::FlowDissector::take_link(&mut self, aya::p
 impl aya::programs::flow_dissector::FlowDissector
 pub fn aya::programs::flow_dissector::FlowDissector::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::flow_dissector::FlowDissector::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::flow_dissector::FlowDissector::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::flow_dissector::FlowDissector::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::flow_dissector::FlowDissector::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::flow_dissector::FlowDissector::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::flow_dissector::FlowDissector::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::flow_dissector::FlowDissector
-pub fn aya::programs::flow_dissector::FlowDissector::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::flow_dissector::FlowDissector::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::TestRun for aya::programs::flow_dissector::FlowDissector
 pub type aya::programs::flow_dissector::FlowDissector::Opts<'a> = aya::programs::TestRunOptions<'a>
 pub type aya::programs::flow_dissector::FlowDissector::Result = aya::programs::TestRunResult
@@ -7247,12 +7244,12 @@ pub fn aya::programs::iter::Iter::take_link(&mut self, aya::programs::iter::Iter
 impl aya::programs::iter::Iter
 pub fn aya::programs::iter::Iter::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::iter::Iter::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::iter::Iter::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::iter::Iter::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::iter::Iter::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::iter::Iter::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::iter::Iter::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::iter::Iter
-pub fn aya::programs::iter::Iter::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::iter::Iter::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::iter::Iter
 pub fn aya::programs::iter::Iter::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::iter::Iter
@@ -7278,7 +7275,7 @@ pub struct aya::programs::KProbe
 impl aya::programs::kprobe::KProbe
 pub const aya::programs::kprobe::KProbe::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::kprobe::KProbe::attach(&mut self, &core::ffi::c_str::CStr, u64) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
-pub fn aya::programs::kprobe::KProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::from_pin(&core::ffi::c_str::CStr, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::kprobe::KProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::kprobe::KProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::kprobe::KProbe
@@ -7287,7 +7284,7 @@ pub fn aya::programs::kprobe::KProbe::take_link(&mut self, aya::programs::kprobe
 impl aya::programs::kprobe::KProbe
 pub fn aya::programs::kprobe::KProbe::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::kprobe::KProbe::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::kprobe::KProbe::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::kprobe::KProbe::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::kprobe::KProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7346,12 +7343,12 @@ pub fn aya::programs::lirc_mode2::LircMode2::take_link(&mut self, aya::programs:
 impl aya::programs::lirc_mode2::LircMode2
 pub fn aya::programs::lirc_mode2::LircMode2::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::lirc_mode2::LircMode2::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::lirc_mode2::LircMode2::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::lirc_mode2::LircMode2::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::lirc_mode2::LircMode2::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::lirc_mode2::LircMode2::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lirc_mode2::LircMode2::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::lirc_mode2::LircMode2
-pub fn aya::programs::lirc_mode2::LircMode2::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::lirc_mode2::LircMode2::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::lirc_mode2::LircMode2
 pub fn aya::programs::lirc_mode2::LircMode2::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::lirc_mode2::LircMode2
@@ -7384,12 +7381,12 @@ pub fn aya::programs::lsm::Lsm::take_link(&mut self, aya::programs::lsm::LsmLink
 impl aya::programs::lsm::Lsm
 pub fn aya::programs::lsm::Lsm::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::lsm::Lsm::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::lsm::Lsm::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::lsm::Lsm::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::lsm::Lsm::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::lsm::Lsm::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm::Lsm::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::lsm::Lsm
-pub fn aya::programs::lsm::Lsm::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::lsm::Lsm::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::lsm::Lsm
 pub fn aya::programs::lsm::Lsm::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::lsm::Lsm
@@ -7414,7 +7411,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::lsm::Lsm where allo
 pub struct aya::programs::LsmCgroup
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::attach<T: std::os::fd::owned::AsFd>(&mut self, T) -> core::result::Result<aya::programs::lsm_cgroup::LsmLinkId, aya::programs::ProgramError>
-pub fn aya::programs::lsm_cgroup::LsmCgroup::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::lsm_cgroup::LsmCgroup::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::detach(&mut self, aya::programs::lsm_cgroup::LsmLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -7422,7 +7419,7 @@ pub fn aya::programs::lsm_cgroup::LsmCgroup::take_link(&mut self, aya::programs:
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::lsm_cgroup::LsmCgroup::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::lsm_cgroup::LsmCgroup::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7456,12 +7453,12 @@ pub fn aya::programs::perf_event::PerfEvent::take_link(&mut self, aya::programs:
 impl aya::programs::perf_event::PerfEvent
 pub fn aya::programs::perf_event::PerfEvent::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::perf_event::PerfEvent::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::perf_event::PerfEvent::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::perf_event::PerfEvent::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::perf_event::PerfEvent::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::perf_event::PerfEvent::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::perf_event::PerfEvent::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::perf_event::PerfEvent
-pub fn aya::programs::perf_event::PerfEvent::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::perf_event::PerfEvent::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::perf_event::PerfEvent
 pub fn aya::programs::perf_event::PerfEvent::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::perf_event::PerfEvent
@@ -7516,7 +7513,7 @@ impl aya::programs::ProgramInfo
 pub fn aya::programs::ProgramInfo::btf_id(&self) -> core::option::Option<u32>
 pub fn aya::programs::ProgramInfo::created_by_uid(&self) -> core::option::Option<u32>
 pub fn aya::programs::ProgramInfo::fd(&self) -> core::result::Result<aya::programs::ProgramFd, aya::programs::ProgramError>
-pub fn aya::programs::ProgramInfo::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::ProgramInfo::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::ProgramInfo::gpl_compatible(&self) -> core::option::Option<bool>
 pub const fn aya::programs::ProgramInfo::id(&self) -> u32
 pub fn aya::programs::ProgramInfo::loaded_at(&self) -> core::option::Option<std::time::SystemTime>
@@ -7553,12 +7550,12 @@ pub fn aya::programs::raw_trace_point::RawTracePoint::take_link(&mut self, aya::
 impl aya::programs::raw_trace_point::RawTracePoint
 pub fn aya::programs::raw_trace_point::RawTracePoint::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::raw_trace_point::RawTracePoint::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::raw_trace_point::RawTracePoint::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::raw_trace_point::RawTracePoint::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::raw_trace_point::RawTracePoint
-pub fn aya::programs::raw_trace_point::RawTracePoint::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::raw_trace_point::RawTracePoint::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::raw_trace_point::RawTracePoint
 pub fn aya::programs::raw_trace_point::RawTracePoint::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::TestRun for aya::programs::raw_trace_point::RawTracePoint
@@ -7620,12 +7617,12 @@ impl aya::programs::socket_filter::ReusePortSocketFilter
 pub const aya::programs::socket_filter::ReusePortSocketFilter::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::attach<T: std::os::fd::owned::AsFd>(&self, T) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::detach<T: std::os::fd::owned::AsFd>(T) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::ReusePortSocketFilter::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::socket_filter::ReusePortSocketFilter::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::socket_filter::ReusePortSocketFilter
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::ReusePortSocketFilter::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::socket_filter::ReusePortSocketFilter::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::ReusePortSocketFilter::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7659,7 +7656,7 @@ impl aya::programs::tc::SchedClassifier
 pub const aya::programs::tc::SchedClassifier::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::tc::SchedClassifier::attach<'a>(&mut self, impl core::convert::Into<aya::programs::NetworkInterface<'a>>, impl core::convert::Into<aya::programs::tc::TcAttach>) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::attach_to_link(&mut self, aya::programs::tc::SchedClassifierLink) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
-pub fn aya::programs::tc::SchedClassifier::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::tc::SchedClassifier::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 impl aya::programs::tc::SchedClassifier
@@ -7668,7 +7665,7 @@ pub fn aya::programs::tc::SchedClassifier::take_link(&mut self, aya::programs::t
 impl aya::programs::tc::SchedClassifier
 pub fn aya::programs::tc::SchedClassifier::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::tc::SchedClassifier::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::tc::SchedClassifier::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::tc::SchedClassifier::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::tc::SchedClassifier::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7710,12 +7707,12 @@ pub fn aya::programs::sk_lookup::SkLookup::take_link(&mut self, aya::programs::s
 impl aya::programs::sk_lookup::SkLookup
 pub fn aya::programs::sk_lookup::SkLookup::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_lookup::SkLookup::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_lookup::SkLookup::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_lookup::SkLookup::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_lookup::SkLookup::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_lookup::SkLookup::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_lookup::SkLookup::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::sk_lookup::SkLookup
-pub fn aya::programs::sk_lookup::SkLookup::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_lookup::SkLookup::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::sk_lookup::SkLookup
 pub fn aya::programs::sk_lookup::SkLookup::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::sk_lookup::SkLookup
@@ -7748,12 +7745,12 @@ pub fn aya::programs::sk_msg::SkMsg::take_link(&mut self, aya::programs::sk_msg:
 impl aya::programs::sk_msg::SkMsg
 pub fn aya::programs::sk_msg::SkMsg::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_msg::SkMsg::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_msg::SkMsg::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_msg::SkMsg::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_msg::SkMsg::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_msg::SkMsg::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_msg::SkMsg::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::sk_msg::SkMsg
-pub fn aya::programs::sk_msg::SkMsg::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_msg::SkMsg::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::sk_msg::SkMsg
 pub fn aya::programs::sk_msg::SkMsg::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::sk_msg::SkMsg
@@ -7780,12 +7777,12 @@ impl aya::programs::sk_reuseport::SkReuseport
 pub const aya::programs::sk_reuseport::SkReuseport::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::sk_reuseport::SkReuseport::attach<T: std::os::fd::owned::AsFd>(&self, T) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::detach<T: std::os::fd::owned::AsFd>(T) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::sk_reuseport::SkReuseport::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::sk_reuseport::SkReuseportAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_reuseport::SkReuseport::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::sk_reuseport::SkReuseportAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::sk_reuseport::SkReuseport
 pub fn aya::programs::sk_reuseport::SkReuseport::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_reuseport::SkReuseport::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_reuseport::SkReuseport::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_reuseport::SkReuseport::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_reuseport::SkReuseport::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_reuseport::SkReuseport::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7814,7 +7811,7 @@ pub struct aya::programs::SkSkb
 impl aya::programs::sk_skb::SkSkb
 pub const aya::programs::sk_skb::SkSkb::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::sk_skb::SkSkb::attach(&mut self, &aya::maps::sock::SockMapFd) -> core::result::Result<aya::programs::sk_skb::SkSkbLinkId, aya::programs::ProgramError>
-pub fn aya::programs::sk_skb::SkSkb::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::sk_skb::SkSkbKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sk_skb::SkSkb::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::sk_skb::SkSkbKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::sk_skb::SkSkb::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::sk_skb::SkSkb
 pub fn aya::programs::sk_skb::SkSkb::detach(&mut self, aya::programs::sk_skb::SkSkbLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -7822,7 +7819,7 @@ pub fn aya::programs::sk_skb::SkSkb::take_link(&mut self, aya::programs::sk_skb:
 impl aya::programs::sk_skb::SkSkb
 pub fn aya::programs::sk_skb::SkSkb::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sk_skb::SkSkb::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sk_skb::SkSkb::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sk_skb::SkSkb::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sk_skb::SkSkb::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sk_skb::SkSkb::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sk_skb::SkSkb::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -7858,12 +7855,12 @@ pub fn aya::programs::sock_ops::SockOps::take_link(&mut self, aya::programs::soc
 impl aya::programs::sock_ops::SockOps
 pub fn aya::programs::sock_ops::SockOps::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::sock_ops::SockOps::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::sock_ops::SockOps::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::sock_ops::SockOps::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::sock_ops::SockOps::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::sock_ops::SockOps::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::sock_ops::SockOps::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::sock_ops::SockOps
-pub fn aya::programs::sock_ops::SockOps::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::sock_ops::SockOps::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::sock_ops::SockOps
 pub fn aya::programs::sock_ops::SockOps::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::sock_ops::SockOps
@@ -7890,12 +7887,12 @@ impl aya::programs::socket_filter::SocketFilter
 pub const aya::programs::socket_filter::SocketFilter::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::socket_filter::SocketFilter::attach<T: std::os::fd::owned::AsFd>(&self, T) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::detach<T: std::os::fd::owned::AsFd>(T) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::SocketFilter::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::socket_filter::SocketFilter::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::socket_filter::SocketFilter
 pub fn aya::programs::socket_filter::SocketFilter::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::socket_filter::SocketFilter::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::socket_filter::SocketFilter::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::socket_filter::SocketFilter::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::socket_filter::SocketFilter::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::socket_filter::SocketFilter::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -8022,12 +8019,12 @@ pub fn aya::programs::trace_point::TracePoint::take_link(&mut self, aya::program
 impl aya::programs::trace_point::TracePoint
 pub fn aya::programs::trace_point::TracePoint::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::trace_point::TracePoint::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::trace_point::TracePoint::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::trace_point::TracePoint::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::trace_point::TracePoint::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::trace_point::TracePoint::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::trace_point::TracePoint::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::trace_point::TracePoint
-pub fn aya::programs::trace_point::TracePoint::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::trace_point::TracePoint::from_pin(&core::ffi::c_str::CStr) -> core::result::Result<Self, aya::programs::ProgramError>
 impl aya::programs::trace_point::TracePoint
 pub fn aya::programs::trace_point::TracePoint::from_program_info(aya::programs::ProgramInfo) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::trace_point::TracePoint
@@ -8053,7 +8050,7 @@ pub struct aya::programs::UProbe
 impl aya::programs::uprobe::UProbe
 pub const aya::programs::uprobe::UProbe::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::uprobe::UProbe::attach<'a, T, I>(&mut self, I, T, aya::programs::uprobe::UProbeScope) -> core::result::Result<aya::programs::uprobe::UProbeLinkId, aya::programs::ProgramError> where T: core::convert::AsRef<std::path::Path>, I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::uprobe::UProbeAttachPoint<'a>>
-pub fn aya::programs::uprobe::UProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::uprobe::UProbe::from_pin(&core::ffi::c_str::CStr, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::uprobe::UProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::uprobe::UProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::uprobe::UProbe
@@ -8062,7 +8059,7 @@ pub fn aya::programs::uprobe::UProbe::take_link(&mut self, aya::programs::uprobe
 impl aya::programs::uprobe::UProbe
 pub fn aya::programs::uprobe::UProbe::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::uprobe::UProbe::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::uprobe::UProbe::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::uprobe::UProbe::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::uprobe::UProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
@@ -8092,7 +8089,7 @@ impl aya::programs::xdp::Xdp
 pub const aya::programs::xdp::Xdp::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::xdp::Xdp::attach<'a>(&mut self, impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::xdp::XdpMode) -> core::result::Result<aya::programs::xdp::XdpLinkId, aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::attach_to_link(&mut self, aya::programs::xdp::XdpLink) -> core::result::Result<aya::programs::xdp::XdpLinkId, aya::programs::ProgramError>
-pub fn aya::programs::xdp::Xdp::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya_obj::programs::xdp::XdpAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::xdp::Xdp::from_pin(&core::ffi::c_str::CStr, aya_obj::programs::xdp::XdpAttachType) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::load(&mut self, core::option::Option<aya::programs::NetworkInterface<'_>>) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::xdp::Xdp
 pub fn aya::programs::xdp::Xdp::detach(&mut self, aya::programs::xdp::XdpLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -8100,7 +8097,7 @@ pub fn aya::programs::xdp::Xdp::take_link(&mut self, aya::programs::xdp::XdpLink
 impl aya::programs::xdp::Xdp
 pub fn aya::programs::xdp::Xdp::fd(&self) -> core::result::Result<&aya::programs::ProgramFd, aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
-pub fn aya::programs::xdp::Xdp::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
+pub fn aya::programs::xdp::Xdp::pin(&mut self, &core::ffi::c_str::CStr) -> core::result::Result<(), aya::pin::PinError>
 pub fn aya::programs::xdp::Xdp::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::xdp::Xdp::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::xdp::Xdp::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
