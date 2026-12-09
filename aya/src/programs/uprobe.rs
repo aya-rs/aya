@@ -28,11 +28,11 @@ use thiserror::Error;
 use crate::{
     VerifierLogLevel,
     programs::{
-        FdLink, LinkError, PerfLinkInner, ProgramData, ProgramError, ProgramType,
-        define_link_wrapper, load_program_with_attach_type, load_program_without_attach_type,
+        FdLink, PerfLinkInner, ProgramData, ProgramError, ProgramType, define_link_wrapper,
+        load_program_with_attach_type, load_program_without_attach_type,
         probe::{
-            self, ManyProbeLinks, OsStringExt as _, Probe, ProbeEventArgs, ProbeKind,
-            ProbeLinkIdInner, ProbeLinkInner,
+            self, OsStringExt as _, Probe, ProbeEventArgs, ProbeKind, ProbeLinkIdInner,
+            ProbeLinkInner, impl_probe_link,
         },
     },
     sys::{SyscallError, bpf_link_create_uprobe_multi},
@@ -61,6 +61,7 @@ pub struct UProbe {
     pub(crate) attach_mode: AttachMode,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct UProbeAttachTarget<'a> {
     path: &'a OsStr,
     offset: u64,
@@ -314,9 +315,6 @@ where
     // Preserve caller order across mixed absolute and symbolic locations so the resolved offsets
     // remain aligned with cookies.
     let mut pending_offsets = Vec::with_capacity(lower);
-    // `bpf_link_create()` expects either no cookie array at all or a full `u64`
-    // array aligned with the requested attach points (`cnt == offsets.len()`).
-    // Once any point has a cookie, fill in `0` for points that do not.
     let mut cookies: Option<Vec<u64>> = None;
     for UProbeAttachPoint { location, cookie } in points {
         let index = pending_offsets.len();
@@ -332,16 +330,7 @@ where
         };
 
         pending_offsets.push(offset);
-        match (&mut cookies, cookie) {
-            (Some(values), Some(cookie)) => values.push(cookie),
-            (Some(values), None) => values.push(0),
-            (slot @ None, Some(cookie)) => {
-                let mut values = vec![0; index];
-                values.push(cookie);
-                *slot = Some(values);
-            }
-            (None, None) => {}
-        }
+        probe::push_cookie(&mut cookies, index, cookie);
     }
 
     // Resolve unique symbols together so the target and optional debug object are each mapped and
@@ -560,59 +549,30 @@ impl UProbe {
             ResolvedPoints::Many { offsets, cookies } => {
                 let prog_fd = data.fd()?;
                 let prog_fd = prog_fd.as_fd();
-                // Attach the first point separately because its backend determines whether
-                // the homogeneous link collection is fd-backed or perf-backed.
-                let Some(&first_offset) = offsets.first() else {
+                let mut points = offsets.iter().copied().enumerate().map(|(index, offset)| {
+                    let cookie = cookies.as_ref().map(|cookies| cookies[index]);
+                    (UProbeAttachTarget { path, offset, pid }, cookie)
+                });
+                let Some(first) = points.next() else {
                     return Err(UProbeError::EmptyPoints {
                         target: PathBuf::from(path),
                     }
                     .into());
                 };
-                let attach_error = |index, resolved_offset, attach_error| {
-                    ProgramError::from(UProbeError::LegacyPerfAttachPointError {
-                        index,
-                        resolved_offset,
-                        attach_error: Box::new(attach_error),
-                    })
-                };
-                let first_cookie = cookies
-                    .as_ref()
-                    .and_then(|cookies| cookies.first().copied());
-                let first_link = probe::attach_impl::<Self>(
+                let links = probe::attach_many::<Self, _, _>(
                     prog_fd,
-                    ProbeEventArgs {
-                        target: UProbeAttachTarget {
-                            path,
-                            offset: first_offset,
-                            pid,
-                        },
-                        kind: *kind,
-                    },
-                    first_cookie,
-                )
-                .map_err(|error| attach_error(0, first_offset, error))?;
-                let mut links = ManyProbeLinks::from_first_link(first_link, offsets.len());
-
-                for (index, offset) in offsets.iter().copied().enumerate().skip(1) {
-                    let cookie = cookies
-                        .as_ref()
-                        .and_then(|cookies| cookies.get(index).copied());
-                    match links.attach_point::<Self>(
-                        prog_fd,
-                        ProbeEventArgs {
-                            target: UProbeAttachTarget { path, offset, pid },
-                            kind: *kind,
-                        },
-                        cookie,
-                    ) {
-                        Ok(()) => {}
-                        Err(error) => {
-                            // Explicitly detach links attached before this failure.
-                            links.detach();
-                            return Err(attach_error(index, offset, error));
+                    *kind,
+                    first,
+                    points,
+                    |index, UProbeAttachTarget { offset, .. }, attach_error| {
+                        UProbeError::LegacyPerfAttachPointError {
+                            index,
+                            resolved_offset: offset,
+                            attach_error: Box::new(attach_error),
                         }
-                    }
-                }
+                        .into()
+                    },
+                )?;
 
                 data.links
                     .insert(UProbeLink::from(ProbeLinkInner::Many(links)))
@@ -718,54 +678,7 @@ define_link_wrapper!(
     ProbeLinkIdInner,
     UProbe,
 );
-
-impl From<PerfLinkInner> for UProbeLink {
-    fn from(link: PerfLinkInner) -> Self {
-        Self::from(ProbeLinkInner::from(link))
-    }
-}
-
-impl TryFrom<UProbeLink> for FdLink {
-    type Error = LinkError;
-
-    fn try_from(value: UProbeLink) -> Result<Self, Self::Error> {
-        match value.into_inner() {
-            ProbeLinkInner::One(PerfLinkInner::Fd(link)) => Ok(link),
-            ProbeLinkInner::One(PerfLinkInner::PerfLink(_)) | ProbeLinkInner::Many(_) => {
-                // FdLink and PerfLink clean up on drop, including each link in Many.
-                Err(LinkError::InvalidLink)
-            }
-        }
-    }
-}
-
-impl TryFrom<FdLink> for UProbeLink {
-    type Error = LinkError;
-
-    fn try_from(fd_link: FdLink) -> Result<Self, Self::Error> {
-        let info = crate::sys::bpf_link_get_info_by_fd(fd_link.fd.as_fd())?;
-        if info.type_ == bpf_link_type::BPF_LINK_TYPE_PERF_EVENT as u32
-            || info.type_ == bpf_link_type::BPF_LINK_TYPE_UPROBE_MULTI as u32
-        {
-            return Ok(Self::new(ProbeLinkInner::from(fd_link)));
-        }
-        Err(LinkError::InvalidLink)
-    }
-}
-
-impl UProbeLink {
-    /// Returns the underlying fd-backed links when available.
-    ///
-    /// A single [`UProbeLink`] may correspond to multiple [`FdLink`] values
-    /// when [`UProbe::attach`] falls back to the legacy single-point attach
-    /// path for multiple attachment points.
-    ///
-    /// If the underlying link representation is not fd-backed, the original
-    /// [`UProbeLink`] is returned.
-    pub fn into_fd_links(self) -> Result<Vec<FdLink>, Self> {
-        self.into_inner().into_fd_links().map_err(Self::from)
-    }
-}
+impl_probe_link!(UProbeLink, bpf_link_type::BPF_LINK_TYPE_UPROBE_MULTI,);
 
 fn find_symbol_in_object<'a>(obj: &'a object::File<'a>, symbol: &str) -> Option<Symbol<'a, 'a>> {
     obj.dynamic_symbols()
@@ -1526,7 +1439,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
-    use crate::programs::{FdLinkId, Link as _};
+    use crate::programs::{FdLinkId, Link as _, probe::ManyProbeLinks};
 
     fn mock_fd_link(raw_fd: i32) -> FdLink {
         let fd = unsafe { crate::MockableFd::from_raw_fd(raw_fd) };
