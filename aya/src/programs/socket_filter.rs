@@ -1,8 +1,8 @@
 //! Socket filter programs.
 use std::{
+    ffi::CStr,
     io,
     os::fd::{AsFd, AsRawFd as _},
-    path::Path,
     ptr,
 };
 
@@ -189,7 +189,7 @@ impl SocketFilter {
     /// Dropping the returned value unloads the local program FD, but does not
     /// detach the filter from any socket. This will also not unload the program
     /// from the kernel while it remains pinned.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+    pub fn from_pin<P: AsRef<CStr>>(path: P) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })
     }
@@ -368,7 +368,7 @@ impl ReusePortSocketFilter {
     /// Dropping the returned value unloads the local program FD, but does not
     /// detach the selector from any reuseport group. This will also not unload
     /// the program from the kernel while it remains pinned.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+    pub fn from_pin<P: AsRef<CStr>>(path: P) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })
     }
