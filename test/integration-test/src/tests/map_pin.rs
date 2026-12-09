@@ -30,11 +30,11 @@ fn loader_reuses_only_compatible_pinned_maps() {
         Err(error) => {
             assert_matches!(error, EbpfError::MapError(error) => {
                 assert_matches!(error, MapError::CreateError { name, io_error } => {
-                    match name.as_str() {
-                        "BAR" => assert!(!hash_supported),
-                        "FOO" => assert!(!array_supported),
-                        "MAP_WITH_LOOOONG_NAAAAAAAAME" => assert!(!hash_supported),
-                        name => panic!("unexpected map {name}"),
+                    match name.to_bytes() {
+                        b"BAR" => assert!(!hash_supported),
+                        b"FOO" => assert!(!array_supported),
+                        b"MAP_WITH_LOOOONG_NAAAAAAAAME" => assert!(!hash_supported),
+                        name => panic!("unexpected map {}", name.escape_ascii()),
                     }
                     assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 });
@@ -86,7 +86,7 @@ fn loader_reuses_only_compatible_pinned_maps() {
             expected: 1,
             actual,
         } => {
-            assert_eq!(name, "BAR");
+            assert_eq!(name.as_c_str(), c"BAR");
             assert_eq!(actual, u64::from(INCOMPATIBLE_VALUE_SIZE));
         });
     });
@@ -113,7 +113,7 @@ fn pin_and_reopen_hashmap() {
         }
         Err(error) => {
             assert_matches!(error, MapError::CreateError { name, io_error } => {
-                assert_eq!(name, "standalone_hash");
+                assert_eq!(name.as_c_str(), c"standalone_hash");
                 assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 assert!(!supported);
             });
@@ -175,12 +175,12 @@ fn loader_reuses_kernel_normalized_maps(
         Err(error) => {
             assert_matches!(error, EbpfError::MapError(error) => {
                 assert_matches!(error, MapError::CreateError { name, io_error } => {
-                    let map_type = match name.as_str() {
-                        "DEVMAP" => MapType::DevMap,
-                        "DEVMAP_HASH" => MapType::DevMapHash,
-                        "LRU_HASH" => MapType::LruHash,
-                        "LRU_PERCPU" => MapType::LruPerCpuHash,
-                        name => panic!("unexpected map {name}"),
+                    let map_type = match name.to_bytes() {
+                        b"DEVMAP" => MapType::DevMap,
+                        b"DEVMAP_HASH" => MapType::DevMapHash,
+                        b"LRU_HASH" => MapType::LruHash,
+                        b"LRU_PERCPU" => MapType::LruPerCpuHash,
+                        name => panic!("unexpected map {}", name.escape_ascii()),
                     };
                     assert!(!is_map_supported(map_type).unwrap());
                     assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
@@ -251,7 +251,7 @@ fn loader_reuses_kernel_normalized_maps(
             expected,
             actual,
         } => {
-            assert_eq!(actual_name, name);
+            assert_eq!(actual_name.to_bytes(), name.as_bytes());
             assert!(expected > actual);
             assert_eq!(actual, u64::from(original.max_entries()));
         });

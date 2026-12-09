@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    ffi::{CString, NulError},
     fmt, fs, io, iter,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _},
@@ -610,6 +611,7 @@ impl<'a> EbpfLoader<'a> {
 
         // Regular maps first, so they're available as inner maps below.
         for (name, mut map_obj, map_type) in regular_maps.into_iter().chain(maps_of_maps) {
+            let c_name = map_c_string(&name, &[name.as_bytes()])?;
             let num_cpus = || {
                 nr_cpus().map_err(|(path, error)| EbpfError::FileError {
                     path: PathBuf::from(path),
@@ -647,21 +649,25 @@ impl<'a> EbpfLoader<'a> {
                     map_obj.set_value_size(value_size);
                 }
             }
-            let inner_map_obj = inner_map.map(|(m, _)| m);
+            let inner_name = inner_map
+                .is_some()
+                .then(|| map_c_string(&name, &[c_name.to_bytes(), b".inner"]))
+                .transpose()?;
+            let inner_map_obj = inner_map.map(|(m, _)| m).zip(inner_name.as_deref());
             let mut map = if let Some(pin_path) = map_pin_path_by_name.get(name.as_str()) {
-                MapData::create_pinned_by_name(pin_path, map_obj, &name, btf_fd, inner_map_obj)?
+                MapData::create_pinned_by_name(pin_path, map_obj, &c_name, btf_fd, inner_map_obj)?
             } else {
                 match map_obj.pinning() {
                     PinningType::None => {
                         let btf_inner_map;
-                        let inner_map_fd = if let Some(inner_map_obj) = inner_map_obj {
-                            btf_inner_map =
-                                MapData::create(inner_map_obj, &format!("{name}.inner"), btf_fd)?;
+                        let inner_map_fd = if let Some((inner_map_obj, inner_name)) = inner_map_obj
+                        {
+                            btf_inner_map = MapData::create(inner_map_obj, inner_name, btf_fd)?;
                             Some(btf_inner_map.fd().as_fd())
                         } else {
                             None
                         };
-                        MapData::create_with_inner_map_fd(map_obj, &name, btf_fd, inner_map_fd)?
+                        MapData::create_with_inner_map_fd(map_obj, &c_name, btf_fd, inner_map_fd)?
                     }
                     PinningType::ByName => {
                         // pin maps in /sys/fs/bpf by default to align with libbpf
@@ -681,7 +687,13 @@ impl<'a> EbpfLoader<'a> {
                         }
                         let path = path.join(component);
 
-                        MapData::create_pinned_by_name(path, map_obj, &name, btf_fd, inner_map_obj)?
+                        MapData::create_pinned_by_name(
+                            path,
+                            map_obj,
+                            &c_name,
+                            btf_fd,
+                            inner_map_obj,
+                        )?
                     }
                 }
             };
@@ -917,6 +929,16 @@ impl<'a> EbpfLoader<'a> {
 
         Ok(Ebpf { maps, programs })
     }
+}
+
+/// Builds a C string for the kernel from parts of the map called `name`.
+///
+/// Map names come from the ELF string table, which cannot contain a NUL, but
+/// reject one like any other invalid map name rather than assume it.
+fn map_c_string(name: &str, parts: &[&[u8]]) -> Result<CString, MapError> {
+    CString::new(parts.concat()).map_err(|NulError { .. }| MapError::InvalidName {
+        name: name.to_owned(),
+    })
 }
 
 fn parse_map(
