@@ -26,6 +26,8 @@ use aya_obj::programs::XdpAttachType;
 use rstest::rstest;
 use scopeguard::defer;
 
+use super::c_path;
+
 const MAX_RETRIES: usize = 100;
 pub(crate) const RETRY_DURATION: Duration = Duration::from_millis(10);
 
@@ -87,7 +89,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut loader = EbpfLoader::new();
-    loader.default_map_pin_directory(directory.path());
+    loader.default_map_pin_directory(c_path(directory.path()));
     let map_pin_by_name_path = directory.path().join(pinned_name);
 
     // Only the pin should keep the map alive between loads.
@@ -107,7 +109,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
     for name in map_names {
         let map = bpf.map(name).unwrap();
         let path = directory.path().join(name);
-        map.pin(&path).unwrap();
+        map.pin(&c_path(&path)).unwrap();
         assert!(path.exists());
         remove_file(path).unwrap();
     }
@@ -127,7 +129,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
         let map: Array<_, u64> = bpf.map(name).unwrap().try_into().unwrap();
         assert_eq!(map.get(&0, 0).unwrap(), expected, "{name}");
         let path = directory.path().join(name);
-        map.pin(&path).unwrap();
+        map.pin(&c_path(&path)).unwrap();
         assert!(path.exists());
         remove_file(path).unwrap();
     }
@@ -396,7 +398,7 @@ fn pinned_link_rejects_map() {
         .unwrap();
     let path = directory.path().join("map");
     let map = Array::<MapData, u32>::create(1, 0).unwrap();
-    map.pin(&path).unwrap();
+    map.pin(&c_path(&path)).unwrap();
     defer! { remove_file(&path).unwrap() }
 
     assert_matches!(PinnedLink::from_pin(&path), Err(LinkError::InvalidLink));

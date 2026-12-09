@@ -11,6 +11,8 @@ use aya::{
 use integration_common::cgroup_array::{NOT_UNDER_INDEX, TestResult, UNDER_INDEX};
 use rstest::rstest;
 
+use super::c_path;
+
 #[unsafe(no_mangle)]
 #[inline(never)]
 extern "C" fn trigger_current_task_under_cgroup() {
@@ -25,7 +27,7 @@ fn load_cgroup_array() -> Option<Ebpf> {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let loaded = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
+        .default_map_pin_directory(c_path(directory.path()))
         .load(crate::CGROUP_ARRAY);
     super::map_load_or_expect_unsupported(loaded, &[MapType::CgroupArray])
 }
