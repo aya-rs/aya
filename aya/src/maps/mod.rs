@@ -49,13 +49,12 @@
 //! implement the [Pod] trait.
 use std::{
     borrow::Borrow,
-    ffi::CString,
+    ffi::CStr,
     io,
     marker::PhantomData,
     num::NonZeroU32,
     ops::Deref,
     os::fd::{AsFd, BorrowedFd, OwnedFd},
-    path::Path,
     ptr,
 };
 
@@ -425,7 +424,7 @@ impl Map {
     ///
     /// When a map is pinned it will remain loaded until the corresponding file
     /// is deleted. All parent directories in the given `path` must already exist.
-    pub fn pin<P: AsRef<Path>>(&self, path: P) -> Result<(), PinError> {
+    pub fn pin(&self, path: &CStr) -> Result<(), PinError> {
         match self {
             Self::Array(map) => map.pin(path),
             Self::ArrayOfMaps(map) => map.pin(path),
@@ -535,7 +534,7 @@ macro_rules! impl_map_pin {
                     ///
                     /// When a map is pinned it will remain loaded until the corresponding file
                     /// is deleted. All parent directories in the given `path` must already exist.
-                    pub fn pin<P: AsRef<Path>>(self, path: P) -> Result<(), PinError> {
+                    pub fn pin(self, path: &CStr) -> Result<(), PinError> {
                         let data = self.inner.borrow();
                         data.pin(path)
                     }
@@ -915,30 +914,14 @@ impl MapData {
         })
     }
 
-    pub(crate) fn create_pinned_by_name<P: AsRef<Path>>(
-        path: P,
+    pub(crate) fn create_pinned_by_name(
+        path: &CStr,
         obj: aya_obj::Map,
         name: &str,
         btf_fd: Option<BorrowedFd<'_>>,
         inner_map_obj: Option<aya_obj::Map>,
     ) -> Result<Self, MapError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // try to open map in case it's already pinned
-        let path = path.as_ref();
-        let path_string = match CString::new(path.as_os_str().as_bytes()) {
-            Ok(path) => path,
-            Err(error) => {
-                return Err(MapError::PinError {
-                    name: Some(name.into()),
-                    error: PinError::InvalidPinPath {
-                        path: path.to_path_buf(),
-                        error,
-                    },
-                });
-            }
-        };
-        if let Ok(fd) = bpf_get_object(&path_string) {
+        if let Ok(fd) = bpf_get_object(path) {
             let MapInfo(info) = MapInfo::new_from_fd(fd.as_fd())?;
             let map_type = obj.map_type();
             let mut max_entries = obj.max_entries();
@@ -994,7 +977,8 @@ impl MapData {
         } else {
             let inner_map;
             let inner_map_fd = if let Some(inner) = inner_map_obj {
-                inner_map = Self::create(inner, &format!("{name}.inner"), btf_fd)?;
+                let inner_name = format!("{name}.inner");
+                inner_map = Self::create(inner, &inner_name, btf_fd)?;
                 Some(inner_map.fd().as_fd())
             } else {
                 None
@@ -1030,20 +1014,8 @@ impl MapData {
     }
 
     /// Loads a map from a pinned path in bpffs.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, MapError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        let path = path.as_ref();
-        let path_string =
-            CString::new(path.as_os_str().as_bytes()).map_err(|error| MapError::PinError {
-                name: None,
-                error: PinError::InvalidPinPath {
-                    path: path.into(),
-                    error,
-                },
-            })?;
-
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
+    pub fn from_pin(path: &CStr) -> Result<Self, MapError> {
+        let fd = bpf_get_object(path).map_err(|io_error| SyscallError {
             call: "BPF_OBJ_GET",
             io_error,
         })?;
@@ -1085,8 +1057,6 @@ impl MapData {
     /// Returns a [`PinError::SyscallError`] if the underlying syscall fails.
     /// This may also happen if the path already exists, in which case the wrapped
     /// [`std::io::Error`] kind will be [`std::io::ErrorKind::AlreadyExists`].
-    /// Returns a [`PinError::InvalidPinPath`] if the path provided cannot be
-    /// converted to a [`CString`].
     ///
     /// # Example
     ///
@@ -1094,23 +1064,13 @@ impl MapData {
     /// # let mut bpf = aya::Ebpf::load(&[])?;
     /// # use aya::maps::MapData;
     ///
-    /// let mut map = MapData::from_pin("/sys/fs/bpf/my_map")?;
-    /// map.pin("/sys/fs/bpf/my_map2")?;
+    /// let mut map = MapData::from_pin(c"/sys/fs/bpf/my_map")?;
+    /// map.pin(c"/sys/fs/bpf/my_map2")?;
     ///
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn pin<P: AsRef<Path>>(&self, path: P) -> Result<(), PinError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        let Self { fd, obj: _ } = self;
-        let path = path.as_ref();
-        let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
-            PinError::InvalidPinPath {
-                path: path.to_path_buf(),
-                error,
-            }
-        })?;
-        bpf_pin_object(fd.as_fd(), &path_string).map_err(|io_error| SyscallError {
+    pub fn pin(&self, path: &CStr) -> Result<(), PinError> {
+        bpf_pin_object(self.fd.as_fd(), path).map_err(|io_error| SyscallError {
             call: "BPF_OBJ_PIN",
             io_error,
         })?;
@@ -1493,7 +1453,7 @@ mod tests {
         });
         let mut obj = aya_obj::Map::new_from_params(map_type as u32, 4, 4, 1024, flags);
         obj.data_mut().extend_from_slice(&DATA);
-        let map = MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None).unwrap();
+        let map = MapData::create_pinned_by_name(c"/pin/foo", obj, "foo", None, None).unwrap();
         assert_eq!(
             map.fd().as_fd().as_raw_fd(),
             crate::MockableFd::mock_signed_fd()
@@ -1525,7 +1485,7 @@ mod tests {
     ) {
         mock_pinned_map(info);
         assert_matches!(
-            MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None),
+            MapData::create_pinned_by_name(c"/pin/foo", obj, "foo", None, None),
             Err(MapError::IncompatiblePinnedMap {
                 name,
                 property: got_property,
@@ -1554,7 +1514,7 @@ mod tests {
             call => panic!("unexpected syscall {call:?}"),
         });
         assert_matches!(
-            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            MapData::create_pinned_by_name(c"/pin/foo", new_obj_map(), "foo", None, None),
             Err(MapError::SyscallError(SyscallError { call, io_error })) => {
                 assert_eq!(call, "bpf_obj_get_info_by_fd");
                 assert_eq!(io_error.raw_os_error(), Some(EFAULT));
@@ -1620,7 +1580,7 @@ mod tests {
             ..pinned_map_info()
         });
         let obj = aya_obj::Map::new_from_params(map_type as u32, 4, 4, requested, flags);
-        let result = MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None);
+        let result = MapData::create_pinned_by_name(c"/pin/foo", obj, "foo", None, None);
         if incompatible {
             assert_matches!(
                 result,
@@ -1676,7 +1636,7 @@ mod tests {
             5,
             BPF_F_NO_COMMON_LRU,
         );
-        let map = MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None).unwrap();
+        let map = MapData::create_pinned_by_name(c"/pin/foo", obj, "foo", None, None).unwrap();
         assert_eq!(map.obj.max_entries(), 5);
     }
 
@@ -1807,7 +1767,7 @@ mod tests {
             _ => Err((-1, io::Error::from_raw_os_error(EFAULT))),
         });
 
-        let map_data = MapData::create(new_obj_map(), TEST_NAME, None).unwrap();
+        let map_data = MapData::create(new_obj_map(), "foo", None).unwrap();
         assert_eq!(TEST_NAME, map_data.info().unwrap().name_as_str().unwrap());
     }
 
@@ -1920,6 +1880,6 @@ mod tests {
             _ => Err((-1, io::Error::from_raw_os_error(EFAULT))),
         });
 
-        assert_matches!(map.pin("/sys/fs/bpf/socket_map"), Ok(()));
+        assert_matches!(map.pin(c"/sys/fs/bpf/socket_map"), Ok(()));
     }
 }

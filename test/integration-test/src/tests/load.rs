@@ -106,7 +106,8 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
     for name in map_names {
         let map = bpf.map(name).unwrap();
         let path = directory.path().join(name);
-        map.pin(&path).unwrap();
+        let c_pin = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        map.pin(&c_pin).unwrap();
         assert!(path.exists());
         remove_file(path).unwrap();
     }
@@ -126,7 +127,8 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
         let map: Array<_, u64> = bpf.map(name).unwrap().try_into().unwrap();
         assert_eq!(map.get(&0, 0).unwrap(), expected, "{name}");
         let path = directory.path().join(name);
-        map.pin(&path).unwrap();
+        let c_pin = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        map.pin(&c_pin).unwrap();
         assert!(path.exists());
         remove_file(path).unwrap();
     }
