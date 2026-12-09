@@ -76,9 +76,9 @@ fn map_load_or_expect_unsupported(
             assert_matches!(error, EbpfError::MapError(MapError::CreateError { name, map_type, io_error }) => {
                 assert!(
                     missing.iter().any(|&missing| missing as u32 == map_type),
-                    "creating {name} of type {map_type} failed: {io_error}; missing {missing:?}",
+                    "creating {name:?} of type {map_type} failed: {io_error}; missing {missing:?}",
                 );
-                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name}: {io_error}");
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name:?}: {io_error}");
             });
             None
         }
