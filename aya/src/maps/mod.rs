@@ -49,7 +49,7 @@
 //! implement the [Pod] trait.
 use std::{
     borrow::Borrow,
-    ffi::CString,
+    ffi::{CStr, CString},
     io,
     marker::PhantomData,
     num::NonZeroU32,
@@ -167,27 +167,30 @@ pub enum MapError {
     },
 
     /// Invalid map name encountered
-    #[error("invalid map name `{name}`")]
+    #[error("invalid map name `{}`", name.as_bytes().escape_ascii())]
     InvalidName {
         /// The map name
         name: String,
     },
 
     /// Failed to create map
-    #[error("failed to create map `{name}`")]
+    #[error("failed to create map `{}`", name.to_bytes().escape_ascii())]
     CreateError {
         /// Map name
-        name: String,
+        name: CString,
         #[source]
         /// Original [`io::Error`]
         io_error: io::Error,
     },
 
     /// A pinned map is incompatible with the map definition being loaded.
-    #[error("cannot reuse pinned map `{name}`: {property} is {actual}, expected {expected}")]
+    #[error(
+        "cannot reuse pinned map `{}`: {property} is {actual}, expected {expected}",
+        name.to_bytes().escape_ascii()
+    )]
     IncompatiblePinnedMap {
         /// Map name.
-        name: String,
+        name: CString,
         /// Incompatible map property.
         property: &'static str,
         /// Value required by the map definition.
@@ -253,10 +256,13 @@ pub enum MapError {
     SyscallError(#[from] SyscallError),
 
     /// Could not pin map
-    #[error("map `{name:?}` requested pinning. pinning failed")]
+    #[error(
+        "map `{}` requested pinning. pinning failed",
+        name.as_deref().map_or(&b"<unknown map>"[..], CStr::to_bytes).escape_ascii()
+    )]
     PinError {
         /// The map name
-        name: Option<String>,
+        name: Option<CString>,
         /// The reason for the failure
         #[source]
         error: PinError,
@@ -783,28 +789,28 @@ macro_rules! impl_creatable_map {
 }
 
 impl_creatable_map!(Array<MapData, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_ARRAY, size_of::<u32>() as u32, size_of::<V>() as u32, max_entries, "standalone_array");
+    bpf_map_type::BPF_MAP_TYPE_ARRAY, size_of::<u32>() as u32, size_of::<V>() as u32, max_entries, c"standalone_array");
 impl_creatable_map!(PerCpuArray<MapData, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_PERCPU_ARRAY, size_of::<u32>() as u32, size_of::<V>() as u32, max_entries, "standalone_percpu_array");
+    bpf_map_type::BPF_MAP_TYPE_PERCPU_ARRAY, size_of::<u32>() as u32, size_of::<V>() as u32, max_entries, c"standalone_percpu_array");
 impl_creatable_map!(BloomFilter<MapData, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER, 0, size_of::<V>() as u32, max_entries, "standalone_bloom_filter");
+    bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER, 0, size_of::<V>() as u32, max_entries, c"standalone_bloom_filter");
 impl_creatable_map!(Queue<MapData, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_QUEUE, 0, size_of::<V>() as u32, max_entries, "standalone_queue");
+    bpf_map_type::BPF_MAP_TYPE_QUEUE, 0, size_of::<V>() as u32, max_entries, c"standalone_queue");
 impl_creatable_map!(Stack<MapData, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_STACK, 0, size_of::<V>() as u32, max_entries, "standalone_stack");
+    bpf_map_type::BPF_MAP_TYPE_STACK, 0, size_of::<V>() as u32, max_entries, c"standalone_stack");
 impl_creatable_map!(HashMap<MapData, K: Pod, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_HASH, size_of::<K>() as u32, size_of::<V>() as u32, max_entries, "standalone_hash");
+    bpf_map_type::BPF_MAP_TYPE_HASH, size_of::<K>() as u32, size_of::<V>() as u32, max_entries, c"standalone_hash");
 impl_creatable_map!(PerCpuHashMap<MapData, K: Pod, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_PERCPU_HASH, size_of::<K>() as u32, size_of::<V>() as u32, max_entries, "standalone_percpu_hash");
+    bpf_map_type::BPF_MAP_TYPE_PERCPU_HASH, size_of::<K>() as u32, size_of::<V>() as u32, max_entries, c"standalone_percpu_hash");
 impl_creatable_map!(LpmTrie<MapData, K: Pod, V: Pod>,
-    bpf_map_type::BPF_MAP_TYPE_LPM_TRIE, size_of::<lpm_trie::Key<K>>() as u32, size_of::<V>() as u32, max_entries, "standalone_lpm_trie");
+    bpf_map_type::BPF_MAP_TYPE_LPM_TRIE, size_of::<lpm_trie::Key<K>>() as u32, size_of::<V>() as u32, max_entries, c"standalone_lpm_trie");
 impl_creatable_map!(
     RingBuf<MapData>,
     bpf_map_type::BPF_MAP_TYPE_RINGBUF,
     0,
     0,
     byte_size,
-    "standalone_ring_buf",
+    c"standalone_ring_buf",
     "`byte_size` must be non-zero, a power of two, and a multiple of the system page size."
 );
 
@@ -870,24 +876,21 @@ pub struct MapData {
 
 impl MapData {
     /// Creates a new map with the provided `name`
-    pub fn create(
+    pub fn create<N: AsRef<CStr>>(
         obj: aya_obj::Map,
-        name: &str,
+        name: N,
         btf_fd: Option<BorrowedFd<'_>>,
     ) -> Result<Self, MapError> {
-        Self::create_with_inner_map_fd(obj, name, btf_fd, None)
+        Self::create_with_inner_map_fd(obj, name.as_ref(), btf_fd, None)
     }
 
     /// Creates a new map with the provided `name` and optional `inner_map_fd` for map-of-maps types.
     pub(crate) fn create_with_inner_map_fd(
         mut obj: aya_obj::Map,
-        name: &str,
+        name: &CStr,
         btf_fd: Option<BorrowedFd<'_>>,
         inner_map_fd: Option<BorrowedFd<'_>>,
     ) -> Result<Self, MapError> {
-        let c_name = CString::new(name)
-            .map_err(|std::ffi::NulError { .. }| MapError::InvalidName { name: name.into() })?;
-
         // By default, the newest versions of Aya, libbpf and cilium/ebpf define `max_entries` of
         // `PerfEventArray` as `0`, with an intention to get it replaced with a correct value
         // by the loader.
@@ -900,9 +903,9 @@ impl MapData {
             obj.set_max_entries(nr_cpus.get());
         }
 
-        let fd = bpf_create_map(&c_name, &obj, btf_fd, inner_map_fd).map_err(|io_error| {
+        let fd = bpf_create_map(name, &obj, btf_fd, inner_map_fd).map_err(|io_error| {
             MapError::CreateError {
-                name: name.into(),
+                name: name.to_owned(),
                 io_error,
             }
         })?;
@@ -915,9 +918,9 @@ impl MapData {
     pub(crate) fn create_pinned_by_name<P: AsRef<Path>>(
         path: P,
         obj: aya_obj::Map,
-        name: &str,
+        name: &CStr,
         btf_fd: Option<BorrowedFd<'_>>,
-        inner_map_obj: Option<aya_obj::Map>,
+        inner_map_obj: Option<(aya_obj::Map, &CStr)>,
     ) -> Result<Self, MapError> {
         use std::os::unix::ffi::OsStrExt as _;
 
@@ -927,7 +930,7 @@ impl MapData {
             Ok(path) => path,
             Err(error) => {
                 return Err(MapError::PinError {
-                    name: Some(name.into()),
+                    name: Some(name.to_owned()),
                     error: PinError::InvalidPinPath {
                         path: path.to_path_buf(),
                         error,
@@ -977,7 +980,7 @@ impl MapData {
             ] {
                 if expected != actual {
                     return Err(MapError::IncompatiblePinnedMap {
-                        name: name.into(),
+                        name: name.to_owned(),
                         property,
                         expected,
                         actual,
@@ -990,15 +993,15 @@ impl MapData {
             })
         } else {
             let inner_map;
-            let inner_map_fd = if let Some(inner) = inner_map_obj {
-                inner_map = Self::create(inner, &format!("{name}.inner"), btf_fd)?;
+            let inner_map_fd = if let Some((inner, inner_name)) = inner_map_obj {
+                inner_map = Self::create(inner, inner_name, btf_fd)?;
                 Some(inner_map.fd().as_fd())
             } else {
                 None
             };
             let map = Self::create_with_inner_map_fd(obj, name, btf_fd, inner_map_fd)?;
             map.pin(path).map_err(|error| MapError::PinError {
-                name: Some(name.into()),
+                name: Some(name.to_owned()),
                 error,
             })?;
             Ok(map)
@@ -1339,7 +1342,7 @@ mod test_utils {
             } => Ok(crate::MockableFd::mock_signed_fd().into()),
             call => panic!("unexpected syscall {call:?}"),
         });
-        MapData::create(obj, "foo", None).unwrap()
+        MapData::create(obj, c"foo", None).unwrap()
     }
 
     pub(super) fn new_obj_map<K>(map_type: bpf_map_type) -> aya_obj::Map {
@@ -1490,7 +1493,7 @@ mod tests {
         });
         let mut obj = aya_obj::Map::new_from_params(map_type as u32, 4, 4, 1024, flags);
         obj.data_mut().extend_from_slice(&DATA);
-        let map = MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None).unwrap();
+        let map = MapData::create_pinned_by_name("/pin/foo", obj, c"foo", None, None).unwrap();
         assert_eq!(
             map.fd().as_fd().as_raw_fd(),
             crate::MockableFd::mock_signed_fd()
@@ -1522,14 +1525,14 @@ mod tests {
     ) {
         mock_pinned_map(info);
         assert_matches!(
-            MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None),
+            MapData::create_pinned_by_name("/pin/foo", obj, c"foo", None, None),
             Err(MapError::IncompatiblePinnedMap {
                 name,
                 property: got_property,
                 expected: got_expected,
                 actual: got_actual,
             }) => {
-                assert_eq!(name, "foo");
+                assert_eq!(name.as_c_str(), c"foo");
                 assert_eq!(got_property, property);
                 assert_eq!(got_expected, expected);
                 assert_eq!(got_actual, actual);
@@ -1551,7 +1554,7 @@ mod tests {
             call => panic!("unexpected syscall {call:?}"),
         });
         assert_matches!(
-            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), c"foo", None, None),
             Err(MapError::SyscallError(SyscallError { call, io_error })) => {
                 assert_eq!(call, "bpf_obj_get_info_by_fd");
                 assert_eq!(io_error.raw_os_error(), Some(EFAULT));
@@ -1617,7 +1620,7 @@ mod tests {
             ..pinned_map_info()
         });
         let obj = aya_obj::Map::new_from_params(map_type as u32, 4, 4, requested, flags);
-        let result = MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None);
+        let result = MapData::create_pinned_by_name("/pin/foo", obj, c"foo", None, None);
         if incompatible {
             assert_matches!(
                 result,
@@ -1627,7 +1630,7 @@ mod tests {
                     expected,
                     actual: got_actual,
                 }) => {
-                    assert_eq!(name, "foo");
+                    assert_eq!(name.as_c_str(), c"foo");
                     assert_eq!(property, "max_entries");
                     assert_eq!(expected, u64::from(capacity));
                     assert_eq!(got_actual, u64::from(actual));
@@ -1673,7 +1676,7 @@ mod tests {
             5,
             BPF_F_NO_COMMON_LRU,
         );
-        let map = MapData::create_pinned_by_name("/pin/foo", obj, "foo", None, None).unwrap();
+        let map = MapData::create_pinned_by_name("/pin/foo", obj, c"foo", None, None).unwrap();
         assert_eq!(map.obj.max_entries(), 5);
     }
 
@@ -1723,7 +1726,7 @@ mod tests {
         });
 
         assert_matches!(
-            MapData::create(new_obj_map(), "foo", None),
+            MapData::create(new_obj_map(), c"foo", None),
             Ok(MapData {
                 obj: _,
                 fd,
@@ -1747,7 +1750,7 @@ mod tests {
             MapData::create(test_utils::new_obj_map_with_max_entries::<u32>(
                 bpf_map_type::BPF_MAP_TYPE_PERF_EVENT_ARRAY,
                 0,
-            ), "foo", None),
+            ), c"foo", None),
             Ok(MapData {
                 obj,
                 fd,
@@ -1762,7 +1765,7 @@ mod tests {
             MapData::create(test_utils::new_obj_map_with_max_entries::<u32>(
                 bpf_map_type::BPF_MAP_TYPE_PERF_EVENT_ARRAY,
                 nr_cpus + 1,
-            ), "foo", None),
+            ), c"foo", None),
             Ok(MapData {
                 obj,
                 fd,
@@ -1804,7 +1807,7 @@ mod tests {
             _ => Err((-1, io::Error::from_raw_os_error(EFAULT))),
         });
 
-        let map_data = MapData::create(new_obj_map(), TEST_NAME, None).unwrap();
+        let map_data = MapData::create(new_obj_map(), c"foo", None).unwrap();
         assert_eq!(TEST_NAME, map_data.info().unwrap().name_as_str().unwrap());
     }
 
@@ -1880,13 +1883,21 @@ mod tests {
     }
 
     #[test]
+    fn invalid_name_display_escapes_nul() {
+        let error = MapError::InvalidName {
+            name: "foo\0bar".to_owned(),
+        };
+        assert_eq!(error.to_string(), r"invalid map name `foo\x00bar`");
+    }
+
+    #[test]
     fn test_create_failed() {
         override_syscall(|_| Err((-1, io::Error::from_raw_os_error(EFAULT))));
 
         assert_matches!(
-            MapData::create(new_obj_map(), "foo", None),
+            MapData::create(new_obj_map(), c"foo", None),
             Err(MapError::CreateError { name, io_error }) => {
-                assert_eq!(name, "foo");
+                assert_eq!(name.as_c_str(), c"foo");
                 assert_eq!(io_error.raw_os_error(), Some(EFAULT));
             }
         );
