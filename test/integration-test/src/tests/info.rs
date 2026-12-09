@@ -66,6 +66,9 @@ fn test_loaded_programs() {
             .unwrap()
     };
 
+    // Reopening by ID gives us no pin to remove.
+    p.unpin().unwrap();
+
     // Ensure we can perform basic operations on the re-created program.
     let res = p
         .attach(

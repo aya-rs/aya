@@ -695,7 +695,7 @@ impl<T: Link> ProgramData<T> {
     pub(crate) fn from_bpf_prog_info(
         name: Option<Cow<'static, CStr>>,
         fd: crate::MockableFd,
-        path: &Path,
+        path: Option<&Path>,
         info: bpf_prog_info,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
@@ -714,7 +714,7 @@ impl<T: Link> ProgramData<T> {
             attach_prog_fd: None,
             btf_fd: None,
             verifier_log_level,
-            path: Some(path.to_path_buf()),
+            path: path.map(Path::to_path_buf),
             flags: 0,
         })
     }
@@ -737,7 +737,7 @@ impl<T: Link> ProgramData<T> {
         let name = CStr::from_bytes_until_nul(&name_bytes)
             .ok()
             .map(|name| name.to_owned().into());
-        Self::from_bpf_prog_info(name, fd, path.as_ref(), info, verifier_log_level)
+        Self::from_bpf_prog_info(name, fd, Some(path.as_ref()), info, verifier_log_level)
     }
 }
 
@@ -1448,7 +1448,7 @@ macro_rules! impl_from_prog_info {
                     data: ProgramData::from_bpf_prog_info(
                         Some(name),
                         crate::MockableFd::from_fd(fd),
-                        Path::new(""),
+                        None,
                         bpf_program_info,
                         VerifierLogLevel::default(),
                     )?,
