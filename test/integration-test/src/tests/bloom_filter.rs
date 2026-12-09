@@ -10,7 +10,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{c_path, run_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -59,7 +59,7 @@ fn bloom_filter_basic(
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut bpf = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
+        .default_map_pin_directory(c_path(directory.path()))
         .load(crate::BLOOM_FILTER)
         .expect("load bloom_filter program");
 
