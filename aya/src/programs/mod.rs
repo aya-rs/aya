@@ -736,7 +736,7 @@ impl<T: Link> ProgramData<T> {
 
     pub(crate) fn from_bpf_prog_info(
         fd: crate::MockableFd,
-        path: &Path,
+        path: Option<&Path>,
         info: ProgramInfo,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
@@ -757,7 +757,7 @@ impl<T: Link> ProgramData<T> {
             attach_prog_fd: None,
             btf_fd: None,
             verifier_log_level,
-            path: Some(path.to_path_buf()),
+            path: path.map(Path::to_path_buf),
             flags: 0,
         })
     }
@@ -773,7 +773,7 @@ impl<T: Link> ProgramData<T> {
         let fd = bpf_get_object(&path_string)?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
-        Self::from_bpf_prog_info(fd, path.as_ref(), info, verifier_log_level)
+        Self::from_bpf_prog_info(fd, Some(path.as_ref()), info, verifier_log_level)
     }
 }
 
@@ -1418,7 +1418,7 @@ macro_rules! impl_from_prog_info {
                 Ok(Self {
                     data: ProgramData::from_bpf_prog_info(
                         crate::MockableFd::from_fd(fd),
-                        Path::new(""),
+                        None,
                         info,
                         VerifierLogLevel::default(),
                     )?,
