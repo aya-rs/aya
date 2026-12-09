@@ -79,7 +79,6 @@ use std::{
     ffi::{CStr, CString},
     io,
     os::fd::{AsFd, BorrowedFd},
-    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -452,7 +451,7 @@ impl Program {
     }
 
     /// Pin the program to the provided path
-    pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
+    pub fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
         match self {
             Self::KProbe(p) => p.pin(path),
             Self::UProbe(p) => p.pin(path),
@@ -608,12 +607,12 @@ pub(crate) struct ProgramData<T: Link> {
     pub(crate) attach_prog_fd: Option<ProgramFd>,
     pub(crate) btf_fd: Option<Arc<crate::MockableFd>>,
     pub(crate) verifier_log_level: VerifierLogLevel,
-    pub(crate) path: Option<PathBuf>,
+    pub(crate) path: Option<Box<CStr>>,
     pub(crate) flags: u32,
 }
 
 impl<T: Link> ProgramData<T> {
-    fn pin(&mut self, path: &Path) -> Result<(), PinError> {
+    fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
         let Self {
             name,
             obj: _,
@@ -627,8 +626,6 @@ impl<T: Link> ProgramData<T> {
             path: pinned_path,
             flags: _,
         } = self;
-        use std::os::unix::ffi::OsStrExt as _;
-
         let fd = fd.as_ref().ok_or_else(|| PinError::NoFd {
             name: name
                 .as_deref()
@@ -636,17 +633,11 @@ impl<T: Link> ProgramData<T> {
                 .to_string_lossy()
                 .into_owned(),
         })?;
-        let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
-            PinError::InvalidPinPath {
-                path: path.into(),
-                error,
-            }
-        })?;
-        bpf_pin_object(fd.as_fd(), &path_string).map_err(|io_error| SyscallError {
+        bpf_pin_object(fd.as_fd(), path).map_err(|io_error| SyscallError {
             call: "BPF_OBJ_PIN",
             io_error,
         })?;
-        *pinned_path = Some(path.to_path_buf());
+        *pinned_path = Some(path.into());
         Ok(())
     }
 
@@ -665,7 +656,7 @@ impl<T: Link> ProgramData<T> {
             flags: _,
         } = self;
         if let Some(path) = pinned_path.as_deref() {
-            std::fs::remove_file(path)?;
+            crate::pin::unpin(path)?;
             *pinned_path = None;
         }
         Ok(())
@@ -695,7 +686,7 @@ impl<T: Link> ProgramData<T> {
     pub(crate) fn from_bpf_prog_info(
         name: Option<Cow<'static, CStr>>,
         fd: crate::MockableFd,
-        path: Option<&Path>,
+        path: Option<Box<CStr>>,
         info: bpf_prog_info,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
@@ -714,20 +705,16 @@ impl<T: Link> ProgramData<T> {
             attach_prog_fd: None,
             btf_fd: None,
             verifier_log_level,
-            path: path.map(Path::to_path_buf),
+            path,
             flags: 0,
         })
     }
 
-    pub(crate) fn from_pinned_path<P: AsRef<Path>>(
-        path: P,
+    pub(crate) fn from_pinned_path(
+        path: &CStr,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // TODO: avoid this unwrap by adding a new error variant.
-        let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
+        let fd = bpf_get_object(path).map_err(|io_error| SyscallError {
             call: "bpf_obj_get",
             io_error,
         })?;
@@ -737,7 +724,7 @@ impl<T: Link> ProgramData<T> {
         let name = CStr::from_bytes_until_nul(&name_bytes)
             .ok()
             .map(|name| name.to_owned().into());
-        Self::from_bpf_prog_info(name, fd, Some(path.as_ref()), info, verifier_log_level)
+        Self::from_bpf_prog_info(name, fd, Some(path.into()), info, verifier_log_level)
     }
 }
 
@@ -1319,8 +1306,8 @@ macro_rules! impl_program_pin{
                 /// Aya has unloaded the program.
                 /// To remove the program, the file on the BPF filesystem must be removed.
                 /// Any directories in the the path provided should have been created by the caller.
-                pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
-                    self.data.pin(path.as_ref())
+                pub fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
+                    self.data.pin(path)
                 }
 
                 /// Removes the pinned link from the filesystem.
@@ -1374,7 +1361,7 @@ macro_rules! impl_from_pin {
                 ///
                 /// On drop, any managed links are detached and the program is unloaded. This will not result in
                 /// the program being unloaded from the kernel if it is still pinned.
-                pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+                pub fn from_pin(path: &CStr) -> Result<Self, ProgramError> {
                     let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
                     Ok(Self { data })
                 }

@@ -68,6 +68,7 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
             .tempdir_in("/sys/fs/bpf")
             .unwrap();
         let path = directory.path().join("link");
+        let path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
         let link = link.pin(&path).unwrap();
         drop(link);
         assert_eq!(attached_program(map, attach_type), Some(program_id));

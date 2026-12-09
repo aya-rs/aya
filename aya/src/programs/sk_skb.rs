@@ -1,6 +1,6 @@
 //! Skskb programs.
 
-use std::{os::fd::AsFd as _, path::Path};
+use std::os::fd::AsFd as _;
 
 use aya_obj::generated::bpf_prog_type::BPF_PROG_TYPE_SK_SKB;
 pub use aya_obj::programs::SkSkbKind;
@@ -115,7 +115,7 @@ impl SkSkb {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(path: P, kind: SkSkbKind) -> Result<Self, ProgramError> {
+    pub fn from_pin(path: &std::ffi::CStr, kind: SkSkbKind) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data, kind })
     }

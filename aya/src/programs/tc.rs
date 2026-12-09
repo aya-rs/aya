@@ -1,5 +1,5 @@
 //! Network traffic control programs.
-use std::{ffi::CStr, io, os::fd::AsFd as _, path::Path};
+use std::{ffi::CStr, io, os::fd::AsFd as _};
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
@@ -273,7 +273,7 @@ impl SchedClassifier {
     /// Links can be pinned to bpffs for atomic replacement across process restarts.
     ///
     /// ```no_run
-    /// # use std::{io, path::Path};
+    /// # use std::{io};
     ///
     /// # use aya::{
     /// #     programs::{
@@ -286,7 +286,7 @@ impl SchedClassifier {
     /// # let mut bpf = aya::Ebpf::load(&[])?;
     /// # let prog: &mut SchedClassifier = bpf.program_mut("prog").unwrap().try_into()?;
     /// # prog.load()?;
-    /// let pin_path = "/sys/fs/bpf/my_link";
+    /// let pin_path = c"/sys/fs/bpf/my_link";
     ///
     /// let link_id = match PinnedLink::from_pin(pin_path) {
     ///     Ok(old) => {
@@ -454,7 +454,7 @@ impl SchedClassifier {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+    pub fn from_pin(path: &CStr) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })
     }
