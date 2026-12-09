@@ -69,7 +69,7 @@ fn loader_reuses_only_compatible_pinned_maps() {
             expected: 1,
             actual,
         } => {
-            assert_eq!(name, "BAR");
+            assert_eq!(name.as_c_str(), c"BAR");
             assert_eq!(actual, u64::from(INCOMPATIBLE_VALUE_SIZE));
         });
     });
@@ -96,7 +96,7 @@ fn pin_and_reopen_hashmap() {
         }
         Err(error) => {
             assert_matches!(error, MapError::CreateError { name, map_type, io_error } => {
-                assert_eq!(name, "standalone_hash");
+                assert_eq!(name.as_c_str(), c"standalone_hash");
                 assert_eq!(map_type, MapType::Hash as u32);
                 assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 assert!(!supported);
@@ -224,7 +224,7 @@ fn loader_reuses_kernel_normalized_maps(
             expected,
             actual,
         } => {
-            assert_eq!(actual_name, name);
+            assert_eq!(actual_name.to_bytes(), name.as_bytes());
             assert!(expected > actual);
             assert_eq!(actual, u64::from(original.max_entries()));
         });
