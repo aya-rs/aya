@@ -848,7 +848,7 @@ fn load_program<T: Link>(
     };
 
     let attr = EbpfLoadProgramAttrs {
-        name: prog_name,
+        name: prog_name.as_deref().map(CStr::to_bytes),
         ty: prog_type,
         insns: instructions,
         license,

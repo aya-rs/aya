@@ -875,6 +875,11 @@ impl MapData {
         name: &str,
         btf_fd: Option<BorrowedFd<'_>>,
     ) -> Result<Self, MapError> {
+        if name.as_bytes().contains(&0) {
+            return Err(MapError::InvalidName {
+                name: name.to_owned(),
+            });
+        }
         Self::create_with_inner_map_fd(obj, name, btf_fd, None)
     }
 
@@ -885,9 +890,6 @@ impl MapData {
         btf_fd: Option<BorrowedFd<'_>>,
         inner_map_fd: Option<BorrowedFd<'_>>,
     ) -> Result<Self, MapError> {
-        let c_name = CString::new(name)
-            .map_err(|std::ffi::NulError { .. }| MapError::InvalidName { name: name.into() })?;
-
         // By default, the newest versions of Aya, libbpf and cilium/ebpf define `max_entries` of
         // `PerfEventArray` as `0`, with an intention to get it replaced with a correct value
         // by the loader.
@@ -900,12 +902,13 @@ impl MapData {
             obj.set_max_entries(nr_cpus.get());
         }
 
-        let fd = bpf_create_map(&c_name, &obj, btf_fd, inner_map_fd).map_err(|io_error| {
-            MapError::CreateError {
-                name: name.into(),
-                io_error,
-            }
-        })?;
+        let fd =
+            bpf_create_map(name.as_bytes(), &obj, btf_fd, inner_map_fd).map_err(|io_error| {
+                MapError::CreateError {
+                    name: name.to_owned(),
+                    io_error,
+                }
+            })?;
         Ok(Self {
             obj,
             fd: MapFd::from_fd(fd),
