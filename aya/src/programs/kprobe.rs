@@ -1,6 +1,6 @@
 //! Kernel space probes.
 use std::{
-    ffi::OsStr,
+    ffi::CStr,
     fmt::{self, Write},
     io,
     path::{Path, PathBuf},
@@ -39,7 +39,7 @@ use crate::{
 ///
 /// let program: &mut KProbe = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
 /// program.load()?;
-/// program.attach("try_to_wake_up", 0)?;
+/// program.attach(c"try_to_wake_up", 0)?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
@@ -50,7 +50,7 @@ pub struct KProbe {
 }
 
 pub(crate) struct KProbeAttachTarget<'a> {
-    function: &'a OsStr,
+    function: &'a CStr,
     offset: u64,
 }
 
@@ -81,17 +81,13 @@ impl KProbe {
     /// target function.
     ///
     /// The returned value can be used to detach from the given function, see [`KProbe::detach`].
-    pub fn attach<T: AsRef<OsStr>>(
-        &mut self,
-        fn_name: T,
-        offset: u64,
-    ) -> Result<KProbeLinkId, ProgramError> {
+    pub fn attach(&mut self, fn_name: &CStr, offset: u64) -> Result<KProbeLinkId, ProgramError> {
         let Self { data, kind } = self;
         attach::<Self, _>(
             data,
             ProbeEventArgs {
                 target: KProbeAttachTarget {
-                    function: fn_name.as_ref(),
+                    function: fn_name,
                     offset,
                 },
                 kind: *kind,
@@ -119,7 +115,7 @@ impl Probe for KProbe {
 
     type Error = KProbeError;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>) {
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>) {
         let KProbeAttachTarget { function, offset } = target;
         (function, offset, None)
     }

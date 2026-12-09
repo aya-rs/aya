@@ -1,6 +1,6 @@
 use std::{
     convert::Infallible,
-    ffi::{OsStr, OsString},
+    ffi::{CStr, OsStr, OsString},
     fmt::{self, Write},
     fs::{self, OpenOptions},
     io::{self, Write as _},
@@ -192,7 +192,7 @@ pub(crate) trait Probe {
 
     type Error: Into<ProgramError>;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>);
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>);
 
     fn file_error(filename: PathBuf, io_error: io::Error) -> Self::Error;
 
@@ -365,6 +365,8 @@ fn create_as_trace_point<P: Probe>(
     let tracefs = find_tracefs_path()?;
     let (target, offset, pid) = P::into_common_target(target);
 
+    use std::os::unix::ffi::OsStrExt as _;
+    let target = OsStr::from_bytes(target.to_bytes());
     let event = create_probe_event::<P>(tracefs, kind, target, offset)
         .map_err(|(filename, io_error)| P::file_error(filename, io_error).into())?;
 
