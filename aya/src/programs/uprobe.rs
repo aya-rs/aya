@@ -62,7 +62,7 @@ pub struct UProbe {
 }
 
 pub(crate) struct UProbeAttachTarget<'a> {
-    path: &'a OsStr,
+    path: &'a CStr,
     offset: u64,
     pid: Option<u32>,
 }
@@ -479,10 +479,12 @@ impl UProbe {
         let (resolved, target_file) = resolve_points(resolved_path, first, points)?;
         // Symbol offsets belong to the opened inode. Keep the descriptor
         // alive and let the kernel resolve that same inode at attachment.
-        let descriptor_path = target_file
-            .as_ref()
-            .map(|file| PathBuf::from(format!("/proc/thread-self/fd/{}", file.as_raw_fd())));
-        let resolved_path = descriptor_path.as_deref().unwrap_or(resolved_path);
+        let resolved_path = match target_file.as_ref() {
+            Some(file) => CString::new(format!("/proc/thread-self/fd/{}", file.as_raw_fd())),
+            None => CString::new(resolved_path.as_os_str().as_bytes()),
+        }
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        let resolved_path = resolved_path.as_c_str();
         match self.attach_mode {
             AttachMode::Single => self.attach_single_impl(resolved_path, &resolved, perf_event_pid),
             AttachMode::Multi => self.attach_multi_impl(resolved_path, &resolved, multi_link_pid),
@@ -534,7 +536,7 @@ impl UProbe {
 
     fn attach_single_impl(
         &mut self,
-        path: &Path,
+        path: &CStr,
         resolved: &ResolvedPoints,
         pid: Option<u32>,
     ) -> Result<UProbeLinkId, ProgramError> {
@@ -543,7 +545,6 @@ impl UProbe {
             kind,
             attach_mode: _,
         } = self;
-        let path = path.as_os_str();
         match resolved {
             ResolvedPoints::One { offset, cookie } => probe::attach::<Self, UProbeLink>(
                 data,
@@ -564,7 +565,7 @@ impl UProbe {
                 // the homogeneous link collection is fd-backed or perf-backed.
                 let Some(&first_offset) = offsets.first() else {
                     return Err(UProbeError::EmptyPoints {
-                        target: PathBuf::from(path),
+                        target: PathBuf::from(OsStr::from_bytes(path.to_bytes())),
                     }
                     .into());
                 };
@@ -622,7 +623,7 @@ impl UProbe {
 
     fn attach_multi_impl(
         &mut self,
-        path: &Path,
+        path: &CStr,
         resolved: &ResolvedPoints,
         pid: u32,
     ) -> Result<UProbeLinkId, ProgramError> {
@@ -633,13 +634,9 @@ impl UProbe {
         } = self;
         let prog_fd = data.fd()?;
         let prog_fd = prog_fd.as_fd();
-        let path_cstr = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
-            ProgramError::IOError(io::Error::new(io::ErrorKind::InvalidInput, error))
-        })?;
-
         let link = try_attach_uprobe_multi_link(
             prog_fd,
-            &path_cstr,
+            path,
             resolved.offsets(),
             pid,
             *kind,
@@ -657,7 +654,7 @@ impl Probe for UProbe {
 
     type Error = UProbeError;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>) {
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>) {
         let UProbeAttachTarget { path, offset, pid } = target;
         (path, offset, pid)
     }
