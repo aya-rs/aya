@@ -501,7 +501,7 @@ jobs:
           key: ${{ steps.vm-cache-key.outputs.key }}
 
   check:
-    if: always()
+    if: ${{ !cancelled() }}
     needs:
       - prepare
       - bazel
