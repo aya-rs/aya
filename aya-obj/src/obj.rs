@@ -627,7 +627,11 @@ impl<'a> Object<'a> {
         }
     }
 
-    fn new(endianness: Endianness, license: Cow<'a, CStr>, kernel_version: Option<u32>) -> Self {
+    pub(crate) fn new(
+        endianness: Endianness,
+        license: Cow<'a, CStr>,
+        kernel_version: Option<u32>,
+    ) -> Self {
         Self {
             endianness,
             license,
