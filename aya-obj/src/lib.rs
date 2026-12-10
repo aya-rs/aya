@@ -115,10 +115,16 @@ impl VerifierLog {
     }
 }
 
+impl AsRef<str> for VerifierLog {
+    fn as_ref(&self) -> &str {
+        let Self(log) = self;
+        log.as_str()
+    }
+}
+
 impl core::fmt::Debug for VerifierLog {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self(log) = self;
-        f.write_str(log)
+        f.write_str(self.as_ref())
     }
 }
 
