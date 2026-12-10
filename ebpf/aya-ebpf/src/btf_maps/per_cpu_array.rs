@@ -79,8 +79,16 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> PerCpuArray<T, MAX_ENTRIES
 
     /// Returns a reference to the current CPU's slot at `index`, or `None`
     /// if `index` is out of bounds.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `T` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
+    pub unsafe fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::FromBytes,
+    {
         let () = Self::CHECK;
         unsafe { self.lookup(index).map(|p| p.as_ref()) }
     }
@@ -109,7 +117,10 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> PerCpuArray<T, MAX_ENTRIES
     /// `flags` is forwarded to `bpf_map_update_elem`; `BPF_NOEXIST` is
     /// rejected by the kernel for arrays.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         insert(self.as_ptr(), &index, value, flags)
     }

@@ -98,6 +98,7 @@ dependencies = [
  "anyhow",
  "assert_matches",
  "aya-obj",
+ "aya-types",
  "bitflags",
  "hashbrown 0.17.2",
  "libc",
@@ -129,6 +130,7 @@ dependencies = [
  "aya-ebpf-bindings",
  "aya-ebpf-cty",
  "aya-ebpf-macros",
+ "aya-types",
  "rustversion",
 ]
 
@@ -212,6 +214,7 @@ name = "aya-obj"
 version = "0.6.0"
 dependencies = [
  "assert_matches",
+ "aya-types",
  "bytes",
  "log",
  "object",
@@ -229,6 +232,13 @@ dependencies = [
  "clap",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "aya-types"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -735,7 +745,7 @@ dependencies = [
 name = "integration-common"
 version = "0.1.0"
 dependencies = [
- "aya",
+ "aya-types",
 ]
 
 [[package]]

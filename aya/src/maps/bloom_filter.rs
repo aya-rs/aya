@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    IntoBytes,
     maps::{MapData, MapError, check_v_size},
     sys::{SyscallError, bpf_map_peek_elem, bpf_map_push_elem},
 };
@@ -37,12 +37,12 @@ use crate::{
 /// ```
 #[doc(alias = "BPF_MAP_TYPE_BLOOM_FILTER")]
 #[derive(Debug)]
-pub struct BloomFilter<T, V: Pod> {
+pub struct BloomFilter<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> BloomFilter<T, V> {
+impl<T: Borrow<MapData>, V> BloomFilter<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_v_size::<V>(data)?;
@@ -54,7 +54,10 @@ impl<T: Borrow<MapData>, V: Pod> BloomFilter<T, V> {
     }
 
     /// Query the existence of the element.
-    pub fn contains(&self, value: &V, flags: u64) -> Result<(), MapError> {
+    pub fn contains(&self, value: &V, flags: u64) -> Result<(), MapError>
+    where
+        V: IntoBytes,
+    {
         let fd = self.inner.borrow().fd().as_fd();
 
         match bpf_map_peek_elem(fd, value, flags).map_err(|io_error| SyscallError {
@@ -67,7 +70,7 @@ impl<T: Borrow<MapData>, V: Pod> BloomFilter<T, V> {
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> BloomFilter<T, V> {
+impl<T: BorrowMut<MapData>, V: IntoBytes> BloomFilter<T, V> {
     /// Inserts a value into the map.
     pub fn insert(&mut self, value: &V, flags: u64) -> Result<(), MapError> {
         let fd = self.inner.borrow_mut().fd().as_fd();

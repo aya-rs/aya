@@ -43,3 +43,11 @@ pub use linux_bindings_riscv64::*;
 pub use linux_bindings_s390x::*;
 #[cfg(target_arch = "x86_64")]
 pub use linux_bindings_x86_64::*;
+
+// SAFETY: the kernel ABI defines these layouts as integers and explicit padding.
+unsafe impl aya_types::Pod for bpf_cpumap_val {}
+unsafe impl aya_types::Pod for bpf_devmap_val {}
+unsafe impl aya_types::Pod for ifaddrmsg {}
+unsafe impl aya_types::Pod for ifinfomsg {}
+unsafe impl aya_types::Pod for ndmsg {}
+unsafe impl aya_types::Pod for tcmsg {}

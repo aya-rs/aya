@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{IterableMap, MapData, MapError, MapIter, MapKeys, check_kv_size, hash_map},
 };
 
@@ -36,7 +36,7 @@ pub struct HashMap<T, K, V> {
     _kv: PhantomData<(K, V)>,
 }
 
-impl<T: Borrow<MapData>, K: Pod, V: Pod> HashMap<T, K, V> {
+impl<T: Borrow<MapData>, K, V> HashMap<T, K, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<K, V>(data)?;
@@ -48,24 +48,37 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> HashMap<T, K, V> {
     }
 
     /// Returns a copy of the value associated with the key.
-    pub fn get(&self, key: &K, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, key: &K, flags: u64) -> Result<V, MapError>
+    where
+        K: IntoBytes,
+        V: FromBytes,
+    {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
     /// An iterator visiting all key-value pairs in arbitrary order. The
     /// iterator item type is `Result<(K, V), MapError>`.
-    pub fn iter(&self) -> MapIter<'_, K, V, Self> {
+    pub fn iter(&self) -> MapIter<'_, K, V, Self>
+    where
+        K: FromBytes + IntoBytes,
+        V: FromBytes,
+    {
         MapIter::new(self)
     }
 
     /// An iterator visiting all keys in arbitrary order. The iterator element
     /// type is `Result<K, MapError>`.
-    pub fn keys(&self) -> MapKeys<'_, K> {
+    pub fn keys(&self) -> MapKeys<'_, K>
+    where
+        K: FromBytes + IntoBytes,
+    {
         MapKeys::new(self.inner.borrow())
     }
 }
 
-impl<'a, T: Borrow<MapData>, K: Pod, V: Pod> IntoIterator for &'a HashMap<T, K, V> {
+impl<'a, T: Borrow<MapData>, K: FromBytes + IntoBytes, V: FromBytes> IntoIterator
+    for &'a HashMap<T, K, V>
+{
     type Item = Result<(K, V), MapError>;
     type IntoIter = MapIter<'a, K, V, HashMap<T, K, V>>;
 
@@ -74,19 +87,26 @@ impl<'a, T: Borrow<MapData>, K: Pod, V: Pod> IntoIterator for &'a HashMap<T, K, 
     }
 }
 
-impl<T: BorrowMut<MapData>, K: Pod, V: Pod> HashMap<T, K, V> {
+impl<T: BorrowMut<MapData>, K, V> HashMap<T, K, V> {
     /// Inserts a key-value pair into the map.
-    pub fn insert(&mut self, key: &K, value: &V, flags: u64) -> Result<(), MapError> {
+    pub fn insert(&mut self, key: &K, value: &V, flags: u64) -> Result<(), MapError>
+    where
+        K: IntoBytes,
+        V: IntoBytes,
+    {
         hash_map::insert(self.inner.borrow_mut(), key, value, flags)
     }
 
     /// Removes a key from the map.
-    pub fn remove(&mut self, key: &K) -> Result<(), MapError> {
+    pub fn remove(&mut self, key: &K) -> Result<(), MapError>
+    where
+        K: IntoBytes,
+    {
         hash_map::remove(self.inner.borrow_mut(), key)
     }
 }
 
-impl<T: Borrow<MapData>, K: Pod, V: Pod> IterableMap<K, V> for HashMap<T, K, V> {
+impl<T: Borrow<MapData>, K: IntoBytes, V: FromBytes> IterableMap<K, V> for HashMap<T, K, V> {
     fn map(&self) -> &MapData {
         self.inner.borrow()
     }

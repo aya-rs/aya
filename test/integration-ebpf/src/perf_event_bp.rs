@@ -21,7 +21,8 @@ static TARGET_TGID: Array<u32> = Array::with_max_entries(1, 0);
 fn perf_event_bp(ctx: PerfEventContext) -> u32 {
     let tgid = ctx.tgid();
     // A CPU-wide breakpoint may also fire on accesses by other test processes.
-    if TARGET_TGID.get(0) != Some(&tgid) {
+    // SAFETY: The harness sets this u32 before attaching and never updates it afterward.
+    if unsafe { TARGET_TGID.get(0) } != Some(&tgid) {
         return 0;
     }
     let addr = unsafe { (*ctx.ctx).addr };

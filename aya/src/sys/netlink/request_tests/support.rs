@@ -1,6 +1,6 @@
 // These adapters supply only the signatures needed by compile-fail tests.
 // The socket-pair test exercises real serialization and writev.
-use aya::Pod;
+use aya::IntoBytes;
 
 #[cfg(any(doctest, rust_analyzer))]
 use crate as aya;
@@ -9,7 +9,7 @@ use crate as aya;
 mod request;
 
 mod util {
-    pub(super) const fn bytes_of<T: super::Pod>(_value: &T) -> &[u8] {
+    pub(super) const fn bytes_of<T: super::IntoBytes>(_value: &T) -> &[u8] {
         unreachable!()
     }
 }

@@ -30,21 +30,30 @@ btf_map_def!(
     inner_map: V,
 );
 
-impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> ArrayOfMaps<V, MAX_ENTRIES, FLAGS> {
-    /// Retrieves a reference to the inner map at the given index.
+impl<V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize>
+    ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
+{
+    /// Looks up the opaque kernel map handle at `index`.
     ///
-    /// Returns `None` if the index is out of bounds or if no map is stored
-    /// at that index.
+    /// Pass the handle to a BPF helper that accepts this kind of map. The
+    /// pointee is a kernel object whose layout differs from the BTF definition
+    /// `V`; dereferencing it as a Rust `V` is invalid.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&V> {
-        // SAFETY: We only read from the map through BPF helpers.
-        // The struct fields are never accessed - only the address is used.
-        unsafe { self.lookup(index).map(|p| p.as_ref()) }
+    pub fn get_ptr(&self, index: u32) -> Option<*mut V> {
+        lookup(self.as_ptr(), &index).map(NonNull::as_ptr)
     }
 
+    /// Looks up the raw result of `bpf_map_lookup_elem` in the inner map.
+    ///
+    /// The inner map type determines whether the result points to ordinary
+    /// value storage or is an opaque handle with its own kernel contract.
     #[inline(always)]
-    unsafe fn lookup(&self, index: u32) -> Option<NonNull<V>> {
-        lookup(self.as_ptr(), &index)
+    pub fn get_value_ptr_mut(&self, outer_index: u32, inner_key: &V::Key) -> Option<*mut V::Value>
+    where
+        V::Key: crate::IntoBytes,
+    {
+        let inner = self.get_ptr(outer_index)?;
+        lookup(inner.cast(), inner_key).map(NonNull::as_ptr)
     }
 }
 
@@ -53,32 +62,22 @@ impl<V: crate::btf_maps::SafeInnerLookup, const MAX_ENTRIES: usize, const FLAGS:
 {
     /// Looks up a value directly in the inner map at `outer_index`.
     ///
-    /// Performs both the outer and inner `bpf_map_lookup_elem` calls in a
-    /// single method, producing fewer BPF instructions between the two
-    /// helpers. This reduces verifier state explosion in tight loops.
-    #[inline(always)]
-    pub fn get_value(&self, outer_index: u32, inner_key: &V::Key) -> Option<&V::Value> {
-        let inner: NonNull<V> = lookup(self.as_ptr(), &outer_index)?;
-        // SAFETY: `V: SafeInnerLookup` guarantees the kernel returns a
-        // reference that stays valid for the lifetime of the BPF program,
-        // so the produced shared reference is sound.
-        unsafe { crate::btf_maps::lookup_inner(inner, inner_key) }
-    }
-}
-
-impl<V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize>
-    ArrayOfMaps<V, MAX_ENTRIES, FLAGS>
-{
-    /// Returns a `*mut V::Value` to the entry at `inner_key` of the inner map at
-    /// `outer_index`.
+    /// Performs both lookups in one method to minimize verifier states.
     ///
-    /// Like [`get_value`](Self::get_value), this combines the outer and inner
-    /// `bpf_map_lookup_elem` calls in a single method. The pointer's lifetime
-    /// is not enforced by Rust; it is the caller's responsibility to ensure
-    /// dereferences are sound for the inner map type.
+    /// # Safety
+    ///
+    /// The inner lookup must return initialized storage for a `V::Value` of
+    /// the declared layout and alignment. The caller must ensure this storage
+    /// remains live and unmodified for the lifetime of the returned reference,
+    /// including writes by userspace and other eBPF programs.
     #[inline(always)]
-    pub fn get_value_ptr_mut(&self, outer_index: u32, inner_key: &V::Key) -> Option<*mut V::Value> {
-        let inner: NonNull<V> = lookup(self.as_ptr(), &outer_index)?;
-        crate::btf_maps::lookup_inner_ptr_mut(inner, inner_key)
+    pub unsafe fn get_value(&self, outer_index: u32, inner_key: &V::Key) -> Option<&V::Value>
+    where
+        V::Key: crate::IntoBytes,
+        V::Value: crate::FromBytes,
+    {
+        let value = self.get_value_ptr_mut(outer_index, inner_key)?;
+        // SAFETY: The caller guarantees this pointer can be borrowed as V::Value.
+        Some(unsafe { &*value })
     }
 }

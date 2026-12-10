@@ -1,0 +1,19 @@
+[package]
+authors.workspace = true
+categories = ["no-std", "os::linux-apis"]
+description = "Shared byte representation traits for Aya and Aya eBPF."
+documentation = "https://docs.rs/aya-types"
+edition.workspace = true
+homepage.workspace = true
+keywords = ["aya", "bpf", "ebpf"]
+license.workspace = true
+name = "aya-types"
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { workspace = true, optional = true }

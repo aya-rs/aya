@@ -7,7 +7,7 @@ use aya::{
     programs::{CgroupAttachMode, CgroupSockAddr, CgroupSockAddrAttachType},
     test_helpers::{Cgroup, NetNsGuard},
 };
-use integration_common::sk_storage::{Ip, Value};
+use integration_common::sk_storage::Value;
 use test_log::test;
 
 #[test]
@@ -107,7 +107,7 @@ fn expected_value(addr: &SocketAddr) -> Value {
     match addr {
         SocketAddr::V4(addr) => Value {
             user_family: libc::AF_INET as u32,
-            user_ip: Ip::V4(u32::from_ne_bytes(addr.ip().octets())),
+            user_ip: [u32::from_ne_bytes(addr.ip().octets()), 0, 0, 0],
             user_port: u32::from(addr.port().to_be()),
             family: libc::AF_INET as u32,
             type_: libc::SOCK_STREAM as u32,
@@ -115,9 +115,7 @@ fn expected_value(addr: &SocketAddr) -> Value {
         },
         SocketAddr::V6(addr) => Value {
             user_family: libc::AF_INET6 as u32,
-            user_ip: Ip::V6(unsafe {
-                core::mem::transmute::<[u8; 16], [u32; 4]>(addr.ip().octets())
-            }),
+            user_ip: unsafe { core::mem::transmute::<[u8; 16], [u32; 4]>(addr.ip().octets()) },
             user_port: u32::from(addr.port().to_be()),
             family: libc::AF_INET6 as u32,
             type_: libc::SOCK_STREAM as u32,

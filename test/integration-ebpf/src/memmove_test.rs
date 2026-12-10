@@ -29,12 +29,8 @@ fn ptr_at<T>(ctx: &XdpContext, offset: usize) -> Result<*const T, ()> {
     Ok(ptr::with_exposed_provenance(start + offset))
 }
 
-struct Value {
-    pub orig_ip: [u8; 16],
-}
-
 #[map]
-static RULES: HashMap<u8, Value> = HashMap::<u8, Value>::with_max_entries(1, BPF_F_NO_PREALLOC);
+static RULES: HashMap<u8, [u8; 16]> = HashMap::with_max_entries(1, BPF_F_NO_PREALLOC);
 
 #[xdp]
 fn do_dnat(ctx: XdpContext) -> u32 {
@@ -43,12 +39,12 @@ fn do_dnat(ctx: XdpContext) -> u32 {
 
 fn try_do_dnat(ctx: XdpContext) -> Result<u32, ()> {
     let index = 0;
-    if let Some(nat) = unsafe { RULES.get(&index) } {
+    if let Some(orig_ip) = unsafe { RULES.get(&index) } {
         let hproto: *const EtherType = ptr_at(&ctx, mem::offset_of!(EthHdr, ether_type))?;
         match unsafe { *hproto } {
             EtherType::Ipv6 => {
                 let ip_hdr: *const Ipv6Hdr = ptr_at(&ctx, EthHdr::LEN)?;
-                unsafe { (*ip_hdr.cast_mut()).dst_addr = nat.orig_ip }
+                unsafe { (*ip_hdr.cast_mut()).dst_addr = *orig_ip }
             }
             _ => return Ok(xdp_action::XDP_PASS),
         }

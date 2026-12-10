@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{FromMapData, InnerMap, MapData, MapError, MapKeys, PinError, check_kv_size, hash_map},
     sys::{SyscallError, bpf_map_lookup_elem},
 };
@@ -35,7 +35,7 @@ impl<T: fmt::Debug, K, V> fmt::Debug for HashOfMaps<T, K, V> {
     }
 }
 
-impl<T: Borrow<MapData>, K: Pod, V> HashOfMaps<T, K, V> {
+impl<T: Borrow<MapData>, K, V> HashOfMaps<T, K, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<K, u32>(data)?;
@@ -48,12 +48,15 @@ impl<T: Borrow<MapData>, K: Pod, V> HashOfMaps<T, K, V> {
 
     /// An iterator visiting all keys in arbitrary order. The iterator element
     /// type is `Result<K, MapError>`.
-    pub fn keys(&self) -> MapKeys<'_, K> {
+    pub fn keys(&self) -> MapKeys<'_, K>
+    where
+        K: FromBytes + IntoBytes,
+    {
         MapKeys::new(self.inner.borrow())
     }
 }
 
-impl<T: Borrow<MapData>, K: Pod, V: FromMapData> HashOfMaps<T, K, V> {
+impl<T: Borrow<MapData>, K: IntoBytes, V: FromMapData> HashOfMaps<T, K, V> {
     /// Returns the inner map associated with the key.
     ///
     /// The inner map type `V` is determined by the type parameter on the
@@ -78,7 +81,7 @@ impl<T: Borrow<MapData>, K: Pod, V: FromMapData> HashOfMaps<T, K, V> {
     }
 }
 
-impl<T: BorrowMut<MapData>, K: Pod, V: InnerMap> HashOfMaps<T, K, V> {
+impl<T: BorrowMut<MapData>, K: IntoBytes, V: InnerMap> HashOfMaps<T, K, V> {
     /// Inserts a key-value pair into the map.
     pub fn insert(&mut self, key: &K, value: &V, flags: u64) -> Result<(), MapError> {
         hash_map::insert(
@@ -90,14 +93,14 @@ impl<T: BorrowMut<MapData>, K: Pod, V: InnerMap> HashOfMaps<T, K, V> {
     }
 }
 
-impl<T: BorrowMut<MapData>, K: Pod, V> HashOfMaps<T, K, V> {
+impl<T: BorrowMut<MapData>, K: IntoBytes, V> HashOfMaps<T, K, V> {
     /// Removes a key from the map.
     pub fn remove(&mut self, key: &K) -> Result<(), MapError> {
         hash_map::remove(self.inner.borrow_mut(), key)
     }
 }
 
-impl<K: Pod, V> HashOfMaps<MapData, K, V> {
+impl<K, V> HashOfMaps<MapData, K, V> {
     /// Pins the map to a BPF filesystem.
     ///
     /// When a map is pinned it will remain loaded until the corresponding file
