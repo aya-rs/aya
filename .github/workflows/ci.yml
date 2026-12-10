@@ -19,13 +19,13 @@ permissions: {}
 
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: read
     outputs:
       rust-toolchains: ${{ steps.toolchains.outputs.rust-toolchains }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - name: Read the committed Rust toolchains
         id: toolchains
@@ -42,8 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - macos-latest
+          - blacksmith-2vcpu-ubuntu-2604-arm
+          - blacksmith-6vcpu-macos-latest
     defaults:
       run:
         shell: bash
@@ -64,11 +64,11 @@ jobs:
   codegen:
     needs: prepare
     # Ubuntu 26.04 no longer provides the required MIPS libc headers.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           submodules: recursive
 
@@ -104,10 +104,10 @@ jobs:
 
   lint:
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -177,9 +177,9 @@ jobs:
           - riscv64gc-unknown-linux-gnu
           - s390x-unknown-linux-gnu
           - x86_64-unknown-linux-gnu
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -254,10 +254,10 @@ jobs:
 
   build-test-aya-ebpf:
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -347,7 +347,7 @@ jobs:
         # So we spin a runner for every arm64 kernel to avoid waiting 20 minutes
         # for CI. We use arm64 runners to avoid cross-compilation.
         os:
-          - ubuntu-24.04-arm
+          - blacksmith-4vcpu-ubuntu-2404-arm
         vm-kernels:
           - arm64 5.10
           - arm64 5.15
@@ -358,16 +358,16 @@ jobs:
         skip-local:
           - true
         include:
-          - os: macos-latest
+          - os: blacksmith-6vcpu-macos-26
             # Just one kernel to keep things fast. We just want to keep things from rotting on
             # macOS. We use amd64 because otherwise qemu tries to use HVF and hits a hard error:
             # qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:956)
             vm-kernels: amd64 5.10
 
           # We don't use ubuntu-latest because we care about the apt packages available.
-          - os: ubuntu-24.04
+          - os: blacksmith-4vcpu-ubuntu-2404
             vm-kernels: amd64 5.10 5.15 6.1 6.6 6.12 6.18
-          - os: ubuntu-24.04-arm
+          - os: blacksmith-4vcpu-ubuntu-2404-arm
             # Native arm runner for local tests only; arm runners don't support
             # nested virtualization so running them here would be slow.
             vm-kernels: local
@@ -504,7 +504,7 @@ jobs:
       - build-test-aya
       - build-test-aya-ebpf
       - run-integration-test
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Verify all required jobs succeeded
         env:
