@@ -17,11 +17,11 @@ permissions:
 
 jobs:
   resolve:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     outputs:
       rust-toolchains: ${{ steps.resolve.outputs.rust-toolchains }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
