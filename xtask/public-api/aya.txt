@@ -3445,9 +3445,20 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::iter::IterLinkId
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::iter::IterLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::UnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::UnwindSafe
 pub mod aya::programs::kprobe
 pub enum aya::programs::kprobe::KProbeError
+pub aya::programs::kprobe::KProbeError::AttachModeSelectionFailed
+pub aya::programs::kprobe::KProbeError::AttachModeSelectionFailed::multi_error: alloc::boxed::Box<aya::programs::ProgramError>
+pub aya::programs::kprobe::KProbeError::AttachModeSelectionFailed::single_error: alloc::boxed::Box<aya::programs::ProgramError>
+pub aya::programs::kprobe::KProbeError::EmptyPoints
 pub aya::programs::kprobe::KProbeError::FileError
 pub aya::programs::kprobe::KProbeError::FileError::filename: std::path::PathBuf
 pub aya::programs::kprobe::KProbeError::FileError::io_error: core::io::error::Error
+pub aya::programs::kprobe::KProbeError::FunctionOffsetRequiresSingleMode
+pub aya::programs::kprobe::KProbeError::LegacyPerfAttachPointError
+pub aya::programs::kprobe::KProbeError::LegacyPerfAttachPointError::attach_error: alloc::boxed::Box<aya::programs::ProgramError>
+pub aya::programs::kprobe::KProbeError::LegacyPerfAttachPointError::function: alloc::ffi::c_str::CString
+pub aya::programs::kprobe::KProbeError::LegacyPerfAttachPointError::index: usize
+pub aya::programs::kprobe::KProbeError::LegacyPerfAttachPointError::offset: u64
+pub aya::programs::kprobe::KProbeError::MultiLinkNotSupported
 impl core::convert::From<aya::programs::kprobe::KProbeError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya::programs::kprobe::KProbeError) -> Self
 impl core::error::Error for aya::programs::kprobe::KProbeError
@@ -3457,18 +3468,18 @@ pub fn aya::programs::kprobe::KProbeError::fmt(&self, &mut core::fmt::Formatter<
 impl core::fmt::Display for aya::programs::kprobe::KProbeError
 pub fn aya::programs::kprobe::KProbeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::kprobe::KProbeError
-impl core::marker::Freeze for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya::programs::ProgramError>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze
 impl core::marker::Move for aya::programs::kprobe::KProbeError
-impl core::marker::Send for aya::programs::kprobe::KProbeError where alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
-impl core::marker::Sync for aya::programs::kprobe::KProbeError where alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
-impl core::marker::Unpin for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::programs::kprobe::KProbeError where alloc::boxed::BoxRaw<aya::programs::ProgramError>: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send, alloc::boxed::BoxRaw<[u8]>: core::marker::Send
+impl core::marker::Sync for aya::programs::kprobe::KProbeError where alloc::boxed::BoxRaw<aya::programs::ProgramError>: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync, alloc::boxed::BoxRaw<[u8]>: core::marker::Sync
+impl core::marker::Unpin for aya::programs::kprobe::KProbeError where alloc::boxed::Box<aya::programs::ProgramError>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<[u8]>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya::programs::ProgramError>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::programs::kprobe::KProbeError
 impl !core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeError
 pub struct aya::programs::kprobe::KProbe
 impl aya::programs::kprobe::KProbe
 pub const aya::programs::kprobe::KProbe::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::kprobe::KProbe::attach<T: core::convert::AsRef<std::ffi::os_str::OsStr>>(&mut self, T, u64) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::attach<'a, I>(&mut self, I) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError> where I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::kprobe::KProbeAttachPoint<'a>>
 pub fn aya::programs::kprobe::KProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::kprobe::KProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::kprobe::KProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
@@ -3505,7 +3516,31 @@ impl core::marker::Unpin for aya::programs::kprobe::KProbe where &'static str: c
 impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbe where &'static str: core::marker::UnsafeUnpin, alloc::string::String: core::marker::UnsafeUnpin, &'static core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::generated::linux_bindings_x86_64::bpf_insn>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::generated::linux_bindings_x86_64::bpf_func_info>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya_obj::generated::linux_bindings_x86_64::bpf_line_info>: core::marker::UnsafeUnpin, core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, core::marker::PhantomData<(aya::programs::kprobe::KProbeLink, ())>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<alloc::rcs::arc::ArcInner<MockableFd>>: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::kprobe::KProbe where alloc::string::String: core::panic::unwind_safe::RefUnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, core::sync::atomic::Atomic<usize>: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbe where &'static str: core::panic::unwind_safe::UnwindSafe, alloc::string::String: core::panic::unwind_safe::UnwindSafe, &'static core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, core::ptr::non_null::NonNull<u8>: core::panic::unwind_safe::UnwindSafe, alloc::rcs::arc::Arc<MockableFd>: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
+pub struct aya::programs::kprobe::KProbeAttachPoint<'a>
+pub aya::programs::kprobe::KProbeAttachPoint::cookie: core::option::Option<u64>
+pub aya::programs::kprobe::KProbeAttachPoint::function: &'a core::ffi::c_str::CStr
+pub aya::programs::kprobe::KProbeAttachPoint::offset: u64
+impl core::convert::From<&aya::programs::kprobe::KProbeAttachPoint<'_>> for aya::programs::kprobe::KProbeAttachPoint<'_>
+pub fn aya::programs::kprobe::KProbeAttachPoint<'_>::from(&Self) -> Self
+impl<'a> core::clone::Clone for aya::programs::kprobe::KProbeAttachPoint<'a>
+pub fn aya::programs::kprobe::KProbeAttachPoint<'a>::clone(&self) -> Self
+impl<'a> core::convert::From<&'a core::ffi::c_str::CStr> for aya::programs::kprobe::KProbeAttachPoint<'a>
+pub fn aya::programs::kprobe::KProbeAttachPoint<'a>::from(&'a core::ffi::c_str::CStr) -> Self
+impl<'a> core::fmt::Debug for aya::programs::kprobe::KProbeAttachPoint<'a>
+pub fn aya::programs::kprobe::KProbeAttachPoint<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for aya::programs::kprobe::KProbeAttachPoint<'a>
+impl<'a> core::marker::Forget for aya::programs::kprobe::KProbeAttachPoint<'a>
+impl<'a> core::marker::Freeze for aya::programs::kprobe::KProbeAttachPoint<'a> where &'a core::ffi::c_str::CStr: core::marker::Freeze
+impl<'a> core::marker::Move for aya::programs::kprobe::KProbeAttachPoint<'a>
+impl<'a> core::marker::Send for aya::programs::kprobe::KProbeAttachPoint<'a> where &'a core::ffi::c_str::CStr: core::marker::Send
+impl<'a> core::marker::Sync for aya::programs::kprobe::KProbeAttachPoint<'a>
+impl<'a> core::marker::Unpin for aya::programs::kprobe::KProbeAttachPoint<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin
+impl<'a> core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeAttachPoint<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::programs::kprobe::KProbeAttachPoint<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeAttachPoint<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::kprobe::KProbeLink(_)
+impl aya::programs::kprobe::KProbeLink
+pub fn aya::programs::kprobe::KProbeLink::into_fd_links(self) -> core::result::Result<alloc::vec::Vec<aya::programs::links::FdLink>, Self>
 impl aya::programs::links::Link for aya::programs::kprobe::KProbeLink
 pub type aya::programs::kprobe::KProbeLink::Error = aya::programs::ProgramError
 pub type aya::programs::kprobe::KProbeLink::Id = aya::programs::kprobe::KProbeLinkId
@@ -3529,12 +3564,12 @@ pub fn aya::programs::kprobe::KProbeLink::drop(&mut self)
 impl equivalent::Equivalent<aya::programs::kprobe::KProbeLink> for aya::programs::kprobe::KProbeLinkId
 pub fn aya::programs::kprobe::KProbeLinkId::equivalent(&self, &aya::programs::kprobe::KProbeLink) -> bool
 impl core::marker::Forget for aya::programs::kprobe::KProbeLink
-impl core::marker::Freeze for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, core::marker::PhantomData<aya::programs::links::FdLink>: core::marker::Freeze, core::marker::PhantomData<PerfLink>: core::marker::Freeze
 impl core::marker::Move for aya::programs::kprobe::KProbeLink
 impl core::marker::Send for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
 impl core::marker::Sync for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
 impl core::marker::Unpin for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
+impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::marker::PhantomData<aya::programs::links::FdLink>: core::marker::UnsafeUnpin, core::marker::PhantomData<PerfLink>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeLink where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::kprobe::KProbeLinkId(_)
@@ -3549,14 +3584,14 @@ impl core::marker::StructuralPartialEq for aya::programs::kprobe::KProbeLinkId
 impl equivalent::Equivalent<aya::programs::kprobe::KProbeLink> for aya::programs::kprobe::KProbeLinkId
 pub fn aya::programs::kprobe::KProbeLinkId::equivalent(&self, &aya::programs::kprobe::KProbeLink) -> bool
 impl core::marker::Forget for aya::programs::kprobe::KProbeLinkId
-impl core::marker::Freeze for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Freeze, aya::programs::perf_attach::PerfLinkId: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Freeze, aya::programs::perf_attach::PerfLinkId: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<PerfLinkIdInner>: core::marker::Freeze
 impl core::marker::Move for aya::programs::kprobe::KProbeLinkId
-impl core::marker::Send for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Send, aya::programs::perf_attach::PerfLinkId: core::marker::Send
-impl core::marker::Sync for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Sync, aya::programs::perf_attach::PerfLinkId: core::marker::Sync
-impl core::marker::Unpin for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Unpin, aya::programs::perf_attach::PerfLinkId: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::UnsafeUnpin, aya::programs::perf_attach::PerfLinkId: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Send, aya::programs::perf_attach::PerfLinkId: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
+impl core::marker::Sync for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Sync, aya::programs::perf_attach::PerfLinkId: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::Unpin, aya::programs::perf_attach::PerfLinkId: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::marker::UnsafeUnpin, aya::programs::perf_attach::PerfLinkId: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<PerfLinkIdInner>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::RefUnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::RefUnwindSafe
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::UnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::UnwindSafe
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::UnwindSafe, aya::programs::perf_attach::PerfLinkId: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 pub mod aya::programs::links
 pub enum aya::programs::links::CgroupAttachMode
 pub aya::programs::links::CgroupAttachMode::AllowMultiple
@@ -6213,9 +6248,20 @@ impl core::marker::UnsafeUnpin for aya::programs::extension::ExtensionError
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::extension::ExtensionError
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::extension::ExtensionError
 pub enum aya::programs::KProbeError
+pub aya::programs::KProbeError::AttachModeSelectionFailed
+pub aya::programs::KProbeError::AttachModeSelectionFailed::multi_error: alloc::boxed::Box<aya::programs::ProgramError>
+pub aya::programs::KProbeError::AttachModeSelectionFailed::single_error: alloc::boxed::Box<aya::programs::ProgramError>
+pub aya::programs::KProbeError::EmptyPoints
 pub aya::programs::KProbeError::FileError
 pub aya::programs::KProbeError::FileError::filename: std::path::PathBuf
 pub aya::programs::KProbeError::FileError::io_error: core::io::error::Error
+pub aya::programs::KProbeError::FunctionOffsetRequiresSingleMode
+pub aya::programs::KProbeError::LegacyPerfAttachPointError
+pub aya::programs::KProbeError::LegacyPerfAttachPointError::attach_error: alloc::boxed::Box<aya::programs::ProgramError>
+pub aya::programs::KProbeError::LegacyPerfAttachPointError::function: alloc::ffi::c_str::CString
+pub aya::programs::KProbeError::LegacyPerfAttachPointError::index: usize
+pub aya::programs::KProbeError::LegacyPerfAttachPointError::offset: u64
+pub aya::programs::KProbeError::MultiLinkNotSupported
 impl core::convert::From<aya::programs::kprobe::KProbeError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya::programs::kprobe::KProbeError) -> Self
 impl core::error::Error for aya::programs::kprobe::KProbeError
@@ -6225,12 +6271,12 @@ pub fn aya::programs::kprobe::KProbeError::fmt(&self, &mut core::fmt::Formatter<
 impl core::fmt::Display for aya::programs::kprobe::KProbeError
 pub fn aya::programs::kprobe::KProbeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::kprobe::KProbeError
-impl core::marker::Freeze for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya::programs::ProgramError>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<[u8]>: core::marker::Freeze
 impl core::marker::Move for aya::programs::kprobe::KProbeError
-impl core::marker::Send for aya::programs::kprobe::KProbeError where alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
-impl core::marker::Sync for aya::programs::kprobe::KProbeError where alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync
-impl core::marker::Unpin for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::programs::kprobe::KProbeError where alloc::boxed::BoxRaw<aya::programs::ProgramError>: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send, core::io::error::repr::Repr: core::marker::Send, alloc::boxed::BoxRaw<[u8]>: core::marker::Send
+impl core::marker::Sync for aya::programs::kprobe::KProbeError where alloc::boxed::BoxRaw<aya::programs::ProgramError>: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync, core::io::error::repr::Repr: core::marker::Sync, alloc::boxed::BoxRaw<[u8]>: core::marker::Sync
+impl core::marker::Unpin for aya::programs::kprobe::KProbeError where alloc::boxed::Box<aya::programs::ProgramError>: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, alloc::boxed::Box<[u8]>: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::kprobe::KProbeError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya::programs::ProgramError>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<[u8]>: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::programs::kprobe::KProbeError
 impl !core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeError
 pub enum aya::programs::LsmAttachType
@@ -7363,7 +7409,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::iter::Iter where &'
 pub struct aya::programs::KProbe
 impl aya::programs::kprobe::KProbe
 pub const aya::programs::kprobe::KProbe::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::kprobe::KProbe::attach<T: core::convert::AsRef<std::ffi::os_str::OsStr>>(&mut self, T, u64) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::attach<'a, I>(&mut self, I) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError> where I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::kprobe::KProbeAttachPoint<'a>>
 pub fn aya::programs::kprobe::KProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::kprobe::KProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::kprobe::KProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>

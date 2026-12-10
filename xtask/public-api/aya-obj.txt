@@ -5481,7 +5481,9 @@ pub aya_obj::obj::ProgramSection::FlowDissector
 pub aya_obj::obj::ProgramSection::Iter
 pub aya_obj::obj::ProgramSection::Iter::sleepable: bool
 pub aya_obj::obj::ProgramSection::KProbe
+pub aya_obj::obj::ProgramSection::KProbe::multi: bool
 pub aya_obj::obj::ProgramSection::KRetProbe
+pub aya_obj::obj::ProgramSection::KRetProbe::multi: bool
 pub aya_obj::obj::ProgramSection::LircMode2
 pub aya_obj::obj::ProgramSection::Lsm
 pub aya_obj::obj::ProgramSection::Lsm::sleepable: bool
@@ -6167,7 +6169,9 @@ pub aya_obj::ProgramSection::FlowDissector
 pub aya_obj::ProgramSection::Iter
 pub aya_obj::ProgramSection::Iter::sleepable: bool
 pub aya_obj::ProgramSection::KProbe
+pub aya_obj::ProgramSection::KProbe::multi: bool
 pub aya_obj::ProgramSection::KRetProbe
+pub aya_obj::ProgramSection::KRetProbe::multi: bool
 pub aya_obj::ProgramSection::LircMode2
 pub aya_obj::ProgramSection::Lsm
 pub aya_obj::ProgramSection::Lsm::sleepable: bool
@@ -6307,6 +6311,8 @@ impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a
 pub struct aya_obj::VerifierLog(_)
 impl aya_obj::VerifierLog
 pub const fn aya_obj::VerifierLog::new(alloc::string::String) -> Self
+impl core::convert::AsRef<str> for aya_obj::VerifierLog
+pub fn aya_obj::VerifierLog::as_ref(&self) -> &str
 impl core::fmt::Debug for aya_obj::VerifierLog
 pub fn aya_obj::VerifierLog::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for aya_obj::VerifierLog

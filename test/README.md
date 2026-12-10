@@ -30,6 +30,30 @@ cargo xtask integration-test local
 cargo xtask integration-test vm --cache-dir <CACHE_DIR> <KERNEL_ARCHIVES>...
 ```
 
+### Required feature coverage
+
+Bazel VM test targets can require feature coverage through extra kernel arguments:
+
+```starlark
+aya_qemu_vm_test(
+    # ... kernel, initramfs, and architecture ...
+    kernel_args = ["AYA_TEST_REQUIRE_KPROBE_MULTI=1"],
+)
+```
+
+Linux puts unrecognized, undotted `NAME=value` boot options in PID 1's
+environment. The VM's `/init` inherits that environment when spawning each
+test process. Host environment variables are not implicitly forwarded.
+
+For local tests, set the same variables in the test process's environment.
+
+`AYA_TEST_REQUIRE_KPROBE_MULTI=1` requires the kprobe helpers and native
+multi-kprobe configuration used by the kprobe integration tests. Missing
+prerequisites fail instead of skipping. Keep this expectation in the test
+target independently of the kernel configuration, so disabling a required
+kernel option cannot silently remove coverage. Unset or `0` leaves this
+coverage optional; any value other than `0` or `1` fails the test.
+
 ### Writing an integration test
 
 Tests should follow these guidelines:

@@ -1,6 +1,6 @@
 use std::{
     convert::Infallible,
-    ffi::{OsStr, OsString},
+    ffi::{CStr, OsStr, OsString},
     fmt::{self, Write},
     fs::{self, OpenOptions},
     io::{self, Write as _},
@@ -32,6 +32,13 @@ pub enum ProbeKind {
     Return,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AttachMode {
+    Single,
+    Multi,
+    Unknown,
+}
+
 /// Internal identifier for [`ProbeLinkInner`].
 #[derive(Debug, Hash, Eq, PartialEq)]
 pub(crate) enum ProbeLinkIdInner {
@@ -51,6 +58,49 @@ pub(crate) enum ProbeLinkIdInner {
 pub(crate) enum ManyProbeLinks {
     Fd(Vec<FdLink>),
     PerfLink(Vec<PerfLink>),
+}
+
+/// Attach a prepared batch, selecting the backend with the first point.
+pub(crate) fn attach_many<'a, P, I, F>(
+    prog_fd: BorrowedFd<'_>,
+    kind: ProbeKind,
+    first: (P::AttachTarget<'a>, Option<u64>),
+    rest: I,
+    attach_error: F,
+) -> Result<ManyProbeLinks, ProgramError>
+where
+    P: Probe,
+    P::AttachTarget<'a>: Copy,
+    I: IntoIterator<Item = (P::AttachTarget<'a>, Option<u64>)>,
+    F: Fn(usize, P::AttachTarget<'a>, ProgramError) -> ProgramError,
+{
+    let rest = rest.into_iter();
+    let (target, cookie) = first;
+    let first_link = attach_impl::<P>(prog_fd, ProbeEventArgs { target, kind }, cookie)
+        .map_err(|error| attach_error(0, target, error))?;
+    // Each inner link owns its cleanup, including tracefs events. Dropping this
+    // collection rolls back on attachment errors and iterator panics alike.
+    let mut links =
+        ManyProbeLinks::from_first_link(first_link, rest.size_hint().0.saturating_add(1));
+    for (index, (target, cookie)) in rest.enumerate() {
+        links
+            .attach_point::<P>(prog_fd, ProbeEventArgs { target, kind }, cookie)
+            .map_err(|error| attach_error(index + 1, target, error))?;
+    }
+    Ok(links)
+}
+
+/// Build the optional parallel cookie array required by the multi-probe ABI.
+pub(crate) fn push_cookie(cookies: &mut Option<Vec<u64>>, index: usize, cookie: Option<u64>) {
+    match (cookies, cookie) {
+        (Some(values), cookie) => values.push(cookie.unwrap_or_default()),
+        (slot @ None, Some(cookie)) => {
+            let mut values = vec![0; index];
+            values.push(cookie);
+            *slot = Some(values);
+        }
+        (None, None) => {}
+    }
 }
 
 impl ManyProbeLinks {
@@ -155,6 +205,68 @@ impl From<FdLink> for ProbeLinkInner {
     }
 }
 
+macro_rules! impl_probe_link {
+    ($wrapper:ident, $multi_link_type:expr $(,)?) => {
+        impl From<$crate::programs::perf_attach::PerfLinkInner> for $wrapper {
+            fn from(link: $crate::programs::perf_attach::PerfLinkInner) -> Self {
+                Self::from($crate::programs::probe::ProbeLinkInner::from(link))
+            }
+        }
+
+        impl TryFrom<$wrapper> for $crate::programs::FdLink {
+            type Error = $crate::programs::LinkError;
+
+            fn try_from(value: $wrapper) -> Result<Self, Self::Error> {
+                match value.into_inner() {
+                    $crate::programs::probe::ProbeLinkInner::One(
+                        $crate::programs::perf_attach::PerfLinkInner::Fd(link),
+                    ) => Ok(link),
+                    $crate::programs::probe::ProbeLinkInner::One(
+                        $crate::programs::perf_attach::PerfLinkInner::PerfLink(_),
+                    )
+                    | $crate::programs::probe::ProbeLinkInner::Many(_) => {
+                        // FdLink and PerfLink clean up on drop, including each link in Many.
+                        Err($crate::programs::LinkError::InvalidLink)
+                    }
+                }
+            }
+        }
+
+        impl TryFrom<$crate::programs::FdLink> for $wrapper {
+            type Error = $crate::programs::LinkError;
+
+            fn try_from(fd_link: $crate::programs::FdLink) -> Result<Self, Self::Error> {
+                let info =
+                    $crate::sys::bpf_link_get_info_by_fd(std::os::fd::AsFd::as_fd(&fd_link.fd))?;
+                if info.type_ == aya_obj::generated::bpf_link_type::BPF_LINK_TYPE_PERF_EVENT as u32
+                    || info.type_ == ($multi_link_type) as u32
+                {
+                    return Ok(Self::new($crate::programs::probe::ProbeLinkInner::from(
+                        fd_link,
+                    )));
+                }
+                Err($crate::programs::LinkError::InvalidLink)
+            }
+        }
+
+        impl $wrapper {
+            /// Returns the underlying fd-backed links when available.
+            ///
+            /// One probe link may correspond to multiple
+            /// [`FdLink`](crate::programs::FdLink) values when a legacy program
+            /// is attached to multiple points.
+            ///
+            /// If the underlying link representation is not fd-backed, the
+            /// original probe link is returned.
+            pub fn into_fd_links(self) -> Result<Vec<$crate::programs::FdLink>, Self> {
+                self.into_inner().into_fd_links().map_err(Self::from)
+            }
+        }
+    };
+}
+
+pub(crate) use impl_probe_link;
+
 impl Link for ProbeLinkInner {
     type Id = ProbeLinkIdInner;
     type Error = Infallible;
@@ -192,11 +304,11 @@ pub(crate) trait Probe {
 
     type Error: Into<ProgramError>;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>);
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>);
 
     fn file_error(filename: PathBuf, io_error: io::Error) -> Self::Error;
 
-    fn write_offset<W: Write>(w: &mut W, kind: ProbeKind, offset: u64) -> fmt::Result;
+    fn write_offset<W: Write>(w: &mut W, offset: u64) -> fmt::Result;
 }
 
 pub(crate) fn lines(bytes: &[u8]) -> impl Iterator<Item = &OsStr> {
@@ -365,6 +477,8 @@ fn create_as_trace_point<P: Probe>(
     let tracefs = find_tracefs_path()?;
     let (target, offset, pid) = P::into_common_target(target);
 
+    use std::os::unix::ffi::OsStrExt as _;
+    let target = OsStr::from_bytes(target.to_bytes());
     let event = create_probe_event::<P>(tracefs, kind, target, offset)
         .map_err(|(filename, io_error)| P::file_error(filename, io_error).into())?;
 
@@ -423,7 +537,7 @@ fn create_probe_event<P: Probe>(
     probe.push(&event_alias);
     probe.push(" ");
     probe.push(target);
-    P::write_offset(&mut probe, kind, offset).unwrap();
+    P::write_offset(&mut probe, offset).unwrap();
     probe.push("\n");
 
     let events_file_name = tracefs.join(format!("{}_events", P::PMU));
@@ -521,6 +635,21 @@ mod tests {
 
     use super::*;
     use crate::sys::{PerfEventIoctlRequest, SysResult, Syscall, override_syscall};
+
+    #[rstest]
+    #[case::absent([None, None, None], None)]
+    #[case::explicit_zero([None, Some(0), None], Some(vec![0, 0, 0]))]
+    #[case::backfilled([None, Some(17), None], Some(vec![0, 17, 0]))]
+    fn cookies_preserve_point_order(
+        #[case] input: [Option<u64>; 3],
+        #[case] expected: Option<Vec<u64>>,
+    ) {
+        let mut cookies = None;
+        for (index, cookie) in input.into_iter().enumerate() {
+            push_cookie(&mut cookies, index, cookie);
+        }
+        assert_eq!(cookies, expected);
+    }
 
     type SyscallFn = unsafe fn(Syscall<'_>) -> SysResult;
 
