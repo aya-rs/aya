@@ -49,7 +49,7 @@ aya_c_bpf_objects(
     ],
     objects = C_BPF_OBJECTS,
     vmlinux = "@crates//libbpf-sys-vmlinux-h-1.7.0+v1.7.0",
-    deps = ["@libbpf"],
+    deps = ["@libbpf//:bpf_headers"],
 )
 
 copy_to_directory(

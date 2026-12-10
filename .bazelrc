@@ -50,8 +50,8 @@ common:remote --jobs=400
 # Make Linux toolchains available for remote actions.
 common:remote --extra_execution_platforms=//platforms:ci_x86_64_gnu
 # Bazel defaults the target platform to the client host. Select Linux here
-# so remote builds and tests use the same Linux ABI from either client.
-common:remote --platforms=//platforms:ci_x86_64_gnu
+# so tests target a platform for which we have remote executors.
+test:remote --platforms=//platforms:ci_x86_64_gnu
 
 # Fork PRs use this intentionally public BuildBuddy key.
 common:ci --config=remote
