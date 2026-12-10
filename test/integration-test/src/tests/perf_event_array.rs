@@ -114,7 +114,7 @@ fn read_counter() {
     let loaded = uprobe.load();
     if super::perf_event_read_value_unreachable() {
         assert_matches!(loaded, Err(ProgramError::LoadError { io_error, verifier_log }) => {
-            let log = verifier_log.to_string();
+            let log = verifier_log.as_ref();
             assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
             let expected = "program of this type cannot use helper bpf_perf_event_read_value#55";
             assert!(log.lines().any(|line| line == expected), "{expected:?} not in {log}");

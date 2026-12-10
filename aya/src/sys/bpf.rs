@@ -1745,7 +1745,7 @@ mod tests {
             Err::<(), _>(io::Error::from_raw_os_error(errno))
         });
         assert_eq!(ret.unwrap_err().raw_os_error(), Some(EINVAL));
-        assert_eq!(verifier_log.to_string(), "log");
+        assert_eq!(verifier_log.as_ref(), "log");
         assert_eq!(calls.get(), 3);
     }
 
