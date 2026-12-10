@@ -1,6 +1,6 @@
 use std::{
     cmp,
-    ffi::{CStr, CString, c_char},
+    ffi::{CStr, c_char},
     fmt, io, iter,
     mem::{self, MaybeUninit},
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
@@ -52,7 +52,7 @@ pub(crate) fn bpf_create_iter(link_fd: BorrowedFd<'_>) -> io::Result<crate::Mock
 }
 
 pub(crate) fn bpf_create_map(
-    name: &CStr,
+    name: &[u8],
     def: &aya_obj::Map,
     btf_fd: Option<BorrowedFd<'_>>,
     inner_map_fd: Option<BorrowedFd<'_>>,
@@ -116,13 +116,18 @@ pub(crate) fn bpf_create_map(
     // The map name was added as a parameter in kernel 4.15+ so we skip adding it on
     // older kernels for compatibility
     if KernelVersion::at_least(4, 15, 0) {
-        let name_bytes = name.to_bytes();
-        let len = cmp::min(name_bytes.len(), u.map_name.len() - 1); // Ensure NULL termination.
-        u.map_name[..len]
-            .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
+        copy_object_name(name, &mut u.map_name);
     }
 
     bpf_map_create(&mut attr)
+}
+
+// The BPF syscall takes a zero-initialized, fixed-size name field.
+fn copy_object_name(name: &[u8], field: &mut [c_char]) {
+    let len = cmp::min(name.len(), field.len() - 1);
+    for (dst, &src) in field[..len].iter_mut().zip(&name[..len]) {
+        *dst = src as c_char;
+    }
 }
 
 pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> io::Result<()> {
@@ -143,7 +148,7 @@ pub(crate) fn bpf_get_object(path: &CStr) -> io::Result<crate::MockableFd> {
 }
 
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
-    pub(crate) name: Option<CString>,
+    pub(crate) name: Option<&'a [u8]>,
     pub(crate) ty: bpf_prog_type,
     pub(crate) insns: &'a [bpf_insn],
     pub(crate) license: &'a CStr,
@@ -169,11 +174,8 @@ pub(crate) fn bpf_load_program(
 
     let u = unsafe { &mut attr.__bindgen_anon_3 };
 
-    if let Some(name) = &aya_attr.name {
-        let name_bytes = name.to_bytes();
-        let len = cmp::min(name_bytes.len(), u.prog_name.len() - 1); // Ensure NULL termination.
-        u.prog_name[..len]
-            .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
+    if let Some(name) = aya_attr.name {
+        copy_object_name(name, &mut u.prog_name);
     }
 
     u.prog_flags = aya_attr.flags;
@@ -1040,11 +1042,8 @@ pub(crate) fn probe_bpf_name() -> io::Result<bool> {
     // https://github.com/libbpf/libbpf/blob/20ea95b45/src/features.c#L23-L45
     with_trivial_prog(ProgramType::SocketFilter, |attr| {
         let u = unsafe { &mut attr.__bindgen_anon_3 };
-        let name = c"aya_name_check";
-        let name_bytes = name.to_bytes();
-        let len = cmp::min(name_bytes.len(), u.prog_name.len() - 1); // Ensure NULL termination.
-        u.prog_name[..len]
-            .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
+        let name = b"aya_name_check";
+        copy_object_name(name, &mut u.prog_name);
         feature_probe_result(bpf_prog_load(attr), &[EINVAL, E2BIG])
     })
 }
@@ -1902,8 +1901,9 @@ bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH`"]
         info.btf_value_type_id = 7;
         let map = parse_map_info(info, PinningType::None);
 
+        let name = b"FILTER";
         let btf_fd = unsafe { BorrowedFd::borrow_raw(BTF_FD) };
-        bpf_create_map(c"FILTER", &map, Some(btf_fd), None).unwrap();
+        bpf_create_map(name, &map, Some(btf_fd), None).unwrap();
     }
 
     #[rstest]
@@ -1947,7 +1947,8 @@ bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH`"]
         info.btf_value_type_id = 7;
         let map = parse_map_info(info, PinningType::None);
 
+        let name = b"TEST";
         let btf_fd = unsafe { BorrowedFd::borrow_raw(BTF_FD) };
-        bpf_create_map(c"TEST", &map, Some(btf_fd), None).unwrap();
+        bpf_create_map(name, &map, Some(btf_fd), None).unwrap();
     }
 }

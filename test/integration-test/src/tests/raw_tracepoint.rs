@@ -25,7 +25,7 @@ fn raw_tracepoint_sys_enter() {
 
     let prog: &mut RawTracePoint = bpf.program_mut("sys_enter").unwrap().try_into().unwrap();
     prog.load().unwrap();
-    prog.attach("sys_enter").unwrap();
+    prog.attach(c"sys_enter").unwrap();
 
     // Trigger a deterministic syscall after attaching the raw tracepoint.
     File::open("/dev/null").unwrap();
@@ -44,7 +44,7 @@ fn raw_tracepoint_task_rename() {
 
     let prog: &mut RawTracePoint = bpf.program_mut("task_rename").unwrap().try_into().unwrap();
     prog.load().unwrap();
-    prog.attach("task_rename").unwrap();
+    prog.attach(c"task_rename").unwrap();
 
     let original_comm = read("/proc/self/comm").unwrap();
     // Reading /proc/self/comm includes a trailing newline; don't restore it.

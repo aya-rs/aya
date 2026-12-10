@@ -15,7 +15,7 @@ fn tracefs_cleanup() {
         "kprobe",
         1,
         || {
-            let id = program.attach("try_to_wake_up", 0).unwrap();
+            let id = program.attach(c"try_to_wake_up", 0).unwrap();
             program.take_link(id).unwrap()
         },
         |link| link.detach().unwrap(),
@@ -38,7 +38,7 @@ fn kprobe_triggers() {
         .try_into()
         .unwrap();
     prog.load().unwrap();
-    prog.attach("vfs_read", 0).unwrap();
+    prog.attach(c"vfs_read", 0).unwrap();
 
     let mut file = File::open("/dev/null").unwrap();
     let hits_before = read_hits(&hits);

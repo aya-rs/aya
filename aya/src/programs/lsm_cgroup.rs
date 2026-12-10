@@ -1,6 +1,6 @@
 //! LSM Cgroup probes.
 
-use std::{os::fd::AsFd, path::Path};
+use std::os::fd::AsFd;
 
 use aya_obj::{
     btf::{Btf, BtfKind},
@@ -81,7 +81,7 @@ impl LsmCgroup {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+    pub fn from_pin(path: &std::ffi::CStr) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })
     }

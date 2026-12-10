@@ -5,7 +5,6 @@
 use std::{
     borrow::{Borrow, BorrowMut},
     os::fd::{AsFd, AsRawFd as _},
-    path::Path,
 };
 
 use crate::maps::{MapData, MapError, PinError, check_bounds, hash_map};
@@ -124,7 +123,7 @@ impl<T: Borrow<MapData>> PerfEventArray<T> {
     ///
     /// When a map is pinned it will remain loaded until the corresponding file
     /// is deleted. All parent directories in the given `path` must already exist.
-    pub fn pin<P: AsRef<Path>>(&self, path: P) -> Result<(), PinError> {
+    pub fn pin(&self, path: &std::ffi::CStr) -> Result<(), PinError> {
         let data = self.map.borrow();
         data.pin(path)
     }
