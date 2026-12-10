@@ -19,8 +19,8 @@ pub(crate) struct Options {
     pub bless: bool,
 
     /// Build for the target triple.
-    #[clap(long)]
-    pub target: Option<String>,
+    #[clap(long, default_value = "x86_64-unknown-linux-gnu")]
+    pub target: String,
 }
 
 pub(crate) fn public_api(options: Options, metadata: Metadata) -> Result<()> {
@@ -56,9 +56,8 @@ pub(crate) fn public_api(options: Options, metadata: Metadata) -> Result<()> {
                 if matches!(publish, Some(publish) if publish.is_empty()) {
                     Ok(())
                 } else {
-                    let target = (!targets.iter().any(Target::is_proc_macro))
-                        .then(|| target.clone())
-                        .flatten();
+                    let target =
+                        (!targets.iter().any(Target::is_proc_macro)).then(|| target.clone());
                     let diff = check_package_api(
                         &name,
                         toolchain,

@@ -112,6 +112,7 @@ jobs:
       - uses: $/.github/actions/setup-rust
         with:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          targets: x86_64-unknown-linux-gnu
           components: clippy,miri,rustfmt,rust-src
 
       # Cache usage approaches GitHub's default 10 GB repository allowance.
