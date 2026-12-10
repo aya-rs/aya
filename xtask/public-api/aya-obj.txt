@@ -6238,6 +6238,8 @@ impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a
 pub struct aya_obj::VerifierLog(_)
 impl aya_obj::VerifierLog
 pub const fn aya_obj::VerifierLog::new(alloc::string::String) -> Self
+impl core::convert::AsRef<str> for aya_obj::VerifierLog
+pub fn aya_obj::VerifierLog::as_ref(&self) -> &str
 impl core::fmt::Debug for aya_obj::VerifierLog
 pub fn aya_obj::VerifierLog::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for aya_obj::VerifierLog
