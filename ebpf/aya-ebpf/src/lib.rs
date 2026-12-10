@@ -234,6 +234,11 @@ where
 {
     /// Load the contents of this global variable. Internally, uses a [volatile read](ptr::read_volatile) to avoid
     /// compiler optimizations reordering/removing loads (as would normally be done for a read-only static).
+    ///
+    /// For arrays and other values containing indexed data, avoid indexing the loaded copy at a
+    /// runtime-computed offset. Depending on the kernel and verifier, such variable-offset reads
+    /// from the stack can be rejected. Use a BPF map, such as a per-CPU array, when the index is
+    /// only known at runtime.
     #[inline]
     pub fn load(&self) -> T {
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
