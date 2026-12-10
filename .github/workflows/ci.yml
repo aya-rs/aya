@@ -19,13 +19,13 @@ permissions: {}
 
 jobs:
   prepare:
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     outputs:
       rust-toolchains: ${{ steps.toolchains.outputs.rust-toolchains }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v7
 
       - name: Read the committed Rust toolchains
         id: toolchains
@@ -42,8 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - blacksmith-2vcpu-ubuntu-2604-arm
-          - blacksmith-6vcpu-macos-latest
+          - ubuntu-26.04
+          - macos-latest
     defaults:
       run:
         shell: bash
@@ -63,12 +63,13 @@ jobs:
 
   codegen:
     needs: prepare
-    # Ubuntu 26.04 no longer provides the required MIPS libc headers.
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    # Code generation requires the MIPS libc headers available in Ubuntu 24.04
+    # and assumes x86.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -104,10 +105,10 @@ jobs:
 
   lint:
     needs: prepare
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-26.04-arm
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v7
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -178,9 +179,12 @@ jobs:
           - riscv64gc-unknown-linux-gnu
           - s390x-unknown-linux-gnu
           - x86_64-unknown-linux-gnu
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+
+    # taiki-e/setup-cross-toolchain-action does not provide arm images.
+    runs-on: ubuntu-26.04
+
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v7
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -255,10 +259,10 @@ jobs:
 
   build-test-aya-ebpf:
     needs: prepare
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-26.04-arm
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v7
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -348,7 +352,7 @@ jobs:
         # So we spin a runner for every arm64 kernel to avoid waiting 20 minutes
         # for CI. We use arm64 runners to avoid cross-compilation.
         os:
-          - blacksmith-4vcpu-ubuntu-2404-arm
+          - ubuntu-24.04-arm
         vm-kernels:
           - arm64 5.10
           - arm64 5.15
@@ -356,21 +360,22 @@ jobs:
           - arm64 6.6
           - arm64 6.12
           - arm64 6.18
-        skip-local:
-          - true
         include:
-          - os: blacksmith-6vcpu-macos-26
+          - os: macos-latest
             # Just one kernel to keep things fast. We just want to keep things from rotting on
             # macOS. We use amd64 because otherwise qemu tries to use HVF and hits a hard error:
             # qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:956)
             vm-kernels: amd64 5.10
 
           # We don't use ubuntu-latest because we care about the apt packages available.
-          - os: blacksmith-4vcpu-ubuntu-2404
+          - os: ubuntu-24.04
             vm-kernels: amd64 5.10 5.15 6.1 6.6 6.12 6.18
-          - os: blacksmith-4vcpu-ubuntu-2404-arm
-            # Native arm runner for local tests only; arm runners don't support
-            # nested virtualization so running them here would be slow.
+
+          # NB: Blacksmith's native kernels lack BPF LSM and System.map so this
+          # must stay on GHA.
+          - os: ubuntu-24.04
+            vm-kernels: local
+          - os: ubuntu-24.04-arm
             vm-kernels: local
 
     runs-on: ${{ matrix.os }}
@@ -461,7 +466,7 @@ jobs:
         run: rm -rf test/.tmp/boot test/.tmp/lib
 
       - name: Run local integration tests
-        if: runner.os == 'Linux' && matrix.skip-local != true
+        if: matrix.vm-kernels == 'local'
         run: cargo xtask integration-test local
 
       - name: Run virtualized integration tests
@@ -505,7 +510,7 @@ jobs:
       - build-test-aya
       - build-test-aya-ebpf
       - run-integration-test
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Verify all required jobs succeeded
         env:
