@@ -332,7 +332,7 @@ fn cpumap_chain(#[case] cpus_name: &str, #[case] prog_name: &str) {
         result,
         0,
         "setting SO_NO_CHECK: {}",
-        std::io::Error::last_os_error()
+        io::Error::last_os_error()
     );
     sender.send(PAYLOAD.as_bytes()).unwrap();
 

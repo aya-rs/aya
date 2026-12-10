@@ -25,6 +25,13 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
         "--warn=implicit_provenance_casts",
     ];
 
+    let ebpf_packages = [
+        "aya-ebpf",
+        "aya-ebpf-bindings",
+        "aya-log-ebpf",
+        "integration-ebpf",
+    ];
+
     // `-C panic=abort` because "unwinding panics are not supported without
     // std"; integration-ebpf contains `#[no_std]` binaries.
     //
@@ -39,7 +46,11 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     let mut cmd = Command::new("cargo");
     cmd.args(["+nightly", "hack", "clippy"]);
     cmd.args(&args);
+    for package in ebpf_packages {
+        cmd.args(["--exclude", package]);
+    }
     cmd.args([
+        "--workspace",
         "--all-targets",
         "--feature-powerset",
         "--",
@@ -60,17 +71,13 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     let mut cmd = Command::new("cargo");
     cmd.args(["+nightly", "hack", "test", "--doc"]);
     cmd.args(&args);
-    cmd.args(["--feature-powerset"]);
+    for package in ebpf_packages {
+        cmd.args(["--exclude", package]);
+    }
+    cmd.args(["--workspace", "--feature-powerset"]);
     libbpf_sys_env(workspace_root, &mut cmd);
     cmd.env("RUSTDOCFLAGS", &base_rustdocflags);
     exec(&mut cmd)?;
-
-    let ebpf_packages = [
-        "aya-ebpf",
-        "aya-ebpf-bindings",
-        "aya-log-ebpf",
-        "integration-ebpf",
-    ];
 
     for arch in [
         "aarch64",
