@@ -7,12 +7,10 @@ use std::{
     ffi::{OsStr, OsString},
     fmt::{Arguments, Write as _},
     fs::{self, File, OpenOptions},
-    io::{BufRead as _, BufReader, BufWriter, Write},
+    io::{self, BufReader, BufWriter, Write},
     os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Output, Stdio},
-    sync::{Arc, Mutex},
-    thread,
+    process::{Child, Command, Output, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -20,6 +18,7 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use cargo_metadata::{Artifact, CompilerMessage, Message, Target};
 use clap::Parser;
 use nix::sys::stat::{Mode, SFlag};
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
 use walkdir::WalkDir;
 use xtask::{AYA_BUILD_INTEGRATION_BPF, Errors, libbpf_sys_env};
 
@@ -265,7 +264,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
         if let Some(source) = source {
             let mut src_file = File::open(source)
                 .with_context(|| format!("failed to open {}", source.display()))?;
-            let copied = std::io::copy(&mut src_file, inner)?;
+            let copied = io::copy(&mut src_file, inner)?;
             if copied != u64::from(file_size) {
                 bail!(
                     "cpio size mismatch for {}: header={} bytes, copied={} bytes",
@@ -330,7 +329,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
 }
 
 /// Build and run the project.
-pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
+pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     let Options {
         environment,
         package,
@@ -638,7 +637,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 initrd_archive.inner.flush()?;
                 drop(initrd_archive);
 
-                let mut qemu = Command::new(format!("qemu-system-{guest_arch}"));
+                let mut qemu = tokio::process::Command::new(format!("qemu-system-{guest_arch}"));
                 if let Some(machine) = machine {
                     qemu.args(["-machine", machine]);
                 }
@@ -682,103 +681,8 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     .arg(&kernel_image)
                     .arg("-initrd")
                     .arg(&initrd_image);
-                let mut qemu_child = qemu
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .spawn()
-                    .with_context(|| format!("failed to spawn {qemu:?}"))?;
-                let Child {
-                    stdin,
-                    stdout,
-                    stderr,
-                    ..
-                } = &mut qemu_child;
-                let stdin = stdin.take().unwrap();
-                let stdin = Arc::new(Mutex::new(stdin));
-                let stdout = stdout.take().unwrap();
-                let stdout = BufReader::new(stdout);
-                let stderr = stderr.take().unwrap();
-                let stderr = BufReader::new(stderr);
-
-                const TERMINATE_AFTER_COUNT: &[(&str, usize)] = &[
-                    ("end Kernel panic", 0),
-                    ("rcu: RCU grace-period kthread stack dump:", 0),
-                    ("watchdog: BUG: soft lockup", 1),
-                ];
-                let mut counts = [0; TERMINATE_AFTER_COUNT.len()];
-
-                let mut terminate_if_kernel_hang =
-                    move |line: &str, stdin: &Arc<Mutex<ChildStdin>>| -> Result<()> {
-                        if let Some(i) = TERMINATE_AFTER_COUNT
-                            .iter()
-                            .position(|(marker, _)| line.contains(marker))
-                        {
-                            counts[i] += 1;
-
-                            let (marker, max) = TERMINATE_AFTER_COUNT[i];
-                            if counts[i] > max {
-                                println!("{marker} detected > {max} times; terminating QEMU");
-                                let mut stdin = stdin.lock().unwrap();
-                                stdin
-                                    .write_all(&[0x01, b'x'])
-                                    .context("failed to write to stdin")?;
-                                drop(stdin);
-                                println!("waiting for QEMU to terminate");
-                            }
-                        }
-                        Ok(())
-                    };
-
-                let stderr = {
-                    let stdin = Arc::clone(&stdin);
-                    thread::Builder::new()
-                        .spawn(move || {
-                            for line in stderr.lines() {
-                                let line = line.context("failed to read line from stderr")?;
-                                eprintln!("{line}");
-                                terminate_if_kernel_hang(&line, &stdin)?;
-                            }
-                            anyhow::Ok(())
-                        })
-                        .unwrap()
-                };
-
-                let mut outcome = None;
-                for line in stdout.lines() {
-                    let line = line.context("failed to read line from stdout")?;
-                    println!("{line}");
-                    terminate_if_kernel_hang(&line, &stdin)?;
-                    // The init program will print "init: success" or "init: failure" to indicate
-                    // the outcome of running the binaries it found in /bin.
-                    if let Some(line) = line.strip_prefix("init: ") {
-                        let previous = match line {
-                            "success" => outcome.replace(Ok(())),
-                            "failure" => outcome.replace(Err(())),
-                            line => bail!("unexpected init output: {line}"),
-                        };
-                        if let Some(previous) = previous {
-                            bail!("multiple exit status: previous={previous:?}, current={line}");
-                        }
-                    }
-                }
-
-                let status = qemu_child
-                    .wait()
-                    .with_context(|| format!("failed to wait for {qemu:?}"))?;
-
-                stderr.join().unwrap()?;
-
-                if status.code() != Some(0) {
-                    bail!("{qemu:?} failed: {status}")
-                }
-
-                let outcome = outcome.ok_or_else(|| anyhow!("init did not exit"))?;
-                match outcome {
-                    Ok(()) => {}
-                    Err(()) => {
-                        errors.push(anyhow!("VM binaries failed on {}", kernel_image.display()))
-                    }
+                if !run_vm(qemu, &mut io::stdout(), &mut io::stderr()).await? {
+                    errors.push(anyhow!("VM binaries failed on {}", kernel_image.display()));
                 }
             }
             if errors.is_empty() {
@@ -788,4 +692,113 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             }
         }
     }
+}
+
+/// Runs `qemu` until it exits, writing its output to `stdout` and `stderr`, and
+/// returns whether the init program reported success.
+async fn run_vm(
+    mut qemu: tokio::process::Command,
+    stdout: &mut (impl Write + Send),
+    stderr: &mut (impl Write + Send),
+) -> Result<bool> {
+    const TERMINATE_AFTER_COUNT: &[(&str, usize)] = &[
+        ("end Kernel panic", 0),
+        ("rcu: RCU grace-period kthread stack dump:", 0),
+        ("watchdog: BUG: soft lockup", 1),
+    ];
+
+    let mut qemu_child = qemu
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Don't leave QEMU running if we bail out early.
+        .kill_on_drop(true)
+        .spawn()
+        .with_context(|| format!("failed to spawn {qemu:?}"))?;
+    let mut stdin = qemu_child.stdin.take().unwrap();
+    let mut qemu_stdout = tokio::io::BufReader::new(qemu_child.stdout.take().unwrap());
+    let mut qemu_stderr = tokio::io::BufReader::new(qemu_child.stderr.take().unwrap());
+    // Each stream reads into its own buffer, reused across lines. `read_until`
+    // keeps a partial line there when the other stream wins the `select!`.
+    let mut stdout_line = Vec::new();
+    let mut stderr_line = Vec::new();
+    let mut stdout_done = false;
+    let mut stderr_done = false;
+
+    let mut counts = [0; TERMINATE_AFTER_COUNT.len()];
+    let mut outcome = None;
+    loop {
+        let is_stdout = tokio::select! {
+            read = qemu_stdout.read_until(b'\n', &mut stdout_line), if !stdout_done => {
+                let read = read.context("failed to read from stdout")?;
+                stdout_done = read == 0;
+                true
+            }
+            read = qemu_stderr.read_until(b'\n', &mut stderr_line), if !stderr_done => {
+                let read = read.context("failed to read from stderr")?;
+                stderr_done = read == 0;
+                false
+            }
+            else => break,
+        };
+        let buf = if is_stdout {
+            &mut stdout_line
+        } else {
+            &mut stderr_line
+        };
+        if buf.is_empty() {
+            continue;
+        }
+        let line = buf.as_slice();
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let line = str::from_utf8(line).context("QEMU output is not UTF-8")?;
+        if is_stdout {
+            writeln!(stdout, "{line}")?;
+        } else {
+            writeln!(stderr, "{line}")?;
+        }
+
+        if let Some(i) = TERMINATE_AFTER_COUNT
+            .iter()
+            .position(|(marker, _)| line.contains(marker))
+        {
+            counts[i] += 1;
+
+            let (marker, max) = TERMINATE_AFTER_COUNT[i];
+            if counts[i] > max {
+                writeln!(stdout, "{marker} detected > {max} times; terminating QEMU")?;
+                stdin
+                    .write_all(&[0x01, b'x'])
+                    .await
+                    .context("failed to write to stdin")?;
+                writeln!(stdout, "waiting for QEMU to terminate")?;
+            }
+        }
+
+        // The init program will print "init: success" or "init: failure" to indicate
+        // the outcome of running the binaries it found in /bin.
+        if is_stdout && let Some(line) = line.strip_prefix("init: ") {
+            let previous = match line {
+                "success" => outcome.replace(true),
+                "failure" => outcome.replace(false),
+                line => bail!("unexpected init output: {line}"),
+            };
+            if let Some(previous) = previous {
+                bail!("multiple exit status: previous={previous:?}, current={line}");
+            }
+        }
+
+        buf.clear();
+    }
+
+    let status = qemu_child
+        .wait()
+        .await
+        .with_context(|| format!("failed to wait for {qemu:?}"))?;
+    if status.code() != Some(0) {
+        bail!("{qemu:?} failed: {status}")
+    }
+
+    outcome.ok_or_else(|| anyhow!("init did not exit"))
 }

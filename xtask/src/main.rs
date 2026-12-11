@@ -28,7 +28,8 @@ enum Subcommand {
     PublicApi(public_api::Options),
 }
 
-fn main() -> Result<()> {
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<()> {
     let XtaskOptions { command } = Parser::parse();
 
     let metadata = MetadataCommand::new()
@@ -67,7 +68,7 @@ fn main() -> Result<()> {
         Subcommand::Clippy(opts) => clippy::run(opts, workspace_root.as_std_path()),
         Subcommand::Codegen(opts) => codegen::codegen(opts, libbpf_dir),
         Subcommand::Docs => docs::docs(metadata),
-        Subcommand::IntegrationTest(opts) => run::run(opts, workspace_root.as_std_path()),
+        Subcommand::IntegrationTest(opts) => run::run(opts, workspace_root.as_std_path()).await,
         Subcommand::PublicApi(opts) => public_api::public_api(opts, metadata),
     }
 }
