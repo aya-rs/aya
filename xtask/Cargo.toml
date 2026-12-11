@@ -21,6 +21,7 @@ cargo_metadata = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 dialoguer = { workspace = true }
 diff = { workspace = true }
+futures = { workspace = true, features = ["alloc"] }
 indoc = { workspace = true }
 nix = { workspace = true, features = ["fs"] }
 proc-macro2 = { workspace = true }
@@ -31,6 +32,7 @@ rustup-toolchain = { workspace = true }
 syn = { workspace = true, features = ["full", "parsing", "printing"] }
 tar = { workspace = true }
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt"] }
 ureq = { workspace = true }
 walkdir = { workspace = true }
 xz2 = { workspace = true }
