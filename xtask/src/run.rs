@@ -7,7 +7,9 @@ use std::{
     ffi::{OsStr, OsString},
     fmt::{Arguments, Write as _},
     fs::{self, File, OpenOptions},
-    io::{BufReader, BufWriter, Write},
+    future,
+    io::{self, BufReader, BufWriter, Write},
+    num::NonZeroUsize,
     os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
     pin::pin,
@@ -71,6 +73,10 @@ enum Environment {
         /// Ubuntu Mainline versions such as 5.15 or 6.6.
         #[clap(required = true, value_name = "VERSION")]
         kernels: Vec<String>,
+
+        /// The number of VMs to run at once. Defaults to all of them.
+        #[clap(short, long)]
+        jobs: Option<NonZeroUsize>,
     },
 }
 
@@ -266,7 +272,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
         if let Some(source) = source {
             let mut src_file = File::open(source)
                 .with_context(|| format!("failed to open {}", source.display()))?;
-            let copied = std::io::copy(&mut src_file, inner)?;
+            let copied = io::copy(&mut src_file, inner)?;
             if copied != u64::from(file_size) {
                 bail!(
                     "cpio size mismatch for {}: header={} bytes, copied={} bytes",
@@ -411,13 +417,14 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             cache_dir,
             kernel_arch,
             kernels,
+            jobs,
         } => {
             // The user has asked us to run the tests on a VM. This is involved; strap in.
             //
             // We resolve Ubuntu Mainline kernel versions for the requested
             // architecture. We then build the init program and our test
-            // binaries for that architecture, and build an initramfs containing the test
-            // binaries. We're ready to run the VM.
+            // binaries for that architecture, and build an initramfs per kernel containing the
+            // test binaries. We're ready to run the VMs, up to `jobs` at a time.
             //
             // We start QEMU with the provided kernel image and the initramfs we built.
             //
@@ -439,65 +446,56 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 &kernels,
             )?;
 
-            let mut errors = Vec::new();
-            for kernel_package in kernel_packages {
-                let KernelPackage {
-                    base,
-                    kernel_image,
-                    config,
-                    modules_dir,
-                    system_map,
-                } = kernel_package;
-                // Fold each kernel's integration test output in GitHub Actions.
+            // Fixed VM launch configuration for each supported kernel
+            // architecture.
+            let (guest_arch, machine, cpu, console) = match kernel_arch {
+                KernelArchitecture::Amd64 => (
+                    "x86_64",
+                    None,
+                    cfg!(target_arch = "x86_64").then_some("host"),
+                    "ttyS0",
+                ),
+                KernelArchitecture::Arm64 => (
+                    "aarch64",
+                    Some("virt"),
+                    // NB: we'd prefer to write:
+                    //
+                    // ```
+                    // Some(if cfg!(target_arch = "aarch64") {
+                    //   "host"
+                    // } else {
+                    //   "neoverse-n1"
+                    // }))
+                    // ```
+                    //
+                    // but that only works in the presence of KVM or HVF and
+                    // Github arm64 runners do not support nested
+                    // virtualization. Since we aren't doing our own KVM/HVF
+                    // detection (we let QEMU pick the best accelerator), we
+                    // hardcode the emulated cpu.
+                    //
+                    // We use neoverse-n1 since it's relatively new but not
+                    // too new. We used to use "max" and let QEMU pick the
+                    // newest available cpu, until one day that triggered a
+                    // QEMU bug that broke CI.
+                    Some("neoverse-n1"),
+                    "ttyAMA0",
+                ),
+            };
+
+            let target = format!("{guest_arch}-unknown-linux-musl");
+
+            let test_distro_args = [
+                "--package",
+                "test-distro",
+                "--release",
+                "--features",
+                "xz2,zstd",
+            ];
+            let (test_distro, binaries) = {
                 let _github_group =
-                    GitHubLogGroup::new(format_args!("VM integration tests on {}", base.display()));
+                    GitHubLogGroup::new(format_args!("Build integration tests for {target}"));
 
-                // Fixed VM launch configuration for each supported kernel
-                // architecture.
-                let (guest_arch, machine, cpu, console) = match kernel_arch {
-                    KernelArchitecture::Amd64 => (
-                        "x86_64",
-                        None,
-                        cfg!(target_arch = "x86_64").then_some("host"),
-                        "ttyS0",
-                    ),
-                    KernelArchitecture::Arm64 => (
-                        "aarch64",
-                        Some("virt"),
-                        // NB: we'd prefer to write:
-                        //
-                        // ```
-                        // Some(if cfg!(target_arch = "aarch64") {
-                        //   "host"
-                        // } else {
-                        //   "neoverse-n1"
-                        // }))
-                        // ```
-                        //
-                        // but that only works in the presence of KVM or HVF and
-                        // Github arm64 runners do not support nested
-                        // virtualization. Since we aren't doing our own KVM/HVF
-                        // detection (we let QEMU pick the best accelerator), we
-                        // hardcode the emulated cpu.
-                        //
-                        // We use neoverse-n1 since it's relatively new but not
-                        // too new. We used to use "max" and let QEMU pick the
-                        // newest available cpu, until one day that triggered a
-                        // QEMU bug that broke CI.
-                        Some("neoverse-n1"),
-                        "ttyAMA0",
-                    ),
-                };
-
-                let target = format!("{guest_arch}-unknown-linux-musl");
-
-                let test_distro_args = [
-                    "--package",
-                    "test-distro",
-                    "--release",
-                    "--features",
-                    "xz2,zstd",
-                ];
                 let test_distro: Vec<(String, PathBuf)> =
                     build(Some(&target), |cmd| cmd.args(test_distro_args))
                         .context("building test-distro package failed")?;
@@ -525,6 +523,18 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 };
 
                 let binaries = binaries(&package, Some(&target), envs)?;
+                (test_distro, binaries)
+            };
+
+            let mut vms = Vec::new();
+            for kernel_package in kernel_packages {
+                let KernelPackage {
+                    base,
+                    kernel_image,
+                    config,
+                    modules_dir,
+                    system_map,
+                } = kernel_package;
 
                 let tmp_dir = tempfile::tempdir().context("tempdir failed")?;
 
@@ -621,11 +631,11 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     }
                 }
 
-                for (profile, binaries) in binaries {
+                for (profile, binaries) in &binaries {
                     for (name, binary) in binaries {
                         let name = format!("{profile}-{name}");
                         let path = tmp_dir.path().join(&name);
-                        fs::copy(&binary, &path).with_context(|| {
+                        fs::copy(binary, &path).with_context(|| {
                             format!("copy({}, {}) failed", binary.display(), path.display())
                         })?;
                         let out_path = Path::new("bin").join(&name);
@@ -683,10 +693,55 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     .arg(&kernel_image)
                     .arg("-initrd")
                     .arg(&initrd_image);
-                if !run_vm(qemu).await? {
-                    errors.push(anyhow!("VM binaries failed on {}", kernel_image.display()));
-                }
+
+                vms.push((base, kernel_image, qemu, tmp_dir));
             }
+
+            // With one VM at a time, output streams as it arrives; with more,
+            // each VM's output is buffered and printed when it exits so VMs
+            // don't interleave.
+            let jobs = jobs.map_or(vms.len(), |jobs| jobs.get().min(vms.len()));
+            let errors: Vec<_> = stream::iter(vms)
+                .map(async |(base, kernel_image, qemu, tmp_dir)| {
+                    let result = if jobs == 1 {
+                        let _github_group = GitHubLogGroup::new(format_args!(
+                            "VM integration tests on {}",
+                            base.display()
+                        ));
+                        run_vm(qemu, &mut io::stdout(), &mut io::stderr()).await
+                    } else {
+                        let mut stdout = Vec::new();
+                        let mut stderr = Vec::new();
+                        let result = run_vm(qemu, &mut stdout, &mut stderr).await;
+                        let title = format_args!("VM integration tests on {}", base.display());
+                        let github_group = GitHubLogGroup::new(title);
+                        // Outside GitHub Actions there is no group header, so
+                        // print the title to show whose output follows.
+                        if github_group.is_none() {
+                            println!("{title}");
+                        }
+                        let printed = io::stdout()
+                            .write_all(&stdout)
+                            .and_then(|()| io::stderr().write_all(&stderr))
+                            .context("failed to print VM output");
+                        result.and_then(|success| printed.map(|()| success))
+                    };
+                    // QEMU has exited, so its initramfs can go.
+                    drop(tmp_dir);
+                    match result {
+                        Ok(true) => None,
+                        Ok(false) => {
+                            Some(anyhow!("VM binaries failed on {}", kernel_image.display()))
+                        }
+                        Err(err) => {
+                            Some(err.context(format!("VM failed on {}", kernel_image.display())))
+                        }
+                    }
+                })
+                .buffer_unordered(jobs)
+                .filter_map(future::ready)
+                .collect()
+                .await;
             if errors.is_empty() {
                 Ok(())
             } else {
@@ -724,9 +779,13 @@ fn lines(
     })
 }
 
-/// Runs `qemu` until it exits, printing its output, and returns whether the
-/// init program reported success.
-async fn run_vm(mut qemu: tokio::process::Command) -> Result<bool> {
+/// Runs `qemu` until it exits, writing its output to `stdout` and `stderr`, and
+/// returns whether the init program reported success.
+async fn run_vm(
+    mut qemu: tokio::process::Command,
+    stdout: &mut (impl Write + Send),
+    stderr: &mut (impl Write + Send),
+) -> Result<bool> {
     const TERMINATE_AFTER_COUNT: &[(&str, usize)] = &[
         ("end Kernel panic", 0),
         ("rcu: RCU grace-period kthread stack dump:", 0),
@@ -742,29 +801,29 @@ async fn run_vm(mut qemu: tokio::process::Command) -> Result<bool> {
         .spawn()
         .with_context(|| format!("failed to spawn {qemu:?}"))?;
     let mut stdin = qemu_child.stdin.take().unwrap();
-    let stdout = lines(
+    let qemu_stdout = lines(
         qemu_child.stdout.take().unwrap(),
         "stdout",
         QemuLine::Stdout,
     );
-    let stderr = lines(
+    let qemu_stderr = lines(
         qemu_child.stderr.take().unwrap(),
         "stderr",
         QemuLine::Stderr,
     );
     // Ends once both stdout and stderr have.
-    let mut qemu_output = pin!(stream::select(stdout, stderr));
+    let mut qemu_output = pin!(stream::select(qemu_stdout, qemu_stderr));
 
     let mut counts = [0; TERMINATE_AFTER_COUNT.len()];
     let mut outcome = None;
     while let Some(output) = qemu_output.try_next().await? {
         let line = match &output {
             QemuLine::Stdout(line) => {
-                println!("{line}");
+                writeln!(stdout, "{line}")?;
                 line
             }
             QemuLine::Stderr(line) => {
-                eprintln!("{line}");
+                writeln!(stderr, "{line}")?;
                 line
             }
         };
@@ -777,12 +836,12 @@ async fn run_vm(mut qemu: tokio::process::Command) -> Result<bool> {
 
             let (marker, max) = TERMINATE_AFTER_COUNT[i];
             if counts[i] > max {
-                println!("{marker} detected > {max} times; terminating QEMU");
+                writeln!(stdout, "{marker} detected > {max} times; terminating QEMU")?;
                 stdin
                     .write_all(&[0x01, b'x'])
                     .await
                     .context("failed to write to stdin")?;
-                println!("waiting for QEMU to terminate");
+                writeln!(stdout, "waiting for QEMU to terminate")?;
             }
         }
 
