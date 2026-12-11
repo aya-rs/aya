@@ -12,6 +12,27 @@ pub(crate) struct Options {
 
 pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     let Options { args } = opts;
+    let cargo_args = ["--config", r#"build.warnings="deny""#];
+
+    let ebpf_packages = [
+        "aya-ebpf",
+        "aya-ebpf-bindings",
+        "aya-log-ebpf",
+        "integration-ebpf",
+    ];
+
+    // Check production targets separately: dev dependencies can make an unused
+    // direct dependency appear transitive to Cargo.
+    let mut cmd = Command::new("cargo");
+    cmd.args(["+nightly", "hack", "check"]);
+    cmd.args(cargo_args);
+    cmd.args(&args);
+    for package in ebpf_packages {
+        cmd.args(["--exclude", package]);
+    }
+    cmd.args(["--workspace", "--feature-powerset"]);
+    libbpf_sys_env(workspace_root, &mut cmd);
+    exec(&mut cmd)?;
 
     // Inject the nightly-only provenance lint into crates and doctests without
     // requiring feature gates in crates that also build on stable.
@@ -19,17 +40,9 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     // normal builds retain the workspace lint.
     // https://github.com/rust-lang/rust/issues/130351
     let clippy_args = [
-        "--deny=warnings",
         "--allow=unstable_features",
         "-Zcrate-attr=feature(strict_provenance_lints)",
         "--warn=implicit_provenance_casts",
-    ];
-
-    let ebpf_packages = [
-        "aya-ebpf",
-        "aya-ebpf-bindings",
-        "aya-log-ebpf",
-        "integration-ebpf",
     ];
 
     // `-C panic=abort` because "unwinding panics are not supported without
@@ -45,6 +58,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     // compiler".
     let mut cmd = Command::new("cargo");
     cmd.args(["+nightly", "hack", "clippy"]);
+    cmd.args(cargo_args);
     cmd.args(&args);
     for package in ebpf_packages {
         cmd.args(["--exclude", package]);
@@ -64,12 +78,13 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
 
     let mut base_rustdocflags =
         String::from("--no-run -Z unstable-options --test-builder clippy-driver");
-    for arg in clippy_args {
+    for arg in clippy_args.iter().chain(["--deny=warnings"].iter()) {
         base_rustdocflags.push_str(" --doctest-build-arg=");
         base_rustdocflags.push_str(arg);
     }
     let mut cmd = Command::new("cargo");
     cmd.args(["+nightly", "hack", "test", "--doc"]);
+    cmd.args(cargo_args);
     cmd.args(&args);
     for package in ebpf_packages {
         cmd.args(["--exclude", package]);
@@ -103,6 +118,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 "-Zbuild-std=core",
                 "--feature-powerset",
             ]);
+            cmd.args(cargo_args);
             for package in ebpf_packages {
                 cmd.args(["--package", package]);
             }
@@ -115,6 +131,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
 
         let mut cmd = Command::new("cargo");
         cmd.args(["+nightly", "hack", "test", "--doc", "--feature-powerset"]);
+        cmd.args(cargo_args);
         cmd.args(&args);
         for package in ebpf_packages {
             cmd.args(["--package", package]);
