@@ -105,7 +105,7 @@ jobs:
 
   lint:
     needs: prepare
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
 
     steps:
       - uses: useblacksmith/checkout@v1
@@ -151,11 +151,10 @@ jobs:
           sudo apt update
           sudo apt -y install autopoint
 
-      - run: cargo xtask clippy
-
-      - run: cargo xtask public-api
-
+      # Miri builds under target/miri, so it does not wait on Clippy's build
+      # lock.
       - name: Run miri
+        background: true
         run: |
           set -euxo pipefail
           cargo +nightly hack --locked miri test --all-targets --feature-powerset \
@@ -165,6 +164,12 @@ jobs:
             --exclude integration-ebpf \
             --exclude integration-test \
             --workspace
+
+      - run: cargo xtask clippy
+
+      - run: cargo xtask public-api
+
+      - wait-all:
 
   build-test-aya:
     needs: prepare
