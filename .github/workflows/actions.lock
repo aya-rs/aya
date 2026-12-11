@@ -12,13 +12,14 @@ workflows:
         - 'swatinem/rust-cache@v2'
         - 'taiki-e/install-action@v2'
         - 'taiki-e/setup-cross-toolchain-action@v1'
+        - 'useblacksmith/checkout@v1'
     '.github/workflows/nightly-update.yml':
-        - 'actions/checkout@v7'
         - 'dtolnay/rust-toolchain@master'
         - 'peter-evans/create-pull-request@v8'
         - 'swatinem/rust-cache@v2'
+        - 'useblacksmith/checkout@v1'
     '.github/workflows/rust-toolchains.yml':
-        - 'actions/checkout@v7'
+        - 'useblacksmith/checkout@v1'
 dependencies:
     'actions/cache@v6':
         ref: 'v6'
@@ -65,3 +66,8 @@ dependencies:
         commit: 'sha1-12b7ad4acfa95a1476779d6c06699b96ec1691f8'
         owner_id: 43724913
         repo_id: 461571383
+    'useblacksmith/checkout@v1':
+        ref: 'v1'
+        commit: 'sha1-75c49b6ed30ce59336e9252425796cfcfac155f8'
+        owner_id: 156274793
+        repo_id: 1107788336
