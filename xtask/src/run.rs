@@ -9,6 +9,7 @@ use std::{
     fs::{self, File, OpenOptions},
     future,
     io::{self, BufReader, BufWriter, Write},
+    iter,
     num::NonZeroUsize,
     os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
@@ -482,6 +483,19 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 ),
             };
 
+            // QEMU aborts with HV_UNSUPPORTED instead of falling back to the
+            // next accelerator when Hypervisor.framework is unavailable, as in
+            // macOS VMs without nested virtualization, so only offer HVF when
+            // the host reports it.
+            let hvf = (cfg!(target_os = "macos")
+                && Command::new("sysctl")
+                    .args(["-n", "kern.hv_support"])
+                    .output()
+                    .is_ok_and(|Output { status, stdout, .. }| {
+                        status.success() && stdout.trim_ascii() == b"1"
+                    }))
+            .then_some("hvf");
+
             let target = format!("{guest_arch}-unknown-linux-musl");
 
             let test_distro_args = [
@@ -656,11 +670,14 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     qemu.args(["-cpu", cpu]);
                 }
                 // Match the Bazel VM runner's software-emulation fallback.
-                for accel in ["kvm", "hvf", "tcg,thread=single"] {
+                for accel in iter::once("kvm")
+                    .chain(hvf)
+                    .chain(iter::once("tcg,thread=single"))
+                {
                     qemu.args(["-accel", accel]);
                 }
                 let console = OsStr::new(console);
-                let mut kernel_args = std::iter::once(("console", console))
+                let mut kernel_args = iter::once(("console", console))
                     .chain(run_args.clone().map(|run_arg| ("init.arg", run_arg)))
                     .enumerate()
                     .fold(OsString::new(), |mut acc, (i, (k, v))| {
