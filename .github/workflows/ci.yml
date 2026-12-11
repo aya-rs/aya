@@ -42,13 +42,13 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-26.04
-          - macos-latest
+          - blacksmith-4vcpu-ubuntu-2604
+          - blacksmith-6vcpu-macos-latest
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - name: Check production targets without dev dependencies
         run: >-
@@ -65,11 +65,11 @@ jobs:
     needs: prepare
     # Code generation requires the MIPS libc headers available in Ubuntu 24.04
     # and assumes x86.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           submodules: recursive
 
@@ -105,10 +105,10 @@ jobs:
 
   lint:
     needs: prepare
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -189,10 +189,10 @@ jobs:
           - x86_64-unknown-linux-gnu
 
     # taiki-e/setup-cross-toolchain-action does not provide arm images.
-    runs-on: ubuntu-26.04
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -270,10 +270,10 @@ jobs:
 
   build-test-aya-ebpf:
     needs: prepare
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
