@@ -78,7 +78,7 @@ toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "too
 toolchains.toolchain(
     name = "default_rust_toolchains",
     edition = "2024",
-    version = "nightly/2026-12-10",
+    version = "nightly/2026-12-11",
 )
 
 # Cargo CI uses stable, but Bazel's eBPF targets still require nightly. Expose
