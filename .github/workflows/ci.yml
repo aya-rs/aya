@@ -116,13 +116,16 @@ jobs:
           targets: x86_64-unknown-linux-gnu
           components: clippy,miri,rustfmt,rust-src
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -196,13 +199,16 @@ jobs:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
           targets: ${{ matrix.arch }}
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -279,13 +285,16 @@ jobs:
         with:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -437,13 +446,16 @@ jobs:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
           targets: aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -484,9 +496,12 @@ jobs:
 
       - name: Compute VM integration test cache key
         id: vm-cache-key
+        # Save on the default branch, and on every branch on Blacksmith, as
+        # for rust-cache above.
         if: >-
           matrix.vm-kernels != 'local' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+          startsWith(runner.name, 'blacksmith-'))
         run: |
           set -euo pipefail
           printf 'key=%s%s\n' \
@@ -496,8 +511,8 @@ jobs:
 
       - name: Save VM integration test cache
         # The local job skips both restore and key computation, so the empty
-        # outputs compare equal and this step is skipped. Only default-branch VM
-        # jobs produce a non-empty computed key; save when it differs from the
+        # outputs compare equal and this step is skipped. Only VM jobs that may
+        # save produce a non-empty computed key; save when it differs from the
         # restored key. actions/cache/save ignores empty keys from other jobs.
         if: steps.vm-cache.outputs.cache-matched-key != steps.vm-cache-key.outputs.key
         uses: actions/cache/save@v6
