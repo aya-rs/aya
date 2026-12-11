@@ -483,6 +483,18 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 ),
             };
 
+            // QEMU aborts with HV_UNSUPPORTED instead of falling back to the
+            // next accelerator when Hypervisor.framework is unavailable, as in
+            // macOS VMs without nested virtualization, so only offer HVF when
+            // the host reports it.
+            let hvf_supported = cfg!(target_os = "macos")
+                && Command::new("sysctl")
+                    .args(["-n", "kern.hv_support"])
+                    .output()
+                    .is_ok_and(|Output { status, stdout, .. }| {
+                        status.success() && stdout.trim_ascii() == b"1"
+                    });
+
             let target = format!("{guest_arch}-unknown-linux-musl");
 
             let test_distro_args = [
@@ -658,6 +670,9 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 }
                 // Match the Bazel VM runner's software-emulation fallback.
                 for accel in ["kvm", "hvf", "tcg,thread=single"] {
+                    if accel == "hvf" && !hvf_supported {
+                        continue;
+                    }
                     qemu.args(["-accel", accel]);
                 }
                 let console = OsStr::new(console);
