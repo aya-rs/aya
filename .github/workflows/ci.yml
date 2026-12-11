@@ -347,42 +347,42 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # We don't have a fast solution for running virtualized integration
-        # tests on arm64 because:
-        # - GitHub and Blacksmith Ubuntu arm64 runners don't support nested
-        #   virtualization (see
-        #   https://github.com/orgs/community/discussions/148648#discussioncomment-11863547).
-        # - GitHub macOS arm64 runners don't support nested virtualization (see
-        #   https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners).
-        #
-        # So we spin a runner for every arm64 kernel to avoid waiting 20 minutes
-        # for CI. We use arm64 runners to avoid cross-compilation.
-        os:
-          - blacksmith-4vcpu-ubuntu-2404-arm
-        vm-kernels:
-          - arm64 5.10
-          - arm64 5.15
-          - arm64 6.1
-          - arm64 6.6
-          - arm64 6.12
-          - arm64 6.18
         include:
-          - os: blacksmith-6vcpu-macos-latest
-            # Just one kernel to keep things fast. We just want to keep things from rotting on
-            # macOS. We use amd64 because otherwise qemu tries to use HVF and hits a hard error:
-            # qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:956)
-            vm-kernels: amd64 5.10
+          # arm64 VMs run under single-threaded TCG, which uses one host core
+          # per VM, because:
+          # - GitHub and Blacksmith Ubuntu arm64 runners don't support nested
+          #   virtualization (see
+          #   https://github.com/orgs/community/discussions/148648#discussioncomment-11863547).
+          # - GitHub macOS arm64 runners don't support nested virtualization (see
+          #   https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners).
+          #
+          # So we use a runner with a core to spare for each kernel. We use an
+          # arm64 runner to avoid cross-compilation.
+          - os: blacksmith-16vcpu-ubuntu-2404-arm
+            kernel-arch: arm64
 
+          # amd64 VMs use KVM with two vCPUs each.
+          #
           # Updating the OS version might require changes to apt installs below.
-          - os: blacksmith-4vcpu-ubuntu-2404
-            vm-kernels: amd64 5.10 5.15 6.1 6.6 6.12 6.18
+          - os: blacksmith-16vcpu-ubuntu-2404
+            kernel-arch: amd64
 
+          # We use amd64 because otherwise qemu tries to use HVF and hits a hard error:
+          # qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:956)
+          - os: blacksmith-6vcpu-macos-latest
+            kernel-arch: amd64
+
+          # Entries without `kernel-arch` run the tests on the runner's own
+          # kernel.
+          #
           # NB: Blacksmith's native kernels lack BPF LSM and System.map so this
           # must stay on GHA.
           - os: ubuntu-24.04
-            vm-kernels: local
           - os: ubuntu-24.04-arm
-            vm-kernels: local
+
+    env:
+      # Ubuntu Mainline kernel series that every `kernel-arch` boots.
+      KERNELS: 5.10 5.15 6.1 6.6 6.12 6.18
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -452,41 +452,39 @@ jobs:
 
       - name: Restore VM integration test cache
         id: vm-cache
-        # `local` is the native arm64 test job; it does not run a VM or
-        # populate the VM cache directory.
-        if: matrix.vm-kernels != 'local'
+        # Native test jobs do not run a VM or populate the VM cache directory.
+        if: matrix.kernel-arch
         uses: actions/cache/restore@v6
         with:
           path: test/.tmp
           # xtask does not resolve the exact package versions until after this
           # step, so they cannot be included in the restore key. Restore by the
-          # stable matrix prefix instead. The trailing `-` delimits the matrix
-          # value, preventing overlap between prefixes such as `6.1` and `6.12`.
+          # stable matrix prefix instead.
           #
           # When several keys match a prefix, GitHub selects the most recently
           # created cache:
           # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-key-matching
-          key: ${{ runner.arch }}-${{ runner.os }}-integration-test-vm-cache-v3-${{ matrix.vm-kernels }}-
+          key: ${{ runner.arch }}-${{ runner.os }}-integration-test-vm-cache-v3-${{ matrix.kernel-arch }}-
 
       - name: Cleanup stale kernels and modules
         run: rm -rf test/.tmp/boot test/.tmp/lib
 
       - name: Run local integration tests
-        if: matrix.vm-kernels == 'local'
+        if: '!matrix.kernel-arch'
         run: cargo xtask integration-test local
 
       - name: Run virtualized integration tests
-        if: matrix.vm-kernels != 'local'
+        if: matrix.kernel-arch
         run: |
           set -euxo pipefail
 
           cargo xtask integration-test vm --cache-dir test/.tmp \
-            --kernel-arch ${{ matrix.vm-kernels }}
+            --kernel-arch ${{ matrix.kernel-arch }} $KERNELS
 
       - name: Compute VM integration test cache key
         id: vm-cache-key
         if: >-
-          matrix.vm-kernels != 'local' &&
+          matrix.kernel-arch &&
           github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: |
           set -euo pipefail
@@ -496,7 +494,7 @@ jobs:
             >> "$GITHUB_OUTPUT"
 
       - name: Save VM integration test cache
-        # The local job skips both restore and key computation, so the empty
+        # Native jobs skip both restore and key computation, so the empty
         # outputs compare equal and this step is skipped. Only default-branch VM
         # jobs produce a non-empty computed key; save when it differs from the
         # restored key. actions/cache/save ignores empty keys from other jobs.
