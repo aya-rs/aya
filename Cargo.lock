@@ -1960,6 +1960,7 @@ dependencies = [
  "clap",
  "dialoguer",
  "diff",
+ "futures",
  "indoc",
  "nix 0.32.0",
  "proc-macro2",
