@@ -19,7 +19,7 @@ permissions: {}
 
 jobs:
   prepare:
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
     outputs:
@@ -42,13 +42,13 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-26.04
-          - macos-latest
+          - blacksmith-4vcpu-ubuntu-2604
+          - blacksmith-6vcpu-macos-latest
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - name: Check production targets without dev dependencies
         run: >-
@@ -65,11 +65,11 @@ jobs:
     needs: prepare
     # Code generation requires the MIPS libc headers available in Ubuntu 24.04
     # and assumes x86.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           submodules: recursive
 
@@ -105,10 +105,10 @@ jobs:
 
   lint:
     needs: prepare
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -116,13 +116,7 @@ jobs:
           targets: x86_64-unknown-linux-gnu
           components: clippy,miri,rustfmt,rust-src
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
       - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -186,23 +180,17 @@ jobs:
           - x86_64-unknown-linux-gnu
 
     # taiki-e/setup-cross-toolchain-action does not provide arm images.
-    runs-on: ubuntu-26.04
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
           targets: ${{ matrix.arch }}
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
       - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -264,10 +252,10 @@ jobs:
 
   build-test-aya-ebpf:
     needs: prepare
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
@@ -279,13 +267,7 @@ jobs:
         with:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
       - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -376,11 +358,9 @@ jobs:
           - os: ubuntu-24.04
             vm-kernels: amd64 5.10 5.15 6.1 6.6 6.12 6.18
 
-          # NB: Blacksmith's native kernels lack BPF LSM and System.map so this
-          # must stay on GHA.
-          - os: ubuntu-24.04
+          - os: blacksmith-4vcpu-ubuntu-2404
             vm-kernels: local
-          - os: ubuntu-24.04-arm
+          - os: blacksmith-4vcpu-ubuntu-2404-arm
             vm-kernels: local
 
     runs-on: ${{ matrix.os }}
@@ -437,13 +417,7 @@ jobs:
           toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
           targets: aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
       - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -465,7 +439,7 @@ jobs:
           # When several keys match a prefix, GitHub selects the most recently
           # created cache:
           # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-key-matching
-          key: ${{ runner.arch }}-${{ runner.os }}-integration-test-vm-cache-v3-${{ matrix.vm-kernels }}-
+          key: ${{ runner.arch }}-${{ runner.os }}-integration-test-vm-cache-v0-${{ matrix.vm-kernels }}-
 
       - name: Cleanup stale kernels and modules
         run: rm -rf test/.tmp/boot test/.tmp/lib
@@ -484,9 +458,7 @@ jobs:
 
       - name: Compute VM integration test cache key
         id: vm-cache-key
-        if: >-
-          matrix.vm-kernels != 'local' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: matrix.vm-kernels != 'local'
         run: |
           set -euo pipefail
           printf 'key=%s%s\n' \
@@ -496,9 +468,8 @@ jobs:
 
       - name: Save VM integration test cache
         # The local job skips both restore and key computation, so the empty
-        # outputs compare equal and this step is skipped. Only default-branch VM
-        # jobs produce a non-empty computed key; save when it differs from the
-        # restored key. actions/cache/save ignores empty keys from other jobs.
+        # outputs compare equal and this step is skipped. VM jobs save when the
+        # computed key differs from the restored key.
         if: steps.vm-cache.outputs.cache-matched-key != steps.vm-cache-key.outputs.key
         uses: actions/cache/save@v6
         with:
@@ -515,7 +486,7 @@ jobs:
       - build-test-aya
       - build-test-aya-ebpf
       - run-integration-test
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Verify all required jobs succeeded
         env:
