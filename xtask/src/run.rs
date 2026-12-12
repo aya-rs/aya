@@ -3,6 +3,7 @@
 #![allow(clippy::use_debug, reason = "debug output aids troubleshooting")]
 
 use std::{
+    collections::BTreeSet,
     env,
     ffi::{OsStr, OsString},
     fmt::{Arguments, Write as _},
@@ -431,8 +432,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
         } => {
             // The user has asked us to run the tests on a VM. This is involved; strap in.
             //
-            // We resolve Ubuntu Mainline kernel versions for the requested
-            // architecture. We then build the init program and our test
+            // We resolve and unpack Ubuntu Mainline kernels for the requested
+            // architecture while we build the init program and our test
             // binaries for that architecture, and build an initramfs per kernel containing the
             // test binaries. We're ready to run the VMs, up to `jobs` at a time.
             //
@@ -445,8 +446,11 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             // The end.
 
             fs::create_dir_all(&cache_dir).context("failed to create cache dir")?;
-            let http_client = HttpClient::new();
+            let http_client = HttpClient::new()?;
 
+            // Kernels download concurrently, so a repeated version would write
+            // the same files.
+            let kernels: BTreeSet<_> = kernels.into_iter().collect();
             let extraction_root = tempfile::tempdir().context("tempdir failed")?;
             let kernel_packages = download_ubuntu_mainline_kernel_packages(
                 &http_client,
@@ -454,7 +458,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 extraction_root.path(),
                 kernel_arch,
                 &kernels,
-            )?;
+            );
 
             // Fixed VM launch configuration for each supported kernel
             // architecture.
@@ -515,7 +519,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 "--features",
                 "xz2,zstd",
             ];
-            let (test_distro, binaries) = {
+            let build_tests = async {
                 let _github_group =
                     GitHubLogGroup::new(format_args!("Build integration tests for {target}"));
 
@@ -547,8 +551,11 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 };
 
                 let binaries = binaries(&package, Some(&target), envs).await?;
-                (test_distro, binaries)
+                anyhow::Ok((test_distro, binaries))
             };
+            // Fetch and unpack the kernels while the tests build.
+            let (kernel_packages, (test_distro, binaries)) =
+                tokio::try_join!(kernel_packages, build_tests)?;
 
             let mut vms = Vec::new();
             for kernel_package in kernel_packages {
