@@ -182,8 +182,9 @@ where
 
         let lookup = map.get(&tgid, 0);
         if attached {
-            let recorded =
-                lookup.unwrap_or_else(|error| panic!("{config:?} map lookup failed: {error:?}"));
+            let recorded = lookup.unwrap_or_else(|error| {
+                panic!("{config:?} {scope_group:?} map lookup failed: {error:?}")
+            });
             assert_eq!(
                 recorded, expected_addr,
                 "{config:?} recorded unexpected address"
