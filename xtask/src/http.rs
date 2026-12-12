@@ -10,61 +10,72 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use ureq::http::StatusCode;
+use reqwest::{StatusCode, header};
+use tokio::time::{error::Elapsed, timeout};
 
 const USER_AGENT: &str = "aya-xtask";
 
 pub(crate) struct HttpClient {
-    agent: ureq::Agent,
+    client: reqwest::Client,
+    /// Bounds connecting and receiving headers, and reading metadata bodies.
+    response_timeout: Duration,
+    /// Bounds connecting and receiving headers when a cached copy can stand in
+    /// for the response.
+    revalidate_timeout: Duration,
 }
 
 impl HttpClient {
-    pub(crate) fn new() -> Self {
-        const REQUEST_PHASE_TIMEOUT: Duration = Duration::from_secs(30);
-        const REQUEST_GLOBAL_TIMEOUT: Duration = Duration::from_mins(15);
-
-        // Keep request setup and metadata responses short. Downloads retain
-        // the header timeout but disable the body timeout. The global timeout
-        // still bounds the entire request, including reading the body.
-        let config = ureq::Agent::config_builder()
-            .timeout_resolve(Some(REQUEST_PHASE_TIMEOUT))
-            .timeout_connect(Some(REQUEST_PHASE_TIMEOUT))
-            .timeout_recv_response(Some(REQUEST_PHASE_TIMEOUT))
-            .timeout_recv_body(Some(REQUEST_PHASE_TIMEOUT))
-            .timeout_global(Some(REQUEST_GLOBAL_TIMEOUT))
-            .build();
-        Self {
-            agent: config.into(),
-        }
+    pub(crate) fn new() -> Result<Self> {
+        // The client's timeout bounds the entire request, including reading a
+        // download's body; metadata requests are bounded more tightly below.
+        let client = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .timeout(Duration::from_mins(15))
+            .build()
+            .context("failed to build HTTP client")?;
+        Ok(Self {
+            client,
+            response_timeout: Duration::from_secs(30),
+            revalidate_timeout: Duration::from_secs(5),
+        })
     }
 
-    pub(crate) fn get_text(&self, url: &str) -> Result<String> {
+    /// Sends `request`, waiting at most `limit` for the response headers, and
+    /// treats error statuses as errors.
+    async fn send(request: reqwest::RequestBuilder, limit: Duration) -> Result<reqwest::Response> {
+        let response = timeout(limit, request.send()).await?;
+        let response = response?;
+        let response = response.error_for_status()?;
+        Ok(response)
+    }
+
+    pub(crate) async fn get_text(&self, url: &str) -> Result<String> {
         for attempt in 1..3 {
-            let error = match self.get_text_once(url) {
+            let error = match self.get_text_once(url).await {
                 Ok(text) => return Ok(text),
                 Err(error) => error,
             };
-            let Some(cause) = error.downcast_ref::<ureq::Error>() else {
+            let delay = if error.is::<Elapsed>() {
+                Duration::ZERO
+            } else if error
+                .downcast_ref::<reqwest::Error>()
+                .and_then(reqwest::Error::status)
+                == Some(StatusCode::SERVICE_UNAVAILABLE)
+            {
+                Duration::from_secs(1)
+            } else {
                 return Err(error);
             };
-            let delay = match cause {
-                ureq::Error::Timeout(_) => Duration::ZERO,
-                ureq::Error::StatusCode(503) => Duration::from_secs(1),
-                _ => return Err(error),
-            };
             println!("{error:#}; retrying in {delay:?} (attempt {attempt}/3 failed)");
-            std::thread::sleep(delay);
+            tokio::time::sleep(delay).await;
         }
-        self.get_text_once(url)
+        self.get_text_once(url).await
     }
 
-    fn get_text_once(&self, url: &str) -> Result<String> {
+    async fn get_text_once(&self, url: &str) -> Result<String> {
         let start = Instant::now();
-        let mut response = self
-            .agent
-            .get(url)
-            .header("User-Agent", USER_AGENT)
-            .call()
+        let response = Self::send(self.client.get(url), self.response_timeout)
+            .await
             .with_context(|| format!("GET {url} failed after {:?}", start.elapsed()))?;
         println!(
             "GET {url}: received headers in {:?} ({})",
@@ -72,7 +83,13 @@ impl HttpClient {
             response.status()
         );
         let start = Instant::now();
-        let text = response.body_mut().read_to_string().with_context(|| {
+        let text = async {
+            let text = timeout(self.response_timeout, response.text()).await?;
+            let text = text?;
+            anyhow::Ok(text)
+        }
+        .await
+        .with_context(|| {
             format!(
                 "read response body from {url} failed after {:?}",
                 start.elapsed()
@@ -86,15 +103,15 @@ impl HttpClient {
         Ok(text)
     }
 
-    pub(crate) fn download_to_dir(&self, url: &str, output_dir: &Path) -> Result<PathBuf> {
+    pub(crate) async fn download_to_dir(&self, url: &str, output_dir: &Path) -> Result<PathBuf> {
         let file_name = url_file_name(url)?;
         let dest_path = output_dir.join(file_name);
         let etag_path = output_dir.join(format!("{file_name}.etag"));
-        self.download_to_path(url, &dest_path, &etag_path)?;
+        self.download_to_path(url, &dest_path, &etag_path).await?;
         Ok(dest_path)
     }
 
-    pub(crate) fn download_to_path(
+    pub(crate) async fn download_to_path(
         &self,
         url: &str,
         dest_path: &Path,
@@ -126,15 +143,9 @@ impl HttpClient {
                 .with_context(|| format!("failed to create {}", parent.display()))?;
         }
 
-        let mut request = self
-            .agent
-            .get(url)
-            .config()
-            // The body timeout is documented as a total duration, not an idle timeout.
-            // Large packages use the global limit instead of the metadata limit.
-            .timeout_recv_body(None)
-            .build()
-            .header("User-Agent", USER_AGENT);
+        // Large packages are bounded by the client's overall timeout rather
+        // than the metadata limit.
+        let mut request = self.client.get(url);
         if dest_path_exists {
             let etag = fs::read_to_string(etag_path).ok();
             if let Some(etag) = etag
@@ -142,18 +153,25 @@ impl HttpClient {
                 .map(str::trim)
                 .filter(|etag| !etag.is_empty())
             {
-                request = request.header("If-None-Match", etag);
+                request = request.header(header::IF_NONE_MATCH, etag);
             }
         }
 
-        let mut response = match request.call() {
+        // The cached copy is used if revalidation fails, so a stalled server
+        // shouldn't hold it up for the full metadata timeout.
+        let limit = if dest_path_exists {
+            self.revalidate_timeout
+        } else {
+            self.response_timeout
+        };
+        let mut response = match Self::send(request, limit).await {
             Ok(response) => response,
             Err(error) => {
                 if dest_path_exists {
                     // Keep cached artifacts usable when a later ETag
                     // revalidation hits a transient network failure.
                     println!(
-                        "GET {url} failed ({error:?}); using cached {}",
+                        "GET {url} failed ({error:#}); using cached {}",
                         dest_path.display()
                     );
                     return Ok(());
@@ -182,7 +200,7 @@ impl HttpClient {
 
         let etag = response
             .headers()
-            .get("etag")
+            .get(header::ETAG)
             .and_then(|etag| etag.to_str().ok())
             .map(ToOwned::to_owned);
         let tmp_path = {
@@ -200,9 +218,14 @@ impl HttpClient {
             let tmp = File::create(&tmp_path)
                 .with_context(|| format!("failed to create {}", tmp_path.display()))?;
             let mut tmp = io::BufWriter::new(tmp);
-            let mut body = response.body_mut().as_reader();
-            io::copy(&mut body, &mut tmp)
-                .with_context(|| format!("failed to download {url} to {}", tmp_path.display()))?;
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .with_context(|| format!("failed to download {url} to {}", tmp_path.display()))?
+            {
+                tmp.write_all(&chunk)
+                    .with_context(|| format!("failed to write {}", tmp_path.display()))?;
+            }
             tmp.flush()
                 .with_context(|| format!("failed to flush {}", tmp_path.display()))?;
         }
@@ -236,100 +259,104 @@ pub(crate) fn url_file_name(url: &str) -> Result<&str> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        io::BufRead as _,
-        net::{TcpListener, TcpStream},
-        thread,
-    };
-
     use rstest::rstest;
+    use tokio::{
+        io::{AsyncBufReadExt as _, AsyncWriteExt as _},
+        net::{TcpListener, TcpStream},
+    };
 
     use super::*;
 
-    fn read_request(listener: &TcpListener) -> Result<TcpStream> {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let (mut stream, _) = loop {
-            match listener.accept() {
-                Ok(connection) => break connection,
-                Err(error) => {
-                    if error.kind() != io::ErrorKind::WouldBlock {
-                        return Err(error.into());
-                    }
-                    if Instant::now() >= deadline {
-                        bail!("timed out waiting for the request");
-                    }
-                    thread::sleep(Duration::from_millis(10));
-                }
-            }
-        };
-        stream.set_nonblocking(false)?;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        let mut request = io::BufReader::new(&mut stream);
-        loop {
-            let mut line = String::new();
-            if request.read_line(&mut line)? == 0 {
-                bail!("request ended before its headers");
-            }
-            if line == "\r\n" {
-                break;
-            }
-        }
-        Ok(stream)
+    fn client(response_timeout: Duration, overall_timeout: Duration) -> Result<HttpClient> {
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(overall_timeout)
+            .build()?;
+        Ok(HttpClient {
+            client,
+            response_timeout,
+            revalidate_timeout: response_timeout,
+        })
     }
 
-    #[test]
+    async fn listen() -> Result<(TcpListener, String)> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        Ok((listener, format!("http://{addr}/")))
+    }
+
+    async fn read_request(listener: &TcpListener) -> Result<TcpStream> {
+        let request = async {
+            let (mut stream, _) = listener.accept().await?;
+            let mut request = tokio::io::BufReader::new(&mut stream);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                let read = request.read_line(&mut line).await?;
+                if read == 0 {
+                    bail!("request ended before its headers");
+                }
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            Ok(stream)
+        };
+        timeout(Duration::from_secs(5), request)
+            .await
+            .context("timed out waiting for the request")?
+    }
+
+    fn assert_no_more_requests(listener: TcpListener) -> Result<()> {
+        // Tokio's listener is nonblocking, so this reports a pending
+        // connection without waiting for one.
+        let listener = listener.into_std()?;
+        let error = listener.accept().expect_err("unexpected extra request");
+        assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+        Ok(())
+    }
+
+    #[tokio::test]
     #[cfg_attr(miri, ignore = "requires networking")]
-    fn get_text_retries_timeouts() -> Result<()> {
+    async fn get_text_retries_timeouts() -> Result<()> {
         for prefix in [
             b"".as_slice(),
             b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na",
         ] {
             for recover in [true, false] {
-                let listener = TcpListener::bind("127.0.0.1:0")?;
-                listener.set_nonblocking(true)?;
-                let url = format!("http://{}/", listener.local_addr()?);
-                let client = HttpClient {
-                    agent: ureq::Agent::config_builder()
-                        .proxy(None)
-                        .timeout_recv_response(Some(Duration::from_millis(250)))
-                        .timeout_recv_body(Some(Duration::from_millis(250)))
-                        .timeout_global(Some(Duration::from_secs(5)))
-                        .build()
-                        .into(),
-                };
-                let client = thread::spawn(move || client.get_text(&url));
-                // Keep stalled connections open until the client finishes so
-                // only its timeouts, not server-side disconnects, trigger retries.
-                let mut stalled = Vec::new();
-                for attempt in 1..=3 {
-                    let mut stream = read_request(&listener)?;
-                    if recover && attempt == 3 {
-                        stream.write_all(
-                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
-                        )?;
-                    } else {
-                        stream.write_all(prefix)?;
-                        stalled.push(stream);
+                let (listener, url) = listen().await?;
+                let client = client(Duration::from_millis(250), Duration::from_secs(5))?;
+                // The server returns the stalled connections rather than
+                // dropping them, so they stay open until the client finishes
+                // and only its timeouts, not server-side disconnects, trigger
+                // retries.
+                let server = async {
+                    let mut stalled = Vec::new();
+                    for attempt in 1..=3 {
+                        let mut stream = read_request(&listener).await?;
+                        if recover && attempt == 3 {
+                            stream
+                                .write_all(
+                                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                                )
+                                .await?;
+                        } else {
+                            stream.write_all(prefix).await?;
+                            stalled.push(stream);
+                        }
                     }
-                }
-                let result = client.join().expect("client panicked");
+                    anyhow::Ok(stalled)
+                };
+                let (result, stalled) = tokio::join!(client.get_text(&url), server);
+                let stalled = stalled?;
                 drop(stalled);
                 if recover {
                     assert_eq!(result?, "ok");
                 } else {
                     let error = result.expect_err("three stalled requests must fail");
-                    assert!(
-                        matches!(error.downcast_ref(), Some(ureq::Error::Timeout(_))),
-                        "{error:#}"
-                    );
+                    assert!(error.is::<Elapsed>(), "{error:#}");
                 }
-                assert_eq!(
-                    listener
-                        .accept()
-                        .expect_err("unexpected fourth request")
-                        .kind(),
-                    io::ErrorKind::WouldBlock
-                );
+                assert_no_more_requests(listener)?;
             }
         }
         Ok(())
@@ -340,84 +367,94 @@ mod tests {
     #[case::retry_succeeds(&[503, 200], Ok("ok"))]
     #[case::retries_exhausted(&[503, 503, 503], Err(503))]
     #[cfg_attr(miri, ignore = "requires networking")]
-    fn get_text_http_statuses(
-        #[case] statuses: &[u16],
+    #[tokio::test]
+    async fn get_text_http_statuses(
+        #[case] statuses: &'static [u16],
         #[case] expected: Result<&str, u16>,
     ) -> Result<()> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        listener.set_nonblocking(true)?;
-        let url = format!("http://{}/", listener.local_addr()?);
-        let client = thread::spawn(move || {
-            let client = HttpClient {
-                agent: ureq::Agent::config_builder()
-                    .proxy(None)
-                    .timeout_global(Some(Duration::from_secs(1)))
-                    .build()
-                    .into(),
-            };
-            client.get_text(&url)
-        });
-        for status in statuses {
-            let mut stream = read_request(&listener)?;
-            write!(
-                stream,
-                "HTTP/1.1 {status} Test\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
-            )?;
-        }
-        let result = client.join().expect("client panicked");
+        let (listener, url) = listen().await?;
+        let server = async {
+            for status in statuses {
+                let mut stream = read_request(&listener).await?;
+                let response = format!(
+                    "HTTP/1.1 {status} Test\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                );
+                stream.write_all(response.as_bytes()).await?;
+            }
+            anyhow::Ok(())
+        };
+        let client = client(Duration::from_secs(1), Duration::from_secs(1))?;
+        let (result, server) = tokio::join!(client.get_text(&url), server);
+        server?;
         match expected {
             Ok(text) => assert_eq!(result?, text),
             Err(status) => {
                 let error = result.expect_err("HTTP error must fail");
-                let error = error.downcast::<ureq::Error>()?;
-                let ureq::Error::StatusCode(actual) = error else {
-                    panic!("expected HTTP status {status}, got {error}");
-                };
-                assert_eq!(actual, status);
+                let actual = error
+                    .downcast_ref::<reqwest::Error>()
+                    .and_then(reqwest::Error::status);
+                assert_eq!(
+                    actual.map(|actual| actual.as_u16()),
+                    Some(status),
+                    "{error:#}"
+                );
             }
         }
-        assert_eq!(
-            listener
-                .accept()
-                .expect_err("unexpected extra request")
-                .kind(),
-            io::ErrorKind::WouldBlock
-        );
+        assert_no_more_requests(listener)
+    }
+
+    #[tokio::test]
+    #[cfg_attr(miri, ignore = "requires networking")]
+    async fn download_outlives_metadata_timeouts() -> Result<()> {
+        let (listener, url) = listen().await?;
+        let url = format!("{url}kernel.deb");
+        let server = async {
+            let mut stream = read_request(&listener).await?;
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")
+                .await?;
+            // Headers arrive promptly, but the body takes longer than the
+            // metadata response limit without exceeding the overall timeout.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            stream.write_all(b"b").await?;
+            anyhow::Ok(())
+        };
+
+        let client = client(Duration::from_millis(250), Duration::from_secs(15))?;
+        let output = tempfile::tempdir()?;
+        let (result, server) = tokio::join!(client.download_to_dir(&url, output.path()), server);
+        server?;
+        let path = result?;
+        let contents = fs::read(path)?;
+        assert_eq!(contents, b"ab");
         Ok(())
     }
 
-    #[test]
+    #[tokio::test]
     #[cfg_attr(miri, ignore = "requires networking")]
-    fn download_outlives_metadata_timeouts() -> Result<()> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        listener.set_nonblocking(true)?;
-        let url = format!("http://{}/kernel.deb", listener.local_addr()?);
-        let server = thread::spawn(move || -> Result<()> {
-            let mut stream = read_request(&listener)?;
-            stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")?;
-            // Headers arrive promptly, but the body takes longer than the
-            // metadata response limits without exceeding the global timeout.
-            thread::sleep(Duration::from_secs(1));
-            stream.write_all(b"b")?;
-            Ok(())
-        });
+    async fn download_uses_cache_when_revalidation_stalls() -> Result<()> {
+        let (listener, url) = listen().await?;
+        let url = format!("{url}kernel.deb");
+        let output = tempfile::tempdir()?;
+        fs::write(output.path().join("kernel.deb"), b"cached")?;
+        fs::write(output.path().join("kernel.deb.etag"), "\"etag\"")?;
+        // The server returns the connection without responding, so it stays
+        // open until the client gives up.
+        let server = read_request(&listener);
 
         let client = HttpClient {
-            agent: ureq::Agent::config_builder()
-                .proxy(None)
-                .timeout_recv_response(Some(Duration::from_millis(250)))
-                .timeout_recv_body(Some(Duration::from_millis(250)))
-                .timeout_global(Some(Duration::from_secs(15)))
-                .build()
-                .into(),
+            revalidate_timeout: Duration::from_millis(250),
+            ..client(Duration::from_secs(15), Duration::from_secs(15))?
         };
-        let output = tempfile::tempdir()?;
-        let result = client.download_to_dir(&url, output.path());
-        let server_result = server.join().expect("server panicked");
+        let start = Instant::now();
+        let (result, server) = tokio::join!(client.download_to_dir(&url, output.path()), server);
+        let elapsed = start.elapsed();
+        let stream = server?;
+        drop(stream);
+        assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
         let path = result?;
-        server_result?;
-        assert_eq!(fs::read(path)?, b"ab");
+        let contents = fs::read(path)?;
+        assert_eq!(contents, b"cached");
         Ok(())
     }
 }

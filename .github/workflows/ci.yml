@@ -18,23 +18,6 @@ concurrency:
 permissions: {}
 
 jobs:
-  prepare:
-    runs-on: ubuntu-26.04-arm
-    permissions:
-      contents: read
-    outputs:
-      rust-toolchains: ${{ steps.toolchains.outputs.rust-toolchains }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Read the committed Rust toolchains
-        id: toolchains
-        run: |
-          set -euo pipefail
-
-          toolchains=$(python3 -B scripts/rust-toolchain-pins.py current)
-          printf 'rust-toolchains=%s\n' "$toolchains" >> "$GITHUB_OUTPUT"
-
   bazel:
     name: bazel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -42,13 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-26.04
-          - macos-latest
+          - blacksmith-4vcpu-ubuntu-2604
+          - blacksmith-6vcpu-macos-latest
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - name: Check production targets without dev dependencies
         run: >-
@@ -62,20 +45,19 @@ jobs:
           --build_metadata=COMMIT_STATUS_LABEL="Test (${{ matrix.os }})"
 
   codegen:
-    needs: prepare
     # Code generation requires the MIPS libc headers available in Ubuntu 24.04
     # and assumes x86.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
         with:
           submodules: recursive
 
       - uses: $/.github/actions/codegen
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
       - name: Check generated files
         id: generated
         run: |
@@ -104,35 +86,31 @@ jobs:
           overwrite: true
 
   lint:
-    needs: prepare
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
           targets: x86_64-unknown-linux-gnu
           components: clippy,miri,rustfmt,rust-src
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-hack,taplo-cli,typos-cli
-
-      # Clippy denies compiler warnings; fetch checks Cargo's manifest warnings.
-      - name: Check Cargo manifest warnings
-        env:
-          CARGO_BUILD_WARNINGS: deny
-        run: cargo +nightly fetch --locked
 
       - run: git ls-files -- '*.c' '*.h' | xargs clang-format --dry-run --Werror
 
@@ -151,11 +129,12 @@ jobs:
           sudo apt update
           sudo apt -y install autopoint
 
-      - run: cargo xtask clippy
-
-      - run: cargo xtask public-api
-
+      # Miri builds under target/miri, so it does not wait on Clippy's build
+      # lock. It doesn't deny warnings: Miri compiles test binaries outside
+      # Cargo, so Cargo reports dependencies used only by them, such as a
+      # binary's, as unused. `cargo xtask clippy` denies warnings instead.
       - name: Run miri
+        background: true
         run: |
           set -euxo pipefail
           cargo +nightly hack --locked miri test --all-targets --feature-powerset \
@@ -166,8 +145,13 @@ jobs:
             --exclude integration-test \
             --workspace
 
+      - run: cargo xtask clippy
+
+      - run: cargo xtask public-api
+
+      - wait-all:
+
   build-test-aya:
-    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -181,23 +165,26 @@ jobs:
           - x86_64-unknown-linux-gnu
 
     # taiki-e/setup-cross-toolchain-action does not provide arm images.
-    runs-on: ubuntu-26.04
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
+          toolchain: stable
           targets: ${{ matrix.arch }}
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -224,6 +211,7 @@ jobs:
         run: |
           set -euxo pipefail
           cargo hack --locked build --all-targets --feature-powerset \
+            --config 'build.warnings="deny"' \
             --exclude aya-ebpf \
             --exclude aya-ebpf-bindings \
             --exclude aya-log-ebpf \
@@ -237,6 +225,7 @@ jobs:
         run: |
           set -euxo pipefail
           cargo hack --locked test --all-targets \
+            --config 'build.warnings="deny"' \
             --exclude aya-ebpf \
             --exclude aya-ebpf-bindings \
             --exclude aya-log-ebpf \
@@ -250,6 +239,7 @@ jobs:
         run: |
           set -euxo pipefail
           cargo hack --locked test --doc \
+            --config 'build.warnings="deny"' \
             --exclude aya-ebpf \
             --exclude aya-ebpf-bindings \
             --exclude aya-log-ebpf \
@@ -258,29 +248,31 @@ jobs:
             --feature-powerset
 
   build-test-aya-ebpf:
-    needs: prepare
-    runs-on: ubuntu-26.04-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
           components: rust-src
 
       # Installed *after* nightly so it is the default.
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
+          toolchain: stable
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -305,6 +297,7 @@ jobs:
               echo "::group::target=$target"
               if ! (
                 cargo +nightly hack --locked build \
+                  --config 'build.warnings="deny"' \
                   --release \
                   --target "$target" \
                   -Z build-std=core \
@@ -320,6 +313,7 @@ jobs:
             done
             if ! (
               RUSTDOCFLAGS=$RUSTFLAGS cargo +nightly hack --locked test --doc \
+                --config 'build.warnings="deny"' \
                 --package aya-ebpf \
                 --package aya-ebpf-bindings \
                 --package aya-log-ebpf \
@@ -338,45 +332,38 @@ jobs:
           fi
 
   run-integration-test:
-    needs: prepare
     strategy:
       fail-fast: false
       matrix:
-        # We don't have a fast solution for running virtualized integration
-        # tests on arm64 because:
-        # - GitHub Ubuntu arm64 runners don't support nested virtualization (see
-        #   https://github.com/orgs/community/discussions/148648#discussioncomment-11863547).
-        # - GitHub macOS arm64 runners don't support nested virtualization (see
-        #   https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners).
-        #
-        # So we spin a runner for every arm64 kernel to avoid waiting 20 minutes
-        # for CI. We use arm64 runners to avoid cross-compilation.
-        os:
-          - ubuntu-24.04-arm
-        vm-kernels:
-          - arm64 5.10
-          - arm64 5.15
-          - arm64 6.1
-          - arm64 6.6
-          - arm64 6.12
-          - arm64 6.18
         include:
-          - os: macos-latest
-            # Just one kernel to keep things fast. We just want to keep things from rotting on
-            # macOS. We use amd64 because otherwise qemu tries to use HVF and hits a hard error:
-            # qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:956)
-            vm-kernels: amd64 5.10
+          # amd64 VMs use KVM with two vCPUs each.
+          #
+          # Updating the OS version might require changes to apt installs below.
+          - os: blacksmith-16vcpu-ubuntu-2404
+            kernel-arch: amd64
 
-          # We don't use ubuntu-latest because we care about the apt packages available.
-          - os: ubuntu-24.04
-            vm-kernels: amd64 5.10 5.15 6.1 6.6 6.12 6.18
+          # arm64 VMs run under single-threaded TCG, which uses one host core
+          # per VM, because no arm64 runner supports nested virtualization:
+          # - GitHub and Blacksmith Ubuntu arm64 runners (see
+          #   https://github.com/orgs/community/discussions/148648#discussioncomment-11863547).
+          # - GitHub macOS arm64 runners (see
+          #   https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners).
+          # - Blacksmith macOS runners, which are VMs without
+          #   Hypervisor.framework; QEMU's HVF fails with HV_UNSUPPORTED there.
+          #
+          # macOS boots all six kernels faster than a 16 vCPU Blacksmith arm64
+          # runner (about 380s against 550s at 6 vCPUs), so this also covers
+          # macOS. 12 vCPUs leave cores for QEMU's other threads and the build.
+          - os: blacksmith-12vcpu-macos-latest
+            kernel-arch: arm64
 
+          # Entries without `kernel-arch` run the tests on the runner's own
+          # kernel.
+          #
           # NB: Blacksmith's native kernels lack BPF LSM and System.map so this
           # must stay on GHA.
           - os: ubuntu-24.04
-            vm-kernels: local
           - os: ubuntu-24.04-arm
-            vm-kernels: local
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -406,7 +393,7 @@ jobs:
             liblzma-dev \
             llvm \
             musl-tools \
-            qemu-system-{arm,x86}
+            qemu-system-x86
 
       - name: Install prerequisites
         if: runner.os == 'macOS'
@@ -423,22 +410,25 @@ jobs:
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
           components: rust-src
 
       # Installed *after* nightly so it is the default.
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
+          toolchain: stable
           targets: aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
 
-      # Cache usage approaches GitHub's default 10 GB repository allowance.
-      # Only save default-branch entries, which every branch and PR can
-      # restore, so branch- and PR-scoped entries do not evict shared caches.
+      # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
+      # runners only save default-branch entries, which every branch and PR
+      # can restore. Blacksmith runners use Blacksmith's cache, which allows 25
+      # GB per repository and evicts the least recently used entries, so they
+      # also save on other branches.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: >-
-            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+            startsWith(runner.name, 'blacksmith-') }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -446,42 +436,43 @@ jobs:
 
       - name: Restore VM integration test cache
         id: vm-cache
-        # `local` is the native arm64 test job; it does not run a VM or
-        # populate the VM cache directory.
-        if: matrix.vm-kernels != 'local'
+        # Native test jobs do not run a VM or populate the VM cache directory.
+        if: matrix.kernel-arch
         uses: actions/cache/restore@v6
         with:
           path: test/.tmp
           # xtask does not resolve the exact package versions until after this
           # step, so they cannot be included in the restore key. Restore by the
-          # stable matrix prefix instead. The trailing `-` delimits the matrix
-          # value, preventing overlap between prefixes such as `6.1` and `6.12`.
+          # stable matrix prefix instead.
           #
           # When several keys match a prefix, GitHub selects the most recently
           # created cache:
           # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-key-matching
-          key: ${{ runner.arch }}-${{ runner.os }}-integration-test-vm-cache-v3-${{ matrix.vm-kernels }}-
+          key: ${{ runner.arch }}-${{ runner.os }}-integration-test-vm-cache-v3-${{ matrix.kernel-arch }}-
 
       - name: Cleanup stale kernels and modules
         run: rm -rf test/.tmp/boot test/.tmp/lib
 
       - name: Run local integration tests
-        if: matrix.vm-kernels == 'local'
+        if: '!matrix.kernel-arch'
         run: cargo xtask integration-test local
 
       - name: Run virtualized integration tests
-        if: matrix.vm-kernels != 'local'
+        if: matrix.kernel-arch
         run: |
           set -euxo pipefail
 
           cargo xtask integration-test vm --cache-dir test/.tmp \
-            --kernel-arch ${{ matrix.vm-kernels }}
+            --kernel-arch ${{ matrix.kernel-arch }} 5.10 5.15 6.1 6.6 6.12 6.18
 
       - name: Compute VM integration test cache key
         id: vm-cache-key
+        # Save on the default branch, and on every branch on Blacksmith, as
+        # for rust-cache above.
         if: >-
-          matrix.vm-kernels != 'local' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+          matrix.kernel-arch &&
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+          startsWith(runner.name, 'blacksmith-'))
         run: |
           set -euo pipefail
           printf 'key=%s%s\n' \
@@ -490,9 +481,9 @@ jobs:
             >> "$GITHUB_OUTPUT"
 
       - name: Save VM integration test cache
-        # The local job skips both restore and key computation, so the empty
-        # outputs compare equal and this step is skipped. Only default-branch VM
-        # jobs produce a non-empty computed key; save when it differs from the
+        # Native jobs skip both restore and key computation, so the empty
+        # outputs compare equal and this step is skipped. Only VM jobs that may
+        # save produce a non-empty computed key; save when it differs from the
         # restored key. actions/cache/save ignores empty keys from other jobs.
         if: steps.vm-cache.outputs.cache-matched-key != steps.vm-cache-key.outputs.key
         uses: actions/cache/save@v6
@@ -503,7 +494,6 @@ jobs:
   check:
     if: ${{ !cancelled() }}
     needs:
-      - prepare
       - bazel
       - codegen
       - lint

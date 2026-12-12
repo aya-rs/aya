@@ -21,17 +21,26 @@ cargo_metadata = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 dialoguer = { workspace = true }
 diff = { workspace = true }
+futures = { workspace = true, features = ["alloc"] }
 indoc = { workspace = true }
 nix = { workspace = true, features = ["fs"] }
 proc-macro2 = { workspace = true }
 public-api = { workspace = true }
 quote = { workspace = true }
+reqwest = { workspace = true }
 rustdoc-json = { workspace = true }
 rustup-toolchain = { workspace = true }
 syn = { workspace = true, features = ["full", "parsing", "printing"] }
 tar = { workspace = true }
 tempfile = { workspace = true }
-ureq = { workspace = true }
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "process",
+    "rt",
+    "time",
+] }
 walkdir = { workspace = true }
 xz2 = { workspace = true }
 zstd = { workspace = true }

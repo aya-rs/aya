@@ -94,6 +94,9 @@ public-api = { version = "0.53.1", default-features = false }
 quote = { version = "1", default-features = false }
 rand = { version = "0.10", default-features = false }
 rbpf = { version = "0.4.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = [
+    "rustls",
+] }
 rstest = { version = "0.29.0", default-features = false }
 rustc_version = { version = "0.4.1", default-features = false }
 rustdoc-json = { version = "0.9.0", default-features = false }
@@ -107,7 +110,6 @@ test-log = { version = "0.2.13", default-features = false }
 testing_logger = { version = "0.1.1", default-features = false }
 thiserror = { version = "2.0.3", default-features = false }
 tokio = { version = "1.53.3", default-features = false }
-ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
 walkdir = { version = "2", default-features = false }
 which = { version = "8.0.0", default-features = false }
 xdpilone = { version = "1.4.0", default-features = false }
@@ -205,7 +207,7 @@ iter_on_single_items = "warn"
 # iter_over_hash_type = "warn" # Never.
 iter_with_drain = "warn"
 large_include_file = "warn"
-large_stack_frames = "warn"
+large_unopt_stack_frames = "warn"
 let_underscore_must_use = "warn"
 let_underscore_untyped = "warn"
 literal_string_with_formatting_args = "warn"

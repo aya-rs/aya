@@ -3,7 +3,9 @@ description: Install Aya's committed stable or nightly Rust toolchain
 
 inputs:
   toolchain:
-    description: Immutable Rust toolchain to install
+    description: >-
+      Immutable Rust toolchain to install, or `stable` or `nightly` for the
+      version pinned in MODULE.bazel
     required: true
   components:
     description: Rust toolchain components to install
@@ -15,17 +17,32 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Resolve the pinned Rust toolchain
+      id: toolchain
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ inputs.toolchain }}
+      run: |
+        set -euo pipefail
+
+        case "$TOOLCHAIN" in
+          stable | nightly)
+            TOOLCHAIN=$(python3 -B scripts/rust-toolchain-pins.py current "$TOOLCHAIN")
+            ;;
+        esac
+        printf 'toolchain=%s\n' "$TOOLCHAIN" >> "$GITHUB_OUTPUT"
+
     - uses: dtolnay/rust-toolchain@master
       with:
-        toolchain: ${{ inputs.toolchain }}
+        toolchain: ${{ steps.toolchain.outputs.toolchain }}
         components: ${{ inputs.components }}
         targets: ${{ inputs.targets }}
 
     - name: Alias the pinned Rust nightly
-      if: startsWith(inputs.toolchain, 'nightly-')
+      if: startsWith(steps.toolchain.outputs.toolchain, 'nightly-')
       shell: bash
       env:
-        RUST_NIGHTLY: ${{ inputs.toolchain }}
+        RUST_NIGHTLY: ${{ steps.toolchain.outputs.toolchain }}
       run: |
         set -euo pipefail
 

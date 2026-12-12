@@ -7,19 +7,22 @@ use std::{
     ffi::{OsStr, OsString},
     fmt::{Arguments, Write as _},
     fs::{self, File, OpenOptions},
-    io::{BufRead as _, BufReader, BufWriter, Write},
+    future,
+    io::{self, BufWriter, Write},
+    iter,
+    num::NonZeroUsize,
     os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Output, Stdio},
-    sync::{Arc, Mutex},
-    thread,
+    process::{Command, Output, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use cargo_metadata::{Artifact, CompilerMessage, Message, Target};
 use clap::Parser;
+use futures::{StreamExt as _, stream};
 use nix::sys::stat::{Mode, SFlag};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncWriteExt as _};
 use walkdir::WalkDir;
 use xtask::{AYA_BUILD_INTEGRATION_BPF, Errors, libbpf_sys_env};
 
@@ -70,6 +73,10 @@ enum Environment {
         /// Ubuntu Mainline versions such as 5.15 or 6.6.
         #[clap(required = true, value_name = "VERSION")]
         kernels: Vec<String>,
+
+        /// The number of VMs to run at once. Defaults to all of them.
+        #[clap(short, long)]
+        jobs: Option<NonZeroUsize>,
     },
 }
 
@@ -89,7 +96,7 @@ pub(crate) struct Options {
     run_args: Vec<OsString>,
 }
 
-pub(crate) fn build<F>(target: Option<&str>, f: F) -> Result<Vec<(String, PathBuf)>>
+pub(crate) async fn build<F>(target: Option<&str>, f: F) -> Result<Vec<(String, PathBuf)>>
 where
     F: FnOnce(&mut Command) -> &mut Command,
 {
@@ -100,42 +107,52 @@ where
         cargo.args(["--target", target]);
     }
     f(&mut cargo);
+    let mut cargo = tokio::process::Command::from(cargo);
 
     let mut cargo_child = cargo
         .stdout(Stdio::piped())
+        // Don't leave cargo running if we bail out early.
+        .kill_on_drop(true)
         .spawn()
         .with_context(|| format!("failed to spawn {cargo:?}"))?;
-    let Child { stdout, .. } = &mut cargo_child;
 
-    let stdout = stdout.take().unwrap();
-    let stdout = BufReader::new(stdout);
+    let mut stdout = Lines::new(tokio::io::BufReader::new(
+        cargo_child.stdout.take().unwrap(),
+    ));
     let mut executables = Vec::new();
-    for message in Message::parse_stream(stdout) {
-        #[expect(clippy::collapsible_match, reason = "better captures intent")]
-        match message.context("valid JSON")? {
-            Message::CompilerArtifact(Artifact {
-                executable,
-                target: Target { name, .. },
-                ..
-            }) => {
-                if let Some(executable) = executable {
-                    executables.push((name, executable.into()));
+    while let Some(line) = stdout
+        .next_line()
+        .await
+        .context("failed to read cargo output")?
+    {
+        for message in Message::parse_stream(line.as_bytes()) {
+            #[expect(clippy::collapsible_match, reason = "better captures intent")]
+            match message.context("valid JSON")? {
+                Message::CompilerArtifact(Artifact {
+                    executable,
+                    target: Target { name, .. },
+                    ..
+                }) => {
+                    if let Some(executable) = executable {
+                        executables.push((name, executable.into()));
+                    }
                 }
-            }
-            Message::CompilerMessage(CompilerMessage { message, .. }) => {
-                if let Some(rendered) = message.rendered {
-                    print!("{rendered}");
+                Message::CompilerMessage(CompilerMessage { message, .. }) => {
+                    if let Some(rendered) = message.rendered {
+                        print!("{rendered}");
+                    }
                 }
+                Message::TextLine(line) => {
+                    println!("{line}");
+                }
+                _ => {}
             }
-            Message::TextLine(line) => {
-                println!("{line}");
-            }
-            _ => {}
         }
     }
 
     let status = cargo_child
         .wait()
+        .await
         .with_context(|| format!("failed to wait for {cargo:?}"))?;
     if status.code() != Some(0) {
         bail!("{cargo:?} failed: {status:?}")
@@ -265,7 +282,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
         if let Some(source) = source {
             let mut src_file = File::open(source)
                 .with_context(|| format!("failed to open {}", source.display()))?;
-            let copied = std::io::copy(&mut src_file, inner)?;
+            let copied = io::copy(&mut src_file, inner)?;
             if copied != u64::from(file_size) {
                 bail!(
                     "cpio size mismatch for {}: header={} bytes, copied={} bytes",
@@ -330,7 +347,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
 }
 
 /// Build and run the project.
-pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
+pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
     let Options {
         environment,
         package,
@@ -339,29 +356,29 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
 
     type Binary = (String, PathBuf);
 
-    let binaries = |package: &str,
-                    target: Option<&str>,
-                    envs: &[(&OsStr, &OsStr)]|
-     -> Result<Vec<(&'static str, Vec<Binary>)>> {
-        ["dev", "release"]
-            .into_iter()
-            .map(|profile| {
-                let binaries = build(target, |cmd| {
-                    if package == INTEGRATION_TEST_PACKAGE {
-                        cmd.env(AYA_BUILD_INTEGRATION_BPF, "true");
-                        libbpf_sys_env(workspace_root, cmd);
-                    }
-                    cmd.envs(envs.iter().copied()).args([
-                        "--package",
-                        package,
-                        "--tests",
-                        "--profile",
-                        profile,
-                    ])
-                })?;
-                anyhow::Ok((profile, binaries))
+    let binaries = async |package: &str,
+                          target: Option<&str>,
+                          envs: &[(&OsStr, &OsStr)]|
+           -> Result<[(&'static str, Vec<Binary>); 2]> {
+        let build_profile = |profile| {
+            build(target, move |cmd| {
+                if package == INTEGRATION_TEST_PACKAGE {
+                    cmd.env(AYA_BUILD_INTEGRATION_BPF, "true");
+                    libbpf_sys_env(workspace_root, cmd);
+                }
+                cmd.envs(envs.iter().copied()).args([
+                    "--package",
+                    package,
+                    "--tests",
+                    "--profile",
+                    profile,
+                ])
             })
-            .collect()
+        };
+        // The profiles build into separate directories, so they can build at
+        // once.
+        let (dev, release) = tokio::try_join!(build_profile("dev"), build_profile("release"))?;
+        Ok([("dev", dev), ("release", release)])
     };
 
     // Use --test-threads=1 to prevent tests from interacting with shared
@@ -377,7 +394,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             let mut args = runner.trim().split_terminator(' ');
             let runner = args.next().ok_or_else(|| anyhow!("no first argument"))?;
 
-            let binaries = binaries(&package, None, &[])?;
+            let binaries = binaries(&package, None, &[]).await?;
 
             let mut failures = String::new();
             for (profile, binaries) in binaries {
@@ -410,13 +427,14 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             cache_dir,
             kernel_arch,
             kernels,
+            jobs,
         } => {
             // The user has asked us to run the tests on a VM. This is involved; strap in.
             //
-            // We resolve Ubuntu Mainline kernel versions for the requested
-            // architecture. We then build the init program and our test
-            // binaries for that architecture, and build an initramfs containing the test
-            // binaries. We're ready to run the VM.
+            // We resolve and unpack Ubuntu Mainline kernels for the requested
+            // architecture while we build the init program and our test
+            // binaries for that architecture, and build an initramfs per kernel containing the
+            // test binaries. We're ready to run the VMs, up to `jobs` at a time.
             //
             // We start QEMU with the provided kernel image and the initramfs we built.
             //
@@ -427,7 +445,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             // The end.
 
             fs::create_dir_all(&cache_dir).context("failed to create cache dir")?;
-            let http_client = HttpClient::new();
+            let http_client = HttpClient::new()?;
 
             let extraction_root = tempfile::tempdir().context("tempdir failed")?;
             let kernel_packages = download_ubuntu_mainline_kernel_packages(
@@ -436,69 +454,74 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 extraction_root.path(),
                 kernel_arch,
                 &kernels,
-            )?;
+            );
 
-            let mut errors = Vec::new();
-            for kernel_package in kernel_packages {
-                let KernelPackage {
-                    base,
-                    kernel_image,
-                    config,
-                    modules_dir,
-                    system_map,
-                } = kernel_package;
-                // Fold each kernel's integration test output in GitHub Actions.
+            // Fixed VM launch configuration for each supported kernel
+            // architecture.
+            let (guest_arch, machine, cpu, console) = match kernel_arch {
+                KernelArchitecture::Amd64 => (
+                    "x86_64",
+                    None,
+                    cfg!(target_arch = "x86_64").then_some("host"),
+                    "ttyS0",
+                ),
+                KernelArchitecture::Arm64 => (
+                    "aarch64",
+                    Some("virt"),
+                    // NB: we'd prefer to write:
+                    //
+                    // ```
+                    // Some(if cfg!(target_arch = "aarch64") {
+                    //   "host"
+                    // } else {
+                    //   "neoverse-n1"
+                    // }))
+                    // ```
+                    //
+                    // but that only works in the presence of KVM or HVF and
+                    // Github arm64 runners do not support nested
+                    // virtualization. Since we aren't doing our own KVM/HVF
+                    // detection (we let QEMU pick the best accelerator), we
+                    // hardcode the emulated cpu.
+                    //
+                    // We use neoverse-n1 since it's relatively new but not
+                    // too new. We used to use "max" and let QEMU pick the
+                    // newest available cpu, until one day that triggered a
+                    // QEMU bug that broke CI.
+                    Some("neoverse-n1"),
+                    "ttyAMA0",
+                ),
+            };
+
+            // QEMU aborts with HV_UNSUPPORTED instead of falling back to the
+            // next accelerator when Hypervisor.framework is unavailable, as in
+            // macOS VMs without nested virtualization, so only offer HVF when
+            // the host reports it.
+            let hvf = (cfg!(target_os = "macos")
+                && Command::new("sysctl")
+                    .args(["-n", "kern.hv_support"])
+                    .output()
+                    .is_ok_and(|Output { status, stdout, .. }| {
+                        status.success() && stdout.trim_ascii() == b"1"
+                    }))
+            .then_some("hvf");
+
+            let target = format!("{guest_arch}-unknown-linux-musl");
+
+            let test_distro_args = [
+                "--package",
+                "test-distro",
+                "--release",
+                "--features",
+                "xz2,zstd",
+            ];
+            let build_tests = async {
                 let _github_group =
-                    GitHubLogGroup::new(format_args!("VM integration tests on {}", base.display()));
+                    GitHubLogGroup::new(format_args!("Build integration tests for {target}"));
 
-                // Fixed VM launch configuration for each supported kernel
-                // architecture.
-                let (guest_arch, machine, cpu, console) = match kernel_arch {
-                    KernelArchitecture::Amd64 => (
-                        "x86_64",
-                        None,
-                        cfg!(target_arch = "x86_64").then_some("host"),
-                        "ttyS0",
-                    ),
-                    KernelArchitecture::Arm64 => (
-                        "aarch64",
-                        Some("virt"),
-                        // NB: we'd prefer to write:
-                        //
-                        // ```
-                        // Some(if cfg!(target_arch = "aarch64") {
-                        //   "host"
-                        // } else {
-                        //   "neoverse-n1"
-                        // }))
-                        // ```
-                        //
-                        // but that only works in the presence of KVM or HVF and
-                        // Github arm64 runners do not support nested
-                        // virtualization. Since we aren't doing our own KVM/HVF
-                        // detection (we let QEMU pick the best accelerator), we
-                        // hardcode the emulated cpu.
-                        //
-                        // We use neoverse-n1 since it's relatively new but not
-                        // too new. We used to use "max" and let QEMU pick the
-                        // newest available cpu, until one day that triggered a
-                        // QEMU bug that broke CI.
-                        Some("neoverse-n1"),
-                        "ttyAMA0",
-                    ),
-                };
-
-                let target = format!("{guest_arch}-unknown-linux-musl");
-
-                let test_distro_args = [
-                    "--package",
-                    "test-distro",
-                    "--release",
-                    "--features",
-                    "xz2,zstd",
-                ];
                 let test_distro: Vec<(String, PathBuf)> =
                     build(Some(&target), |cmd| cmd.args(test_distro_args))
+                        .await
                         .context("building test-distro package failed")?;
 
                 // Set up cross compilation.
@@ -523,7 +546,22 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     &[]
                 };
 
-                let binaries = binaries(&package, Some(&target), envs)?;
+                let binaries = binaries(&package, Some(&target), envs).await?;
+                anyhow::Ok((test_distro, binaries))
+            };
+            // Fetch and unpack the kernels while the tests build.
+            let (kernel_packages, (test_distro, binaries)) =
+                tokio::try_join!(kernel_packages, build_tests)?;
+
+            let mut vms = Vec::new();
+            for kernel_package in kernel_packages {
+                let KernelPackage {
+                    base,
+                    kernel_image,
+                    config,
+                    modules_dir,
+                    system_map,
+                } = kernel_package;
 
                 let tmp_dir = tempfile::tempdir().context("tempdir failed")?;
 
@@ -620,11 +658,11 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     }
                 }
 
-                for (profile, binaries) in binaries {
+                for (profile, binaries) in &binaries {
                     for (name, binary) in binaries {
                         let name = format!("{profile}-{name}");
                         let path = tmp_dir.path().join(&name);
-                        fs::copy(&binary, &path).with_context(|| {
+                        fs::copy(binary, &path).with_context(|| {
                             format!("copy({}, {}) failed", binary.display(), path.display())
                         })?;
                         let out_path = Path::new("bin").join(&name);
@@ -638,7 +676,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                 initrd_archive.inner.flush()?;
                 drop(initrd_archive);
 
-                let mut qemu = Command::new(format!("qemu-system-{guest_arch}"));
+                let mut qemu = tokio::process::Command::new(format!("qemu-system-{guest_arch}"));
                 if let Some(machine) = machine {
                     qemu.args(["-machine", machine]);
                 }
@@ -646,11 +684,14 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     qemu.args(["-cpu", cpu]);
                 }
                 // Match the Bazel VM runner's software-emulation fallback.
-                for accel in ["kvm", "hvf", "tcg,thread=single"] {
+                for accel in iter::once("kvm")
+                    .chain(hvf)
+                    .chain(iter::once("tcg,thread=single"))
+                {
                     qemu.args(["-accel", accel]);
                 }
                 let console = OsStr::new(console);
-                let mut kernel_args = std::iter::once(("console", console))
+                let mut kernel_args = iter::once(("console", console))
                     .chain(run_args.clone().map(|run_arg| ("init.arg", run_arg)))
                     .enumerate()
                     .fold(OsString::new(), |mut acc, (i, (k, v))| {
@@ -682,105 +723,58 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     .arg(&kernel_image)
                     .arg("-initrd")
                     .arg(&initrd_image);
-                let mut qemu_child = qemu
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .spawn()
-                    .with_context(|| format!("failed to spawn {qemu:?}"))?;
-                let Child {
-                    stdin,
-                    stdout,
-                    stderr,
-                    ..
-                } = &mut qemu_child;
-                let stdin = stdin.take().unwrap();
-                let stdin = Arc::new(Mutex::new(stdin));
-                let stdout = stdout.take().unwrap();
-                let stdout = BufReader::new(stdout);
-                let stderr = stderr.take().unwrap();
-                let stderr = BufReader::new(stderr);
 
-                const TERMINATE_AFTER_COUNT: &[(&str, usize)] = &[
-                    ("end Kernel panic", 0),
-                    ("rcu: RCU grace-period kthread stack dump:", 0),
-                    ("watchdog: BUG: soft lockup", 1),
-                ];
-                let mut counts = [0; TERMINATE_AFTER_COUNT.len()];
-
-                let mut terminate_if_kernel_hang =
-                    move |line: &str, stdin: &Arc<Mutex<ChildStdin>>| -> Result<()> {
-                        if let Some(i) = TERMINATE_AFTER_COUNT
-                            .iter()
-                            .position(|(marker, _)| line.contains(marker))
-                        {
-                            counts[i] += 1;
-
-                            let (marker, max) = TERMINATE_AFTER_COUNT[i];
-                            if counts[i] > max {
-                                println!("{marker} detected > {max} times; terminating QEMU");
-                                let mut stdin = stdin.lock().unwrap();
-                                stdin
-                                    .write_all(&[0x01, b'x'])
-                                    .context("failed to write to stdin")?;
-                                drop(stdin);
-                                println!("waiting for QEMU to terminate");
-                            }
-                        }
-                        Ok(())
-                    };
-
-                let stderr = {
-                    let stdin = Arc::clone(&stdin);
-                    thread::Builder::new()
-                        .spawn(move || {
-                            for line in stderr.lines() {
-                                let line = line.context("failed to read line from stderr")?;
-                                eprintln!("{line}");
-                                terminate_if_kernel_hang(&line, &stdin)?;
-                            }
-                            anyhow::Ok(())
-                        })
-                        .unwrap()
-                };
-
-                let mut outcome = None;
-                for line in stdout.lines() {
-                    let line = line.context("failed to read line from stdout")?;
-                    println!("{line}");
-                    terminate_if_kernel_hang(&line, &stdin)?;
-                    // The init program will print "init: success" or "init: failure" to indicate
-                    // the outcome of running the binaries it found in /bin.
-                    if let Some(line) = line.strip_prefix("init: ") {
-                        let previous = match line {
-                            "success" => outcome.replace(Ok(())),
-                            "failure" => outcome.replace(Err(())),
-                            line => bail!("unexpected init output: {line}"),
-                        };
-                        if let Some(previous) = previous {
-                            bail!("multiple exit status: previous={previous:?}, current={line}");
-                        }
-                    }
-                }
-
-                let status = qemu_child
-                    .wait()
-                    .with_context(|| format!("failed to wait for {qemu:?}"))?;
-
-                stderr.join().unwrap()?;
-
-                if status.code() != Some(0) {
-                    bail!("{qemu:?} failed: {status}")
-                }
-
-                let outcome = outcome.ok_or_else(|| anyhow!("init did not exit"))?;
-                match outcome {
-                    Ok(()) => {}
-                    Err(()) => {
-                        errors.push(anyhow!("VM binaries failed on {}", kernel_image.display()))
-                    }
-                }
+                vms.push((base, kernel_image, qemu, tmp_dir));
             }
+
+            // With one VM at a time, output streams as it arrives; with more,
+            // each VM's output is buffered and printed when it exits so VMs
+            // don't interleave.
+            let jobs = jobs.map_or(vms.len(), |jobs| jobs.get().min(vms.len()));
+            let errors: Vec<_> = stream::iter(vms)
+                .map(async |(base, kernel_image, qemu, tmp_dir)| {
+                    let result = if jobs == 1 {
+                        let _github_group = GitHubLogGroup::new(format_args!(
+                            "VM integration tests on {}",
+                            base.display()
+                        ));
+                        run_vm(qemu, &mut io::stdout(), &mut io::stderr()).await
+                    } else {
+                        let mut stdout = Vec::new();
+                        let mut stderr = Vec::new();
+                        let result = run_vm(qemu, &mut stdout, &mut stderr).await;
+                        let title = format_args!("VM integration tests on {}", base.display());
+                        let github_group = GitHubLogGroup::new(title);
+                        // Outside GitHub Actions there is no group header, so
+                        // print the title to show whose output follows.
+                        if github_group.is_none() {
+                            println!("{title}");
+                        }
+                        // Like `print!`, panic if the output can't be written.
+                        io::stdout()
+                            .write_all(&stdout)
+                            .expect("failed to write VM stdout");
+                        io::stderr()
+                            .write_all(&stderr)
+                            .expect("failed to write VM stderr");
+                        result
+                    };
+                    // QEMU has exited, so its initramfs can go.
+                    drop(tmp_dir);
+                    match result {
+                        Ok(true) => None,
+                        Ok(false) => {
+                            Some(anyhow!("VM binaries failed on {}", kernel_image.display()))
+                        }
+                        Err(err) => {
+                            Some(err.context(format!("VM failed on {}", kernel_image.display())))
+                        }
+                    }
+                })
+                .buffer_unordered(jobs)
+                .filter_map(future::ready)
+                .collect()
+                .await;
             if errors.is_empty() {
                 Ok(())
             } else {
@@ -788,4 +782,144 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             }
         }
     }
+}
+
+/// The lines of `reader`, read into a buffer reused across lines.
+struct Lines<R> {
+    reader: R,
+    buf: Vec<u8>,
+    /// Whether `buf` holds the line the last call to `next_line` returned.
+    returned: bool,
+}
+
+impl<R: AsyncBufRead + Unpin> Lines<R> {
+    const fn new(reader: R) -> Self {
+        Self {
+            reader,
+            buf: Vec::new(),
+            returned: false,
+        }
+    }
+
+    /// Returns the next line without its line ending, or `None` at the end of
+    /// `reader`.
+    ///
+    /// Unlike `AsyncBufReadExt::read_line`, this is cancel safe: a partial line
+    /// read before cancellation stays buffered for the next call.
+    async fn next_line(&mut self) -> Result<Option<&str>> {
+        let Self {
+            reader,
+            buf,
+            returned,
+        } = self;
+        if *returned {
+            buf.clear();
+            *returned = false;
+        }
+        reader.read_until(b'\n', buf).await?;
+        if buf.is_empty() {
+            return Ok(None);
+        }
+        *returned = true;
+        let line = buf.as_slice();
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let line = str::from_utf8(line).context("line is not UTF-8")?;
+        Ok(Some(line))
+    }
+}
+
+/// Runs `qemu` until it exits, writing its output to `stdout` and `stderr`, and
+/// returns whether the init program reported success.
+async fn run_vm(
+    mut qemu: tokio::process::Command,
+    stdout: &mut (impl Write + Send),
+    stderr: &mut (impl Write + Send),
+) -> Result<bool> {
+    const TERMINATE_AFTER_COUNT: &[(&str, usize)] = &[
+        ("end Kernel panic", 0),
+        ("rcu: RCU grace-period kthread stack dump:", 0),
+        ("watchdog: BUG: soft lockup", 1),
+    ];
+
+    let mut qemu_child = qemu
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Don't leave QEMU running if we bail out early.
+        .kill_on_drop(true)
+        .spawn()
+        .with_context(|| format!("failed to spawn {qemu:?}"))?;
+    let mut stdin = qemu_child.stdin.take().unwrap();
+    let mut qemu_stdout = Lines::new(tokio::io::BufReader::new(qemu_child.stdout.take().unwrap()));
+    let mut qemu_stderr = Lines::new(tokio::io::BufReader::new(qemu_child.stderr.take().unwrap()));
+    let mut stdout_done = false;
+    let mut stderr_done = false;
+
+    let mut counts = [0; TERMINATE_AFTER_COUNT.len()];
+    let mut outcome = None;
+    loop {
+        let (is_stdout, line) = tokio::select! {
+            line = qemu_stdout.next_line(), if !stdout_done => {
+                let Some(line) = line.context("failed to read from stdout")? else {
+                    stdout_done = true;
+                    continue;
+                };
+                (true, line)
+            }
+            line = qemu_stderr.next_line(), if !stderr_done => {
+                let Some(line) = line.context("failed to read from stderr")? else {
+                    stderr_done = true;
+                    continue;
+                };
+                (false, line)
+            }
+            else => break,
+        };
+        if is_stdout {
+            writeln!(stdout, "{line}")?;
+        } else {
+            writeln!(stderr, "{line}")?;
+        }
+
+        if let Some(i) = TERMINATE_AFTER_COUNT
+            .iter()
+            .position(|(marker, _)| line.contains(marker))
+        {
+            counts[i] += 1;
+
+            let (marker, max) = TERMINATE_AFTER_COUNT[i];
+            if counts[i] > max {
+                writeln!(stdout, "{marker} detected > {max} times; terminating QEMU")?;
+                stdin
+                    .write_all(&[0x01, b'x'])
+                    .await
+                    .context("failed to write to stdin")?;
+                writeln!(stdout, "waiting for QEMU to terminate")?;
+            }
+        }
+
+        // The init program will print "init: success" or "init: failure" to indicate
+        // the outcome of running the binaries it found in /bin.
+        if is_stdout && let Some(line) = line.strip_prefix("init: ") {
+            let previous = match line {
+                "success" => outcome.replace(true),
+                "failure" => outcome.replace(false),
+                line => bail!("unexpected init output: {line}"),
+            };
+            if let Some(previous) = previous {
+                bail!("multiple exit status: previous={previous:?}, current={line}");
+            }
+        }
+    }
+
+    let status = qemu_child
+        .wait()
+        .await
+        .with_context(|| format!("failed to wait for {qemu:?}"))?;
+    if status.code() != Some(0) {
+        bail!("{qemu:?} failed: {status}")
+    }
+
+    outcome.ok_or_else(|| anyhow!("init did not exit"))
 }
