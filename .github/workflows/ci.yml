@@ -316,7 +316,8 @@ jobs:
           #
           # macOS boots all six kernels faster than a 16 vCPU Blacksmith arm64
           # runner (about 380s against 550s at 6 vCPUs), so this also covers
-          # macOS. 12 vCPUs leave cores for QEMU's other threads and the build.
+          # macOS. xtask boots a VM per kernel and profile, so once the build
+          # finishes the 12 VMs take one of the 12 vCPUs each.
           - os: blacksmith-12vcpu-macos-latest
             kernel-arch: arm64
 

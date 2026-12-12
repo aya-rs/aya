@@ -443,8 +443,9 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
             //
             // We resolve and unpack Ubuntu Mainline kernels for the requested
             // architecture while we build the init program and our test
-            // binaries for that architecture, and build an initramfs per kernel containing the
-            // test binaries. We're ready to run the VMs, up to `jobs` at a time.
+            // binaries for that architecture, and build an initramfs per kernel and profile
+            // containing that profile's test binaries. We're ready to run the VMs, up to `jobs` at
+            // a time.
             //
             // We start QEMU with the provided kernel image and the initramfs we built.
             //
@@ -567,7 +568,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                 tokio::try_join!(kernel_packages, build_tests)?;
 
             let mut vms = Vec::new();
-            for kernel_package in kernel_packages {
+            for kernel_package in &kernel_packages {
                 let KernelPackage {
                     base,
                     kernel_image,
@@ -578,7 +579,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
 
                 let tmp_dir = tempfile::tempdir().context("tempdir failed")?;
 
-                let initrd_image = tmp_dir.path().join("qemu-initramfs.img");
+                let initrd_image = tmp_dir.path().join("qemu-initramfs-base.img");
                 let initrd_image_file = OpenOptions::new()
                     .create_new(true)
                     .write(true)
@@ -599,14 +600,14 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     Mode::S_IRWXU | Mode::S_IRGRP | Mode::S_IXGRP | Mode::S_IROTH | Mode::S_IXOTH;
                 initrd_archive.append_dir("bin", executable_mode, mtime)?;
                 initrd_archive.append_dir("boot", executable_mode, mtime)?;
-                initrd_archive.append_file("boot/config", &config, regular_mode, mtime)?;
-                initrd_archive.append_file("boot/System.map", &system_map, regular_mode, mtime)?;
+                initrd_archive.append_file("boot/config", config, regular_mode, mtime)?;
+                initrd_archive.append_file("boot/System.map", system_map, regular_mode, mtime)?;
                 initrd_archive.append_dir("lib", executable_mode, mtime)?;
                 initrd_archive.append_dir("sbin", executable_mode, mtime)?;
                 if let Some(name) = config.file_name() {
                     initrd_archive.append_file(
                         Path::new("boot").join(name),
-                        &config,
+                        config,
                         regular_mode,
                         mtime,
                     )?;
@@ -636,7 +637,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     .arg("run")
                     .args(test_distro_args)
                     .args(["--bin", "depmod", "--", "-b"])
-                    .arg(&modules_dir)
+                    .arg(modules_dir)
                     .output()
                     .with_context(|| format!("failed to run {cargo:?}"))?;
                 let Output { status, .. } = &output;
@@ -647,12 +648,12 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                 // Now our modules.alias file is built, we can recursively
                 // walk the modules directory and add all the files to the
                 // initramfs.
-                for entry in WalkDir::new(&modules_dir) {
+                for entry in WalkDir::new(modules_dir) {
                     let entry = entry.context("read_dir failed")?;
                     let path = entry.path();
                     let metadata = entry.metadata().context("metadata failed")?;
                     let out_path = Path::new("lib/modules").join(
-                        path.strip_prefix(&modules_dir).with_context(|| {
+                        path.strip_prefix(modules_dir).with_context(|| {
                             format!(
                                 "strip prefix {} failed for {}",
                                 path.display(),
@@ -671,73 +672,98 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     }
                 }
 
-                for (profile, binaries) in &binaries {
-                    for (name, binary) in binaries {
-                        let name = format!("{profile}-{name}");
-                        let path = tmp_dir.path().join(&name);
-                        fs::copy(binary, &path).with_context(|| {
-                            format!("copy({}, {}) failed", binary.display(), path.display())
-                        })?;
-                        let out_path = Path::new("bin").join(&name);
-                        initrd_archive.append_file(out_path, &path, executable_mode, mtime)?;
-                    }
-                }
-
                 // Append the required trailer entry as the last one, then
                 // write the initramfs to the output file.
                 initrd_archive.append_trailer()?;
                 initrd_archive.inner.flush()?;
                 drop(initrd_archive);
 
-                let mut qemu = tokio::process::Command::new(format!("qemu-system-{guest_arch}"));
-                if let Some(machine) = machine {
-                    qemu.args(["-machine", machine]);
-                }
-                if let Some(cpu) = cpu {
-                    qemu.args(["-cpu", cpu]);
-                }
-                // Match the Bazel VM runner's software-emulation fallback.
-                for accel in iter::once("kvm")
-                    .chain(hvf)
-                    .chain(iter::once("tcg,thread=single"))
-                {
-                    qemu.args(["-accel", accel]);
-                }
-                let console = OsStr::new(console);
-                let mut kernel_args = iter::once(("console", console))
-                    .chain(run_args.clone().map(|run_arg| ("init.arg", run_arg)))
-                    .enumerate()
-                    .fold(OsString::new(), |mut acc, (i, (k, v))| {
-                        if i != 0 {
-                            acc.push(" ");
-                        }
-                        acc.push(k);
-                        acc.push("=");
-                        acc.push(v);
-                        acc
-                    });
-                // We sometimes see kernel panics containing:
-                //
-                // [    0.064000] Kernel panic - not syncing: IO-APIC + timer doesn't work!  Boot with apic=debug and send a report.  Then try booting with the 'noapic' option.
-                //
-                // Heed the advice and boot with noapic. We don't know why this happens.
-                kernel_args.push(" noapic");
-                // Activate BPF LSM so `#[lsm]` programs actually run their hooks.
-                // Without this, `CONFIG_BPF_LSM=y` kernels still leave `bpf`
-                // out of `/sys/kernel/security/lsm` and LSM tests exercise
-                // only load/attach, missing runtime regressions.
-                kernel_args.push(" lsm=bpf");
-                // Ubuntu Mainline packages can make the initramfs large enough
-                // that 2G fails to unpack it, leaving a broken rootfs.
-                qemu.args(["-no-reboot", "-nographic", "-m", "3072M", "-smp", "2"])
-                    .arg("-append")
-                    .arg(kernel_args)
-                    .arg("-kernel")
-                    .arg(&kernel_image)
-                    .arg("-initrd")
-                    .arg(&initrd_image);
+                // A VM per profile halves the time to the last result, which
+                // matters most under TCG, where unoptimized dev binaries run
+                // about 2.5x slower than release ones. Each profile's
+                // initramfs is the shared one followed by a second archive with
+                // that profile's binaries; the kernel unpacks them in order.
+                for (profile, binaries) in &binaries {
+                    let profile_tmp_dir = tempfile::tempdir().context("tempdir failed")?;
+                    let profile_initrd_image = profile_tmp_dir.path().join("qemu-initramfs.img");
+                    let _: u64 =
+                        fs::copy(&initrd_image, &profile_initrd_image).with_context(|| {
+                            format!(
+                                "copy({}, {}) failed",
+                                initrd_image.display(),
+                                profile_initrd_image.display()
+                            )
+                        })?;
+                    let initrd_image_file = OpenOptions::new()
+                        .append(true)
+                        .open(&profile_initrd_image)
+                        .with_context(|| {
+                            format!(
+                                "failed to open {} for appending",
+                                profile_initrd_image.display()
+                            )
+                        })?;
+                    let mut initrd_archive =
+                        CpioArchiveBuilder::new(BufWriter::new(initrd_image_file));
+                    for (name, binary) in binaries {
+                        let out_path = Path::new("bin").join(format!("{profile}-{name}"));
+                        initrd_archive.append_file(out_path, binary, executable_mode, mtime)?;
+                    }
+                    initrd_archive.append_trailer()?;
+                    initrd_archive.inner.flush()?;
+                    drop(initrd_archive);
 
-                vms.push((base, kernel_image, qemu, tmp_dir));
+                    let mut qemu =
+                        tokio::process::Command::new(format!("qemu-system-{guest_arch}"));
+                    if let Some(machine) = machine {
+                        qemu.args(["-machine", machine]);
+                    }
+                    if let Some(cpu) = cpu {
+                        qemu.args(["-cpu", cpu]);
+                    }
+                    // Match the Bazel VM runner's software-emulation fallback.
+                    for accel in iter::once("kvm")
+                        .chain(hvf)
+                        .chain(iter::once("tcg,thread=single"))
+                    {
+                        qemu.args(["-accel", accel]);
+                    }
+                    let console = OsStr::new(console);
+                    let mut kernel_args = iter::once(("console", console))
+                        .chain(run_args.clone().map(|run_arg| ("init.arg", run_arg)))
+                        .enumerate()
+                        .fold(OsString::new(), |mut acc, (i, (k, v))| {
+                            if i != 0 {
+                                acc.push(" ");
+                            }
+                            acc.push(k);
+                            acc.push("=");
+                            acc.push(v);
+                            acc
+                        });
+                    // We sometimes see kernel panics containing:
+                    //
+                    // [    0.064000] Kernel panic - not syncing: IO-APIC + timer doesn't work!  Boot with apic=debug and send a report.  Then try booting with the 'noapic' option.
+                    //
+                    // Heed the advice and boot with noapic. We don't know why this happens.
+                    kernel_args.push(" noapic");
+                    // Activate BPF LSM so `#[lsm]` programs actually run their hooks.
+                    // Without this, `CONFIG_BPF_LSM=y` kernels still leave `bpf`
+                    // out of `/sys/kernel/security/lsm` and LSM tests exercise
+                    // only load/attach, missing runtime regressions.
+                    kernel_args.push(" lsm=bpf");
+                    // Ubuntu Mainline packages can make the initramfs large enough
+                    // that 2G fails to unpack it, leaving a broken rootfs.
+                    qemu.args(["-no-reboot", "-nographic", "-m", "3072M", "-smp", "2"])
+                        .arg("-append")
+                        .arg(kernel_args)
+                        .arg("-kernel")
+                        .arg(kernel_image)
+                        .arg("-initrd")
+                        .arg(&profile_initrd_image);
+
+                    vms.push((base, *profile, kernel_image, qemu, profile_tmp_dir));
+                }
             }
 
             // With one VM at a time, output streams as it arrives; with more,
@@ -745,10 +771,10 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
             // don't interleave.
             let jobs = jobs.map_or(vms.len(), |jobs| jobs.get().min(vms.len()));
             let errors: Vec<_> = stream::iter(vms)
-                .map(async |(base, kernel_image, qemu, tmp_dir)| {
+                .map(async |(base, profile, kernel_image, qemu, tmp_dir)| {
                     let result = if jobs == 1 {
                         let _github_group = GitHubLogGroup::new(format_args!(
-                            "VM integration tests on {}",
+                            "VM {profile} integration tests on {}",
                             base.display()
                         ));
                         run_vm(qemu, &mut io::stdout(), &mut io::stderr()).await
@@ -756,7 +782,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                         let mut stdout = Vec::new();
                         let mut stderr = Vec::new();
                         let result = run_vm(qemu, &mut stdout, &mut stderr).await;
-                        let title = format_args!("VM integration tests on {}", base.display());
+                        let title =
+                            format_args!("VM {profile} integration tests on {}", base.display());
                         let github_group = GitHubLogGroup::new(title);
                         // Outside GitHub Actions there is no group header, so
                         // print the title to show whose output follows.
@@ -776,11 +803,15 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     drop(tmp_dir);
                     match result {
                         Ok(true) => None,
-                        Ok(false) => {
-                            Some(anyhow!("VM binaries failed on {}", kernel_image.display()))
-                        }
+                        Ok(false) => Some(anyhow!(
+                            "VM {profile} binaries failed on {}",
+                            kernel_image.display()
+                        )),
                         Err(err) => {
-                            Some(err.context(format!("VM failed on {}", kernel_image.display())))
+                            Some(err.context(format!(
+                                "VM {profile} failed on {}",
+                                kernel_image.display()
+                            )))
                         }
                     }
                 })
