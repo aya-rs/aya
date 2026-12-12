@@ -86,7 +86,8 @@ jobs:
           overwrite: true
 
   lint:
-    runs-on: blacksmith-8vcpu-ubuntu-2604
+    # .blacksmith/images/aya-build.yml installs libbpf-rs prerequisites.
+    runs-on: blacksmith-8vcpu-bmi-aya-build
 
     steps:
       - uses: useblacksmith/checkout@v1
@@ -112,13 +113,6 @@ jobs:
       - run: typos
 
       - run: cargo +nightly fmt --all -- --check
-
-      - name: Install libbpf-rs prerequisites
-        run: |
-          set -euxo pipefail
-
-          sudo apt update
-          sudo apt -y install autopoint
 
       # Miri builds under target/miri, so it does not wait on Clippy's build
       # lock. It doesn't deny warnings: Miri compiles test binaries outside
@@ -156,7 +150,9 @@ jobs:
           - x86_64-unknown-linux-gnu
 
     # taiki-e/setup-cross-toolchain-action does not provide arm images.
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    #
+    # .blacksmith/images/aya-build.yml installs libbpf-rs prerequisites.
+    runs-on: blacksmith-4vcpu-bmi-aya-build
 
     steps:
       - uses: useblacksmith/checkout@v1
@@ -176,13 +172,6 @@ jobs:
       - uses: taiki-e/setup-cross-toolchain-action@v1
         with:
           target: ${{ matrix.arch }}
-
-      - name: Install libbpf-rs prerequisites
-        run: |
-          set -euxo pipefail
-
-          sudo apt update
-          sudo apt -y install autopoint
 
       - name: Build
         env:
@@ -311,8 +300,9 @@ jobs:
         include:
           # amd64 VMs use KVM with two vCPUs each.
           #
-          # Updating the OS version might require changes to apt installs below.
-          - os: blacksmith-16vcpu-ubuntu-2404
+          # .blacksmith/images/aya-integration-test.yml installs Linux
+          # prerequisites.
+          - os: blacksmith-16vcpu-bmi-aya-integration-test
             kernel-arch: amd64
 
           # arm64 VMs run under single-threaded TCG, which uses one host core
@@ -332,8 +322,11 @@ jobs:
 
           # Entries without `kernel-arch` run the tests on the runner's own
           # kernel.
-          - os: blacksmith-4vcpu-ubuntu-2404
-          - os: blacksmith-4vcpu-ubuntu-2404-arm
+          #
+          # .blacksmith/images/aya-integration-test{,-arm}.yml install Linux
+          # prerequisites.
+          - os: blacksmith-4vcpu-bmi-aya-integration-test
+          - os: blacksmith-4vcpu-bmi-aya-integration-test-arm
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -341,7 +334,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install prerequisites
+      - name: Allow KVM access
         if: runner.os == 'Linux'
         run: |
           set -euxo pipefail
@@ -350,20 +343,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm || true # kvm is not available on arm64.
-
-          sudo apt update
-          # linux-libc-dev provides kernel UAPI headers for libbpf-sys cross-compilation.
-          #
-          # llvm provides llvm-objcopy for integration tests.
-          #
-          # See https://github.com/libbpf/libbpf-sys/issues/137.
-          sudo apt -y install \
-            autopoint \
-            linux-libc-dev \
-            liblzma-dev \
-            llvm \
-            musl-tools \
-            qemu-system-x86
 
       - name: Install prerequisites
         if: runner.os == 'macOS'

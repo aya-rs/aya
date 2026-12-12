@@ -1,0 +1,8 @@
+# Boots the arm64 integration test jobs.
+name: aya-integration-test-arm
+base: ubuntu-24.04
+architecture: arm64
+build:
+  script_file: ./build.sh
+variables:
+  INTEGRATION_TEST: "1"
