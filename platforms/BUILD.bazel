@@ -6,10 +6,17 @@ platform(
         # Keep the default GNU UAPI headers for libbpf. The headers paired
         # with glibc 2.23 lack linux/bpf_perf_event.h.
         "@llvm//constraints/kernel/linux:4.19",
-        # The default BuildBuddy workers provide glibc 2.23. This is also the
-        # first glibc whose fts.h supports the large-file mode used by elfutils.
-        "@llvm//constraints/libc:gnu.2.23",
+        # AWS-LC reads entropy with getentropy, which glibc declares from 2.25.
+        # This also covers the large-file mode elfutils uses from fts.h, which
+        # glibc supports from 2.23.
+        "@llvm//constraints/libc:gnu.2.25",
     ],
+    exec_properties = {
+        # BuildBuddy's default image is Ubuntu 16.04 with glibc 2.23, older
+        # than the glibc targeted above. Use BuildBuddy's Ubuntu 22.04 RBE
+        # image (glibc 2.35), pinned to the digest of its latest tag.
+        "container-image": "docker://gcr.io/flame-public/rbe-ubuntu22-04@sha256:c3ea6288672add20a50fafbbeba27752731b24fe6cd4d20bac6c755a0619cc80",
+    },
     parents = ["@rules_rs//rs/platforms:x86_64-unknown-linux-gnu"],
     visibility = ["//visibility:public"],
 )
