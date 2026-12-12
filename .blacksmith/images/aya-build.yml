@@ -1,0 +1,6 @@
+# Boots the jobs that build aya with libbpf-sys.
+name: aya-build
+base: ubuntu-26.04
+architecture: amd64
+build:
+  script_file: ./build.sh
