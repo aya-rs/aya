@@ -3,7 +3,7 @@ description: Regenerate and format source bindings
 
 inputs:
   toolchain:
-    description: Immutable Rust nightly toolchain to use
+    description: Immutable Rust nightly toolchain to use, or `nightly` for the pinned one
     required: true
 
 runs:

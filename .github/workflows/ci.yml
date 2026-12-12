@@ -18,23 +18,6 @@ concurrency:
 permissions: {}
 
 jobs:
-  prepare:
-    runs-on: ubuntu-26.04-arm
-    permissions:
-      contents: read
-    outputs:
-      rust-toolchains: ${{ steps.toolchains.outputs.rust-toolchains }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Read the committed Rust toolchains
-        id: toolchains
-        run: |
-          set -euo pipefail
-
-          toolchains=$(python3 -B scripts/rust-toolchain-pins.py current)
-          printf 'rust-toolchains=%s\n' "$toolchains" >> "$GITHUB_OUTPUT"
-
   bazel:
     name: bazel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -62,7 +45,6 @@ jobs:
           --build_metadata=COMMIT_STATUS_LABEL="Test (${{ matrix.os }})"
 
   codegen:
-    needs: prepare
     # Code generation requires the MIPS libc headers available in Ubuntu 24.04
     # and assumes x86.
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -75,7 +57,7 @@ jobs:
 
       - uses: $/.github/actions/codegen
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
       - name: Check generated files
         id: generated
         run: |
@@ -104,7 +86,6 @@ jobs:
           overwrite: true
 
   lint:
-    needs: prepare
     runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
@@ -112,7 +93,7 @@ jobs:
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
           targets: x86_64-unknown-linux-gnu
           components: clippy,miri,rustfmt,rust-src
 
@@ -175,7 +156,6 @@ jobs:
       - wait-all:
 
   build-test-aya:
-    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -196,7 +176,7 @@ jobs:
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
+          toolchain: stable
           targets: ${{ matrix.arch }}
 
       # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
@@ -269,7 +249,6 @@ jobs:
             --feature-powerset
 
   build-test-aya-ebpf:
-    needs: prepare
     runs-on: blacksmith-8vcpu-ubuntu-2604
 
     steps:
@@ -277,13 +256,13 @@ jobs:
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
           components: rust-src
 
       # Installed *after* nightly so it is the default.
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
+          toolchain: stable
 
       # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
       # runners only save default-branch entries, which every branch and PR
@@ -352,7 +331,6 @@ jobs:
           fi
 
   run-integration-test:
-    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -431,13 +409,13 @@ jobs:
 
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).nightly }}
+          toolchain: nightly
           components: rust-src
 
       # Installed *after* nightly so it is the default.
       - uses: $/.github/actions/setup-rust
         with:
-          toolchain: ${{ fromJSON(needs.prepare.outputs.rust-toolchains).stable }}
+          toolchain: stable
           targets: aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
 
       # GitHub's cache is limited to 10 GB per repository, so GitHub-hosted
@@ -515,7 +493,6 @@ jobs:
   check:
     if: ${{ !cancelled() }}
     needs:
-      - prepare
       - bazel
       - codegen
       - lint
