@@ -63,6 +63,14 @@ pub fn build_ebpf<'a>(
     let out_dir = env::var_os(OUT_DIR).ok_or_else(|| anyhow!("{OUT_DIR} not set"))?;
     let out_dir = PathBuf::from(out_dir);
 
+    // Unlike `OUT_DIR`, this directory survives changes to the calling package
+    // and can be shared by builds of several profiles, which cargo's lock on
+    // it serializes. It should be absolute.
+    const AYA_BUILD_TARGET_DIR: &str = "AYA_BUILD_TARGET_DIR";
+    println!("cargo::rerun-if-env-changed={AYA_BUILD_TARGET_DIR}");
+    let target_dir_root = env::var_os(AYA_BUILD_TARGET_DIR)
+        .map_or_else(|| out_dir.join("aya-build").join("target"), PathBuf::from);
+
     const CARGO_CFG_TARGET_ENDIAN: &str = "CARGO_CFG_TARGET_ENDIAN";
     let endian = env::var_os(CARGO_CFG_TARGET_ENDIAN)
         .ok_or_else(|| anyhow!("{CARGO_CFG_TARGET_ENDIAN} not set"))?;
@@ -207,7 +215,7 @@ pub fn build_ebpf<'a>(
         // Keep the cargo `--target-dir` separate from `OUT_DIR`'s output artifacts. Otherwise, if
         // the package name matches a bin target name, `target_dir` would collide with the file we
         // later copy to `OUT_DIR/<bin-name>`, causing `fs::copy` to fail with EISDIR.
-        let target_dir = out_dir.join("aya-build").join("target").join(name);
+        let target_dir = target_dir_root.join(name);
         cmd.arg("--target-dir").arg(&target_dir);
 
         let mut child = cmd
