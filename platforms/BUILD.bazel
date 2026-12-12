@@ -6,9 +6,10 @@ platform(
         # Keep the default GNU UAPI headers for libbpf. The headers paired
         # with glibc 2.23 lack linux/bpf_perf_event.h.
         "@llvm//constraints/kernel/linux:4.19",
-        # The default BuildBuddy workers provide glibc 2.23. This is also the
-        # first glibc whose fts.h supports the large-file mode used by elfutils.
-        "@llvm//constraints/libc:gnu.2.23",
+        # AWS-LC reads entropy with getentropy, which glibc declares from 2.25.
+        # This also covers the large-file mode elfutils uses from fts.h, which
+        # glibc supports from 2.23.
+        "@llvm//constraints/libc:gnu.2.25",
     ],
     parents = ["@rules_rs//rs/platforms:x86_64-unknown-linux-gnu"],
     visibility = ["//visibility:public"],

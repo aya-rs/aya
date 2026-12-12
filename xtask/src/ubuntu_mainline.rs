@@ -14,6 +14,7 @@ use std::{
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use clap::ValueEnum;
+use futures::future;
 
 use crate::http::{HttpClient, url_file_name};
 
@@ -112,7 +113,7 @@ struct UbuntuMainlineKernelUrls {
     modules: String,
 }
 
-fn ubuntu_mainline_kernel_urls(
+async fn ubuntu_mainline_kernel_urls(
     client: &HttpClient,
     mainline_html: &str,
     version: &str,
@@ -147,6 +148,7 @@ fn ubuntu_mainline_kernel_urls(
         let release_url = format!("{UBUNTU_MAINLINE_URL}{mainline_version}/");
         let release_html = client
             .get_text(&release_url)
+            .await
             .with_context(|| format!("failed to list Ubuntu Mainline release at {release_url}"))?;
 
         // Ubuntu stores each release under an architecture directory, for
@@ -160,6 +162,7 @@ fn ubuntu_mainline_kernel_urls(
 
         let packages_html = client
             .get_text(&base_url)
+            .await
             .with_context(|| format!("failed to list Ubuntu Mainline packages at {base_url}"))?;
 
         // The VM needs the unsigned image to boot and the matching modules
@@ -253,7 +256,31 @@ struct UbuntuMainlineKernelArchives {
     modules: PathBuf,
 }
 
-fn download_ubuntu_mainline_kernel_archives(
+async fn download_ubuntu_mainline_kernel_archive(
+    client: &HttpClient,
+    mainline_html: &str,
+    output_dir: &Path,
+    architecture: KernelArchitecture,
+    version: &str,
+) -> Result<UbuntuMainlineKernelArchives> {
+    let urls = ubuntu_mainline_kernel_urls(client, mainline_html, version, architecture)
+        .await
+        .with_context(|| format!("failed to resolve Ubuntu Mainline kernel {version}"))?;
+    // ETag caching still revalidates each package over the network, so VM
+    // runs require network access even when these files already exist.
+    let (image, modules) = future::try_join(
+        client.download_to_dir(&urls.image, output_dir),
+        client.download_to_dir(&urls.modules, output_dir),
+    )
+    .await?;
+    Ok(UbuntuMainlineKernelArchives {
+        base: urls.base,
+        image,
+        modules,
+    })
+}
+
+async fn download_ubuntu_mainline_kernel_archives(
     client: &HttpClient,
     cache_dir: &Path,
     architecture: KernelArchitecture,
@@ -269,34 +296,29 @@ fn download_ubuntu_mainline_kernel_archives(
     // so resolving multiple series does not repeat this network dependency.
     let mainline_html = client
         .get_text(UBUNTU_MAINLINE_URL)
+        .await
         .context("failed to list Ubuntu Mainline releases")?;
-    let mut archives = Vec::new();
+    let archives = future::try_join_all(versions.iter().map(|version| {
+        download_ubuntu_mainline_kernel_archive(
+            client,
+            &mainline_html,
+            &output_dir,
+            architecture,
+            version,
+        )
+    }))
+    .await?;
     let mut keep = HashSet::new();
-    for version in versions {
-        let urls = ubuntu_mainline_kernel_urls(client, &mainline_html, version, architecture)
-            .with_context(|| format!("failed to resolve Ubuntu Mainline kernel {version}"))?;
-        let mut keep_archive = |archive: &Path| -> Result<()> {
+    for UbuntuMainlineKernelArchives { image, modules, .. } in &archives {
+        for archive in [image, modules] {
             let file_name = archive
                 .file_name()
                 .ok_or_else(|| anyhow!("{} missing filename", archive.display()))?;
             let mut etag_file_name = OsString::from(file_name);
             etag_file_name.push(".etag");
             keep.insert(archive.with_file_name(etag_file_name));
-            keep.insert(archive.to_path_buf());
-            Ok(())
-        };
-
-        // ETag caching still revalidates each package over the network, so
-        // VM runs require network access even when these files already exist.
-        let image = client.download_to_dir(&urls.image, &output_dir)?;
-        keep_archive(&image)?;
-        let modules = client.download_to_dir(&urls.modules, &output_dir)?;
-        keep_archive(&modules)?;
-        archives.push(UbuntuMainlineKernelArchives {
-            base: urls.base,
-            image,
-            modules,
-        });
+            keep.insert(archive.clone());
+        }
     }
 
     // Keep each CI cache key from accumulating old Mainline packages as
@@ -765,18 +787,25 @@ fn unpack_ubuntu_mainline_kernel_package(
     })
 }
 
-pub(crate) fn download_ubuntu_mainline_kernel_packages(
+pub(crate) async fn download_ubuntu_mainline_kernel_packages(
     client: &HttpClient,
     cache_dir: &Path,
     extraction_root: &Path,
     architecture: KernelArchitecture,
     versions: &[String],
 ) -> Result<Vec<KernelPackage>> {
-    download_ubuntu_mainline_kernel_archives(client, cache_dir, architecture, versions)?
-        .iter()
-        .enumerate()
-        .map(|(index, archives)| {
-            unpack_ubuntu_mainline_kernel_package(archives, extraction_root, index)
-        })
-        .collect()
+    let archives =
+        download_ubuntu_mainline_kernel_archives(client, cache_dir, architecture, versions).await?;
+    // Unpacking decompresses every package, so keep it off the async runtime.
+    future::try_join_all(archives.into_iter().enumerate().map(|(index, archives)| {
+        let extraction_root = extraction_root.to_owned();
+        async move {
+            tokio::task::spawn_blocking(move || {
+                unpack_ubuntu_mainline_kernel_package(&archives, &extraction_root, index)
+            })
+            .await
+            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
+        }
+    }))
+    .await
 }
