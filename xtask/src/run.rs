@@ -83,6 +83,8 @@ enum Environment {
 
 const INTEGRATION_TEST_PACKAGE: &str = "integration-test";
 
+const AYA_BUILD_TARGET_DIR: &str = "AYA_BUILD_TARGET_DIR";
+
 #[derive(Parser)]
 pub(crate) struct Options {
     #[clap(subcommand)]
@@ -348,7 +350,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
 }
 
 /// Build and run the project.
-pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
+pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path) -> Result<()> {
     let Options {
         environment,
         package,
@@ -357,6 +359,12 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
 
     type Binary = (String, PathBuf);
 
+    // integration-test's build script builds its eBPF programs with a nested
+    // cargo. By default that build lives in the build script's `OUT_DIR`, so
+    // each profile builds it separately, and caches that drop workspace
+    // packages' build scripts, such as rust-cache's, drop it too. Build it in
+    // the workspace's target directory instead.
+    let aya_build_target_dir = &target_dir.join("aya-build");
     let binaries = async |package: &str,
                           target: Option<&str>,
                           envs: &[(&OsStr, &OsStr)]|
@@ -364,7 +372,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
         let build_profile = |profile| {
             build(target, move |cmd| {
                 if package == INTEGRATION_TEST_PACKAGE {
-                    cmd.env(AYA_BUILD_INTEGRATION_BPF, "true");
+                    cmd.env(AYA_BUILD_INTEGRATION_BPF, "true")
+                        .env(AYA_BUILD_TARGET_DIR, aya_build_target_dir);
                     libbpf_sys_env(workspace_root, cmd);
                 }
                 cmd.envs(envs.iter().copied()).args([

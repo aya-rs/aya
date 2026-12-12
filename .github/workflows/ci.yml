@@ -369,6 +369,10 @@ jobs:
           targets: aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Bumped from the default v0-rust when xtask moved integration-test's
+          # eBPF build into target/aya-build; older caches lack it.
+          prefix-key: v1-rust
 
       - uses: taiki-e/install-action@v2
         with:

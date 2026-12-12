@@ -36,7 +36,11 @@ async fn main() -> Result<()> {
         .no_deps()
         .exec()
         .context("failed to run cargo metadata")?;
-    let Metadata { workspace_root, .. } = &metadata;
+    let Metadata {
+        workspace_root,
+        target_directory,
+        ..
+    } = &metadata;
 
     let mut libbpf_submodule_status = Command::new("git");
     let output = libbpf_submodule_status
@@ -68,7 +72,14 @@ async fn main() -> Result<()> {
         Subcommand::Clippy(opts) => clippy::run(opts, workspace_root.as_std_path()),
         Subcommand::Codegen(opts) => codegen::codegen(opts, libbpf_dir),
         Subcommand::Docs => docs::docs(metadata),
-        Subcommand::IntegrationTest(opts) => run::run(opts, workspace_root.as_std_path()).await,
+        Subcommand::IntegrationTest(opts) => {
+            run::run(
+                opts,
+                workspace_root.as_std_path(),
+                target_directory.as_std_path(),
+            )
+            .await
+        }
         Subcommand::PublicApi(opts) => public_api::public_api(opts, metadata),
     }
 }
