@@ -8,12 +8,12 @@ use std::{
     fmt::{Arguments, Write as _},
     fs::{self, File, OpenOptions},
     future,
-    io::{self, BufReader, BufWriter, Write},
+    io::{self, BufWriter, Write},
     iter,
     num::NonZeroUsize,
     os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
-    process::{Child, Command, Output, Stdio},
+    process::{Command, Output, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -96,7 +96,7 @@ pub(crate) struct Options {
     run_args: Vec<OsString>,
 }
 
-pub(crate) fn build<F>(target: Option<&str>, f: F) -> Result<Vec<(String, PathBuf)>>
+pub(crate) async fn build<F>(target: Option<&str>, f: F) -> Result<Vec<(String, PathBuf)>>
 where
     F: FnOnce(&mut Command) -> &mut Command,
 {
@@ -107,42 +107,52 @@ where
         cargo.args(["--target", target]);
     }
     f(&mut cargo);
+    let mut cargo = tokio::process::Command::from(cargo);
 
     let mut cargo_child = cargo
         .stdout(Stdio::piped())
+        // Don't leave cargo running if we bail out early.
+        .kill_on_drop(true)
         .spawn()
         .with_context(|| format!("failed to spawn {cargo:?}"))?;
-    let Child { stdout, .. } = &mut cargo_child;
 
-    let stdout = stdout.take().unwrap();
-    let stdout = BufReader::new(stdout);
+    let mut stdout = Lines::new(tokio::io::BufReader::new(
+        cargo_child.stdout.take().unwrap(),
+    ));
     let mut executables = Vec::new();
-    for message in Message::parse_stream(stdout) {
-        #[expect(clippy::collapsible_match, reason = "better captures intent")]
-        match message.context("valid JSON")? {
-            Message::CompilerArtifact(Artifact {
-                executable,
-                target: Target { name, .. },
-                ..
-            }) => {
-                if let Some(executable) = executable {
-                    executables.push((name, executable.into()));
+    while let Some(line) = stdout
+        .next_line()
+        .await
+        .context("failed to read cargo output")?
+    {
+        for message in Message::parse_stream(line.as_bytes()) {
+            #[expect(clippy::collapsible_match, reason = "better captures intent")]
+            match message.context("valid JSON")? {
+                Message::CompilerArtifact(Artifact {
+                    executable,
+                    target: Target { name, .. },
+                    ..
+                }) => {
+                    if let Some(executable) = executable {
+                        executables.push((name, executable.into()));
+                    }
                 }
-            }
-            Message::CompilerMessage(CompilerMessage { message, .. }) => {
-                if let Some(rendered) = message.rendered {
-                    print!("{rendered}");
+                Message::CompilerMessage(CompilerMessage { message, .. }) => {
+                    if let Some(rendered) = message.rendered {
+                        print!("{rendered}");
+                    }
                 }
+                Message::TextLine(line) => {
+                    println!("{line}");
+                }
+                _ => {}
             }
-            Message::TextLine(line) => {
-                println!("{line}");
-            }
-            _ => {}
         }
     }
 
     let status = cargo_child
         .wait()
+        .await
         .with_context(|| format!("failed to wait for {cargo:?}"))?;
     if status.code() != Some(0) {
         bail!("{cargo:?} failed: {status:?}")
@@ -346,29 +356,29 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
 
     type Binary = (String, PathBuf);
 
-    let binaries = |package: &str,
-                    target: Option<&str>,
-                    envs: &[(&OsStr, &OsStr)]|
-     -> Result<Vec<(&'static str, Vec<Binary>)>> {
-        ["dev", "release"]
-            .into_iter()
-            .map(|profile| {
-                let binaries = build(target, |cmd| {
-                    if package == INTEGRATION_TEST_PACKAGE {
-                        cmd.env(AYA_BUILD_INTEGRATION_BPF, "true");
-                        libbpf_sys_env(workspace_root, cmd);
-                    }
-                    cmd.envs(envs.iter().copied()).args([
-                        "--package",
-                        package,
-                        "--tests",
-                        "--profile",
-                        profile,
-                    ])
-                })?;
-                anyhow::Ok((profile, binaries))
+    let binaries = async |package: &str,
+                          target: Option<&str>,
+                          envs: &[(&OsStr, &OsStr)]|
+           -> Result<[(&'static str, Vec<Binary>); 2]> {
+        let build_profile = |profile| {
+            build(target, move |cmd| {
+                if package == INTEGRATION_TEST_PACKAGE {
+                    cmd.env(AYA_BUILD_INTEGRATION_BPF, "true");
+                    libbpf_sys_env(workspace_root, cmd);
+                }
+                cmd.envs(envs.iter().copied()).args([
+                    "--package",
+                    package,
+                    "--tests",
+                    "--profile",
+                    profile,
+                ])
             })
-            .collect()
+        };
+        // The profiles build into separate directories, so they can build at
+        // once.
+        let (dev, release) = tokio::try_join!(build_profile("dev"), build_profile("release"))?;
+        Ok([("dev", dev), ("release", release)])
     };
 
     // Use --test-threads=1 to prevent tests from interacting with shared
@@ -384,7 +394,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
             let mut args = runner.trim().split_terminator(' ');
             let runner = args.next().ok_or_else(|| anyhow!("no first argument"))?;
 
-            let binaries = binaries(&package, None, &[])?;
+            let binaries = binaries(&package, None, &[]).await?;
 
             let mut failures = String::new();
             for (profile, binaries) in binaries {
@@ -511,6 +521,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
 
                 let test_distro: Vec<(String, PathBuf)> =
                     build(Some(&target), |cmd| cmd.args(test_distro_args))
+                        .await
                         .context("building test-distro package failed")?;
 
                 // Set up cross compilation.
@@ -535,7 +546,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path) -> Result<()> {
                     &[]
                 };
 
-                let binaries = binaries(&package, Some(&target), envs)?;
+                let binaries = binaries(&package, Some(&target), envs).await?;
                 (test_distro, binaries)
             };
 
