@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 
-"""Read and update Aya's Rust toolchain declarations with Buildozer."""
+"""Read Aya's Rust toolchain declarations and update them with Buildozer."""
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import subprocess
@@ -54,13 +55,23 @@ def buildozer(status_label: str, *commands: str) -> str:
     return result.stdout
 
 
-def current_toolchains(status_label: str) -> dict[Channel, str]:
-    versions = buildozer(
-        status_label,
-        *(f"print version|{MODULE}:{repository}" for repository in TOOLCHAINS.values())
-    ).splitlines()
+def current_toolchains() -> dict[Channel, str]:
+    # Starlark parses as Python, so reading the pins needs no Bazel bootstrap,
+    # which takes most of a minute in CI.
+    versions: dict[object, object] = {}
+    for node in ast.walk(ast.parse(MODULE.read_text(), MODULE)):
+        if isinstance(node, ast.Call):
+            attributes = {
+                keyword.arg: keyword.value.value
+                for keyword in node.keywords
+                if isinstance(keyword.value, ast.Constant)
+            }
+            versions[attributes.get("name")] = attributes.get("version")
     current = {}
-    for channel, version in zip(TOOLCHAINS, versions, strict=True):
+    for channel, repository in TOOLCHAINS.items():
+        version = versions.get(repository)
+        if not isinstance(version, str):
+            raise TypeError(f"expected a version for {repository} in {MODULE}")
         rust = version.replace("/", "-", 1)
         selection_key(rust, channel)
         current[channel] = rust
@@ -70,17 +81,20 @@ def current_toolchains(status_label: str) -> dict[Channel, str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("current")
+    current_parser = commands.add_parser("current")
+    current_parser.add_argument(
+        "channel", choices=[str(channel) for channel in TOOLCHAINS]
+    )
     update = commands.add_parser("update")
     update.add_argument("toolchains", type=read_pins)
     arguments = parser.parse_args()
 
     if arguments.command == "current":
-        print(json.dumps(current_toolchains("Read Rust toolchain pins")))
+        print(current_toolchains()[Channel(arguments.channel)])
         return
 
     candidates: dict[Channel, Toolchain] = arguments.toolchains
-    current = current_toolchains("Read Rust toolchain pins for update")
+    current = current_toolchains()
     edits = []
     for channel, candidate in candidates.items():
         previous = current[channel]
