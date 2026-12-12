@@ -88,6 +88,7 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
         "powerpc64",
         "riscv64",
         "s390x",
+        "x86",
         "x86_64",
     ] {
         let rustflags = format!("--cfg bpf_target_arch=\"{arch}\"");
