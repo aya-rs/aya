@@ -1,6 +1,7 @@
 use std::{
     cmp::Ordering,
     ffi::{CStr, c_char},
+    ptr,
 };
 
 use aya::{
@@ -49,6 +50,25 @@ fn bpf_strncmp() {
 }
 
 fn do_bpf_strncmp(array: &Array<&MapData, TestResult>, s1: &CStr) -> Ordering {
+    // The program reads `s1` with `bpf_probe_read_user_str`, which copies with
+    // `strncpy_from_user_nofault` [1]. That copy runs with page faults disabled [2]: if the page
+    // holding `s1` is not mapped into this process yet, the copy returns -EFAULT instead of
+    // faulting the page in. The program then returns before writing `RESULT`, and this function
+    // returns the previous call's result; the nightly shuffled run failed with
+    // `left: Equal, right: Less` after `c"aa"` read back `c"fff"`'s result.
+    //
+    // A literal lives in a file-backed `.rodata` page that this process may never have touched.
+    // It is mapped only if something nearby faulted it in, and fault-around maps only pages
+    // already in the page cache [3], so the outcome depends on what earlier test processes read.
+    // Read the bytes here first to map the page; the reads are volatile so the compiler cannot
+    // elide them.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214
+    // [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/maccess.c#L191-L193
+    // [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/memory.c#L5630-L5636
+    for byte in s1.to_bytes_with_nul() {
+        let _: u8 = unsafe { ptr::read_volatile(byte) };
+    }
     trigger_bpf_strncmp(s1.as_ptr());
     let TestResult(ord) = array.get(&0, 0).unwrap();
     ord
