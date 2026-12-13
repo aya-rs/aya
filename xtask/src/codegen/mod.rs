@@ -17,10 +17,12 @@ const SUPPORTED_ARCHS: &[Architecture] = &[
     Architecture::PowerPC64,
     Architecture::S390X,
     Architecture::LoongArch64,
+    Architecture::X86,
 ];
 
 #[derive(Debug, Copy, Clone)]
 pub(crate) enum Architecture {
+    X86,
     X86_64,
     ARMv7,
     AArch64,
@@ -47,6 +49,7 @@ impl Architecture {
             Self::PowerPC64 => "powerpc64le-unknown-linux-gnu",
             Self::RISCV64 => "riscv64-unknown-linux-gnu",
             Self::S390X => "s390x-unknown-linux-gnu",
+            Self::X86 => "i686-unknown-linux-gnu",
             Self::X86_64 => "x86_64-unknown-linux-gnu",
         }
     }
@@ -61,6 +64,7 @@ impl Architecture {
             powerpc64_sysroot,
             riscv64_sysroot,
             s390x_sysroot,
+            x86_sysroot,
             x86_64_sysroot,
         } = opts;
         match self {
@@ -72,6 +76,7 @@ impl Architecture {
             Self::PowerPC64 => powerpc64_sysroot,
             Self::RISCV64 => riscv64_sysroot,
             Self::S390X => s390x_sysroot,
+            Self::X86 => x86_sysroot,
             Self::X86_64 => x86_64_sysroot,
         }
     }
@@ -90,6 +95,7 @@ impl std::str::FromStr for Architecture {
             "powerpc64" => Self::PowerPC64,
             "riscv64" => Self::RISCV64,
             "s390x" => Self::S390X,
+            "x86" => Self::X86,
             "x86_64" => Self::X86_64,
             _ => return Err("invalid architecture"),
         })
@@ -107,6 +113,7 @@ impl std::fmt::Display for Architecture {
             Self::PowerPC64 => "powerpc64",
             Self::RISCV64 => "riscv64",
             Self::S390X => "s390x",
+            Self::X86 => "x86",
             Self::X86_64 => "x86_64",
         })
     }
@@ -143,6 +150,9 @@ pub(crate) struct SysrootOptions {
 
     #[arg(long, default_value = "/usr/s390x-linux-gnu/include", action)]
     s390x_sysroot: PathBuf,
+
+    #[arg(long, default_value = "/usr/i686-linux-gnu/include", action)]
+    x86_sysroot: PathBuf,
 
     #[arg(long, default_value = "/usr/include/x86_64-linux-gnu", action)]
     x86_64_sysroot: PathBuf,
