@@ -11,6 +11,7 @@ use aya_ebpf::{
     programs::ProbeContext,
 };
 use integration_common::{Outcome, bloom_filter::CONTAINS_ABSENT_INDEX};
+use integration_ebpf::uprobe_arg;
 
 const RESULT_SLOTS: u32 = CONTAINS_ABSENT_INDEX + 1;
 
@@ -36,9 +37,8 @@ macro_rules! define_bloom_filter_test {
     ) => {
         #[uprobe]
         fn $insert_prog(ctx: ProbeContext) -> Result<(), i32> {
-            let index = ctx.arg(0).ok_or(-1)?;
-            let result = ctx
-                .arg(1)
+            let index = uprobe_arg(&ctx, 0).ok_or(-1)?;
+            let result = uprobe_arg(&ctx, 1)
                 .ok_or(-1)
                 .and_then(|value: u32| $filter_map.insert(&value, 0).map_err(i64::from))
                 .map(|()| 0);
@@ -47,9 +47,8 @@ macro_rules! define_bloom_filter_test {
 
         #[uprobe]
         fn $contains_prog(ctx: ProbeContext) -> Result<(), i32> {
-            let index = ctx.arg(0).ok_or(-1)?;
-            let result = ctx
-                .arg(1)
+            let index = uprobe_arg(&ctx, 0).ok_or(-1)?;
+            let result = uprobe_arg(&ctx, 1)
                 .ok_or(-1)
                 .and_then(|value: u32| $filter_map.contains(&value).map_err(i64::from))
                 .map(|()| 0);

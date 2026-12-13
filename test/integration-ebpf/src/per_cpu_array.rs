@@ -14,6 +14,7 @@ use integration_common::{
     Outcome,
     array::{GET_INDEX, GET_PTR_INDEX, GET_PTR_MUT_INDEX, NUM_SLOTS, SET_INDEX},
 };
+use integration_ebpf::uprobe_arg;
 
 #[btf_map]
 static RESULT: BtfArray<Outcome, { NUM_SLOTS as usize }, 0> = BtfArray::new();
@@ -38,7 +39,7 @@ macro_rules! define_per_cpu_array_test {
         #[uprobe]
         fn $get_prog(ctx: ProbeContext) -> Result<(), i32> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
-                let index = ctx.arg(0).ok_or(-1)?;
+                let index = uprobe_arg(ctx, 0).ok_or(-1)?;
                 let value = $array_map.get(index).ok_or(-1)?;
                 Ok(i64::from(*value))
             }
@@ -48,7 +49,7 @@ macro_rules! define_per_cpu_array_test {
         #[uprobe]
         fn $get_ptr_prog(ctx: ProbeContext) -> Result<(), i32> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
-                let index = ctx.arg(0).ok_or(-1)?;
+                let index = uprobe_arg(ctx, 0).ok_or(-1)?;
                 let value = $array_map.get_ptr(index).ok_or(-1)?;
                 Ok(i64::from(unsafe { *value }))
             }
@@ -58,7 +59,7 @@ macro_rules! define_per_cpu_array_test {
         #[uprobe]
         fn $get_ptr_mut_prog(ctx: ProbeContext) -> Result<(), i32> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
-                let index = ctx.arg(0).ok_or(-1)?;
+                let index = uprobe_arg(ctx, 0).ok_or(-1)?;
                 let ptr = $array_map.get_ptr_mut(index).ok_or(-1)?;
                 Ok(i64::from(unsafe { *ptr }))
             }
@@ -68,8 +69,8 @@ macro_rules! define_per_cpu_array_test {
         #[uprobe]
         fn $set_prog(ctx: ProbeContext) -> Result<(), i32> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
-                let index: u32 = ctx.arg(0).ok_or(-1)?;
-                let value: u32 = ctx.arg(1).ok_or(-1)?;
+                let index: u32 = uprobe_arg(ctx, 0).ok_or(-1)?;
+                let value: u32 = uprobe_arg(ctx, 1).ok_or(-1)?;
                 $array_map.set(index, &value, 0)?;
                 Ok(i64::from(value))
             }

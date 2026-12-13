@@ -11,6 +11,7 @@ use integration_common::{
     Outcome,
     bpf_probe_read::{RESULT_BUF_LEN, TestResult},
 };
+use integration_ebpf::uprobe_arg;
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
@@ -38,7 +39,7 @@ fn try_read_str_bytes(
     let iptr = iptr.ok_or(-1)?;
     let ilen = ilen.ok_or(-1)?;
 
-    // len comes from ctx.arg(1) so it's dynamic and the verifier doesn't see any bounds. We slice
+    // len comes from uprobe_arg so it's dynamic and the verifier doesn't see any bounds. We slice
     // here to ensure that the verifier can see the upper bound, or you get:
     //
     // 18: (79) r7 = *(u64 *)(r7 +8)         ; R7_w=scalar()
@@ -63,8 +64,8 @@ static KERNEL_BUFFER: Array<[u8; RESULT_BUF_LEN]> = Array::with_max_entries(1, 0
 fn test_bpf_probe_read_user_str_bytes(ctx: ProbeContext) {
     read_str_bytes(
         bpf_probe_read_user_str_bytes,
-        ctx.arg::<*const u8>(0),
-        ctx.arg::<usize>(1),
+        uprobe_arg::<*const u8>(&ctx, 0),
+        uprobe_arg::<usize>(&ctx, 1),
     );
 }
 
@@ -76,6 +77,6 @@ fn test_bpf_probe_read_kernel_str_bytes(ctx: ProbeContext) {
             .get_ptr(0)
             .and_then(|ptr| unsafe { ptr.as_ref() })
             .map(|buf| buf.as_ptr()),
-        ctx.arg::<usize>(0),
+        uprobe_arg::<usize>(&ctx, 0),
     );
 }

@@ -14,6 +14,7 @@ use integration_common::{
     Outcome,
     linear_data_structures::{NUM_SLOTS, PEEK_INDEX, POP_INDEX, PUSH_INDEX},
 };
+use integration_ebpf::uprobe_arg;
 
 #[btf_map]
 static RESULT: BtfArray<Outcome, { NUM_SLOTS as usize }, 0> = BtfArray::new();
@@ -43,7 +44,7 @@ macro_rules! define_linear_ds_test {
         #[uprobe]
         fn $push_fn(ctx: ProbeContext) -> Result<(), i32> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
-                let value: u64 = ctx.arg(0).ok_or(-1)?;
+                let value: u64 = uprobe_arg(ctx, 0).ok_or(-1)?;
                 $map.push(&value, 0)?;
                 Ok(value as i64)
             }
