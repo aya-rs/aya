@@ -6,12 +6,40 @@ use aya::{
     maps::Array,
     programs::{
         LinkOrder, ProgramError, ProgramId, SchedClassifier, TcAttach, TcAttachType,
-        tc::{NlOptions, qdisc_add_clsact},
+        tc::{NlOptions, SchedClassifierLinkId, qdisc_add_clsact},
     },
+    sys::SyscallError,
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
 use rstest::rstest;
+
+/// Attaches `prog` to the ingress of `lo` through TCX, or returns `None` after
+/// asserting that the kernel predates TCX: 6.6 added its attach types, which
+/// older kernels reject as unknown [1].
+///
+/// [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/bpf/syscall.c#L4553-L4558
+pub(super) fn attach_tcx_ingress(
+    prog: &mut SchedClassifier,
+    order: LinkOrder,
+) -> Option<SchedClassifierLinkId> {
+    super::ok_or_expect_before(
+        prog.attach(
+            c"lo",
+            TcAttach::Tcx {
+                attach_type: TcAttachType::Ingress,
+                order,
+            },
+        ),
+        KernelVersion::new(6, 6, 0),
+        |error| {
+            assert_matches!(error, ProgramError::SyscallError(SyscallError { call, io_error }) => {
+                assert_eq!(call, "bpf_mprog_attach");
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{io_error}");
+            });
+        },
+    )
+}
 
 #[rstest]
 #[case::auto_ingress(TcAttach::Auto(TcAttachType::Ingress), Some(TcAttachType::Ingress))]
@@ -113,13 +141,18 @@ fn tcx_attach_does_not_fall_back_to_netlink() {
 
 #[test_log::test]
 fn tcx_link_order() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(6, 6, 0) {
-        eprintln!("skipping tcx_link_order test on kernel {kernel_version:?}");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
+
+    let mut default_bpf = Ebpf::load(crate::TCX).unwrap();
+    let default: &mut SchedClassifier = default_bpf
+        .program_mut("tcx_next")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    default.load().unwrap();
+    let Some(_) = attach_tcx_ingress(default, LinkOrder::default()) else {
+        return;
+    };
 
     // We need a dedicated `Ebpf` instance for each program that we load
     // since TCX does not allow the same program ID to be attached multiple
@@ -165,7 +198,6 @@ fn tcx_link_order() {
         };
     }
 
-    attach_program_with_link_order!(default, LinkOrder::default());
     attach_program_with_link_order!(first, LinkOrder::first());
     attach_program_with_link_order!(last, last_link_id, LinkOrder::last());
 

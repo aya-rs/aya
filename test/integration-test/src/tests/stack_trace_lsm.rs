@@ -1,9 +1,7 @@
-use assert_matches::assert_matches;
 use aya::{
-    Btf, Ebpf, EbpfError,
-    maps::{Array, MapError, MapType, StackTraceMap},
-    programs::{Lsm, LsmAttachType, ProgramError, ProgramType},
-    sys::{SyscallError, is_map_supported, is_program_supported},
+    Ebpf,
+    maps::{Array, MapType, StackTraceMap},
+    programs::Lsm,
 };
 use integration_common::{Outcome, Status};
 use rstest::rstest;
@@ -15,23 +13,18 @@ use super::{is_bpf_lsm_active, run_outcome};
 #[case::btf("STACKS", "RESULT", "record_stackid_lsm")]
 #[test_attr(test_log::test)]
 fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case] prog: &str) {
-    let result = Ebpf::load(crate::STACK_TRACE_LSM);
-    if !is_map_supported(MapType::StackTrace).unwrap() {
-        let Err(error) = result else {
-            panic!("stack trace maps loaded despite a negative capability probe");
-        };
-        assert_matches!(error, EbpfError::MapError(error) => {
-            assert_matches!(error, MapError::CreateError { name, io_error } => {
-                // The object contains both maps, and their creation order is unspecified.
-                assert!(matches!(name.as_str(), "STACKS" | "STACKS_LEGACY"));
-                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
-            });
-        });
+    // The object contains both maps, and their creation order is unspecified.
+    let missing =
+        super::unsupported_map_names([(MapType::StackTrace, &["STACKS", "STACKS_LEGACY"][..])]);
+    let Some(mut bpf) =
+        super::map_load_or_expect_unsupported(Ebpf::load(crate::STACK_TRACE_LSM), &missing)
+    else {
         return;
-    }
+    };
 
-    let btf = Btf::from_sys_fs().unwrap();
-    let mut bpf = result.unwrap();
+    let Some(btf) = super::kernel_btf() else {
+        return;
+    };
     {
         // The trigger below binds on this thread.
         // SAFETY: SYS_gettid takes no arguments and has no safety requirements.
@@ -40,22 +33,16 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
             Array::try_from(bpf.map_mut("TARGET_TID").unwrap()).unwrap();
         target_tid.set(0, &tid, 0).unwrap();
     }
-    let link_id = {
-        let lsm: &mut Lsm = bpf
-            .program_mut(prog)
-            .unwrap_or_else(|| panic!("missing program {prog}"))
-            .try_into()
-            .unwrap();
-        lsm.load("socket_bind", &btf).unwrap();
-        let result = lsm.attach();
-        if !is_program_supported(ProgramType::Lsm(LsmAttachType::Mac)).unwrap() {
-            assert_matches!(result, Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
-                assert_eq!(call, "bpf_raw_tracepoint_open");
-                assert_eq!(io_error.raw_os_error(), Some(524));
-            });
-            return;
-        }
-        result.unwrap()
+    let lsm: &mut Lsm = bpf
+        .program_mut(prog)
+        .unwrap_or_else(|| panic!("missing program {prog}"))
+        .try_into()
+        .unwrap();
+    lsm.load("socket_bind", &btf).unwrap();
+    let Some(link_id) =
+        super::attach_or_expect_no_trampoline(lsm.attach(), "bpf_raw_tracepoint_open")
+    else {
+        return;
     };
 
     let mut results = Array::<_, Outcome>::try_from(bpf.map_mut(result_map).unwrap()).unwrap();
