@@ -8,9 +8,9 @@ use std::{
 use aya::{
     Ebpf, EbpfLoader,
     maps::{Array, MapType, SockHash, SockMap},
-    programs::{ProgramType, SkLookup},
-    sys::{is_map_supported, is_program_supported},
+    programs::SkLookup,
     test_helpers::NetNsGuard,
+    util::KernelVersion,
 };
 use libc::ENOENT;
 use rstest::rstest;
@@ -55,6 +55,25 @@ impl MapKind {
     }
 }
 
+/// Loads `prog`; `BPF_PROG_TYPE_SK_LOOKUP` was added in 5.9:
+/// <https://github.com/torvalds/linux/commit/e9ddbb770>
+fn load_sk_lookup(prog: &mut SkLookup) -> bool {
+    super::ok_or_expect_before(
+        prog.load(),
+        KernelVersion::new(5, 9, 0),
+        super::assert_rejected_before_verifier,
+    )
+    .is_some()
+}
+
+fn load_maps_or_expect_unsupported(bpf_bytes: &[u8], kind: MapKind) -> Option<Ebpf> {
+    let missing = super::unsupported_map_names([
+        (kind.map_type(), &["SOCKETS_LEGACY", "SOCKETS_BTF"][..]),
+        (MapType::Array, &["LAST_ERRNO"][..]),
+    ]);
+    super::map_load_or_expect_unsupported(EbpfLoader::new().load(bpf_bytes), &missing)
+}
+
 #[rstest]
 #[case::sock_hash_legacy(crate::SOCK_HASH, MapKind::Hash, "SOCKETS_LEGACY", "sk_lookup_legacy")]
 #[case::sock_hash_btf(crate::SOCK_HASH, MapKind::Hash, "SOCKETS_BTF", "sk_lookup_btf")]
@@ -67,12 +86,15 @@ fn redirect_sk_lookup(
     #[case] map_name: &str,
     #[case] prog_name: &str,
 ) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+    let Some(mut bpf) = load_maps_or_expect_unsupported(bpf_bytes, kind) else {
         return;
-    }
-    if !is_program_supported(ProgramType::SkLookup).unwrap() {
-        eprintln!("skipping test - sk_lookup not supported");
+    };
+    let prog: &mut SkLookup = bpf
+        .program_mut(prog_name)
+        .unwrap_or_else(|| panic!("missing program {prog_name}"))
+        .try_into()
+        .unwrap_or_else(|err| panic!("program {prog_name} is not an SkLookup: {err}"));
+    if !load_sk_lookup(prog) {
         return;
     }
 
@@ -87,8 +109,6 @@ fn redirect_sk_lookup(
         probe.local_addr().expect("probe local_addr")
     };
 
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
-
     kind.insert_canary(&mut bpf, map_name, &canary);
 
     let prog: &mut SkLookup = bpf
@@ -96,8 +116,6 @@ fn redirect_sk_lookup(
         .unwrap_or_else(|| panic!("missing program {prog_name}"))
         .try_into()
         .unwrap_or_else(|err| panic!("program {prog_name} is not an SkLookup: {err}"));
-    prog.load()
-        .unwrap_or_else(|err| panic!("load {prog_name}: {err}"));
     prog.attach(&netns)
         .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
 
@@ -120,12 +138,15 @@ fn redirect_sk_lookup_miss_propagates_enoent(
     #[case] kind: MapKind,
     #[case] prog_name: &str,
 ) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+    let Some(mut bpf) = load_maps_or_expect_unsupported(bpf_bytes, kind) else {
         return;
-    }
-    if !is_program_supported(ProgramType::SkLookup).unwrap() {
-        eprintln!("skipping test - sk_lookup not supported");
+    };
+    let prog: &mut SkLookup = bpf
+        .program_mut(prog_name)
+        .unwrap_or_else(|| panic!("missing program {prog_name}"))
+        .try_into()
+        .unwrap_or_else(|err| panic!("program {prog_name} is not an SkLookup: {err}"));
+    if !load_sk_lookup(prog) {
         return;
     }
 
@@ -138,15 +159,11 @@ fn redirect_sk_lookup_miss_propagates_enoent(
         probe.local_addr().expect("probe local_addr")
     };
 
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
-
     let prog: &mut SkLookup = bpf
         .program_mut(prog_name)
         .unwrap_or_else(|| panic!("missing program {prog_name}"))
         .try_into()
         .unwrap_or_else(|err| panic!("program {prog_name} is not an SkLookup: {err}"));
-    prog.load()
-        .unwrap_or_else(|err| panic!("load {prog_name}: {err}"));
     prog.attach(&netns)
         .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
 
