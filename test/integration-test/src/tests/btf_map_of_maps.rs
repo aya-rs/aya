@@ -4,8 +4,13 @@ use aya::{
     maps::{Array, ArrayOfMaps, HashOfMaps, MapData, MapError, RingBuf},
     programs::{UProbe, uprobe::UProbeScope},
 };
-use integration_common::btf_map_of_maps::{INNER_MAX_ENTRIES, RING_VALUE};
+use integration_common::{
+    Outcome,
+    btf_map_of_maps::{INNER_MAX_ENTRIES, RING_VALUE},
+};
 use rstest::rstest;
+
+use super::run_outcome;
 
 const RING_BUF_BYTE_SIZE: u32 = 2 * 1024 * 1024;
 
@@ -82,13 +87,14 @@ fn load_and_attach(ebpf: &mut Ebpf, name: &str) {
     .unwrap();
 }
 
-/// Reads `RESULTS[index]` and asserts `value` and `ran == 1`.
-fn assert_result(ebpf: &Ebpf, index: u32, expected_value: u32) {
-    let results: Array<&MapData, integration_common::btf_map_of_maps::TestResult> =
-        ebpf.map("RESULTS").unwrap().try_into().unwrap();
-    let result = results.get(&index, 0).unwrap();
-    assert_eq!(result.value, expected_value);
-    assert_eq!(result.ran, 1);
+/// Runs `trigger` and asserts that the program recorded `expected_value` in `RESULTS[index]`.
+fn assert_result(ebpf: &mut Ebpf, index: u32, expected_value: u32, trigger: impl FnOnce()) {
+    let mut results: Array<&mut MapData, Outcome> =
+        ebpf.map_mut("RESULTS").unwrap().try_into().unwrap();
+    assert_eq!(
+        run_outcome(&mut results, index, trigger),
+        Ok(i64::from(expected_value))
+    );
 }
 
 #[unsafe(no_mangle)]
@@ -139,16 +145,16 @@ fn btf_map_of_maps(
     kind.insert_inner(&mut ebpf, 0, &inner);
 
     load_and_attach(&mut ebpf, name);
-    kind.trigger_basic();
-    assert_result(&ebpf, result_index, expected);
+    assert_result(&mut ebpf, result_index, expected, || kind.trigger_basic());
 
     kind.remove_inner(&mut ebpf, 0);
 
     let mut replacement = Array::create(INNER_MAX_ENTRIES, 0).unwrap();
     replacement.set(0, &(expected + 1), 0).unwrap();
     kind.insert_inner(&mut ebpf, 0, &replacement);
-    kind.trigger_basic();
-    assert_result(&ebpf, result_index, expected + 1);
+    assert_result(&mut ebpf, result_index, expected + 1, || {
+        kind.trigger_basic()
+    });
 }
 
 #[rstest]
@@ -174,9 +180,9 @@ fn btf_map_of_maps_get_value(
     kind.insert_inner(&mut ebpf, 1, &inner_2);
 
     load_and_attach(&mut ebpf, name);
-    kind.trigger_get_value();
-
-    assert_result(&ebpf, result_index, expected_get);
+    assert_result(&mut ebpf, result_index, expected_get, || {
+        kind.trigger_get_value()
+    });
     assert_eq!(inner_2.get(&0, 0).unwrap(), expected_mut_write);
 }
 
