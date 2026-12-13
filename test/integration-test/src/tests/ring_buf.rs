@@ -557,6 +557,14 @@ async fn ring_buf_pinned() {
     for &variant in RING_BUF_VARIANTS {
         let pin_path =
             Path::new("/sys/fs/bpf/").join(format!("ring_buf_{}", rand::rng().random::<u64>()));
+        // Registered before pinning so that the pin is removed even when the
+        // program fails to load after the map was pinned.
+        defer! {
+            match std::fs::remove_file(&pin_path) {
+                Ok(()) => (),
+                Err(err) => assert_eq!(err.kind(), std::io::ErrorKind::NotFound, "{err}"),
+            }
+        }
 
         let RingBufTest {
             mut ring_buf,
@@ -570,7 +578,6 @@ async fn ring_buf_pinned() {
                 ring_buf.pin(&pin_path).unwrap();
             },
         );
-        defer! { std::fs::remove_file(&pin_path).unwrap() }
 
         // Write a few items to the ring buffer.
         let to_write_before_reopen = [2, 4, 6, 8];
