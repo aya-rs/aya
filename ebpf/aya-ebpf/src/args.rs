@@ -213,6 +213,30 @@ impl PtRegsLayout for pt_regs {
     }
 }
 
+#[cfg(bpf_target_arch = "x86")]
+impl PtRegsLayout for pt_regs {
+    type Reg = crate::cty::c_long;
+
+    fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
+        // The i386 kernel is built with -mregparm=3, so arguments follow
+        // libbpf's __PT_PARM{1..3}_REG mapping (eax, edx, ecx).
+        // https://github.com/torvalds/linux/blob/e5f0a698b/arch/x86/include/uapi/asm/ptrace.h#L18-L36
+        // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L112-L117
+        match index {
+            0 => Some(&self.eax),
+            1 => Some(&self.edx),
+            2 => Some(&self.ecx),
+            _ => None,
+        }
+    }
+
+    fn rc_reg(&self) -> &Self::Reg {
+        // Return codes use libbpf's __PT_RC_REG (eax).
+        // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L126-L130
+        &self.eax
+    }
+}
+
 #[cfg(bpf_target_arch = "x86_64")]
 impl PtRegsLayout for pt_regs {
     type Reg = crate::cty::c_ulong;
