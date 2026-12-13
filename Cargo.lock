@@ -2708,6 +2708,7 @@ dependencies = [
  "clap",
  "dialoguer",
  "diff",
+ "flate2",
  "futures",
  "indoc",
  "nix 0.32.0",

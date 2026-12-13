@@ -326,6 +326,13 @@ jobs:
           # 12 VMs share 16 vCPUs.
           - os: blacksmith-16vcpu-bmi-aya-integration-test
             kernel-arch: armhf
+            cross-target: armv7-unknown-linux-musleabihf
+
+          # x86 VMs use KVM like amd64. Ubuntu Mainline has no i386 kernels,
+          # so xtask uses Alpine's (see xtask/src/alpine.rs).
+          - os: blacksmith-16vcpu-bmi-aya-integration-test
+            kernel-arch: x86
+            cross-target: i686-unknown-linux-musl
 
           # Entries without `kernel-arch` run the tests on the runner's own
           # kernel.
@@ -373,7 +380,7 @@ jobs:
       - uses: $/.github/actions/setup-rust
         with:
           toolchain: stable
-          targets: aarch64-unknown-linux-musl,armv7-unknown-linux-musleabihf,x86_64-unknown-linux-musl
+          targets: aarch64-unknown-linux-musl,armv7-unknown-linux-musleabihf,i686-unknown-linux-musl,x86_64-unknown-linux-musl
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -416,9 +423,9 @@ jobs:
           sudo apt-get -y install qemu-system-arm
 
       - uses: taiki-e/setup-cross-toolchain-action@v1
-        if: matrix.kernel-arch == 'armhf'
+        if: matrix.cross-target
         with:
-          target: armv7-unknown-linux-musleabihf
+          target: ${{ matrix.cross-target }}
           runner: none
 
       - name: Run virtualized integration tests

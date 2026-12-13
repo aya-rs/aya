@@ -21,6 +21,7 @@ cargo_metadata = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 dialoguer = { workspace = true }
 diff = { workspace = true }
+flate2 = { workspace = true }
 futures = { workspace = true, features = ["alloc"] }
 indoc = { workspace = true }
 nix = { workspace = true, features = ["fs"] }
