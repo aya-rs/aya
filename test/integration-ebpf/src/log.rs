@@ -112,7 +112,8 @@ fn test_log(ctx: ProbeContext) {
     let Some(Buffer { buf, len }) = BUFFER.get(0) else {
         return;
     };
-    let len = *len;
+    // Lossless: eBPF `usize` is 64 bits.
+    let len = *len as usize;
     let buf = &buf[..core::cmp::min(len, buf.len())];
     info!(&ctx, "variable length buffer: {:x}", buf);
 
