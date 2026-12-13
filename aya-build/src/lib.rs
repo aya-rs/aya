@@ -25,6 +25,12 @@ pub struct Package<'a> {
 fn target_arch_fixup(target_arch: Cow<'_, str>) -> Cow<'_, str> {
     if target_arch.starts_with("riscv64") {
         "riscv64".into()
+    } else if target_arch
+        .strip_prefix("arm")
+        .is_some_and(|rest| !rest.starts_with("64"))
+    {
+        // e.g. armv7 or armeb, but not Apple's or Windows' arm64*.
+        "arm".into()
     } else {
         target_arch
     }
