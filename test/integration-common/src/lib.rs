@@ -222,6 +222,18 @@ pub mod ring_buf {
 
     #[cfg(feature = "user")]
     unsafe impl aya::Pod for Registers {}
+
+    /// Spreads the `u32` that the tests pass to the probed function over both
+    /// halves of a 64-bit record.
+    ///
+    /// A probe reads each argument from one register or stack slot, which on
+    /// 32-bit targets holds only half of a `u64`. Passing a `u32` and widening
+    /// it in the program keeps the argument intact everywhere while still
+    /// checking that records keep both halves.
+    #[inline(always)]
+    pub fn widen(arg: u32) -> u64 {
+        (u64::from(arg) << 32) | u64::from(arg)
+    }
 }
 
 pub mod linear_data_structures {
