@@ -11,6 +11,8 @@ use aya::{
 };
 use integration_common::strncmp::TestResult;
 
+use super::resident_ptr;
+
 #[test_log::test]
 fn bpf_strncmp() {
     let kernel_version = KernelVersion::current().unwrap();
@@ -49,7 +51,7 @@ fn bpf_strncmp() {
 }
 
 fn do_bpf_strncmp(array: &Array<&MapData, TestResult>, s1: &CStr) -> Ordering {
-    trigger_bpf_strncmp(s1.as_ptr());
+    trigger_bpf_strncmp(resident_ptr(s1.to_bytes_with_nul()).cast());
     let TestResult(ord) = array.get(&0, 0).unwrap();
     ord
 }

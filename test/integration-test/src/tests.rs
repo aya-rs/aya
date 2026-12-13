@@ -13,9 +13,33 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
     path::{Path, PathBuf},
+    ptr,
 };
 
 use aya::test_helpers::{NetNsGuard, with_tracefs_probes};
+
+/// Faults in the pages holding `bytes` and returns their address, for a BPF
+/// program that reads them with `bpf_probe_read_user_str`.
+///
+/// That helper copies with `strncpy_from_user_nofault` [1], which runs with page
+/// faults disabled [2]: if a page holding `bytes` is not mapped into this
+/// process yet, the kernel returns -EFAULT instead of faulting it in.
+///
+/// A literal lives in a file-backed `.rodata` page that this process may never
+/// have touched. It is mapped only if something nearby faulted it in, and
+/// fault-around maps only pages already in the page cache [3], so whether the
+/// read succeeds depends on what earlier test processes read. Reading each byte
+/// maps its page; the reads are volatile so the compiler cannot elide them.
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214
+/// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/maccess.c#L191-L193
+/// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/memory.c#L5630-L5636
+fn resident_ptr(bytes: &[u8]) -> *const u8 {
+    for byte in bytes {
+        let _: u8 = unsafe { ptr::read_volatile(byte) };
+    }
+    bytes.as_ptr()
+}
 
 // Returns whether BPF LSM was activated at boot.
 fn is_bpf_lsm_active() -> bool {
