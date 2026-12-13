@@ -273,7 +273,7 @@ pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Resul
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[deprecated(
     since = "0.1.0",
     note = "Use `bpf_probe_read_user_str_bytes` or `bpf_probe_read_kernel_str_bytes` instead"
@@ -283,7 +283,7 @@ pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usiz
     let len = unsafe {
         generated::bpf_probe_read_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+    let len = str_len(len)?;
     // this can never happen, it's needed to tell the verifier that len is bounded.
     Ok(len.min(dest.len()))
 }
@@ -311,14 +311,14 @@ pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usiz
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[deprecated(since = "0.1.0", note = "Use `bpf_probe_read_user_str_bytes` instead")]
 #[inline]
 pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
     let len = unsafe {
         generated::bpf_probe_read_user_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+    let len = str_len(len)?;
     // this can never happen, it's needed to tell the verifier that len is bounded.
     Ok(len.min(dest.len()))
 }
@@ -403,7 +403,7 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[inline]
 pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> Result<&[u8], i32> {
     let len = unsafe {
@@ -413,19 +413,35 @@ pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> 
     read_str_bytes(len, dest)
 }
 
-fn read_str_bytes(len: c_long, dest: &[u8]) -> Result<&[u8], i32> {
-    // The lower bound is 0, since it's what is returned for b"\0". See the
-    // bpf_probe_read_user_[user|kernel]_bytes_empty integration tests.  The upper bound
-    // check is not needed since the helper truncates, but the verifier doesn't
-    // know that so we show it the upper bound.
-    if !check_bounds_signed(len, 0, dest.len() as c_long) {
+/// Returns the length a `*_str` helper copied, terminator included, or its
+/// error, such as -EFAULT [1].
+///
+/// The sign of `ret` is reliable on every kernel. eBPF registers are 64 bits
+/// even on 32-bit kernels, and a helper returns a `u64` [2] that each JIT
+/// copies whole into r0, as one register on 64-bit hosts [3] and as a pair on
+/// 32-bit ones [4]. Errors are at least `-MAX_ERRNO` (see above), so the
+/// fallback is unreachable.
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214-L217
+/// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/filter.h#L610-L620
+/// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm64/net/bpf_jit_comp.c#L1604-L1611
+/// [4]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/net/bpf_jit_32.c#L150-L152
+fn str_len(ret: c_long) -> Result<usize, i32> {
+    usize::try_from(ret)
+        .map_err(|core::num::TryFromIntError { .. }| i32::try_from(ret).unwrap_or(i32::MIN))
+}
+
+fn read_str_bytes(ret: c_long, dest: &[u8]) -> Result<&[u8], i32> {
+    let len = str_len(ret)?;
+    // The upper bound check is not needed since the helper truncates, but the
+    // verifier doesn't know that so we show it the upper bound.
+    if !check_bounds_signed(ret, 0, dest.len() as c_long) {
         return Err(-1);
     }
 
     // len includes the NULL terminator but not for b"\0" for which the kernel
     // returns len=0. So we do a saturating sub and for b"\0" we return the
     // empty slice, for all other cases we omit the terminator.
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
     let len = len.saturating_sub(1);
     dest.get(..len).ok_or(-1)
 }
@@ -453,7 +469,7 @@ fn read_str_bytes(len: c_long, dest: &[u8]) -> Result<&[u8], i32> {
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[deprecated(since = "0.1.0", note = "Use bpf_probe_read_kernel_str_bytes instead")]
 #[inline]
 pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
@@ -464,7 +480,7 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
             src.cast(),
         )
     };
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+    let len = str_len(len)?;
     // this can never happen, it's needed to tell the verifier that len is bounded.
     Ok(len.min(dest.len()))
 }
@@ -549,7 +565,7 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[inline]
 pub unsafe fn bpf_probe_read_kernel_str_bytes(
     src: *const u8,
