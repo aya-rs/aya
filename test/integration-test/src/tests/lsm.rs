@@ -1,9 +1,8 @@
 use assert_matches::assert_matches;
 use aya::{
-    Btf, Ebpf,
+    Ebpf,
     maps::Array,
-    programs::{Lsm, LsmAttachType, LsmCgroup, ProgramError, ProgramType},
-    sys::{SyscallError, is_program_supported},
+    programs::{Lsm, LsmCgroup, ProgramError},
     test_helpers::Cgroup,
     util::KernelVersion,
 };
@@ -25,7 +24,9 @@ macro_rules! expect_permission_denied {
 
 #[test]
 fn lsm() {
-    let btf = Btf::from_sys_fs().unwrap();
+    let Some(btf) = super::kernel_btf() else {
+        return;
+    };
 
     let mut bpf: Ebpf = Ebpf::load(crate::TEST).unwrap();
     let mut target_tgid = Array::try_from(bpf.map_mut("LSM_TARGET_TGID").unwrap()).unwrap();
@@ -36,16 +37,10 @@ fn lsm() {
 
     assert_matches!(std::net::TcpListener::bind("127.0.0.1:0"), Ok(_));
 
-    let link_id = {
-        let result = prog.attach();
-        if !is_program_supported(ProgramType::Lsm(LsmAttachType::Mac)).unwrap() {
-            assert_matches!(result, Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
-                assert_eq!(call, "bpf_raw_tracepoint_open");
-                assert_eq!(io_error.raw_os_error(), Some(524));
-            });
-            return;
-        }
-        result.unwrap()
+    let Some(link_id) =
+        super::attach_or_expect_no_trampoline(prog.attach(), "bpf_raw_tracepoint_open")
+    else {
+        return;
     };
 
     expect_permission_denied!(std::net::TcpListener::bind("127.0.0.1:0"));
@@ -57,28 +52,35 @@ fn lsm() {
 
 #[test]
 fn lsm_cgroup() {
+    let Some(btf) = super::kernel_btf() else {
+        return;
+    };
     let mut bpf: Ebpf = Ebpf::load(crate::TEST).unwrap();
     let prog = bpf.program_mut("test_lsm_cgroup").unwrap();
     let prog: &mut LsmCgroup = prog.try_into().unwrap();
-    let btf = Btf::from_sys_fs().expect("could not get btf from sys");
-    match prog.load("socket_bind", &btf) {
-        Ok(()) => {}
-        Err(err) => match err {
-            ProgramError::LoadError {
-                io_error,
-                verifier_log,
-            } => {
-                if !is_program_supported(ProgramType::Lsm(LsmAttachType::Cgroup)).unwrap() {
-                    assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
-                    return;
-                }
-                panic!(
-                    "unexpected error loading LSM cgroup program: {io_error}. Verifier output: {verifier_log}"
+    // BPF_LSM_CGROUP was added in 6.0 [1]. Older verifiers reject the unknown
+    // attach type before checking any instruction [2], and then log only their
+    // statistics [3].
+    //
+    // [1]: https://github.com/torvalds/linux/commit/69fd337a9
+    // [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L13474-L13476
+    // [3]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L13241-L13245
+    let Some(()) = super::ok_or_expect_before(
+        prog.load("socket_bind", &btf),
+        KernelVersion::new(6, 0, 0),
+        |error| {
+            assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                let log = verifier_log.to_string();
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+                assert!(
+                    log.lines().any(|line| line.starts_with("processed 0 insns ")),
+                    "{log}"
                 );
-            }
-            err => panic!("unexpected error loading LSM cgroup program: {err}"),
+            });
         },
-    }
+    ) else {
+        return;
+    };
 
     assert_matches!(std::net::TcpListener::bind("127.0.0.1:0"), Ok(_));
 
@@ -86,20 +88,10 @@ fn lsm_cgroup() {
     let root = Cgroup::root().unwrap();
     let cgroup = root.create_child("aya-test-lsm-cgroup").unwrap();
 
-    let link_id = {
-        let result = prog.attach(cgroup.fd().unwrap());
-
-        // See https://www.exein.io/blog/exploring-bpf-lsm-support-on-aarch64-with-ftrace.
-        if cfg!(target_arch = "aarch64")
-            && KernelVersion::current().unwrap() < KernelVersion::new(6, 4, 0)
-        {
-            assert_matches!(result, Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
-                assert_eq!(call, "bpf_link_create");
-                assert_eq!(io_error.raw_os_error(), Some(524));
-            });
-            return;
-        }
-        result.unwrap()
+    let Some(link_id) =
+        super::attach_or_expect_no_trampoline(prog.attach(cgroup.fd().unwrap()), "bpf_link_create")
+    else {
+        return;
     };
 
     let cgroup = cgroup.into_cgroup();

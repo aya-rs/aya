@@ -632,28 +632,5 @@ macro_rules! __aya_kernel_assert {
     };
 }
 
-/// Asserts equality based on the running kernel version.
-///
-/// If `KernelVersion::current >= $version`, evaluates to `assert_eq!($left, $right)`.
-/// Otherwise, evaluates to `assert_ne!($left, $right)`.
-///
-/// This is useful for tests that check for behavioral changes introduced in
-/// specific kernel versions.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __aya_kernel_assert_eq {
-    ($left:expr, $right:expr, $version:expr $(,)?) => {
-        let current = $crate::util::KernelVersion::current().unwrap();
-        let required: $crate::util::KernelVersion = $version;
-        if current >= required {
-            assert_eq!($left, $right, "{current} >= {required}");
-        } else {
-            assert_ne!($left, $right, "{current} < {required}");
-        }
-    };
-}
-
 /// Asserts a condition based on the running kernel version.
 pub use crate::__aya_kernel_assert as kernel_assert;
-/// Asserts equality based on the running kernel version.
-pub use crate::__aya_kernel_assert_eq as kernel_assert_eq;
