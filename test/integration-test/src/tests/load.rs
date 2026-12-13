@@ -49,7 +49,7 @@ fn long_name() {
 fn memmove() {
     let mut bpf = Ebpf::load(crate::MEMMOVE_TEST).unwrap();
     let prog: &mut Xdp = bpf.program_mut("do_dnat").unwrap().try_into().unwrap();
-    prog.load(None).unwrap();
+    super::ok_or_expect_32bit_jit_rejection(prog.load(None), crate::MEMMOVE_TEST, "do_dnat");
 }
 
 #[test_log::test]

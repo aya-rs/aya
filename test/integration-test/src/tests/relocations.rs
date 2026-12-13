@@ -26,12 +26,18 @@ fn mismatched_func_info(#[case] bytes: &[u8]) {
 fn absent_func_info() {
     let mut bpf = Ebpf::load(crate::FUNC_INFO_ABSENT).unwrap();
     let program: &mut SocketFilter = bpf.program_mut("entry").unwrap().try_into().unwrap();
-    program.load().unwrap();
+    super::ok_or_expect_32bit_jit_rejection(program.load(), crate::FUNC_INFO_ABSENT, "entry");
 }
 
 #[test_log::test]
 fn relocations() {
-    let bpf = load_and_attach("test_64_32_call_relocs", crate::RELOCATIONS).unwrap();
+    let Some(bpf) = super::ok_or_expect_32bit_jit_rejection(
+        load_and_attach("test_64_32_call_relocs", crate::RELOCATIONS),
+        crate::RELOCATIONS,
+        "test_64_32_call_relocs",
+    ) else {
+        return;
+    };
 
     trigger_relocations_program();
 
@@ -53,10 +59,10 @@ fn text_64_64_reloc() {
     // https://github.com/torvalds/linux/commit/838e96904
     // https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/verifier.c#L8186-L8189
     // https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/verifier.c#L9837-L9844
-    let Some(mut bpf) = super::ok_or_expect_before(
-        load_and_attach("test_text_64_64_reloc", crate::TEXT_64_64_RELOC),
-        KernelVersion::new(5, 13, 0),
-        |error| {
+    let since = KernelVersion::new(5, 13, 0);
+    let loaded = load_and_attach("test_text_64_64_reloc", crate::TEXT_64_64_RELOC);
+    let Some(mut bpf) = (if KernelVersion::current().unwrap() < since {
+        super::ok_or_expect_before(loaded, since, |error| {
             assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
                 let log = verifier_log.to_string();
                 assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
@@ -67,8 +73,14 @@ fn text_64_64_reloc() {
                 };
                 assert!(log.lines().any(|line| line == expected), "{expected:?} not in {log}");
             });
-        },
-    ) else {
+        })
+    } else {
+        super::ok_or_expect_32bit_jit_rejection(
+            loaded,
+            crate::TEXT_64_64_RELOC,
+            "test_text_64_64_reloc",
+        )
+    }) else {
         return;
     };
 
