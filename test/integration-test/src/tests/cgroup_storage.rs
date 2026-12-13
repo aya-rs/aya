@@ -4,8 +4,9 @@
 )]
 
 use std::{
+    io,
     net::{Ipv4Addr, TcpListener, TcpStream},
-    os::unix::fs::MetadataExt as _,
+    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd},
     process,
 };
 
@@ -17,6 +18,53 @@ use aya::{
 };
 use aya_obj::generated::bpf_attach_type::BPF_CGROUP_INET4_CONNECT;
 use rstest::rstest;
+
+/// Returns the id of the cgroup open at `fd`, which keys cgroup storage.
+///
+/// This is not `st_ino`: when `ino_t` is 32 bits wide the kernfs node id keeps
+/// a generation number in its upper 32 bits, which kernfs encodes in the file
+/// handle. libbpf's `get_cgroup_id` reads the id the same way.
+/// https://github.com/torvalds/linux/blob/v6.12/include/linux/kernfs.h#L218-L222
+/// https://github.com/torvalds/linux/blob/v6.12/fs/kernfs/mount.c#L67-L80
+/// https://github.com/torvalds/linux/blob/v6.12/kernel/bpf/local_storage.c#L584
+fn cgroup_id(fd: BorrowedFd<'_>) -> u64 {
+    #[repr(C)]
+    struct Handle {
+        header: libc::file_handle,
+        id: u64,
+    }
+
+    let mut handle = Handle {
+        header: libc::file_handle {
+            handle_bytes: size_of::<u64>() as u32,
+            handle_type: 0,
+            f_handle: [],
+        },
+        id: 0,
+    };
+    let mut mount_id = 0;
+    let ret = unsafe {
+        libc::name_to_handle_at(
+            fd.as_raw_fd(),
+            c"".as_ptr(),
+            (&raw mut handle).cast(),
+            &raw mut mount_id,
+            libc::AT_EMPTY_PATH,
+        )
+    };
+    assert_eq!(ret, 0, "name_to_handle_at: {}", io::Error::last_os_error());
+    let Handle {
+        header:
+            libc::file_handle {
+                handle_bytes,
+                handle_type: _,
+                f_handle: [],
+            },
+        id,
+    } = handle;
+    assert_eq!(handle_bytes as usize, size_of::<u64>());
+    id
+}
 
 #[rstest]
 #[case::legacy("STORAGE_LEGACY", "PERCPU_LEGACY", "connect4_legacy")]
@@ -38,7 +86,7 @@ fn cgroup_storage(#[case] storage_map: &str, #[case] percpu_map: &str, #[case] p
     let root = Cgroup::root().unwrap();
     let cgroup = root.create_child(prog).unwrap();
     let cgroup_fd = cgroup.fd().unwrap();
-    let cgroup_inode_id = cgroup_fd.metadata().expect("cgroup metadata").ino();
+    let cgroup_id = cgroup_id(cgroup_fd.as_fd());
 
     {
         let program: &mut CgroupSockAddr = bpf
@@ -62,7 +110,7 @@ fn cgroup_storage(#[case] storage_map: &str, #[case] percpu_map: &str, #[case] p
     let addr = listener.local_addr().unwrap();
     TcpStream::connect(addr).unwrap();
 
-    let key = CgroupStorageKey::new(cgroup_inode_id, BPF_CGROUP_INET4_CONNECT as u32);
+    let key = CgroupStorageKey::new(cgroup_id, BPF_CGROUP_INET4_CONNECT as u32);
 
     let storage = CgroupStorage::<_, u64>::try_from(bpf.map(storage_map).unwrap()).unwrap();
     assert_eq!(storage.get(key, 0).unwrap(), 1);

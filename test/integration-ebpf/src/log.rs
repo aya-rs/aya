@@ -112,7 +112,9 @@ fn test_log(ctx: ProbeContext) {
     let Some(Buffer { buf, len }) = BUFFER.get(0) else {
         return;
     };
-    let len = *len;
+    let Ok(len) = usize::try_from(*len) else {
+        return;
+    };
     let buf = &buf[..core::cmp::min(len, buf.len())];
     info!(&ctx, "variable length buffer: {:x}", buf);
 

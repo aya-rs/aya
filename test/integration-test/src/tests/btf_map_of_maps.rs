@@ -177,6 +177,18 @@ fn btf_map_of_maps_get_value(
     kind.trigger_get_value();
 
     assert_result(&ebpf, result_index, expected_get);
+
+    // 32-bit kernels store `BPF_MAP_TYPE_ARRAY_OF_MAPS` entries at a stride of
+    // `sizeof(void *)` but look them up at a stride of `value_size` rounded up
+    // to 8, so the lookup of outer index 1 misses and nothing is written. User
+    // space and the kernel share a word size wherever these tests run.
+    // https://github.com/torvalds/linux/blob/v6.12/kernel/bpf/arraymap.c#L92
+    // https://github.com/torvalds/linux/blob/v6.12/kernel/bpf/arraymap.c#L166-L175
+    // https://github.com/torvalds/linux/blob/v6.12/kernel/bpf/arraymap.c#L883-L913
+    let expected_mut_write = match kind {
+        MapKind::Array if cfg!(target_pointer_width = "32") => 0,
+        MapKind::Array | MapKind::Hash => expected_mut_write,
+    };
     assert_eq!(inner_2.get(&0, 0).unwrap(), expected_mut_write);
 }
 

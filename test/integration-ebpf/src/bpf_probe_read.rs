@@ -26,10 +26,16 @@ fn read_str_bytes(
         return;
     };
     let dst = unsafe { ptr.as_mut() };
-    let Some(TestResult { buf, len }) = dst else {
+    let Some(TestResult {
+        buf,
+        ran,
+        error,
+        len,
+    }) = dst
+    else {
         return;
     };
-    *len = None;
+    *ran = 0;
 
     // len comes from ctx.arg(1) so it's dynamic and the verifier doesn't see any bounds. We slice
     // here to ensure that the verifier can see the upper bound, or you get:
@@ -44,7 +50,12 @@ fn read_str_bytes(
         return;
     };
 
-    *len = Some(unsafe { fun(iptr, buf) }.map(<[_]>::len));
+    (*error, *len) = match unsafe { fun(iptr, buf) } {
+        // Lossless: eBPF `usize` is 64 bits.
+        Ok(read) => (0, read.len() as u64),
+        Err(err) => (err, 0),
+    };
+    *ran = 1;
 }
 
 #[map]

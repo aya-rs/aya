@@ -26,7 +26,9 @@ fn mismatched_func_info(#[case] bytes: &[u8]) {
 fn absent_func_info() {
     let mut bpf = Ebpf::load(crate::FUNC_INFO_ABSENT).unwrap();
     let program: &mut SocketFilter = bpf.program_mut("entry").unwrap().try_into().unwrap();
-    program.load().unwrap();
+    // `entry` makes a BPF-to-BPF call to `callee`, which 32-bit JITs may
+    // reject after verification succeeds.
+    let _: Option<()> = super::load_or_expect_unsupported_jit(program.load());
 }
 
 #[test_log::test]
