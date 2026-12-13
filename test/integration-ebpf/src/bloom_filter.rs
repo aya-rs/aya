@@ -10,29 +10,21 @@ use aya_ebpf::{
     maps::{Array as LegacyArray, BloomFilter as LegacyBloomFilter},
     programs::ProbeContext,
 };
-use integration_common::bloom_filter::CONTAINS_ABSENT_INDEX;
+use integration_common::{Outcome, bloom_filter::CONTAINS_ABSENT_INDEX};
 
 const RESULT_SLOTS: u32 = CONTAINS_ABSENT_INDEX + 1;
 
 #[btf_map]
-static RESULT: BtfArray<i32, { RESULT_SLOTS as usize }, 0> = BtfArray::new();
+static RESULT: BtfArray<Outcome, { RESULT_SLOTS as usize }, 0> = BtfArray::new();
 
 #[btf_map(pin_by_name)]
 static FILTER: BtfBloomFilter<u32, 64, 0, 3> = BtfBloomFilter::new();
 
 #[map]
-static RESULT_LEGACY: LegacyArray<i32> = LegacyArray::<i32>::with_max_entries(RESULT_SLOTS, 0);
+static RESULT_LEGACY: LegacyArray<Outcome> = LegacyArray::with_max_entries(RESULT_SLOTS, 0);
 
 #[map]
 static FILTER_LEGACY: LegacyBloomFilter<u32> = LegacyBloomFilter::with_max_entries(64, 0);
-
-#[inline(always)]
-const fn map_result(result: Result<(), i32>) -> i32 {
-    match result {
-        Ok(()) => 0,
-        Err(err) => err,
-    }
-}
 
 macro_rules! define_bloom_filter_test {
     (
@@ -44,18 +36,24 @@ macro_rules! define_bloom_filter_test {
     ) => {
         #[uprobe]
         fn $insert_prog(ctx: ProbeContext) -> Result<(), i32> {
-            let index: u32 = ctx.arg(0).ok_or(-1)?;
-            let value: u32 = ctx.arg(1).ok_or(-1)?;
-            let result = map_result($filter_map.insert(&value, 0));
-            $result_map.set(index, &result, 0)
+            let index = ctx.arg(0).ok_or(-1)?;
+            let result = ctx
+                .arg(1)
+                .ok_or(-1)
+                .and_then(|value: u32| $filter_map.insert(&value, 0).map_err(i64::from))
+                .map(|()| 0);
+            $result_map.set(index, &Outcome::new(result), 0)
         }
 
         #[uprobe]
         fn $contains_prog(ctx: ProbeContext) -> Result<(), i32> {
-            let index: u32 = ctx.arg(0).ok_or(-1)?;
-            let value: u32 = ctx.arg(1).ok_or(-1)?;
-            let result = map_result($filter_map.contains(&value));
-            $result_map.set(index, &result, 0)
+            let index = ctx.arg(0).ok_or(-1)?;
+            let result = ctx
+                .arg(1)
+                .ok_or(-1)
+                .and_then(|value: u32| $filter_map.contains(&value).map_err(i64::from))
+                .map(|()| 0);
+            $result_map.set(index, &Outcome::new(result), 0)
         }
     };
 }

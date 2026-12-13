@@ -9,6 +9,7 @@
 )]
 
 use std::{
+    borrow::BorrowMut,
     collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
@@ -16,7 +17,11 @@ use std::{
     ptr,
 };
 
-use aya::test_helpers::{NetNsGuard, with_tracefs_probes};
+use aya::{
+    maps::{Array, MapData},
+    test_helpers::{NetNsGuard, with_tracefs_probes},
+};
+use integration_common::{Outcome, Status};
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
 /// program that reads them with `bpf_probe_read_user_str`.
@@ -117,6 +122,19 @@ fn check_tracefs_cleanup<L>(pmu: &str, count: usize, attach: impl FnOnce() -> L,
             "event still registered: {event}"
         );
     }
+}
+
+/// Resets `index` in `outcomes`, calls `trigger`, and returns what the program
+/// recorded there. The reset means a program that never runs or never records
+/// reads as [`Status::NotRun`] instead of an earlier call's value.
+fn run_outcome<T: BorrowMut<MapData>>(
+    outcomes: &mut Array<T, Outcome>,
+    index: u32,
+    trigger: impl FnOnce(),
+) -> Result<i64, (Status, i64)> {
+    outcomes.set(index, &Outcome::default(), 0).unwrap();
+    trigger();
+    outcomes.get(&index, 0).unwrap().result()
 }
 
 mod array;

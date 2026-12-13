@@ -7,7 +7,10 @@ use aya_ebpf::{
     maps::Array,
     programs::ProbeContext,
 };
-use integration_common::bpf_probe_read::{RESULT_BUF_LEN, TestResult};
+use integration_common::{
+    Outcome,
+    bpf_probe_read::{RESULT_BUF_LEN, TestResult},
+};
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
@@ -16,20 +19,24 @@ fn read_str_bytes(
     iptr: Option<*const u8>,
     ilen: Option<usize>,
 ) {
-    let Some(iptr) = iptr else {
-        return;
-    };
-    let Some(ilen) = ilen else {
-        return;
-    };
     let Some(ptr) = RESULT.get_ptr_mut(0) else {
         return;
     };
     let dst = unsafe { ptr.as_mut() };
-    let Some(TestResult { buf, len }) = dst else {
+    let Some(TestResult { buf, result }) = dst else {
         return;
     };
-    *len = None;
+    *result = Outcome::new(try_read_str_bytes(fun, iptr, ilen, buf));
+}
+
+fn try_read_str_bytes(
+    fun: unsafe fn(*const u8, &mut [u8]) -> Result<&[u8], i32>,
+    iptr: Option<*const u8>,
+    ilen: Option<usize>,
+    buf: &mut [u8; RESULT_BUF_LEN],
+) -> Result<i64, i64> {
+    let iptr = iptr.ok_or(-1)?;
+    let ilen = ilen.ok_or(-1)?;
 
     // len comes from ctx.arg(1) so it's dynamic and the verifier doesn't see any bounds. We slice
     // here to ensure that the verifier can see the upper bound, or you get:
@@ -40,11 +47,10 @@ fn read_str_bytes(
     // R2_w=scalar(id=2,umax=9223372036854775807,var_off=(0x0; 0x7fffffffffffffff)) [snip]
     // 28: (85) call bpf_probe_read_user_str#114
     // R2 unbounded memory access, use 'var &= const' or 'if (var < const)'
-    let Some(buf) = buf.get_mut(..ilen) else {
-        return;
-    };
+    let buf = buf.get_mut(..ilen).ok_or(-1)?;
 
-    *len = Some(unsafe { fun(iptr, buf) }.map(<[_]>::len));
+    let read = unsafe { fun(iptr, buf) }?;
+    Ok(read.len() as i64)
 }
 
 #[map]
