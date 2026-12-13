@@ -101,6 +101,7 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         // aya-ebpf-bindings defines them by hand.
         let hand_written: &[&str] = match arch {
             Architecture::ARMv7 => &["bpf_perf_event_data", "pt_regs"],
+            Architecture::X86 => &["bpf_cgroup_storage_key", "bpf_perf_event_data", "pt_regs"],
             Architecture::AArch64
             | Architecture::LoongArch64
             | Architecture::Mips
