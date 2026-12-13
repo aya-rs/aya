@@ -1,3 +1,4 @@
+mod alpine;
 mod clippy;
 mod codegen;
 mod docs;
