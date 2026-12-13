@@ -6,7 +6,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
 };
 
 use anyhow::Context as _;
@@ -339,30 +338,17 @@ async fn ring_buf_async_with_drops() {
                     process_ring_buf(guard.get_inner_mut());
                     guard.clear_ready();
                 }
-                futures::future::Either::Right((writer, readable)) => {
+                futures::future::Either::Right((writer, _readable)) => {
                     writer.unwrap();
-
-                    // If there's more to read, we should receive a readiness notification in a timely
-                    // manner.  If we don't then, then assert that there's nothing else to read. Note
-                    // that it's important to wait some time before attempting to read, otherwise we may
-                    // catch up with the producer before epoll has an opportunity to send a
-                    // notification; our consumer thread can race with the kernel epoll check.
-                    match tokio::time::timeout(Duration::from_millis(10), readable).await {
-                        Err(tokio::time::error::Elapsed { .. }) => (),
-                        Ok(guard) => {
-                            let mut guard = guard.unwrap();
-                            process_ring_buf(guard.get_inner_mut());
-                            guard.clear_ready();
-                        }
-                    }
-
                     break;
                 }
             }
         }
 
-        // Make sure that there is nothing else in the ring_buf.
-        assert_matches!(async_fd.into_inner().next(), None);
+        // Every writer has returned, so every record is committed or discarded. Drain the rest
+        // without waiting for a readiness notification: the kernel delivers it from irq_work, and
+        // in a loaded VM it can arrive arbitrarily late.
+        process_ring_buf(async_fd.get_mut());
 
         let max_dropped: u64 =
             u64::try_from(data.len().saturating_sub(RING_BUF_MAX_ENTRIES - 1)).unwrap();
