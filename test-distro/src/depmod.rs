@@ -55,6 +55,7 @@ fn main() -> anyhow::Result<()> {
             .ok_or_else(|| anyhow!("{} is not valid utf-8", path.display()))?;
 
         let (module_name, compression) = match module_name.rsplit_once('.') {
+            Some((module_name, "gz")) => (module_name, Compression::Gzip),
             Some((module_name, "xz")) => (module_name, Compression::Xz),
             Some((module_name, "zst")) => (module_name, Compression::Zstd),
             _ => (module_name, Compression::None),

@@ -67,6 +67,7 @@ fn load_module(quiet: bool, modules_dir: &str, module: &str) -> anyhow::Result<(
         .extension()
         .and_then(|extension| extension.to_str())
     {
+        Some("gz") => Compression::Gzip,
         Some("xz") => Compression::Xz,
         Some("zst") => Compression::Zstd,
         _ => Compression::None,
