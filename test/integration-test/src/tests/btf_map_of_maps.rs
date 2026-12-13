@@ -183,6 +183,23 @@ fn btf_map_of_maps_get_value(
     assert_result(&mut ebpf, result_index, expected_get, || {
         kind.trigger_get_value()
     });
+
+    // TODO(https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L1394-L1402):
+    // 32-bit kernels store `BPF_MAP_TYPE_ARRAY_OF_MAPS` entries at a stride of
+    // `sizeof(void *)` [1] but, without the 64-bit-only inlined lookup [2][3],
+    // look them up at a stride of `value_size` rounded up to 8 [4][5], an
+    // upstream bug. The lookup of outer index 1 then reads the slot of index 2,
+    // which is empty, so the program writes nothing.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L911-L915
+    // [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/verifier.c#L22525-L22547
+    // [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L1404-L1433
+    // [4]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L93
+    // [5]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L167-L176
+    let expected_mut_write = match kind {
+        MapKind::Array if !super::kernel_config_enabled("CONFIG_64BIT") => 0,
+        MapKind::Array | MapKind::Hash => expected_mut_write,
+    };
     assert_eq!(inner_2.get(&0, 0).unwrap(), expected_mut_write);
 }
 
