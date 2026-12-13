@@ -118,6 +118,8 @@ impl core::marker::UnsafeUnpin for aya_log::LowerMacFormatter
 impl core::panic::unwind_safe::RefUnwindSafe for aya_log::LowerMacFormatter
 impl core::panic::unwind_safe::UnwindSafe for aya_log::LowerMacFormatter
 pub struct aya_log::PointerFormatter
+impl aya_log::Formatter<u64> for aya_log::PointerFormatter
+pub fn aya_log::PointerFormatter::format(u64) -> alloc::string::String
 impl<T> aya_log::Formatter<*const T> for aya_log::PointerFormatter
 pub fn aya_log::PointerFormatter::format(*const T) -> alloc::string::String
 impl<T> aya_log::Formatter<*mut T> for aya_log::PointerFormatter
@@ -178,6 +180,8 @@ impl aya_log::Formatter<[u8; 6]> for aya_log::LowerMacFormatter
 pub fn aya_log::LowerMacFormatter::format([u8; 6]) -> alloc::string::String
 impl aya_log::Formatter<[u8; 6]> for aya_log::UpperMacFormatter
 pub fn aya_log::UpperMacFormatter::format([u8; 6]) -> alloc::string::String
+impl aya_log::Formatter<u64> for aya_log::PointerFormatter
+pub fn aya_log::PointerFormatter::format(u64) -> alloc::string::String
 impl<T> aya_log::Formatter<*const T> for aya_log::PointerFormatter
 pub fn aya_log::PointerFormatter::format(*const T) -> alloc::string::String
 impl<T> aya_log::Formatter<*mut T> for aya_log::PointerFormatter
