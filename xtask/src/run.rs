@@ -20,18 +20,27 @@ use std::{
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use cargo_metadata::{Artifact, CompilerMessage, Message, Target};
-use clap::Parser;
-use futures::{StreamExt as _, stream};
+use clap::{Parser, ValueEnum};
+use futures::{StreamExt as _, future::Either, stream};
 use nix::sys::stat::{Mode, SFlag};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncWriteExt as _};
 use walkdir::WalkDir;
 use xtask::{AYA_BUILD_INTEGRATION_BPF, Errors, libbpf_sys_env};
 
 use crate::{
+    alpine::download_alpine_kernel_packages,
     http::HttpClient,
     kernel_package::KernelPackage,
-    ubuntu_mainline::{KernelArchitecture, download_ubuntu_mainline_kernel_packages},
+    ubuntu_mainline::{self, download_ubuntu_mainline_kernel_packages},
 };
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum KernelArchitecture {
+    Amd64,
+    Arm64,
+    Armhf,
+    X86,
+}
 
 struct GitHubLogGroup;
 
@@ -66,11 +75,12 @@ enum Environment {
         #[clap(long)]
         cache_dir: PathBuf,
 
-        /// Ubuntu Mainline architecture to resolve kernel version arguments for.
+        /// Architecture to resolve kernel version arguments for. x86 kernels
+        /// come from Alpine Linux and the others from Ubuntu Mainline.
         #[clap(long, value_enum)]
         kernel_arch: KernelArchitecture,
 
-        /// Ubuntu Mainline versions such as 5.15 or 6.6.
+        /// Kernel versions such as 5.15 or 6.6.
         #[clap(required = true, value_name = "VERSION")]
         kernels: Vec<String>,
 
@@ -440,8 +450,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
         } => {
             // The user has asked us to run the tests on a VM. This is involved; strap in.
             //
-            // We resolve and unpack Ubuntu Mainline kernels for the requested
-            // architecture while we build the init program and our test
+            // We resolve and unpack kernels for the requested architecture
+            // while we build the init program and our test
             // binaries for that architecture, and build an initramfs per kernel and profile
             // containing that profile's test binaries. We're ready to run the VMs, up to `jobs` at
             // a time.
@@ -461,13 +471,26 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
             // the same files.
             let kernels: BTreeSet<_> = kernels.into_iter().collect();
             let extraction_root = tempfile::tempdir().context("tempdir failed")?;
-            let kernel_packages = download_ubuntu_mainline_kernel_packages(
-                &http_client,
-                &cache_dir,
-                extraction_root.path(),
-                kernel_arch,
-                &kernels,
-            );
+            let ubuntu = |architecture| {
+                Either::Left(download_ubuntu_mainline_kernel_packages(
+                    &http_client,
+                    &cache_dir,
+                    extraction_root.path(),
+                    architecture,
+                    &kernels,
+                ))
+            };
+            let kernel_packages = match kernel_arch {
+                KernelArchitecture::Amd64 => ubuntu(ubuntu_mainline::Architecture::Amd64),
+                KernelArchitecture::Arm64 => ubuntu(ubuntu_mainline::Architecture::Arm64),
+                KernelArchitecture::Armhf => ubuntu(ubuntu_mainline::Architecture::Armhf),
+                KernelArchitecture::X86 => Either::Right(download_alpine_kernel_packages(
+                    &http_client,
+                    &cache_dir,
+                    extraction_root.path(),
+                    &kernels,
+                )),
+            };
 
             // Fixed VM launch configuration for each supported kernel
             // architecture.
@@ -539,6 +562,15 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     "armv7-unknown-linux-musleabihf",
                     "arm-linux-gnueabihf",
                     "tcg,thread=multi",
+                ),
+                KernelArchitecture::X86 => (
+                    "i386",
+                    None,
+                    "max",
+                    "ttyS0",
+                    "i686-unknown-linux-musl",
+                    "i386-linux-gnu",
+                    "tcg,thread=single",
                 ),
             };
 

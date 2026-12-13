@@ -11,7 +11,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use clap::ValueEnum;
 use futures::future;
 
 use crate::{
@@ -27,14 +26,14 @@ use crate::{
 // https://wiki.ubuntu.com/Kernel/MainlineBuilds
 const UBUNTU_MAINLINE_URL: &str = "https://kernel.ubuntu.com/mainline/";
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
-pub(crate) enum KernelArchitecture {
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Architecture {
     Amd64,
     Arm64,
     Armhf,
 }
 
-impl KernelArchitecture {
+impl Architecture {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Amd64 => "amd64",
@@ -62,7 +61,7 @@ async fn ubuntu_mainline_kernel_urls(
     client: &HttpClient,
     mainline_html: &str,
     version: &str,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
 ) -> Result<UbuntuMainlineKernelUrls> {
     const MAX_MAINLINE_BUILD_CANDIDATES: usize = 10;
 
@@ -204,7 +203,7 @@ async fn download_ubuntu_mainline_kernel_archive(
     client: &HttpClient,
     mainline_html: &str,
     output_dir: &Path,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
     version: &str,
 ) -> Result<UbuntuMainlineKernelArchives> {
     let urls = ubuntu_mainline_kernel_urls(client, mainline_html, version, architecture)
@@ -227,7 +226,7 @@ async fn download_ubuntu_mainline_kernel_archive(
 async fn download_ubuntu_mainline_kernel_archives(
     client: &HttpClient,
     cache_dir: &Path,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
     versions: &BTreeSet<String>,
 ) -> Result<Vec<UbuntuMainlineKernelArchives>> {
     let output_dir = cache_dir
@@ -620,7 +619,7 @@ pub(crate) async fn download_ubuntu_mainline_kernel_packages(
     client: &HttpClient,
     cache_dir: &Path,
     extraction_root: &Path,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
     versions: &BTreeSet<String>,
 ) -> Result<Vec<KernelPackage>> {
     let archives =
