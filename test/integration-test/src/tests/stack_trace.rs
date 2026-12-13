@@ -4,8 +4,10 @@ use aya::{
     programs::{UProbe, uprobe::UProbeScope},
     sys::is_map_supported,
 };
-use integration_common::stack_trace::TestResult;
+use integration_common::Outcome;
 use rstest::rstest;
+
+use super::run_outcome;
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -48,11 +50,13 @@ fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] pr
         )
         .unwrap_or_else(|err| panic!("attach {prog}: {err}"));
 
-    trigger_record_stackid();
-
-    let result = Array::<_, TestResult>::try_from(bpf.map(result_map).unwrap()).unwrap();
-    let TestResult { stack_id, ran } = result.get(&0, 0).unwrap();
-    assert!(ran, "probe {prog} did not run");
+    let mut result = Array::<_, Outcome>::try_from(bpf.map_mut(result_map).unwrap()).unwrap();
+    #[expect(
+        clippy::redundant_closure,
+        reason = "`extern \"C\" fn` items implement `FnOnce` only on nightly"
+    )]
+    let stack_id = run_outcome(&mut result, 0, || trigger_record_stackid()).unwrap();
+    let stack_id = u32::try_from(stack_id).unwrap();
 
     let stacks = StackTraceMap::try_from(bpf.map(stacks_map).unwrap()).unwrap();
     let trace = stacks

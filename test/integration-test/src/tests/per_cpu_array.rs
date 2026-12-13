@@ -5,8 +5,13 @@ use aya::{
     sys::is_map_supported,
     util::nr_cpus,
 };
-use integration_common::array::{GET_INDEX, GET_PTR_INDEX, GET_PTR_MUT_INDEX};
+use integration_common::{
+    Outcome,
+    array::{GET_INDEX, GET_PTR_INDEX, GET_PTR_MUT_INDEX, SET_INDEX},
+};
 use rstest::rstest;
+
+use super::run_outcome;
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -78,7 +83,7 @@ fn per_cpu_array_basic(
     }
 
     let mut array: PerCpuArray<_, u32> = bpf.take_map(array_map).unwrap().try_into().unwrap();
-    let result = Array::<_, u32>::try_from(bpf.map(result_map).unwrap()).unwrap();
+    let mut result = Array::<_, Outcome>::try_from(bpf.map_mut(result_map).unwrap()).unwrap();
 
     const INDEX: u32 = 0;
     const VALUE: u32 = 0xCAFE;
@@ -89,17 +94,27 @@ fn per_cpu_array_basic(
     let initial = PerCpuValues::try_from(vec![VALUE; cpu_count]).unwrap();
     array.set(INDEX, initial, 0).unwrap();
 
-    trigger_get(INDEX);
-    assert_eq!(result.get(&GET_INDEX, 0).unwrap(), VALUE);
-
-    trigger_get_ptr(INDEX);
-    assert_eq!(result.get(&GET_PTR_INDEX, 0).unwrap(), VALUE);
-
-    trigger_get_ptr_mut(INDEX);
-    assert_eq!(result.get(&GET_PTR_MUT_INDEX, 0).unwrap(), VALUE);
+    let expected = Ok(i64::from(VALUE));
+    assert_eq!(
+        run_outcome(&mut result, GET_INDEX, || trigger_get(INDEX)),
+        expected
+    );
+    assert_eq!(
+        run_outcome(&mut result, GET_PTR_INDEX, || trigger_get_ptr(INDEX)),
+        expected
+    );
+    assert_eq!(
+        run_outcome(&mut result, GET_PTR_MUT_INDEX, || trigger_get_ptr_mut(
+            INDEX
+        )),
+        expected
+    );
 
     const NEW_VALUE: u32 = 0x1234;
-    trigger_set(INDEX, NEW_VALUE);
+    assert_eq!(
+        run_outcome(&mut result, SET_INDEX, || trigger_set(INDEX, NEW_VALUE)),
+        Ok(i64::from(NEW_VALUE))
+    );
 
     // The probe mutates only the executing CPU's slot; every other slot
     // must still hold the uniform value written from user space.

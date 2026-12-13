@@ -15,6 +15,7 @@ workspace = true
 
 [dependencies]
 aya = { path = "../../aya", optional = true }
+num_enum = { workspace = true }
 
 [features]
 user = ["aya"]

@@ -1,10 +1,75 @@
 #![no_std]
 
+use num_enum::{FromPrimitive, IntoPrimitive};
+
+/// What an eBPF test program recorded in a map slot.
+///
+/// A probe program's return value never reaches userspace: the kernel uses it
+/// only to decide whether to record a perf event [1], and the probe macros
+/// discard the user function's value [2]. A program that bails out before
+/// writing its result leaves the slot unchanged, and a test that reads the slot
+/// sees a zero or a previous call's value instead of the failure. Programs
+/// store [`Outcome::new`] of every result, errors included, and tests reset the
+/// slot to the default, [`Status::NotRun`], before each trigger and read it
+/// with [`Outcome::result`].
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L105-L107
+/// [2]: https://github.com/aya-rs/aya/blob/71074af6a/aya-ebpf-macros/src/uprobe.rs#L119
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct Outcome {
+    /// A [`Status`], stored as its primitive so that every bit pattern is a
+    /// valid `Outcome`.
+    pub status: u64,
+    /// The recorded value or error.
+    pub value: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, FromPrimitive, IntoPrimitive)]
+#[repr(u64)]
+pub enum Status {
+    /// Held by a default or zeroed [`Outcome`].
+    NotRun = 0,
+    Ok = 1,
+    Err = 2,
+    #[num_enum(catch_all)]
+    Invalid(u64),
+}
+
+impl Outcome {
+    #[inline(always)]
+    pub fn new(result: Result<i64, i64>) -> Self {
+        let (status, value) = match result {
+            Ok(value) => (Status::Ok, value),
+            Err(value) => (Status::Err, value),
+        };
+        Self {
+            status: status.into(),
+            value,
+        }
+    }
+
+    /// Returns the recorded value, or the status and value when the program
+    /// did not record one. Tests compare this with `Ok(expected)` so a failure
+    /// shows the program's error instead of a stale value.
+    pub fn result(self) -> Result<i64, (Status, i64)> {
+        let Self { status, value } = self;
+        match Status::from(status) {
+            Status::Ok => Ok(value),
+            status @ (Status::NotRun | Status::Err | Status::Invalid(_)) => Err((status, value)),
+        }
+    }
+}
+
+#[cfg(feature = "user")]
+unsafe impl aya::Pod for Outcome {}
+
 pub mod array {
-    pub const GET_INDEX: u32 = 0;
-    pub const GET_PTR_INDEX: u32 = 1;
-    pub const GET_PTR_MUT_INDEX: u32 = 2;
-    pub const NUM_SLOTS: u32 = 3;
+    pub const SET_INDEX: u32 = 0;
+    pub const GET_INDEX: u32 = 1;
+    pub const GET_PTR_INDEX: u32 = 2;
+    pub const GET_PTR_MUT_INDEX: u32 = 3;
+    pub const NUM_SLOTS: u32 = 4;
     /// Arbitrary number of slots exercised by the array tests.
     pub const ARRAY_LEN: u32 = 4;
 }
@@ -71,7 +136,7 @@ pub mod bpf_probe_read {
     #[repr(C)]
     pub struct TestResult {
         pub buf: [u8; RESULT_BUF_LEN],
-        pub len: Option<Result<usize, i32>>,
+        pub result: crate::Outcome,
     }
 
     #[cfg(feature = "user")]
@@ -154,18 +219,11 @@ pub mod ring_buf {
     unsafe impl aya::Pod for Registers {}
 }
 
-pub mod strncmp {
-    #[derive(Copy, Clone)]
-    #[repr(C)]
-    pub struct TestResult(pub core::cmp::Ordering);
-
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
-}
-
 pub mod linear_data_structures {
     pub const PEEK_INDEX: u32 = 0;
     pub const POP_INDEX: u32 = 1;
+    pub const PUSH_INDEX: u32 = 2;
+    pub const NUM_SLOTS: u32 = 3;
 }
 
 pub mod printk {
@@ -197,16 +255,6 @@ pub mod btf_map_of_maps {
     /// Capacity of each inner array shared between userspace and the eBPF probes.
     pub const INNER_MAX_ENTRIES: u32 = 10;
     pub const RING_VALUE: u64 = 0x1234_5678_9ABC_DEF0;
-
-    #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-    #[repr(C)]
-    pub struct TestResult {
-        pub value: u32,
-        pub ran: u32,
-    }
-
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
 }
 
 pub mod sk_storage {
@@ -243,17 +291,6 @@ pub mod lpm_trie {
     pub const NO_MATCH_SLOT: u32 = 1;
     pub const REMOVE_SLOT: u32 = 2;
     pub const NUM_SLOTS: u32 = 3;
-
-    #[repr(C)]
-    #[derive(Clone, Copy, Default)]
-    pub struct TestResult {
-        pub value: u32,
-        /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
-    }
-
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
 }
 
 pub mod sk_reuseport {
@@ -276,20 +313,6 @@ pub mod socket_filter {
     pub const TRIM_DELTA_BYTES: u32 = 4;
     pub const REUSEPORT_FIRST_LISTENER_INDEX: i64 = 0;
     pub const REUSEPORT_SECOND_LISTENER_INDEX: i64 = 1;
-}
-
-pub mod stack_trace {
-    #[repr(C)]
-    #[derive(Clone, Copy, Default)]
-    pub struct TestResult {
-        pub stack_id: u32,
-
-        /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
-    }
-
-    #[cfg(feature = "user")]
-    unsafe impl aya::Pod for TestResult {}
 }
 
 pub mod tc_classid {
