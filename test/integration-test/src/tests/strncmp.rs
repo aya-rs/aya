@@ -26,11 +26,15 @@ fn bpf_strncmp() {
             .unwrap();
         // bpf_strncmp was added in 5.17:
         // https://github.com/torvalds/linux/commit/c5fb19937
-        let Some(()) =
-            super::ok_or_expect_before(prog.load(), KernelVersion::new(5, 17, 0), |error| {
+        let since = KernelVersion::new(5, 17, 0);
+        let loaded = prog.load();
+        let Some(()) = (if KernelVersion::current().unwrap() < since {
+            super::ok_or_expect_before(loaded, since, |error| {
                 super::assert_unsupported_helper(error, BpfHelper::BPF_FUNC_strncmp);
             })
-        else {
+        } else {
+            super::ok_or_expect_32bit_jit_rejection(loaded, crate::STRNCMP, "test_bpf_strncmp")
+        }) else {
             return;
         };
 
