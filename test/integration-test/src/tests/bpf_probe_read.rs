@@ -1,3 +1,5 @@
+use std::ptr;
+
 use aya::{
     Ebpf,
     maps::Array,
@@ -63,6 +65,12 @@ fn set_user_buffer(bytes: &[u8], dest_len: usize) -> Ebpf {
         "trigger_bpf_probe_read_user",
         crate::BPF_PROBE_READ,
     );
+    // `bpf_probe_read_user_str` fails with -EFAULT when the page holding `bytes` is not mapped
+    // into this process, which a `.rodata` literal's page may not be; see
+    // `strncmp::do_bpf_strncmp`. Read the bytes here first to map the page.
+    for byte in bytes {
+        let _: u8 = unsafe { ptr::read_volatile(byte) };
+    }
     trigger_bpf_probe_read_user(bytes.as_ptr(), dest_len);
     bpf
 }
