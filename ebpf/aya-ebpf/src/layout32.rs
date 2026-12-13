@@ -20,6 +20,18 @@ pub(crate) struct PtRegs {
     pub(crate) uregs: [u32; 18],
 }
 
+/// The kernel's `struct bpf_perf_event_data`, which starts with its
+/// `pt_regs`.
+///
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/bpf_perf_event.h#L13-L17>
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/asm-generic/bpf_perf_event.h#L7>
+#[repr(C)]
+pub(crate) struct BpfPerfEventData {
+    pub(crate) regs: PtRegs,
+    pub(crate) sample_period: u64,
+    pub(crate) addr: u64,
+}
+
 /// Reinterprets the generated `pt_regs` as the kernel's.
 pub(crate) const fn pt_regs(regs: &pt_regs) -> &PtRegs {
     const {
