@@ -273,7 +273,7 @@ pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Resul
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[deprecated(
     since = "0.1.0",
     note = "Use `bpf_probe_read_user_str_bytes` or `bpf_probe_read_kernel_str_bytes` instead"
@@ -283,7 +283,7 @@ pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usiz
     let len = unsafe {
         generated::bpf_probe_read_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| len as i32)?;
     // this can never happen, it's needed to tell the verifier that len is bounded.
     Ok(len.min(dest.len()))
 }
@@ -311,14 +311,14 @@ pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usiz
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[deprecated(since = "0.1.0", note = "Use `bpf_probe_read_user_str_bytes` instead")]
 #[inline]
 pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
     let len = unsafe {
         generated::bpf_probe_read_user_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| len as i32)?;
     // this can never happen, it's needed to tell the verifier that len is bounded.
     Ok(len.min(dest.len()))
 }
@@ -403,7 +403,7 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[inline]
 pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> Result<&[u8], i32> {
     let len = unsafe {
@@ -414,6 +414,13 @@ pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> 
 }
 
 fn read_str_bytes(len: c_long, dest: &[u8]) -> Result<&[u8], i32> {
+    // On failure the helper returns the negative error from the copy, such as
+    // -EFAULT [1].
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214-L217
+    if len < 0 {
+        return Err(len as i32);
+    }
     // The lower bound is 0, since it's what is returned for b"\0". See the
     // bpf_probe_read_user_[user|kernel]_bytes_empty integration tests.  The upper bound
     // check is not needed since the helper truncates, but the verifier doesn't
@@ -453,7 +460,7 @@ fn read_str_bytes(len: c_long, dest: &[u8]) -> Result<&[u8], i32> {
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[deprecated(since = "0.1.0", note = "Use bpf_probe_read_kernel_str_bytes instead")]
 #[inline]
 pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
@@ -464,7 +471,7 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
             src.cast(),
         )
     };
-    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+    let len = usize::try_from(len).map_err(|core::num::TryFromIntError { .. }| len as i32)?;
     // this can never happen, it's needed to tell the verifier that len is bounded.
     Ok(len.min(dest.len()))
 }
@@ -549,7 +556,7 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 ///
 /// # Errors
 ///
-/// On failure, this function returns Err(-1).
+/// On failure, this function returns a negative value wrapped in an `Err`.
 #[inline]
 pub unsafe fn bpf_probe_read_kernel_str_bytes(
     src: *const u8,
