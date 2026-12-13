@@ -142,7 +142,7 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         // [1] https://github.com/llvm/llvm-project/blob/51c50a79a/llvm/lib/TargetParser/TargetDataLayout.cpp#L88-L92
         // [2] https://github.com/libbpf/libbpf/blob/f5dcbae73/include/uapi/linux/bpf.h#L6314-L6318
         match arch {
-            Architecture::ARMv7 | Architecture::Mips => {
+            Architecture::ARMv7 | Architecture::Mips | Architecture::X86 => {
                 for item in &mut tree.items {
                     if let Item::Struct(item) = item {
                         for field in &mut item.fields {
@@ -206,6 +206,27 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
                     })
                     .with_context(|| format!("no {name}"))?;
                 item.fields = Fields::Named(fields);
+            }
+        }
+
+        // i386 aligns 64-bit integers to 4 bytes [1], where the BPF target aligns
+        // them to 8 and would pad these.
+        //
+        // [1] https://github.com/llvm/llvm-project/blob/4434dabb6/clang/lib/Basic/Targets/X86.h#L456
+        if matches!(arch, Architecture::X86) {
+            for name in ["bpf_cgroup_storage_key", "bpf_perf_event_data"] {
+                let attr = tree
+                    .items
+                    .iter_mut()
+                    .find_map(|item| match item {
+                        Item::Struct(item) if item.ident == name => Some(&mut item.attrs),
+                        _ => None,
+                    })
+                    .with_context(|| format!("no {name}"))?
+                    .iter_mut()
+                    .find(|attr| attr.path().is_ident("repr"))
+                    .with_context(|| format!("no repr on {name}"))?;
+                *attr = parse_quote!(#[repr(C, packed(4))]);
             }
         }
 
