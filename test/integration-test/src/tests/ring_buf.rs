@@ -166,21 +166,18 @@ fn ring_buf(#[case] n: usize) {
             }
         }
 
+        // Every trigger has returned, so the ring buffer holds every record the
+        // probe wrote.
         let mut seen = Vec::<u64>::new();
-        while seen.len() < expected.len() {
-            if let Some(read) = ring_buf.next() {
-                let read: [u8; 8] = (*read)
-                    .try_into()
-                    .with_context(|| format!("data: {:?}", read.len()))
-                    .unwrap();
-                let arg = u64::from_ne_bytes(read);
-                assert_eq!(arg % 2, 0, "got {arg} from probe");
-                seen.push(arg);
-            }
+        while let Some(read) = ring_buf.next() {
+            let read: [u8; 8] = (*read)
+                .try_into()
+                .with_context(|| format!("data: {:?}", read.len()))
+                .unwrap();
+            let arg = u64::from_ne_bytes(read);
+            assert_eq!(arg % 2, 0, "got {arg} from probe");
+            seen.push(arg);
         }
-
-        // Make sure that there is nothing else in the ring_buf.
-        assert_matches!(ring_buf.next(), None);
 
         // Ensure that the data that was read matches what was passed, and the rejected count was set
         // properly.
@@ -253,8 +250,9 @@ fn ring_buf_mismatch_small() {
 
 #[test_log::test]
 fn ring_buf_mismatch_large() {
-    // The probe reads its argument from one register, so on 32-bit targets,
-    // which pass a u64 argument in two, it sees only the low half.
+    // The probe reads its argument from one register or stack slot, so on
+    // 32-bit targets, which pass a u64 argument in two, it sees only the low
+    // half.
     let value: u64 = 0xdead_beef_dead_beef & usize::MAX as u64;
     ring_buf_mismatch_size(
         RING_BUF_MISMATCH,
@@ -297,6 +295,47 @@ fn ring_buf_output_alignment(#[case] map: &'static str, #[case] prog: &'static s
     assert_matches!(ring_buf.next(), None);
 }
 
+/// Passes the value of each record in the ring buffer to `on_record` while
+/// `writer` runs, then drains it once more after `writer` returns.
+///
+/// Once `writer` has returned, every record is committed or discarded, so the
+/// final drain doesn't wait for a readiness notification: the kernel delivers
+/// it from `irq_work`, and in a loaded VM it can arrive arbitrarily late. Nor do
+/// callers wait for a number of records, so a missing one fails their
+/// assertions instead of hanging.
+async fn read_while_writing<T, E: std::fmt::Debug>(
+    async_fd: &mut AsyncFd<RingBuf<MapData>>,
+    writer: impl Future<Output = Result<T, E>>,
+    mut on_record: impl FnMut(u64),
+) {
+    let mut process_ring_buf = |ring_buf: &mut RingBuf<MapData>| {
+        while let Some(read) = ring_buf.next() {
+            let read: [u8; 8] = (*read)
+                .try_into()
+                .with_context(|| format!("data: {:?}", read.len()))
+                .unwrap();
+            on_record(u64::from_ne_bytes(read));
+        }
+    };
+    futures::pin_mut!(writer);
+    loop {
+        let readable = async_fd.readable_mut();
+        futures::pin_mut!(readable);
+        match futures::future::select(readable, &mut writer).await {
+            futures::future::Either::Left((guard, _writer)) => {
+                let mut guard = guard.unwrap();
+                process_ring_buf(guard.get_inner_mut());
+                guard.clear_ready();
+            }
+            futures::future::Either::Right((writer, _readable)) => {
+                writer.unwrap();
+                break;
+            }
+        }
+    }
+    process_ring_buf(async_fd.get_mut());
+}
+
 // This test differs from the other async test in that it's possible for the producer
 // to fill the ring_buf. We just ensure that the number of events we see is sane given
 // what the producer sees, and that the logic does not hang. This exercises interleaving
@@ -322,20 +361,7 @@ async fn ring_buf_async_with_drops() {
             unsafe { AsyncFd::register_with_interest(ring_buf, Interest::READABLE) }.unwrap();
 
         // Spawn the writer which internally will spawn many parallel writers.
-        // Construct an AsyncFd from the RingBuf in order to receive readiness notifications.
-        let mut seen = 0;
-        let mut process_ring_buf = |ring_buf: &mut RingBuf<_>| {
-            while let Some(read) = ring_buf.next() {
-                let read: [u8; 8] = (*read)
-                    .try_into()
-                    .with_context(|| format!("data: {:?}", read.len()))
-                    .unwrap();
-                let arg = u64::from_ne_bytes(read);
-                assert_eq!(arg % 2, 0, "got {arg} from probe");
-                seen += 1;
-            }
-        };
-        let mut writer =
+        let writer =
             futures::future::try_join_all(data.chunks(8).map(ToOwned::to_owned).map(|v| {
                 tokio::spawn(async {
                     for value in v {
@@ -343,26 +369,12 @@ async fn ring_buf_async_with_drops() {
                     }
                 })
             }));
-        loop {
-            let readable = async_fd.readable_mut();
-            futures::pin_mut!(readable);
-            match futures::future::select(readable, &mut writer).await {
-                futures::future::Either::Left((guard, _writer)) => {
-                    let mut guard = guard.unwrap();
-                    process_ring_buf(guard.get_inner_mut());
-                    guard.clear_ready();
-                }
-                futures::future::Either::Right((writer, _readable)) => {
-                    writer.unwrap();
-                    break;
-                }
-            }
-        }
-
-        // Every writer has returned, so every record is committed or discarded. Drain the rest
-        // without waiting for a readiness notification: the kernel delivers it from irq_work, and
-        // in a loaded VM it can arrive arbitrarily late.
-        process_ring_buf(async_fd.get_mut());
+        let mut seen = 0;
+        read_while_writing(&mut async_fd, writer, |arg| {
+            assert_eq!(arg % 2, 0, "got {arg} from probe");
+            seen += 1;
+        })
+        .await;
 
         let max_dropped: u64 =
             u64::try_from(data.len().saturating_sub(RING_BUF_MAX_ENTRIES - 1)).unwrap();
@@ -427,29 +439,10 @@ async fn ring_buf_async_no_drop() {
                     ring_buf_trigger_ebpf_program(value);
                 }
             });
-            let reader = async {
-                let mut seen = Vec::with_capacity(expected.len());
-                while seen.len() < expected.len() {
-                    let mut guard = async_fd.readable_mut().await.unwrap();
-                    let ring_buf = guard.get_inner_mut();
-                    while let Some(read) = ring_buf.next() {
-                        let read: [u8; 8] = (*read)
-                            .try_into()
-                            .with_context(|| format!("data: {:?}", read.len()))
-                            .unwrap();
-                        seen.push(u64::from_ne_bytes(read));
-                    }
-                    guard.clear_ready();
-                }
-                seen
-            };
-            let (writer, seen) = futures::future::join(writer, reader).await;
-            writer.unwrap();
+            let mut seen = Vec::with_capacity(expected.len());
+            read_while_writing(&mut async_fd, writer, |arg| seen.push(arg)).await;
 
             assert_eq!(seen, expected);
-            // Drain any discarded records after the last submission and check that the producer
-            // did not leave unexpected records in the ring.
-            assert_matches!(async_fd.get_mut().next(), None);
         }
 
         let Registers { dropped, rejected } = regs.get(&0, 0).unwrap();
