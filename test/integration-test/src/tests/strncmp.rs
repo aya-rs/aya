@@ -9,9 +9,9 @@ use aya::{
     programs::{UProbe, uprobe::UProbeScope},
     util::KernelVersion,
 };
-use integration_common::strncmp::TestResult;
+use integration_common::{Outcome, Status};
 
-use super::resident_ptr;
+use super::{resident_ptr, run_outcome};
 
 #[test_log::test]
 fn bpf_strncmp() {
@@ -39,21 +39,25 @@ fn bpf_strncmp() {
         .unwrap();
     }
 
-    let array = Array::<_, TestResult>::try_from(bpf.map("RESULT").unwrap()).unwrap();
+    let mut array = Array::<_, Outcome>::try_from(bpf.map_mut("RESULT").unwrap()).unwrap();
 
-    assert_eq!(do_bpf_strncmp(&array, c"ff"), Ordering::Equal);
+    assert_eq!(do_bpf_strncmp(&mut array, c"ff"), Ok(Ordering::Equal));
 
     // This is truncated in BPF; the buffer size is 3 including the null terminator.
-    assert_eq!(do_bpf_strncmp(&array, c"fff"), Ordering::Equal);
+    assert_eq!(do_bpf_strncmp(&mut array, c"fff"), Ok(Ordering::Equal));
 
-    assert_eq!(do_bpf_strncmp(&array, c"aa"), Ordering::Less);
-    assert_eq!(do_bpf_strncmp(&array, c"zz"), Ordering::Greater);
+    assert_eq!(do_bpf_strncmp(&mut array, c"aa"), Ok(Ordering::Less));
+    assert_eq!(do_bpf_strncmp(&mut array, c"zz"), Ok(Ordering::Greater));
 }
 
-fn do_bpf_strncmp(array: &Array<&MapData, TestResult>, s1: &CStr) -> Ordering {
-    trigger_bpf_strncmp(resident_ptr(s1.to_bytes_with_nul()).cast());
-    let TestResult(ord) = array.get(&0, 0).unwrap();
-    ord
+fn do_bpf_strncmp(
+    array: &mut Array<&mut MapData, Outcome>,
+    s1: &CStr,
+) -> Result<Ordering, (Status, i64)> {
+    run_outcome(array, 0, || {
+        trigger_bpf_strncmp(resident_ptr(s1.to_bytes_with_nul()).cast())
+    })
+    .map(|ord| ord.cmp(&0))
 }
 
 #[unsafe(no_mangle)]

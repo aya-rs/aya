@@ -11,19 +11,19 @@ use aya_ebpf::{
     maps::{Array as LegacyArray, StackTrace as LegacyStackTrace},
     programs::{LsmContext, tracing::StackIdContext as _},
 };
-use integration_common::stack_trace::TestResult;
+use integration_common::Outcome;
 
 #[btf_map]
 static STACKS: BtfStackTrace<1> = BtfStackTrace::new();
 
 #[btf_map]
-static RESULT: BtfArray<TestResult, 1, 0> = BtfArray::new();
+static RESULT: BtfArray<Outcome, 1, 0> = BtfArray::new();
 
 #[map]
 static STACKS_LEGACY: LegacyStackTrace = LegacyStackTrace::with_max_entries(1, 0);
 
 #[map]
-static RESULT_LEGACY: LegacyArray<TestResult> = LegacyArray::with_max_entries(1, 0);
+static RESULT_LEGACY: LegacyArray<Outcome> = LegacyArray::with_max_entries(1, 0);
 
 // Userspace writes the test's tgid to index 0 so the probe only records stacks
 // for this process, avoiding cross-process contamination on busy hosts.
@@ -41,18 +41,9 @@ macro_rules! define_lsm_stack_test {
             if target == 0 || ctx.tgid() != target {
                 return retval;
             }
-            let Ok(id) = ctx.get_stackid(&$stacks, 0) else {
-                return retval;
-            };
-            let Some(slot) = $result.get_ptr_mut(0) else {
-                return retval;
-            };
-            unsafe {
-                *slot = TestResult {
-                    stack_id: id as u32,
-                    ran: true,
-                };
-            }
+            let result = ctx.get_stackid(&$stacks, 0).map_err(i64::from);
+            // A failed write leaves the slot not-run, which the test reports.
+            let _res = $result.set(0, &Outcome::new(result), 0);
             retval
         }
     };

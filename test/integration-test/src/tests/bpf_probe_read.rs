@@ -3,7 +3,10 @@ use aya::{
     maps::Array,
     programs::{UProbe, uprobe::UProbeScope},
 };
-use integration_common::bpf_probe_read::{RESULT_BUF_LEN, TestResult};
+use integration_common::{
+    Status,
+    bpf_probe_read::{RESULT_BUF_LEN, TestResult},
+};
 
 use super::resident_ptr;
 
@@ -37,8 +40,11 @@ fn bpf_probe_read_user_str_bytes_empty_dest() {
 fn bpf_probe_read_user_str_bytes_fault() {
     // Page zero is never mapped, so the copy faults.
     let bpf = read_user_ptr(std::ptr::null(), RESULT_BUF_LEN);
-    let TestResult { buf: _, len } = test_result(&bpf);
-    assert_eq!(len, Some(Err(-libc::EFAULT)));
+    let TestResult { buf: _, result } = test_result(&bpf);
+    assert_eq!(
+        result.result(),
+        Err((Status::Err, i64::from(-libc::EFAULT)))
+    );
 }
 
 #[test_log::test]
@@ -107,9 +113,8 @@ fn test_result(bpf: &Ebpf) -> TestResult {
 
 #[track_caller]
 fn result_bytes(bpf: &Ebpf) -> Vec<u8> {
-    let TestResult { buf, len } = test_result(bpf);
-    let len = len.unwrap();
-    let len = len.unwrap();
+    let TestResult { buf, result } = test_result(bpf);
+    let len = usize::try_from(result.result().unwrap()).unwrap();
     // assert that the buffer is always null terminated
     assert_eq!(buf[len], 0);
     buf[..len].to_vec()

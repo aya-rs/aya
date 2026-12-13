@@ -1012,6 +1012,7 @@ name = "integration-common"
 version = "0.1.0"
 dependencies = [
  "aya",
+ "num_enum",
 ]
 
 [[package]]

@@ -9,14 +9,14 @@ use aya_ebpf::{
         Array as BtfArray, HashMap as BtfHashMap, LruHashMap as BtfLruHashMap,
         LruPerCpuHashMap as BtfLruPerCpuHashMap, PerCpuHashMap as BtfPerCpuHashMap,
     },
-    cty::c_long,
     macros::{btf_map, map, uprobe},
     maps::{Array, HashMap, LruHashMap, LruPerCpuHashMap, PerCpuHashMap},
     programs::ProbeContext,
 };
+use integration_common::Outcome;
 
 #[btf_map]
-static RESULT: BtfArray<u64, 1, 0> = BtfArray::new();
+static RESULT: BtfArray<Outcome, 1, 0> = BtfArray::new();
 
 #[btf_map]
 static HASH_BTF: BtfHashMap<u32, u64, 1> = BtfHashMap::new();
@@ -31,7 +31,7 @@ static PER_CPU_HASH_BTF: BtfPerCpuHashMap<u32, u64, 1> = BtfPerCpuHashMap::new()
 static LRU_PER_CPU_HASH_BTF: BtfLruPerCpuHashMap<u32, u64, 1> = BtfLruPerCpuHashMap::new();
 
 #[map]
-static RESULT_LEGACY: Array<u64> = Array::<u64>::with_max_entries(1, 0);
+static RESULT_LEGACY: Array<Outcome> = Array::with_max_entries(1, 0);
 
 #[map]
 static HASH_LEGACY: HashMap<u32, u64> = HashMap::with_max_entries(1, 0);
@@ -49,13 +49,11 @@ static LRU_PER_CPU_HASH_LEGACY: LruPerCpuHashMap<u32, u64> =
 macro_rules! define_hash_lookup {
     ($map:ident, $result_map:ident, $fn:ident) => {
         #[uprobe]
-        fn $fn(_: ProbeContext) -> Result<(), c_long> {
-            let value = unsafe { $map.get(&0u32) }.ok_or(-1)?;
-            let ptr = $result_map.get_ptr_mut(0).ok_or(-1)?;
-            unsafe {
-                *ptr = *value;
-            }
-            Ok(())
+        fn $fn(_: ProbeContext) -> Result<(), i32> {
+            let result = unsafe { $map.get(&0u32) }
+                .map(|value| *value as i64)
+                .ok_or(-1);
+            $result_map.set(0, &Outcome::new(result), 0)
         }
     };
 }

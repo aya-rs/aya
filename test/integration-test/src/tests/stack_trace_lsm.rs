@@ -5,10 +5,10 @@ use aya::{
     programs::{Lsm, LsmAttachType, ProgramError, ProgramType},
     sys::{SyscallError, is_map_supported, is_program_supported},
 };
-use integration_common::stack_trace::TestResult;
+use integration_common::{Outcome, Status};
 use rstest::rstest;
 
-use super::is_bpf_lsm_active;
+use super::{is_bpf_lsm_active, run_outcome};
 
 #[rstest]
 #[case::legacy("STACKS_LEGACY", "RESULT_LEGACY", "record_stackid_lsm_legacy")]
@@ -55,16 +55,15 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
         result.unwrap()
     };
 
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut results = Array::<_, Outcome>::try_from(bpf.map_mut(result_map).unwrap()).unwrap();
+    let result = run_outcome(&mut results, 0, || {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    });
 
     // Attach can succeed when the BPF LSM is inactive. The triggered operation must
     // then leave the result slot untouched instead of recording a stack.
-    let active = is_bpf_lsm_active();
-    let result = Array::<_, TestResult>::try_from(bpf.map(result_map).unwrap()).unwrap();
-    let TestResult { stack_id, ran } = result.get(&0, 0).unwrap();
-    assert_eq!(ran, active, "unexpected stack-recording state for {prog}");
-
-    if active {
+    if is_bpf_lsm_active() {
+        let stack_id = result.unwrap() as u32;
         let stacks = StackTraceMap::try_from(bpf.map(stacks_map).unwrap()).unwrap();
         let trace = stacks
             .get(&stack_id, 0)
@@ -76,7 +75,11 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
             frames.len(),
         );
     } else {
-        assert_eq!(stack_id, 0);
+        assert_eq!(
+            result,
+            Err((Status::NotRun, 0)),
+            "unexpected result for {prog}"
+        );
     }
 
     let lsm: &mut Lsm = bpf.program_mut(prog).unwrap().try_into().unwrap();
