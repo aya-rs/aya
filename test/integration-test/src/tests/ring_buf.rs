@@ -16,7 +16,7 @@ use aya::{
     programs::{ProgramError, UProbe, uprobe::UProbeScope},
 };
 use aya_obj::generated::BPF_RINGBUF_HDR_SZ;
-use integration_common::ring_buf::{AlignedEvent, Registers};
+use integration_common::ring_buf::{AlignedEvent, Registers, widen};
 use rand::RngExt as _;
 use rstest::rstest;
 use scopeguard::defer;
@@ -117,7 +117,7 @@ impl RingBufTest {
     }
 }
 
-struct WithData(RingBufTest, Vec<u64>);
+struct WithData(RingBufTest, Vec<u32>);
 
 impl WithData {
     fn new(n: usize, variant: RingBufVariant) -> Option<Self> {
@@ -163,7 +163,7 @@ fn ring_buf(#[case] n: usize) {
             if i >= expected_capacity {
                 expected_dropped += 1;
             } else if v % 2 == 0 {
-                expected.push(v);
+                expected.push(widen(v));
             } else {
                 expected_rejected += 1;
             }
@@ -196,7 +196,7 @@ fn ring_buf(#[case] n: usize) {
 
 #[unsafe(no_mangle)]
 #[inline(never)]
-extern "C" fn ring_buf_trigger_ebpf_program(arg: u64) {
+extern "C" fn ring_buf_trigger_ebpf_program(arg: u32) {
     std::hint::black_box(arg);
 }
 
@@ -204,11 +204,12 @@ fn ring_buf_mismatch_size<T>(
     map: &'static str,
     prog: &'static str,
     trigger_symbol: &'static str,
-    trigger: extern "C" fn(u64),
-    value: T,
+    trigger: extern "C" fn(u32),
+    arg: u32,
+    expected: T,
     decode: fn(&[u8]) -> T,
 ) where
-    T: Copy + Into<u64> + PartialEq + std::fmt::Debug,
+    T: PartialEq + std::fmt::Debug,
 {
     const RING_BUF_BYTE_SIZE: u32 =
         (RING_BUF_MAX_ENTRIES * (size_of::<u64>() + BPF_RINGBUF_HDR_SZ as usize)) as u32;
@@ -228,12 +229,12 @@ fn ring_buf_mismatch_size<T>(
     )
     .unwrap();
 
-    trigger(value.into());
+    trigger(arg);
     {
         let read = ring_buf.next().unwrap();
         assert_eq!(read.len(), size_of::<T>());
         let decoded = decode(read.as_ref());
-        assert_eq!(decoded, value);
+        assert_eq!(decoded, expected);
     }
     assert_matches!(ring_buf.next(), None);
 }
@@ -246,6 +247,7 @@ fn ring_buf_mismatch_small() {
         "ring_buf_mismatch_small",
         "ring_buf_trigger_ebpf_program",
         ring_buf_trigger_ebpf_program,
+        value.into(),
         value,
         |read| {
             let bytes: [u8; 2] = read.try_into().unwrap();
@@ -256,16 +258,13 @@ fn ring_buf_mismatch_small() {
 
 #[test_log::test]
 fn ring_buf_mismatch_large() {
-    // The probe reads its argument from one register or stack slot, so on
-    // 32-bit targets, which pass a u64 argument in two, it sees only the low
-    // half.
-    let value: u64 = 0xdead_beef_dead_beef & usize::MAX as u64;
     ring_buf_mismatch_size(
         RING_BUF_MISMATCH,
         "ring_buf_mismatch_large",
         "ring_buf_trigger_ebpf_program",
         ring_buf_trigger_ebpf_program,
-        value,
+        0xdead_beef,
+        0xdead_beef_dead_beef,
         |read| {
             let bytes: [u8; 8] = read.try_into().unwrap();
             u64::from_ne_bytes(bytes)
@@ -424,6 +423,7 @@ async fn ring_buf_async_no_drop() {
                 .iter()
                 .copied()
                 .filter(|v| v.is_multiple_of(2))
+                .map(widen)
                 .collect();
             let batch = batch.to_vec();
             let writer = tokio::spawn(async move {
@@ -622,7 +622,7 @@ async fn ring_buf_pinned() {
         for v in to_read_before_reopen {
             let item = ring_buf.next().unwrap();
             let item: [u8; 8] = item.as_ref().try_into().unwrap();
-            assert_eq!(item, v.to_ne_bytes());
+            assert_eq!(item, widen(*v).to_ne_bytes());
         }
         drop(ring_buf);
         drop(bpf);
@@ -654,7 +654,7 @@ async fn ring_buf_pinned() {
         {
             let item = ring_buf.next().unwrap();
             let item: [u8; 8] = item.as_ref().try_into().unwrap();
-            assert_eq!(item, v.to_ne_bytes());
+            assert_eq!(item, widen(*v).to_ne_bytes());
         }
         // Make sure there is nothing else in the ring buffer.
         assert_matches!(ring_buf.next(), None);

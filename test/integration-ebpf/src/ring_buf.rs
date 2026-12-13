@@ -11,7 +11,7 @@ use aya_ebpf::{
     maps::{Array, RingBuf as LegacyRingBuf},
     programs::ProbeContext,
 };
-use integration_common::ring_buf::{AlignedEvent, Registers};
+use integration_common::ring_buf::{AlignedEvent, Registers, widen};
 use integration_ebpf::uprobe_arg;
 #[cfg(not(test))]
 extern crate ebpf_panic;
@@ -49,7 +49,7 @@ macro_rules! define_ring_buf_test {
             };
             // Read the argument before reserving, so that a failed read can't
             // return with the entry still reserved.
-            let Some(arg) = uprobe_arg::<u64>(&ctx, 0) else {
+            let Some(arg) = uprobe_arg::<u32>(&ctx, 0) else {
                 return;
             };
             let Some(mut entry) = $reserve else {
@@ -64,6 +64,7 @@ macro_rules! define_ring_buf_test {
             };
             // Write the first argument to the function back out to RING_BUF if it is even,
             // otherwise increment the counter in REJECTED. This exercises discarding data.
+            let arg = widen(arg);
             if arg.is_multiple_of(2) {
                 entry.write(arg);
                 entry.submit(0);
@@ -89,25 +90,25 @@ define_ring_buf_test!(
 );
 
 macro_rules! define_ring_buf_mismatch {
-    ($name:ident, $ty:ty) => {
+    ($name:ident, $arg:ty, $ty:ty, $value:expr) => {
         #[uprobe]
         fn $name(ctx: ProbeContext) {
             // Read the argument before reserving, so that a failed read can't
             // return with the entry still reserved.
-            let Some(arg) = uprobe_arg::<$ty>(&ctx, 0) else {
+            let Some(arg) = uprobe_arg::<$arg>(&ctx, 0) else {
                 return;
             };
             let Some(mut entry) = RING_BUF_MISMATCH.reserve_untyped::<$ty>(0) else {
                 return;
             };
-            entry.write(arg);
+            entry.write($value(arg));
             entry.submit(0);
         }
     };
 }
 
-define_ring_buf_mismatch!(ring_buf_mismatch_small, u16);
-define_ring_buf_mismatch!(ring_buf_mismatch_large, u64);
+define_ring_buf_mismatch!(ring_buf_mismatch_small, u16, u16, core::convert::identity);
+define_ring_buf_mismatch!(ring_buf_mismatch_large, u32, u64, widen);
 
 #[uprobe]
 fn ring_buf_output_aligned(_ctx: ProbeContext) {
