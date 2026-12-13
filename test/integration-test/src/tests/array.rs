@@ -9,7 +9,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{run_outcome, run_u32_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -93,18 +93,18 @@ fn test_array(
         // Assert the value returned by eBPF in-kernel API.
         let expected = Ok(i64::from(expected_value));
         assert_eq!(
-            run_outcome(&mut result_array, GET_INDEX, || get(i)),
+            run_u32_outcome(&mut result_array, GET_INDEX, || get(i)),
             expected
         );
         assert_eq!(
-            run_outcome(&mut result_array, GET_PTR_INDEX, || get_ptr(i)),
+            run_u32_outcome(&mut result_array, GET_PTR_INDEX, || get_ptr(i)),
             expected
         );
     }
     for i in seq {
         let expected = Ok(i64::from(i.pow(2)));
         assert_eq!(
-            run_outcome(&mut result_array, GET_PTR_MUT_INDEX, || get_ptr_mut(i)),
+            run_u32_outcome(&mut result_array, GET_PTR_MUT_INDEX, || get_ptr_mut(i)),
             expected
         );
     }
