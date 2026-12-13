@@ -88,9 +88,8 @@ impl PtRegsLayout for pt_regs {
         // ARM arguments follow libbpf's __PT_PARM{1..7}_REG mapping (uregs[0..6]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/arm/include/uapi/asm/ptrace.h#L124-L152
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L198-L210
-        let crate::layout32::PtRegs { uregs } = crate::layout32::pt_regs(self);
         match index {
-            0..=6 => Some(&uregs[index]),
+            0..=6 => Some(&self.uregs[index]),
             _ => None,
         }
     }
@@ -98,8 +97,7 @@ impl PtRegsLayout for pt_regs {
     fn rc_reg(&self) -> &Self::Reg {
         // Return codes use libbpf's __PT_RC_REG (uregs[0]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L211-L214
-        let crate::layout32::PtRegs { uregs } = crate::layout32::pt_regs(self);
-        &uregs[0]
+        &self.uregs[0]
     }
 }
 
@@ -220,60 +218,25 @@ impl PtRegsLayout for pt_regs {
     type Reg = u32;
 
     fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
-        // The i386 kernel is built with -mregparm=3, so arguments follow
-        // libbpf's __PT_PARM{1..3}_REG mapping (eax, edx, ecx).
-        // https://github.com/torvalds/linux/blob/e5f0a698b/arch/x86/include/uapi/asm/ptrace.h#L18-L36
-        // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L112-L117
-        let crate::layout32::PtRegs {
-            ebx: _,
-            ecx,
-            edx,
-            esi: _,
-            edi: _,
-            ebp: _,
-            eax,
-            xds: _,
-            xes: _,
-            xfs: _,
-            xgs: _,
-            orig_eax: _,
-            eip: _,
-            xcs: _,
-            eflags: _,
-            esp: _,
-            xss: _,
-        } = crate::layout32::pt_regs(self);
+        // The i386 kernel is built with -mregparm=3, so kernel functions take
+        // their first three arguments in eax, edx and ecx, following libbpf's
+        // __PT_PARM{1..3}_REG mapping. User-space i386 code passes arguments
+        // on the stack, which libbpf doesn't read either.
+        // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/Makefile#L114
+        // https://github.com/libbpf/libbpf/blob/45e89348e/src/bpf_tracing.h#L112-L117
+        // https://github.com/llvm/llvm-project/blob/4434dabb6/llvm/lib/Target/X86/X86CallingConv.td#L827-L829
         match index {
-            0 => Some(eax),
-            1 => Some(edx),
-            2 => Some(ecx),
+            0 => Some(&self.eax),
+            1 => Some(&self.edx),
+            2 => Some(&self.ecx),
             _ => None,
         }
     }
 
     fn rc_reg(&self) -> &Self::Reg {
         // Return codes use libbpf's __PT_RC_REG (eax).
-        // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L126-L130
-        let crate::layout32::PtRegs {
-            ebx: _,
-            ecx: _,
-            edx: _,
-            esi: _,
-            edi: _,
-            ebp: _,
-            eax,
-            xds: _,
-            xes: _,
-            xfs: _,
-            xgs: _,
-            orig_eax: _,
-            eip: _,
-            xcs: _,
-            eflags: _,
-            esp: _,
-            xss: _,
-        } = crate::layout32::pt_regs(self);
-        eax
+        // https://github.com/libbpf/libbpf/blob/45e89348e/src/bpf_tracing.h#L128
+        &self.eax
     }
 }
 

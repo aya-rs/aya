@@ -1,10 +1,11 @@
 cfg_select! {
+    any(bpf_target_arch = "arm", bpf_target_arch = "x86") => {
+        pub use crate::layout32::{BpfPerfEventData as bpf_perf_event_data, PtRegs as pt_regs};
+    }
     any(
-        bpf_target_arch = "arm",
         bpf_target_arch = "mips",
         bpf_target_arch = "mips64",
         bpf_target_arch = "powerpc64",
-        bpf_target_arch = "x86",
         bpf_target_arch = "x86_64",
     ) => {
         pub use aya_ebpf_bindings::bindings::pt_regs;

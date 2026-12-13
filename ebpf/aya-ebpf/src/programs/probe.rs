@@ -13,6 +13,15 @@ impl ProbeContext {
 
     /// Returns the `n`th argument to passed to the probe function, starting from 0.
     ///
+    /// On 32-bit x86 this reads the registers the kernel's `-mregparm=3` calling
+    /// convention passes the first three arguments in, so it is only valid for
+    /// kernel functions: user-space i386 code passes arguments on the stack.
+    /// libbpf's i386 argument macros have the same limitation.
+    ///
+    /// * <https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/Makefile#L114>
+    /// * <https://github.com/llvm/llvm-project/blob/4434dabb6/llvm/lib/Target/X86/X86CallingConv.td#L827-L829>
+    /// * <https://github.com/libbpf/libbpf/blob/45e89348e/src/bpf_tracing.h#L112-L117>
+    ///
     /// # Examples
     ///
     /// ```no_run
