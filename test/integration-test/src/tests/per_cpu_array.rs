@@ -10,7 +10,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{run_outcome, run_u32_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -95,15 +95,15 @@ fn per_cpu_array_basic(
 
     let expected = Ok(i64::from(VALUE));
     assert_eq!(
-        run_outcome(&mut result, GET_INDEX, || trigger_get(INDEX)),
+        run_u32_outcome(&mut result, GET_INDEX, || trigger_get(INDEX)),
         expected
     );
     assert_eq!(
-        run_outcome(&mut result, GET_PTR_INDEX, || trigger_get_ptr(INDEX)),
+        run_u32_outcome(&mut result, GET_PTR_INDEX, || trigger_get_ptr(INDEX)),
         expected
     );
     assert_eq!(
-        run_outcome(&mut result, GET_PTR_MUT_INDEX, || trigger_get_ptr_mut(
+        run_u32_outcome(&mut result, GET_PTR_MUT_INDEX, || trigger_get_ptr_mut(
             INDEX
         )),
         expected

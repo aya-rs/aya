@@ -19,7 +19,6 @@ use aya_obj::generated::BPF_RINGBUF_HDR_SZ;
 use integration_common::ring_buf::{AlignedEvent, Registers};
 use rand::RngExt as _;
 use rstest::rstest;
-use scopeguard::defer;
 use tokio::io::{Interest, unix::AsyncFd};
 
 struct RingBufTest {
@@ -67,18 +66,19 @@ const RING_BUF_VARIANTS: &[RingBufVariant] = &[
 const RING_BUF_MAX_ENTRIES: usize = 512;
 
 impl RingBufTest {
-    fn new(variant: RingBufVariant) -> Self {
-        Self::new_with_mutators(variant, |_loader| {}, |_bpf| {})
+    fn new(variant: RingBufVariant) -> Option<Self> {
+        Self::new_with_mutators(variant, |_loader| {}, |_bpf| {}).map(|(test, ())| test)
     }
 
     // Allows the test to mutate the EbpfLoader before it loads the object file from disk, and to
     // mutate the loaded Ebpf object after it has been loaded from disk but before it is loaded
-    // into the kernel.
-    fn new_with_mutators<'loader>(
+    // into the kernel. Returns what `bpf_fn` returned alongside the test, or `None` after
+    // asserting that a 32-bit JIT rejected the program.
+    fn new_with_mutators<'loader, T>(
         variant: RingBufVariant,
         loader_fn: impl FnOnce(&mut EbpfLoader<'loader>),
-        bpf_fn: impl FnOnce(&mut Ebpf),
-    ) -> Self {
+        bpf_fn: impl FnOnce(&mut Ebpf) -> T,
+    ) -> Option<(Self, T)> {
         const RING_BUF_BYTE_SIZE: u32 =
             (RING_BUF_MAX_ENTRIES * (size_of::<u64>() + BPF_RINGBUF_HDR_SZ as usize)) as u32;
 
@@ -89,13 +89,13 @@ impl RingBufTest {
         }
         loader_fn(&mut loader);
         let mut bpf = loader.load(crate::RING_BUF).unwrap();
-        bpf_fn(&mut bpf);
+        let mutated = bpf_fn(&mut bpf);
         let ring_buf = bpf.take_map(variant.map).unwrap();
         let ring_buf = RingBuf::try_from(ring_buf).unwrap();
         let regs = bpf.take_map(variant.regs).unwrap();
         let regs = Array::<_, Registers>::try_from(regs).unwrap();
         let prog: &mut UProbe = bpf.program_mut(variant.prog).unwrap().try_into().unwrap();
-        prog.load().unwrap();
+        super::ok_or_expect_32bit_jit_rejection(prog.load(), crate::RING_BUF, variant.prog)?;
         prog.attach(
             ["ring_buf_trigger_ebpf_program"],
             "/proc/self/exe",
@@ -103,22 +103,27 @@ impl RingBufTest {
         )
         .unwrap();
 
-        Self {
-            bpf,
-            ring_buf,
-            regs,
-        }
+        Some((
+            Self {
+                bpf,
+                ring_buf,
+                regs,
+            },
+            mutated,
+        ))
     }
 }
 
 struct WithData(RingBufTest, Vec<u64>);
 
 impl WithData {
-    fn new(n: usize, variant: RingBufVariant) -> Self {
-        Self(RingBufTest::new(variant), {
-            let mut rng = rand::rng();
-            std::iter::repeat_with(|| rng.random()).take(n).collect()
-        })
+    fn new(n: usize, variant: RingBufVariant) -> Option<Self> {
+        let ring_buf = RingBufTest::new(variant)?;
+        let mut rng = rand::rng();
+        Some(Self(
+            ring_buf,
+            std::iter::repeat_with(|| rng.random()).take(n).collect(),
+        ))
     }
 }
 
@@ -130,14 +135,17 @@ impl WithData {
 #[case::write_more_items_than_capacity(RING_BUF_MAX_ENTRIES * 8)]
 fn ring_buf(#[case] n: usize) {
     for &variant in RING_BUF_VARIANTS {
-        let WithData(
+        let Some(WithData(
             RingBufTest {
                 mut ring_buf,
                 regs,
                 bpf: _bpf,
             },
             data,
-        ) = WithData::new(n, variant);
+        )) = WithData::new(n, variant)
+        else {
+            continue;
+        };
 
         // Note that after expected_capacity has been submitted, reserve calls in the probe will fail
         // and the probe will give up.
@@ -273,7 +281,8 @@ fn ring_buf_output_alignment(#[case] map: &'static str, #[case] prog: &'static s
         map,
         regs: "REGISTERS",
         prog,
-    });
+    })
+    .unwrap();
     let value = AlignedEvent([1, 2, 3, 4]);
     let mut source = Array::try_from(bpf.map_mut("ALIGNED_SOURCE").unwrap()).unwrap();
     source.set(0, &value, 0).unwrap();
@@ -296,14 +305,17 @@ fn ring_buf_output_alignment(#[case] map: &'static str, #[case] prog: &'static s
 #[test_log::test]
 async fn ring_buf_async_with_drops() {
     for &variant in RING_BUF_VARIANTS {
-        let WithData(
+        let Some(WithData(
             RingBufTest {
                 ring_buf,
                 regs,
                 bpf: _bpf,
             },
             data,
-        ) = WithData::new(RING_BUF_MAX_ENTRIES * 8, variant);
+        )) = WithData::new(RING_BUF_MAX_ENTRIES * 8, variant)
+        else {
+            continue;
+        };
 
         // SAFETY: The RingBuf owns its map FD, and consuming records does not close or replace it.
         let mut async_fd =
@@ -384,14 +396,17 @@ async fn ring_buf_async_with_drops() {
 #[test_log::test]
 async fn ring_buf_async_no_drop() {
     for &variant in RING_BUF_VARIANTS {
-        let WithData(
+        let Some(WithData(
             RingBufTest {
                 ring_buf,
                 regs,
                 bpf: _bpf,
             },
             data,
-        ) = WithData::new(RING_BUF_MAX_ENTRIES * 3, variant);
+        )) = WithData::new(RING_BUF_MAX_ENTRIES * 3, variant)
+        else {
+            continue;
+        };
 
         // Register for kernel readiness notifications while the writer and reader run concurrently.
         // SAFETY: The RingBuf owns its map FD, and consuming records does not close or replace it.
@@ -452,11 +467,14 @@ async fn ring_buf_async_no_drop() {
 #[test_log::test]
 fn ring_buf_epoll_wakeup() {
     for &variant in RING_BUF_VARIANTS {
-        let RingBufTest {
+        let Some(RingBufTest {
             mut ring_buf,
             bpf: _bpf,
             regs: _,
-        } = RingBufTest::new(variant);
+        }) = RingBufTest::new(variant)
+        else {
+            continue;
+        };
 
         let epoll_fd = epoll::create(false).unwrap();
         epoll::ctl(
@@ -489,11 +507,14 @@ fn ring_buf_epoll_wakeup() {
 #[test_log::test]
 async fn ring_buf_asyncfd_events() {
     for &variant in RING_BUF_VARIANTS {
-        let RingBufTest {
+        let Some(RingBufTest {
             ring_buf,
             regs: _,
             bpf: _bpf,
-        } = RingBufTest::new(variant);
+        }) = RingBufTest::new(variant)
+        else {
+            continue;
+        };
 
         // SAFETY: The RingBuf owns its map FD, and consuming records does not close or replace it.
         let mut async_fd =
@@ -559,27 +580,28 @@ async fn ring_buf_pinned() {
     for &variant in RING_BUF_VARIANTS {
         let pin_path =
             Path::new("/sys/fs/bpf/").join(format!("ring_buf_{}", rand::rng().random::<u64>()));
-        // Registered before pinning so that the pin is removed even when the
-        // program fails to load after the map was pinned.
-        defer! {
-            match std::fs::remove_file(&pin_path) {
-                Ok(()) => (),
-                Err(err) => assert_eq!(err.kind(), std::io::ErrorKind::NotFound, "{err}"),
-            }
-        }
 
-        let RingBufTest {
-            mut ring_buf,
-            regs: _,
-            bpf,
-        } = RingBufTest::new_with_mutators(
+        let Some((
+            RingBufTest {
+                mut ring_buf,
+                regs: _,
+                bpf,
+            },
+            _unpin,
+        )) = RingBufTest::new_with_mutators(
             variant,
             |_loader| {},
             |bpf| {
                 let ring_buf = bpf.map_mut(variant.map).unwrap();
                 ring_buf.pin(&pin_path).unwrap();
+                scopeguard::guard(&pin_path, |pin_path| {
+                    std::fs::remove_file(pin_path).unwrap();
+                })
             },
-        );
+        )
+        else {
+            continue;
+        };
 
         // Write a few items to the ring buffer.
         let to_write_before_reopen = [2, 4, 6, 8];
@@ -596,17 +618,21 @@ async fn ring_buf_pinned() {
         drop(bpf);
 
         // Reopen the ring buffer using the pinned map.
-        let RingBufTest {
-            mut ring_buf,
-            regs: _,
-            bpf: _bpf,
-        } = RingBufTest::new_with_mutators(
+        let (
+            RingBufTest {
+                mut ring_buf,
+                regs: _,
+                bpf: _bpf,
+            },
+            (),
+        ) = RingBufTest::new_with_mutators(
             variant,
             |loader| {
                 loader.map_pin_path(variant.map, &pin_path);
             },
             |_bpf| {},
-        );
+        )
+        .unwrap();
         let to_write_after_reopen = [10, 12];
 
         // Write some more data.

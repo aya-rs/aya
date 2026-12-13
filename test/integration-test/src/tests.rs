@@ -23,7 +23,13 @@ use aya::{
     test_helpers::{ENOTSUPP, NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
-use aya_obj::btf::BtfError;
+use aya_obj::{
+    btf::BtfError,
+    generated::{
+        BPF_ATOMIC, BPF_CALL, BPF_DW, BPF_IMM, BPF_JMP, BPF_LD, BPF_PSEUDO_CALL, BPF_PSEUDO_FUNC,
+        BPF_STX, BPF_W,
+    },
+};
 use integration_common::{Outcome, Status};
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
@@ -178,28 +184,97 @@ fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
     });
 }
 
-/// Returns the link that `call` created, or `None` after asserting that it
-/// failed with ENOTSUPP on a kernel known to lack the BPF trampolines that
-/// fentry, fexit and LSM programs attach through. Without an implementation
-/// for the architecture, the kernel fails to prepare one with ENOTSUPP [1].
-/// arm64 kernels attach them to ftrace-managed kernel functions through
-/// ftrace direct calls [2], which 6.4 added there behind a config option
-/// [3]; without them that fails with ENOTSUPP [4].
+/// Returns whether the kernel can attach fentry, fexit and LSM programs, which
+/// it links through BPF trampolines. Without an implementation for the
+/// architecture, the kernel fails to prepare one with ENOTSUPP [1], as on
+/// 32-bit ARM [2] and x86 [3]. arm64 kernels attach them to ftrace-managed
+/// kernel functions through ftrace direct calls [4], which 6.4 added there
+/// behind a config option [5]; without them that fails with ENOTSUPP [6].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/trampoline.c#L1084-L1124
-/// [2]: https://www.exein.io/blog/exploring-bpf-lsm-support-on-aarch64-with-ftrace
-/// [3]: https://github.com/torvalds/linux/blob/2aa6ac035/arch/arm64/Kconfig#L188-L194
-/// [4]: https://github.com/torvalds/linux/blob/2aa6ac035/kernel/bpf/trampoline.c#L234-L239
+/// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/net/bpf_jit_32.c
+/// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/net/Makefile#L6-L10
+/// [4]: https://www.exein.io/blog/exploring-bpf-lsm-support-on-aarch64-with-ftrace
+/// [5]: https://github.com/torvalds/linux/blob/2aa6ac035/arch/arm64/Kconfig#L188-L194
+/// [6]: https://github.com/torvalds/linux/blob/2aa6ac035/kernel/bpf/trampoline.c#L234-L239
+fn bpf_trampolines_supported() -> bool {
+    kernel_config_enabled("CONFIG_64BIT")
+        && (!kernel_config_enabled("CONFIG_ARM64")
+            || kernel_config_enabled("CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS"))
+}
+
+/// Returns the link that `call` created, or `None` after asserting that it
+/// failed with ENOTSUPP on a kernel without [`bpf_trampolines_supported`].
 fn attach_or_expect_no_trampoline<T>(attached: Result<T, ProgramError>, call: &str) -> Option<T> {
     match attached {
         Ok(link) => Some(link),
         Err(error) => {
-            let no_trampoline = kernel_config_enabled("CONFIG_ARM64")
-                && !kernel_config_enabled("CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS");
-            assert!(no_trampoline, "{call}: {error}");
+            assert!(!bpf_trampolines_supported(), "{call}: {error}");
             assert_matches!(error, ProgramError::SyscallError(SyscallError { call: actual, io_error }) => {
                 assert_eq!(actual, call);
                 assert_eq!(io_error.raw_os_error(), Some(ENOTSUPP), "{io_error}");
+            });
+            None
+        }
+    }
+}
+
+/// Returns whether 32-bit JITs can't compile `program` in `object`: they
+/// reject atomic instructions [1][2] and BPF-to-BPF calls [3][4], and the
+/// verifier rejects what they produce for the subprograms that callbacks
+/// create [5].
+///
+/// [1]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/net/bpf_jit_32.c#L1896-L1898
+/// [2]: https://github.com/torvalds/linux/blob/adc218676/arch/x86/net/bpf_jit_comp32.c#L2461-L2463
+/// [3]: https://github.com/torvalds/linux/commit/e1d486445
+/// [4]: https://github.com/torvalds/linux/blob/adc218676/arch/x86/net/bpf_jit_comp32.c#L2091-L2092
+/// [5]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/verifier.c#L20117-L20123
+fn rejected_by_32bit_jit(object: &[u8], program: &str) -> bool {
+    let mut object = aya_obj::Object::parse(object).unwrap();
+    let text_sections: HashSet<_> = object
+        .functions
+        .keys()
+        .map(|&(section_index, _)| section_index)
+        .collect();
+    // Linking appends the subprograms and marks references to them.
+    object.relocate_calls(&text_sections).unwrap();
+    object.functions[&object.programs[program].function_key()]
+        .instructions
+        .iter()
+        .any(|insn| {
+            let code = u32::from(insn.code);
+            let src_reg = u32::from(insn.src_reg());
+            [BPF_STX | BPF_ATOMIC | BPF_W, BPF_STX | BPF_ATOMIC | BPF_DW].contains(&code)
+                || (code == BPF_JMP | BPF_CALL && src_reg == BPF_PSEUDO_CALL)
+                || (code == BPF_LD | BPF_IMM | BPF_DW && src_reg == BPF_PSEUDO_FUNC)
+        })
+}
+
+/// Returns the value of `result`, or `None` after asserting that the kernel
+/// requires a 32-bit JIT that can't compile `program` in `object`.
+///
+/// Without the interpreter as a fallback, the kernel fails such a load with
+/// ENOTSUPP, whether it JITs the program whole [1] or by subprogram [2][3].
+///
+/// [1]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/core.c#L2425-L2428
+/// [2]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/verifier.c#L20075-L20078
+/// [3]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/verifier.c#L20117-L20123
+fn ok_or_expect_32bit_jit_rejection<T>(
+    result: Result<T, ProgramError>,
+    object: &[u8],
+    program: &str,
+) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            assert!(
+                !kernel_config_enabled("CONFIG_64BIT")
+                    && kernel_config_enabled("CONFIG_BPF_JIT_ALWAYS_ON")
+                    && rejected_by_32bit_jit(object, program),
+                "load {program}: {error}"
+            );
+            assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                assert_eq!(io_error.raw_os_error(), Some(ENOTSUPP), "{verifier_log}");
             });
             None
         }
@@ -308,6 +383,37 @@ fn run_outcome<T: BorrowMut<MapData>>(
     outcomes.set(index, &Outcome::default(), 0).unwrap();
     trigger();
     outcomes.get(&index, 0).unwrap().result()
+}
+
+/// Like [`run_outcome`], for programs that record a `u32` they loaded.
+///
+/// From 6.18 [1] until 7.3 [2], the verifier can fail to mark a 32-bit
+/// definition for zero extension when another path reaches the same
+/// checkpoint. JITs that rely on the verifier to zero-extend, as every 32-bit
+/// kernel's does [3][4], then leave a stale upper half in such a value, so keep
+/// only the lower half there.
+///
+/// TODO(https://github.com/torvalds/linux/commit/7ce090afb): compare the whole
+/// value once the 32-bit 6.18 kernels in CI carry the fix.
+///
+/// [1]: https://github.com/torvalds/linux/commit/107e16979
+/// [2]: https://github.com/torvalds/linux/commit/7ce090afb
+/// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/net/bpf_jit_32.c#L2140-L2143
+/// [4]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/net/bpf_jit_comp32.c#L2516-L2519
+fn run_u32_outcome<T: BorrowMut<MapData>>(
+    outcomes: &mut Array<T, Outcome>,
+    index: u32,
+    trigger: impl FnOnce(),
+) -> Result<i64, (Status, i64)> {
+    let outcome = run_outcome(outcomes, index, trigger);
+    let stale_upper_half = !kernel_config_enabled("CONFIG_64BIT")
+        && (KernelVersion::new(6, 18, 0)..KernelVersion::new(7, 3, 0))
+            .contains(&KernelVersion::current().unwrap());
+    if stale_upper_half {
+        outcome.map(|value| value & i64::from(u32::MAX))
+    } else {
+        outcome
+    }
 }
 
 mod array;
