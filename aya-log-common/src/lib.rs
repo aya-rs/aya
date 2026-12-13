@@ -119,12 +119,14 @@ pub enum ArgumentKind {
     I16,
     I32,
     I64,
+    /// Encoded as `i64`, the width of `isize` in eBPF programs.
     Isize,
 
     U8,
     U16,
     U32,
     U64,
+    /// Encoded as `u64`, the width of `usize` in eBPF programs.
     Usize,
 
     F32,
@@ -145,6 +147,7 @@ pub enum ArgumentKind {
     Bytes,
     Str,
 
+    /// Address encoded as `u64`, the width of pointers in eBPF programs.
     Pointer,
 }
 
@@ -193,16 +196,31 @@ impl_argument!(i8, ArgumentKind::I8);
 impl_argument!(i16, ArgumentKind::I16);
 impl_argument!(i32, ArgumentKind::I32);
 impl_argument!(i64, ArgumentKind::I64);
-impl_argument!(isize, ArgumentKind::Isize);
 
 impl_argument!(u8, ArgumentKind::U8);
 impl_argument!(u16, ArgumentKind::U16);
 impl_argument!(u32, ArgumentKind::U32);
 impl_argument!(u64, ArgumentKind::U64);
-impl_argument!(usize, ArgumentKind::Usize);
 
 impl_argument!(f32, ArgumentKind::F32);
 impl_argument!(f64, ArgumentKind::F64);
+
+// eBPF is 64-bit, so the wire format fixes pointer-sized values at 64 bits
+// regardless of the width of the encoder's `usize`. The casts are lossless.
+
+impl sealed::Sealed for isize {}
+impl Argument for isize {
+    fn as_argument(&self) -> (ArgumentKind, impl AsRef<[u8]>) {
+        (ArgumentKind::Isize, (*self as i64).to_ne_bytes())
+    }
+}
+
+impl sealed::Sealed for usize {}
+impl Argument for usize {
+    fn as_argument(&self) -> (ArgumentKind, impl AsRef<[u8]>) {
+        (ArgumentKind::Usize, (*self as u64).to_ne_bytes())
+    }
+}
 
 enum Either<L, R> {
     Left(L),
@@ -301,14 +319,14 @@ impl Argument for DisplayHint {
 impl<T> sealed::Sealed for *const T {}
 impl<T> Argument for *const T {
     fn as_argument(&self) -> (ArgumentKind, impl AsRef<[u8]>) {
-        (ArgumentKind::Pointer, self.addr().to_ne_bytes())
+        (ArgumentKind::Pointer, (self.addr() as u64).to_ne_bytes())
     }
 }
 
 impl<T> sealed::Sealed for *mut T {}
 impl<T> Argument for *mut T {
     fn as_argument(&self) -> (ArgumentKind, impl AsRef<[u8]>) {
-        (ArgumentKind::Pointer, self.addr().to_ne_bytes())
+        (ArgumentKind::Pointer, (self.addr() as u64).to_ne_bytes())
     }
 }
 
