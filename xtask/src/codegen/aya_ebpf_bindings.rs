@@ -97,6 +97,25 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let sysroot = arch.sysroot(opts);
         bindgen = bindgen.clang_args(["-I", sysroot.to_str().unwrap()]);
 
+        // The generated layouts of these don't match the 32-bit kernel's, so
+        // aya-ebpf-bindings defines them by hand.
+        let hand_written: &[&str] = match arch {
+            Architecture::ARMv7 => &["bpf_perf_event_data", "pt_regs"],
+            Architecture::AArch64
+            | Architecture::LoongArch64
+            | Architecture::Mips
+            | Architecture::Mips64
+            | Architecture::PowerPC64
+            | Architecture::RISCV64
+            | Architecture::S390X
+            | Architecture::X86_64 => &[],
+        };
+        for name in hand_written {
+            bindgen = bindgen
+                .blocklist_type(name)
+                .raw_line(format!("pub use crate::layout32::{name};"));
+        }
+
         let bindings = bindgen.generate().context("bindgen failed")?;
         let bindings = bindings.to_string();
 
