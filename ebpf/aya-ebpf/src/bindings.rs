@@ -21,3 +21,6 @@ cfg_select! {
     }
 }
 pub use aya_ebpf_bindings::bindings::*;
+
+#[cfg(bpf_target_arch = "x86")]
+pub use crate::layout32::BpfCgroupStorageKey as bpf_cgroup_storage_key;

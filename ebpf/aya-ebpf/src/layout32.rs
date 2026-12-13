@@ -3,7 +3,9 @@
 //! The bindings declare C `long` as `c_long`, which is 64 bits wide on the BPF
 //! target, as it must be for BPF helper signatures. A 32-bit kernel's `long` is
 //! 32 bits wide, so generated structures with `long` fields don't match the
-//! kernel's layout there. These mirror the kernel's layout instead.
+//! kernel's layout there. Likewise the i386 psABI aligns `__u64` to 4 bytes,
+//! where the BPF target aligns it to 8. These mirror the kernel's layout
+//! instead.
 
 #![allow(dead_code, reason = "these describe layouts; not every field is read")]
 
@@ -59,6 +61,26 @@ pub(crate) struct BpfPerfEventData {
     pub(crate) regs: PtRegs,
     pub(crate) sample_period: u64,
     pub(crate) addr: u64,
+}
+
+/// The kernel's `struct bpf_cgroup_storage_key`.
+///
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/bpf.h#L111-L114>
+///
+/// The i386 psABI aligns `__u64` to 4 bytes, so on x86 the key has no tail
+/// padding and is 12 bytes wide rather than the generated struct's 16. The
+/// kernel accepts only two key sizes: its own, which selects per-attach-type
+/// storage, and that of a bare `u64` cgroup id, which shares storage across
+/// attach types. BTF keys must match the size.
+///
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/local_storage.c#L298-L300>
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/local_storage.c#L34-L37>
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L1254-L1257>
+#[cfg(bpf_target_arch = "x86")]
+#[repr(C, packed(4))]
+pub struct BpfCgroupStorageKey {
+    pub cgroup_inode_id: u64,
+    pub attach_type: u32,
 }
 
 /// Reinterprets the generated `pt_regs` as the kernel's.
