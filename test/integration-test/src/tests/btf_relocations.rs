@@ -71,12 +71,12 @@ use rstest::rstest;
 #[case(crate::POINTER_RELOC_BPF, crate::POINTER_RELOC_BTF, 21)]
 #[case(crate::STRUCT_FLAVORS_RELOC_BPF, crate::STRUCT_FLAVORS_RELOC_BTF, 2)]
 #[test_attr(test_log::test)]
-fn relocation_tests(#[case] bpf: &[u8], #[case] btf: &[u8], #[case] expected: u64) {
+fn relocation_tests(#[case] object: &[u8], #[case] btf: &[u8], #[case] expected: u64) {
     let btf = Btf::parse(btf, Endianness::default()).unwrap();
 
-    let bpf = EbpfLoader::new().btf(&btf).load(bpf).unwrap();
+    let bpf = EbpfLoader::new().btf(&btf).load(object).unwrap();
 
-    assert_relocation(bpf, expected);
+    assert_relocation(bpf, object, expected);
 }
 
 #[rstest]
@@ -111,7 +111,7 @@ fn lazy_btf_source_is_cached() {
     let _second_bpf = loader.load(crate::FIELD_RELOC_BPF).unwrap();
 
     assert_eq!(calls.load(Ordering::Relaxed), 1);
-    assert_relocation(bpf, 1);
+    assert_relocation(bpf, crate::FIELD_RELOC_BPF, 1);
 }
 
 #[test_log::test]
@@ -131,9 +131,12 @@ fn btf_source_is_not_called_when_unneeded() {
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
 
-fn assert_relocation(mut bpf: Ebpf, expected: u64) {
+fn assert_relocation(mut bpf: Ebpf, object: &[u8], expected: u64) {
     let program: &mut UProbe = bpf.program_mut("program").unwrap().try_into().unwrap();
-    program.load().unwrap();
+    let Some(()) = super::ok_or_expect_32bit_jit_rejection(program.load(), object, "program")
+    else {
+        return;
+    };
     program
         .attach(
             ["trigger_btf_relocations_program"],

@@ -37,7 +37,11 @@ fn kprobe_triggers() {
         .unwrap()
         .try_into()
         .unwrap();
-    prog.load().unwrap();
+    let Some(()) =
+        super::ok_or_expect_32bit_jit_rejection(prog.load(), crate::KPROBE, "test_kprobe_trigger")
+    else {
+        return;
+    };
     prog.attach("vfs_read", 0).unwrap();
 
     let mut file = File::open("/dev/null").unwrap();

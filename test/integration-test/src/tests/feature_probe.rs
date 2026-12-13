@@ -1464,7 +1464,16 @@ fn probe_supported_maps() {
     kernel_assert!(is_supported!(MapType::CgrpStorage), kern_version);
 
     let kern_version = KernelVersion::new(6, 9, 0);
-    kernel_assert!(is_supported!(MapType::Arena), kern_version);
+    // The arena implementation is built only with CONFIG_MMU and CONFIG_64BIT.
+    // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/Makefile#L18-L20
+    let has_arena = ["CONFIG_MMU", "CONFIG_64BIT"]
+        .into_iter()
+        .all(super::kernel_config_enabled);
+    assert_eq!(
+        is_supported!(MapType::Arena),
+        current >= kern_version && has_arena,
+        "{current}"
+    );
 
     let kern_version = KernelVersion::new(6, 19, 0);
     kernel_assert!(is_supported!(MapType::InsnArray), kern_version);

@@ -10,7 +10,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::run_u32_outcome;
 
 const RING_BUF_BYTE_SIZE: u32 = 2 * 1024 * 1024;
 
@@ -92,7 +92,7 @@ fn assert_result(ebpf: &mut Ebpf, index: u32, expected_value: u32, trigger: impl
     let mut results: Array<&mut MapData, Outcome> =
         ebpf.map_mut("RESULTS").unwrap().try_into().unwrap();
     assert_eq!(
-        run_outcome(&mut results, index, trigger),
+        run_u32_outcome(&mut results, index, trigger),
         Ok(i64::from(expected_value))
     );
 }

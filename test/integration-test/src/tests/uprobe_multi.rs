@@ -76,8 +76,11 @@ fn load_cookie_program(prog: &mut UProbe) -> bool {
 
 fn uprobe_multi_supported_by_kernel() -> bool {
     // Multi-uprobe landed in Linux 6.6 (see BPF_TRACE_UPROBE_MULTI in
-    // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042).
+    // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042),
+    // for 64-bit kernels only:
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L3168-L3170
     KernelVersion::current().unwrap() >= KernelVersion::new(6, 6, 0)
+        && super::kernel_config_enabled("CONFIG_64BIT")
 }
 
 fn run_scope_child() {
