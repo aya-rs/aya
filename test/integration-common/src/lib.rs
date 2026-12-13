@@ -132,6 +132,8 @@ pub mod fexit {
 pub mod bpf_probe_read {
     pub const RESULT_BUF_LEN: usize = 1024;
 
+    /// Plain fixed-width fields: eBPF is 64-bit and userspace may be 32-bit,
+    /// so `usize` and Rust enum layouts are not shared.
     #[derive(Copy, Clone)]
     #[repr(C)]
     pub struct TestResult {
@@ -171,7 +173,8 @@ pub mod log {
     #[repr(C)]
     pub struct Buffer {
         pub buf: [u8; BUF_LEN], // 64 KiB, one more than LogValueLength::MAX.
-        pub len: usize,
+        /// Not `usize`: eBPF is 64-bit and userspace may be 32-bit.
+        pub len: u64,
     }
 
     #[cfg(feature = "user")]
@@ -252,12 +255,16 @@ pub mod printk {
     pub const TEST_U16: u16 = 0x1234;
     pub const TEST_U32: u32 = 0xDEAD_BEEF;
     pub const TEST_U64: u64 = 0x0123_4567_89AB_CDEF;
-    pub const TEST_USIZE: usize = usize::MAX;
+    /// `usize::MAX` on the eBPF target, whose `usize` is 64 bits even when
+    /// userspace is 32-bit. Passed to `bpf_printk!` as `usize`.
+    pub const TEST_USIZE: u64 = u64::MAX;
     pub const TEST_I8: i8 = -127;
     pub const TEST_I16: i16 = -32768;
     pub const TEST_I32: i32 = -0x0808_CAFE;
     pub const TEST_I64: i64 = -0x0123_4567_89AB_CDEF;
-    pub const TEST_ISIZE: isize = isize::MIN;
+    /// `isize::MIN` on the eBPF target, whose `isize` is 64 bits even when
+    /// userspace is 32-bit. Passed to `bpf_printk!` as `isize`.
+    pub const TEST_ISIZE: i64 = i64::MIN;
 }
 
 pub mod btf_maps {
