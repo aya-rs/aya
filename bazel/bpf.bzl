@@ -45,6 +45,26 @@ def _bpf_filegroup(target_platform):
         # https://github.com/hermeticbuild/rules_rust/issues/28
         Label("@rules_rust//rust/settings:no_std"),
         "alloc",
+    ).set(
+        # LLVM's BPF passes number the llvm.bpf.passthrough calls they insert
+        # from one process-wide counter [1], so codegen units built on
+        # parallel threads interleave it and the emitted bitcode depends on
+        # the executor's CPU count. bpf-linker links everything into one
+        # module, so a single codegen unit costs nothing at link time.
+        #
+        # rules_rs downloads rustc with a prebuilt libLLVM, so this build
+        # cannot patch LLVM.
+        #
+        # TODO(https://github.com/llvm/llvm-project/commit/8da76320d): Remove
+        # this setting once the pinned nightly's LLVM includes that commit,
+        # which gives each module its own passthrough IDs. Check with `rustc
+        # -vV`: the rust-lang/rust commit's src/llvm-project submodule must
+        # contain it. nightly-2026-12-12 uses rust-lang/llvm-project@bd7951a39,
+        # which does not.
+        #
+        # [1]: https://github.com/rust-lang/llvm-project/blob/bd7951a39/llvm/lib/Target/BPF/BPFAbstractMemberAccess.cpp#L108-L109
+        Label("@rules_rust//rust/settings:extra_rustc_flags"),
+        ["-Ccodegen-units=1"],
     ).build()
 
 # with_cfg requires its private rule classes to be exported by this module.
