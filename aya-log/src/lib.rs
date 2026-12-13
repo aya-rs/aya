@@ -65,7 +65,7 @@ use std::{
     fmt::{LowerHex, UpperHex},
     net::{Ipv4Addr, Ipv6Addr},
     os::fd::{AsFd, AsRawFd},
-    ptr, str,
+    str,
 };
 
 const MAP_NAME: &str = "AYA_LOGS";
@@ -275,19 +275,14 @@ impl Formatter<[u8; 6]> for UpperMacFormatter {
     }
 }
 
+/// Formats an address from an eBPF program as `{:p}` would.
+///
+/// eBPF addresses are 64 bits wide, which may not fit in a userspace pointer.
 pub struct PointerFormatter;
 
-impl<T> Formatter<*const T> for PointerFormatter {
-    #[expect(clippy::pointer_format, reason = "that's the point")]
-    fn format(v: *const T) -> String {
-        format!("{v:p}")
-    }
-}
-
-impl<T> Formatter<*mut T> for PointerFormatter {
-    #[expect(clippy::pointer_format, reason = "that's the point")]
-    fn format(v: *mut T) -> String {
-        format!("{v:p}")
+impl Formatter<u64> for PointerFormatter {
+    fn format(v: u64) -> String {
+        format!("{v:#x}")
     }
 }
 
@@ -433,12 +428,10 @@ impl_format!(i8);
 impl_format!(i16);
 impl_format!(i32);
 impl_format!(i64);
-impl_format!(isize);
 
 impl_format!(u8);
 impl_format!(u16);
 impl_format!(u64);
-impl_format!(usize);
 
 macro_rules! impl_format_float {
     ($type:ident) => {
@@ -462,20 +455,21 @@ macro_rules! impl_format_float {
 impl_format_float!(f32);
 impl_format_float!(f64);
 
-impl<T> Format for *const T {
-    fn format(&self, last_hint: Option<DisplayHint>) -> Result<String, ()> {
-        match last_hint {
-            Some(DisplayHint::Pointer) => Ok(PointerFormatter::format(*self)),
-            _ => Err(()),
-        }
-    }
-}
+/// An address from an eBPF program.
+struct EbpfPointer(u64);
 
-impl<T> Format for *mut T {
+impl Format for EbpfPointer {
     fn format(&self, last_hint: Option<DisplayHint>) -> Result<String, ()> {
+        let Self(addr) = self;
         match last_hint {
-            Some(DisplayHint::Pointer) => Ok(PointerFormatter::format(*self)),
-            _ => Err(()),
+            Some(DisplayHint::Default) => Err(()),
+            Some(DisplayHint::LowerHex) => Err(()),
+            Some(DisplayHint::UpperHex) => Err(()),
+            Some(DisplayHint::Ip) => Err(()),
+            Some(DisplayHint::LowerMac) => Err(()),
+            Some(DisplayHint::UpperMac) => Err(()),
+            Some(DisplayHint::Pointer) => Ok(PointerFormatter::format(*addr)),
+            None => Err(()),
         }
     }
 }
@@ -654,7 +648,8 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), LogDecodeE
                 let bytes = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                let value = isize::from_ne_bytes(bytes);
+                // eBPF `isize` is 64 bits; userspace's may be narrower.
+                let value = i64::from_ne_bytes(bytes);
                 let formatted = value.format(last_hint.take())?;
                 full_log_msg.push_str(&formatted);
             }
@@ -694,7 +689,8 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), LogDecodeE
                 let bytes = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                let value = usize::from_ne_bytes(bytes);
+                // eBPF `usize` is 64 bits; userspace's may be narrower.
+                let value = u64::from_ne_bytes(bytes);
                 let formatted = value.format(last_hint.take())?;
                 full_log_msg.push_str(&formatted);
             }
@@ -776,7 +772,7 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), LogDecodeE
                 let value = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                let ptr = ptr::without_provenance::<()>(usize::from_ne_bytes(value));
+                let ptr = EbpfPointer(u64::from_ne_bytes(value));
                 let formatted = ptr.format(last_hint.take())?;
                 full_log_msg.push_str(&formatted);
             }
@@ -823,18 +819,26 @@ mod test {
     impl<T: Argument> WriteToBuf for T {
         fn write(self, buf: &mut [u8]) -> Option<NonZeroUsize> {
             let (kind, value) = self.as_argument();
-            let field = Field::new(kind, value)?;
-            let mut size = 0;
-            let mut op = |slice: &[u8]| {
-                let buf = buf.get_mut(size..)?;
-                let buf = buf.get_mut(..slice.len())?;
-                buf.copy_from_slice(slice);
-                size += slice.len();
-                Some(())
-            };
-            field.with_bytes(&mut op)?;
-            NonZeroUsize::new(size)
+            write_field(buf, kind, value)
         }
+    }
+
+    fn write_field(
+        buf: &mut [u8],
+        kind: ArgumentKind,
+        value: impl AsRef<[u8]>,
+    ) -> Option<NonZeroUsize> {
+        let field = Field::new(kind, value)?;
+        let mut size = 0;
+        let mut op = |slice: &[u8]| {
+            let buf = buf.get_mut(size..)?;
+            let buf = buf.get_mut(..slice.len())?;
+            buf.copy_from_slice(slice);
+            size += slice.len();
+            Some(())
+        };
+        field.with_bytes(&mut op)?;
+        NonZeroUsize::new(size)
     }
 
     use super::*;
@@ -1288,6 +1292,95 @@ mod test {
         testing_logger::validate(|captured_logs| {
             assert_eq!(captured_logs.len(), 1);
             assert_eq!(captured_logs[0].body, "mac: 00:00:5E:00:53:AF");
+            assert_eq!(captured_logs[0].level, Level::Info);
+        });
+    }
+
+    // eBPF programs encode pointer-sized arguments as 64 bits, so these tests
+    // also write values wider than a 32-bit userspace `usize` directly.
+
+    #[test]
+    fn test_usize() {
+        testing_logger::setup();
+        let (mut len, mut input) = new_log(3).unwrap();
+
+        len += usize::MAX.write(&mut input[len..]).unwrap().get();
+        len += " ".write(&mut input[len..]).unwrap().get();
+        len += write_field(
+            &mut input[len..],
+            ArgumentKind::Usize,
+            (u64::from(u32::MAX) + 1).to_ne_bytes(),
+        )
+        .unwrap()
+        .get();
+
+        let len = u16::try_from(len).unwrap();
+        input.splice(0..0, (len + 2).to_ne_bytes().iter().copied());
+
+        let logger = logger();
+        let () = log_buf(&input, logger).unwrap();
+        testing_logger::validate(|captured_logs| {
+            assert_eq!(captured_logs.len(), 1);
+            assert_eq!(captured_logs[0].body, format!("{} 4294967296", usize::MAX));
+            assert_eq!(captured_logs[0].level, Level::Info);
+        });
+    }
+
+    #[test]
+    fn test_isize() {
+        testing_logger::setup();
+        let (mut len, mut input) = new_log(3).unwrap();
+
+        len += isize::MIN.write(&mut input[len..]).unwrap().get();
+        len += " ".write(&mut input[len..]).unwrap().get();
+        len += write_field(
+            &mut input[len..],
+            ArgumentKind::Isize,
+            (i64::from(i32::MIN) - 1).to_ne_bytes(),
+        )
+        .unwrap()
+        .get();
+
+        let len = u16::try_from(len).unwrap();
+        input.splice(0..0, (len + 2).to_ne_bytes().iter().copied());
+
+        let logger = logger();
+        let () = log_buf(&input, logger).unwrap();
+        testing_logger::validate(|captured_logs| {
+            assert_eq!(captured_logs.len(), 1);
+            assert_eq!(captured_logs[0].body, format!("{} -2147483649", isize::MIN));
+            assert_eq!(captured_logs[0].level, Level::Info);
+        });
+    }
+
+    #[test]
+    fn test_display_hint_pointer() {
+        testing_logger::setup();
+        let (mut len, mut input) = new_log(5).unwrap();
+
+        len += DisplayHint::Pointer.write(&mut input[len..]).unwrap().get();
+        len += std::ptr::without_provenance::<u8>(0xdead)
+            .write(&mut input[len..])
+            .unwrap()
+            .get();
+        len += " ".write(&mut input[len..]).unwrap().get();
+        len += DisplayHint::Pointer.write(&mut input[len..]).unwrap().get();
+        len += write_field(
+            &mut input[len..],
+            ArgumentKind::Pointer,
+            (u64::from(u32::MAX) + 1).to_ne_bytes(),
+        )
+        .unwrap()
+        .get();
+
+        let len = u16::try_from(len).unwrap();
+        input.splice(0..0, (len + 2).to_ne_bytes().iter().copied());
+
+        let logger = logger();
+        let () = log_buf(&input, logger).unwrap();
+        testing_logger::validate(|captured_logs| {
+            assert_eq!(captured_logs.len(), 1);
+            assert_eq!(captured_logs[0].body, "0xdead 0x100000000");
             assert_eq!(captured_logs[0].level, Level::Info);
         });
     }
