@@ -37,5 +37,4 @@ xz2 = { workspace = true, optional = true }                                 # Op
 zstd = { workspace = true, optional = true }                                # Optional to allow building without a cross toolchain.
 
 [dev-dependencies]
-assert_matches = { workspace = true }
 rstest = { workspace = true }
