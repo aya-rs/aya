@@ -28,6 +28,8 @@ pub mod btf_maps;
     reason = "helpers mirror kernel helpers with implicit safety contracts"
 )]
 pub mod helpers;
+#[cfg(bpf_target_arch = "arm")]
+mod layout32;
 pub mod maps;
 pub mod programs;
 

@@ -82,14 +82,15 @@ impl PtRegsLayout for pt_regs {
 
 #[cfg(bpf_target_arch = "arm")]
 impl PtRegsLayout for pt_regs {
-    type Reg = crate::cty::c_long;
+    type Reg = u32;
 
     fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
         // ARM arguments follow libbpf's __PT_PARM{1..7}_REG mapping (uregs[0..6]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/arm/include/uapi/asm/ptrace.h#L124-L152
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L198-L210
+        let crate::layout32::PtRegs { uregs } = crate::layout32::pt_regs(self);
         match index {
-            0..=6 => Some(&self.uregs[index]),
+            0..=6 => Some(&uregs[index]),
             _ => None,
         }
     }
@@ -97,7 +98,8 @@ impl PtRegsLayout for pt_regs {
     fn rc_reg(&self) -> &Self::Reg {
         // Return codes use libbpf's __PT_RC_REG (uregs[0]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L211-L214
-        &self.uregs[0]
+        let crate::layout32::PtRegs { uregs } = crate::layout32::pt_regs(self);
+        &uregs[0]
     }
 }
 
@@ -245,6 +247,7 @@ pub(crate) fn arg<T: Argument>(ctx: &pt_regs, n: usize) -> Option<T> {
     let reg = ctx.arg_reg(n)?;
     #[expect(clippy::allow_attributes, reason = "architecture-specific")]
     #[allow(
+        clippy::cast_lossless,
         clippy::cast_sign_loss,
         clippy::unnecessary_cast,
         trivial_numeric_casts,
@@ -258,6 +261,7 @@ pub(crate) fn ret<T: Argument>(ctx: &pt_regs) -> T {
     let reg = ctx.rc_reg();
     #[expect(clippy::allow_attributes, reason = "architecture-specific")]
     #[allow(
+        clippy::cast_lossless,
         clippy::cast_sign_loss,
         clippy::unnecessary_cast,
         trivial_numeric_casts,
