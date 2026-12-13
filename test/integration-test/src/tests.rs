@@ -2,25 +2,28 @@
     clippy::self_named_module_files,
     reason = "the test harness uses a flat tests module"
 )]
-#![expect(clippy::print_stderr, reason = "integration tests print skip reasons")]
-#![expect(
-    clippy::use_debug,
-    reason = "debug formatting aids diagnostics in tests"
-)]
 
 use std::{
     borrow::BorrowMut,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
+    fmt::Display,
     fs::{self, File, OpenOptions},
-    io::{BufRead as _, BufReader},
+    io::{BufRead as _, BufReader, ErrorKind},
     path::{Path, PathBuf},
     ptr,
+    sync::LazyLock,
 };
 
+use assert_matches::assert_matches;
 use aya::{
-    maps::{Array, MapData},
-    test_helpers::{NetNsGuard, with_tracefs_probes},
+    Btf, Ebpf, EbpfError,
+    maps::{Array, MapData, MapError, MapType},
+    programs::ProgramError,
+    sys::{BpfHelper, SyscallError, is_map_supported},
+    test_helpers::{ENOTSUPP, NetNsGuard, with_tracefs_probes},
+    util::KernelVersion,
 };
+use aya_obj::btf::BtfError;
 use integration_common::{Outcome, Status};
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
@@ -44,6 +47,161 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+const VMLINUX_BTF: &str = "/sys/kernel/btf/vmlinux";
+
+/// The running kernel's configuration.
+///
+/// procfs omits `# CONFIG_... is not set` entries, so a disabled option is
+/// absent from it.
+static KERNEL_CONFIG: LazyLock<HashMap<String, procfs::ConfigSetting>> =
+    LazyLock::new(|| procfs::kernel_config().unwrap());
+
+/// Returns whether the running kernel was built with `name` set to `y`.
+fn kernel_config_enabled(name: &str) -> bool {
+    matches!(KERNEL_CONFIG.get(name), Some(procfs::ConfigSetting::Yes))
+}
+
+fn vmlinux_btf_missing() -> bool {
+    !kernel_config_enabled("CONFIG_DEBUG_INFO_BTF")
+}
+
+fn assert_missing_vmlinux_btf(error: BtfError) {
+    assert_matches!(error, BtfError::FileError { path, error } => {
+        assert_eq!(path, Path::new(VMLINUX_BTF));
+        assert_eq!(error.kind(), ErrorKind::NotFound);
+    });
+}
+
+fn kernel_btf() -> Option<Btf> {
+    let missing = vmlinux_btf_missing();
+    match Btf::from_sys_fs() {
+        Ok(btf) => {
+            assert!(!missing, "kernel BTF exists without CONFIG_DEBUG_INFO_BTF");
+            Some(btf)
+        }
+        Err(error) => {
+            assert!(missing, "failed to load available kernel BTF: {error}");
+            assert_missing_vmlinux_btf(error);
+            None
+        }
+    }
+}
+
+fn assert_missing_vmlinux_btf_on_load(error: EbpfError) {
+    assert_matches!(error, EbpfError::BtfError(error) => assert_missing_vmlinux_btf(error));
+}
+
+/// Returns the value of `result`, or `None` after asserting that the running
+/// kernel predates `since`, which added what `result` exercises, and that
+/// `check` accepts the error. Older kernels may succeed through a backport.
+fn ok_or_expect_before<T, E: Display>(
+    result: Result<T, E>,
+    since: KernelVersion,
+    check: impl FnOnce(E),
+) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            let current = KernelVersion::current().unwrap();
+            assert!(current < since, "failed on {current} >= {since}: {error}");
+            check(error);
+            None
+        }
+    }
+}
+
+/// Asserts that the kernel rejected a program before verifying it, as it does
+/// a program type [1] or load flag [2] it doesn't know: with EINVAL and an
+/// empty verifier log.
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L1642-L1651
+/// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L2176-L2181
+fn assert_rejected_before_verifier(error: ProgramError) {
+    assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{verifier_log}");
+        assert!(verifier_log.to_string().is_empty(), "{verifier_log}");
+    });
+}
+
+fn unsupported_map_names<'a>(
+    maps: impl IntoIterator<Item = (MapType, &'a [&'a str])>,
+) -> Vec<&'a str> {
+    maps.into_iter()
+        .filter(|&(map_type, _)| !is_map_supported(map_type).unwrap())
+        .flat_map(|(_, names)| names.iter().copied())
+        .collect()
+}
+
+fn assert_unsupported_map(error: EbpfError, names: &[&str]) {
+    assert!(!names.is_empty(), "map creation failed: {error}");
+    assert_matches!(error, EbpfError::MapError(error) => {
+        assert_matches!(error, MapError::CreateError { name, io_error } => {
+            assert!(names.contains(&name.as_str()), "unexpected map {name}; expected {names:?}");
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name}: {io_error}");
+        });
+    });
+}
+
+fn map_load_or_expect_unsupported(
+    result: Result<Ebpf, EbpfError>,
+    missing: &[&str],
+) -> Option<Ebpf> {
+    match result {
+        Ok(bpf) => {
+            assert!(
+                missing.is_empty(),
+                "map probe reported unsupported: {missing:?}"
+            );
+            Some(bpf)
+        }
+        Err(error) => {
+            assert_unsupported_map(error, missing);
+            None
+        }
+    }
+}
+
+/// Asserts that the verifier rejected a call to `helper` because the running
+/// kernel predates it: the helper's ID is past the last one the kernel knows,
+/// which it names `unknown` [1][2].
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L6180-L6185
+/// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/disasm.c#L54-L60
+fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
+    assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+        let log = verifier_log.to_string();
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+        let expected = format!("invalid func unknown#{}", helper as u32);
+        assert!(log.lines().any(|line| line == expected), "{expected:?} not in {log}");
+    });
+}
+
+/// Returns the link that `call` created, or `None` after asserting that it
+/// failed with ENOTSUPP on a kernel known to lack the BPF trampolines that
+/// fentry, fexit and LSM programs attach through. Without an implementation
+/// for the architecture, the kernel fails to prepare one with ENOTSUPP [1].
+/// arm64 kernels could attach them to kernel functions only once 6.4 added
+/// ftrace direct calls [2][3].
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/trampoline.c#L1084-L1124
+/// [2]: https://github.com/torvalds/linux/commit/2aa6ac035
+/// [3]: https://www.exein.io/blog/exploring-bpf-lsm-support-on-aarch64-with-ftrace
+fn attach_or_expect_no_trampoline<T>(attached: Result<T, ProgramError>, call: &str) -> Option<T> {
+    match attached {
+        Ok(link) => Some(link),
+        Err(error) => {
+            let no_trampoline = kernel_config_enabled("CONFIG_ARM64")
+                && KernelVersion::current().unwrap() < KernelVersion::new(6, 4, 0);
+            assert!(no_trampoline, "{call}: {error}");
+            assert_matches!(error, ProgramError::SyscallError(SyscallError { call: actual, io_error }) => {
+                assert_eq!(actual, call);
+                assert_eq!(io_error.raw_os_error(), Some(ENOTSUPP), "{io_error}");
+            });
+            None
+        }
+    }
 }
 
 // Returns whether BPF LSM was activated at boot.
