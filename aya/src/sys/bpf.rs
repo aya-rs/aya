@@ -1632,27 +1632,39 @@ pub(crate) fn retry_with_verifier_logs<T>(
 
     let mut log_buf = Vec::new();
     let mut retries = 0;
-    loop {
+    let mut first_error = None;
+    let ret = loop {
         let ret = f(log_buf.as_mut_slice());
-        if retries != max_retries
-            && let Err(io_error) = &ret
-            && (retries == 0 || io_error.raw_os_error() == Some(ENOSPC))
-        {
-            let len = (log_buf.capacity() * 10).clamp(MIN_LOG_BUF_SIZE, MAX_LOG_BUF_SIZE);
-            log_buf.resize(len, 0);
-            if let Some(first) = log_buf.first_mut() {
-                *first = 0;
-            }
-            retries += 1;
-            continue;
+        if retries == max_retries {
+            break ret;
         }
-        if let Some(pos) = log_buf.iter().position(|b| *b == 0) {
-            log_buf.truncate(pos);
+        match ret {
+            Err(io_error) if retries == 0 => first_error = Some(io_error),
+            Err(io_error) if io_error.raw_os_error() == Some(ENOSPC) => {}
+            ret => break ret,
         }
-        let log_buf = String::from_utf8(log_buf).unwrap();
-
-        break (ret, VerifierLog::new(log_buf));
+        let len = (log_buf.capacity() * 10).clamp(MIN_LOG_BUF_SIZE, MAX_LOG_BUF_SIZE);
+        log_buf.resize(len, 0);
+        if let Some(first) = log_buf.first_mut() {
+            *first = 0;
+        }
+        retries += 1;
+    };
+    // The kernel reports ENOSPC in place of the load error when the log
+    // doesn't fit. The first attempt runs without a log, so its error is the
+    // real one.
+    let ret = match (ret, first_error) {
+        (Err(io_error), Some(first_error)) if io_error.raw_os_error() == Some(ENOSPC) => {
+            Err(first_error)
+        }
+        (ret, _) => ret,
+    };
+    if let Some(pos) = log_buf.iter().position(|b| *b == 0) {
+        log_buf.truncate(pos);
     }
+    let log_buf = String::from_utf8(log_buf).unwrap();
+
+    (ret, VerifierLog::new(log_buf))
 }
 
 #[cfg(test)]
@@ -1714,6 +1726,26 @@ mod tests {
         let error = bpf_prog_load(&mut attr).unwrap_err();
         assert_eq!(error.raw_os_error(), Some(libc::EAGAIN));
         assert_eq!(BPF_PROG_LOAD_CALLS.get(), BPF_PROG_LOAD_ATTEMPTS);
+    }
+
+    #[test]
+    fn test_retry_with_verifier_logs_keeps_first_error() {
+        let calls = Cell::new(0);
+        let (ret, verifier_log) = retry_with_verifier_logs(2, |log_buf| {
+            calls.set(calls.get() + 1);
+            // Without a log, the load fails with its real error; with one, the
+            // log never fits.
+            let errno = if log_buf.is_empty() {
+                EINVAL
+            } else {
+                log_buf[..3].copy_from_slice(b"log");
+                ENOSPC
+            };
+            Err::<(), _>(io::Error::from_raw_os_error(errno))
+        });
+        assert_eq!(ret.unwrap_err().raw_os_error(), Some(EINVAL));
+        assert_eq!(verifier_log.to_string(), "log");
+        assert_eq!(calls.get(), 3);
     }
 
     #[test]
