@@ -39,9 +39,8 @@ jobs:
           --build_metadata=COMMIT_STATUS_LABEL="Check production targets (${{ matrix.os }})"
 
       - name: Test
-        # The default JVM heap is under 2 GB on 7 GB macOS runners.
         run: >-
-          bash .github/scripts/ci-bazel.sh --host_jvm_args=-Xmx4g test --config=ci
+          bash .github/scripts/ci-bazel.sh test --config=ci
           --build_metadata=COMMIT_STATUS_LABEL="Test (${{ matrix.os }})"
 
   codegen:
