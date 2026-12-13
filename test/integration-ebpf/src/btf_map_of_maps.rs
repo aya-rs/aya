@@ -10,7 +10,10 @@ use aya_ebpf::{
     macros::{btf_map, uprobe},
     programs::ProbeContext,
 };
-use integration_common::btf_map_of_maps::{INNER_MAX_ENTRIES, RING_VALUE, TestResult};
+use integration_common::{
+    Outcome,
+    btf_map_of_maps::{INNER_MAX_ENTRIES, RING_VALUE},
+};
 
 #[cfg(not(test))]
 extern crate ebpf_panic;
@@ -30,7 +33,7 @@ static RING_BUFS: ArrayOfMaps<RingBuf<u64, { INNER_RING_BUF_BYTE_SIZE as usize }
     ArrayOfMaps::new();
 
 #[btf_map]
-static RESULTS: Array<TestResult, 4> = Array::new();
+static RESULTS: Array<Outcome, 4> = Array::new();
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -62,52 +65,35 @@ pub const extern "C" fn trigger_btf_array_of_ring_bufs() {
     core::hint::black_box(());
 }
 
+// Errors: -1 when the outer lookup fails, -2 when the inner lookup fails.
 #[uprobe]
 pub(crate) fn test_btf_array_of_maps(_ctx: ProbeContext) -> u32 {
-    if let Some(ptr) = RESULTS.get_ptr_mut(0) {
-        if let Some(inner) = ARRAY_OF_MAPS.get(0)
-            && let Some(val) = inner.get(0)
-        {
-            unsafe {
-                (*ptr).value = *val;
-            }
-        }
-        unsafe {
-            (*ptr).ran = 1;
-        }
-    }
+    let result = ARRAY_OF_MAPS
+        .get(0)
+        .ok_or(-1)
+        .and_then(|inner| inner.get(0).ok_or(-2))
+        .map(|val| i64::from(*val));
+    unsafe { Outcome::record(RESULTS.get_ptr_mut(0), result) }
     0
 }
 
 #[uprobe]
 pub(crate) fn test_btf_hash_of_maps(_ctx: ProbeContext) -> u32 {
-    if let Some(ptr) = RESULTS.get_ptr_mut(1) {
-        if let Some(inner) = unsafe { HASH_OF_MAPS.get(&0u32) }
-            && let Some(val) = inner.get(0)
-        {
-            unsafe {
-                (*ptr).value = *val;
-            }
-        }
-        unsafe {
-            (*ptr).ran = 1;
-        }
-    }
+    let result = unsafe { HASH_OF_MAPS.get(&0u32) }
+        .ok_or(-1)
+        .and_then(|inner| inner.get(0).ok_or(-2))
+        .map(|val| i64::from(*val));
+    unsafe { Outcome::record(RESULTS.get_ptr_mut(1), result) }
     0
 }
 
 #[uprobe]
 pub(crate) fn test_btf_array_of_maps_get_value(_ctx: ProbeContext) -> u32 {
-    if let Some(ptr) = RESULTS.get_ptr_mut(2) {
-        if let Some(val) = ARRAY_OF_MAPS.get_value(0, &0u32) {
-            unsafe {
-                (*ptr).value = *val;
-            }
-        }
-        unsafe {
-            (*ptr).ran = 1;
-        }
-    }
+    let result = ARRAY_OF_MAPS
+        .get_value(0, &0u32)
+        .ok_or(-1)
+        .map(|val| i64::from(*val));
+    unsafe { Outcome::record(RESULTS.get_ptr_mut(2), result) }
 
     if let Some(ptr) = ARRAY_OF_MAPS.get_value_ptr_mut(1, &0u32) {
         unsafe {
@@ -120,16 +106,10 @@ pub(crate) fn test_btf_array_of_maps_get_value(_ctx: ProbeContext) -> u32 {
 
 #[uprobe]
 pub(crate) fn test_btf_hash_of_maps_get_value(_ctx: ProbeContext) -> u32 {
-    if let Some(ptr) = RESULTS.get_ptr_mut(3) {
-        if let Some(val) = unsafe { HASH_OF_MAPS.get_value(&0u32, &0u32) } {
-            unsafe {
-                (*ptr).value = *val;
-            }
-        }
-        unsafe {
-            (*ptr).ran = 1;
-        }
-    }
+    let result = unsafe { HASH_OF_MAPS.get_value(&0u32, &0u32) }
+        .ok_or(-1)
+        .map(|val| i64::from(*val));
+    unsafe { Outcome::record(RESULTS.get_ptr_mut(3), result) }
 
     if let Some(ptr) = unsafe { HASH_OF_MAPS.get_value_ptr_mut(&1u32, &0u32) } {
         unsafe {

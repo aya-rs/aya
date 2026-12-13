@@ -4,10 +4,13 @@ use aya::{
     programs::{UProbe, uprobe::UProbeScope},
     sys::is_map_supported,
 };
-use integration_common::bloom_filter::{
-    CONTAINS_ABSENT_INDEX, CONTAINS_PRESENT_INDEX, INSERT_INDEX,
+use integration_common::{
+    Outcome, OutcomeError,
+    bloom_filter::{CONTAINS_ABSENT_INDEX, CONTAINS_PRESENT_INDEX, INSERT_INDEX},
 };
 use rstest::rstest;
+
+use super::run_outcome;
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -75,25 +78,35 @@ fn bloom_filter_basic(
             .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
     }
 
-    let array = Array::<_, i32>::try_from(bpf.take_map(result_map).unwrap()).unwrap();
+    let mut array = Array::<_, Outcome>::try_from(bpf.take_map(result_map).unwrap()).unwrap();
     let mut filter = BloomFilter::<_, u32>::try_from(bpf.take_map(filter_map).unwrap()).unwrap();
     const PRESENT: u32 = 1337;
     const ABSENT: u32 = 1337_1337;
     const USER_PRESENT: u32 = 42_4242;
     const USER_ABSENT: u32 = 7_777_777;
 
-    trigger_bloom_insert(INSERT_INDEX, PRESENT);
-    assert_eq!(array.get(&INSERT_INDEX, 0).unwrap(), 0);
+    assert_eq!(
+        run_outcome(&mut array, INSERT_INDEX, || {
+            trigger_bloom_insert(INSERT_INDEX, PRESENT)
+        }),
+        Ok(0)
+    );
 
-    trigger_bloom_contains(CONTAINS_PRESENT_INDEX, PRESENT);
-    assert_eq!(array.get(&CONTAINS_PRESENT_INDEX, 0).unwrap(), 0);
+    assert_eq!(
+        run_outcome(&mut array, CONTAINS_PRESENT_INDEX, || {
+            trigger_bloom_contains(CONTAINS_PRESENT_INDEX, PRESENT)
+        }),
+        Ok(0)
+    );
 
-    trigger_bloom_contains(CONTAINS_ABSENT_INDEX, ABSENT);
-    let absent_status = array.get(&CONTAINS_ABSENT_INDEX, 0).unwrap();
+    let absent_status = run_outcome(&mut array, CONTAINS_ABSENT_INDEX, || {
+        trigger_bloom_contains(CONTAINS_ABSENT_INDEX, ABSENT)
+    });
     // Bloom filters can yield false positives; treat both a miss (-ENOENT) and a hit (0) as valid.
     assert!(
-        absent_status == -libc::ENOENT || absent_status == 0,
-        "unexpected BloomFilter result for absent value: {absent_status}"
+        absent_status == Ok(0)
+            || absent_status == Err(OutcomeError::Failed(-i64::from(libc::ENOENT))),
+        "unexpected BloomFilter result for absent value: {absent_status:?}"
     );
 
     filter.contains(&PRESENT, 0).unwrap();
@@ -110,6 +123,10 @@ fn bloom_filter_basic(
     filter.insert(&USER_PRESENT, 0).unwrap();
     filter.contains(&USER_PRESENT, 0).unwrap();
 
-    trigger_bloom_contains(CONTAINS_PRESENT_INDEX, USER_PRESENT);
-    assert_eq!(array.get(&CONTAINS_PRESENT_INDEX, 0).unwrap(), 0);
+    assert_eq!(
+        run_outcome(&mut array, CONTAINS_PRESENT_INDEX, || {
+            trigger_bloom_contains(CONTAINS_PRESENT_INDEX, USER_PRESENT)
+        }),
+        Ok(0)
+    );
 }

@@ -3,7 +3,10 @@ use aya::{
     maps::{Array, LpmTrie, lpm_trie::Key},
     programs::{UProbe, uprobe::UProbeScope},
 };
-use integration_common::lpm_trie::{LPM_MATCH_SLOT, NO_MATCH_SLOT, REMOVE_SLOT, TestResult};
+use integration_common::{
+    Outcome, OutcomeError,
+    lpm_trie::{LPM_MATCH_SLOT, NO_MATCH_SLOT, NUM_SLOTS, REMOVE_SLOT},
+};
 use rstest::rstest;
 
 #[unsafe(no_mangle)]
@@ -44,28 +47,26 @@ fn lpm_trie_basic(#[case] prog_name: &str, #[case] routes_map: &str, #[case] res
     )
     .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
 
+    let mut results = Array::<_, Outcome>::try_from(bpf.map_mut(results_map).unwrap()).unwrap();
+    for slot in 0..NUM_SLOTS {
+        results.set(slot, &Outcome::NOT_RUN, 0).unwrap();
+    }
+
     trigger_lpm_trie();
 
-    let results = Array::<_, TestResult>::try_from(bpf.map(results_map).unwrap()).unwrap();
-
-    let TestResult { ran, value } = results.get(&LPM_MATCH_SLOT, 0).unwrap();
-    assert!(ran, "LPM-match probe did not run");
     assert_eq!(
-        value, 7,
+        results.get(&LPM_MATCH_SLOT, 0).unwrap().result(),
+        Ok(7),
         "longest-prefix-match should return the /24 value, not the /16"
     );
-
-    let TestResult { ran, value } = results.get(&NO_MATCH_SLOT, 0).unwrap();
-    assert!(ran, "no-match probe did not run");
     assert_eq!(
-        value, 0,
+        results.get(&NO_MATCH_SLOT, 0).unwrap().result(),
+        Err(OutcomeError::Failed(-1)),
         "get() should return None for a key outside the trie"
     );
-
-    let TestResult { ran, value } = results.get(&REMOVE_SLOT, 0).unwrap();
-    assert!(ran, "after-remove probe did not run");
     assert_eq!(
-        value, 42,
+        results.get(&REMOVE_SLOT, 0).unwrap().result(),
+        Ok(42),
         "after removing the /24, longest-prefix-match should fall back to the /16"
     );
 }

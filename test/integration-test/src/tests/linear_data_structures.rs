@@ -4,7 +4,12 @@ use aya::{
     programs::{UProbe, uprobe::UProbeScope},
     sys::is_map_supported,
 };
-use integration_common::linear_data_structures::{PEEK_INDEX, POP_INDEX};
+use integration_common::{
+    Outcome,
+    linear_data_structures::{PEEK_INDEX, POP_INDEX, PUSH_INDEX},
+};
+
+use super::run_outcome;
 
 enum Order {
     Lifo,
@@ -61,10 +66,14 @@ macro_rules! define_linear_ds_host_test {
                 prog.attach([symbol], "/proc/self/exe", UProbeScope::CallingProcess)
                     .unwrap();
             }
-            let array = Array::<_, u64>::try_from(bpf.map($result_map).unwrap()).unwrap();
+            let mut array =
+                Array::<_, Outcome>::try_from(bpf.map_mut($result_map).unwrap()).unwrap();
             let seq = 0..9;
             for i in seq.clone() {
-                $push_fn(i);
+                assert_eq!(
+                    run_outcome(&mut array, PUSH_INDEX, || $push_fn(i)),
+                    Ok(i as i64)
+                );
             }
             let mut rev = seq.clone().rev();
             let mut seq = seq;
@@ -73,10 +82,18 @@ macro_rules! define_linear_ds_host_test {
                 Order::Fifo => &mut seq,
             };
             for i in iter {
-                $peek_fn(i);
-                assert_eq!(array.get(&PEEK_INDEX, 0).unwrap(), i);
-                $pop_fn(i);
-                assert_eq!(array.get(&POP_INDEX, 0).unwrap(), i);
+                assert_eq!(
+                    run_outcome(&mut array, PEEK_INDEX, || {
+                        $peek_fn(i);
+                    }),
+                    Ok(i as i64)
+                );
+                assert_eq!(
+                    run_outcome(&mut array, POP_INDEX, || {
+                        $pop_fn(i);
+                    }),
+                    Ok(i as i64)
+                );
             }
         }
     };

@@ -3,8 +3,13 @@ use aya::{
     maps::Array,
     programs::{UProbe, uprobe::UProbeScope},
 };
-use integration_common::array::{ARRAY_LEN, GET_INDEX, GET_PTR_INDEX, GET_PTR_MUT_INDEX};
+use integration_common::{
+    Outcome,
+    array::{ARRAY_LEN, GET_INDEX, GET_PTR_INDEX, GET_PTR_MUT_INDEX, SET_INDEX},
+};
 use rstest::rstest;
+
+use super::run_outcome;
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -68,12 +73,17 @@ fn test_array(
             .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
     }
 
-    let result_array = Array::<_, u32>::try_from(ebpf.map(result_map).unwrap()).unwrap();
+    let mut result_array =
+        Array::<_, Outcome>::try_from(ebpf.take_map(result_map).unwrap()).unwrap();
     let array = Array::<_, u32>::try_from(ebpf.map(array_map).unwrap()).unwrap();
 
     let seq = 0..ARRAY_LEN;
     for i in seq.clone() {
-        set(i, i.pow(2));
+        let value = i.pow(2);
+        assert_eq!(
+            run_outcome(&mut result_array, SET_INDEX, || set(i, value)),
+            Ok(i64::from(value))
+        );
     }
     for i in seq.clone() {
         // Assert the value returned by user-space API.
@@ -81,17 +91,21 @@ fn test_array(
         let value = array.get(&i, 0).unwrap();
         assert_eq!(value, expected_value);
         // Assert the value returned by eBPF in-kernel API.
-        get(i);
-        let result = result_array.get(&GET_INDEX, 0).unwrap();
-        assert_eq!(result, expected_value);
-        get_ptr(i);
-        let result = result_array.get(&GET_PTR_INDEX, 0).unwrap();
-        assert_eq!(result, expected_value);
+        let expected = Ok(i64::from(expected_value));
+        assert_eq!(
+            run_outcome(&mut result_array, GET_INDEX, || get(i)),
+            expected
+        );
+        assert_eq!(
+            run_outcome(&mut result_array, GET_PTR_INDEX, || get_ptr(i)),
+            expected
+        );
     }
     for i in seq {
-        let value = i.pow(2);
-        get_ptr_mut(i);
-        let result = result_array.get(&GET_PTR_MUT_INDEX, 0).unwrap();
-        assert_eq!(result, value);
+        let expected = Ok(i64::from(i.pow(2)));
+        assert_eq!(
+            run_outcome(&mut result_array, GET_PTR_MUT_INDEX, || get_ptr_mut(i)),
+            expected
+        );
     }
 }

@@ -6,15 +6,17 @@ extern crate ebpf_panic;
 
 use aya_ebpf::{
     btf_maps::{Array as BtfArray, Queue as BtfQueue, Stack as BtfStack},
-    cty::c_long,
     macros::{btf_map, map, uprobe},
     maps::{Array, Queue, Stack},
     programs::ProbeContext,
 };
-use integration_common::linear_data_structures::{PEEK_INDEX, POP_INDEX};
+use integration_common::{
+    Outcome,
+    linear_data_structures::{NUM_SLOTS, PEEK_INDEX, POP_INDEX, PUSH_INDEX},
+};
 
 #[btf_map]
-static RESULT: BtfArray<u64, 2, 0> = BtfArray::new();
+static RESULT: BtfArray<Outcome, { NUM_SLOTS as usize }, 0> = BtfArray::new();
 
 #[btf_map]
 static TEST_QUEUE: BtfQueue<u64, 10> = BtfQueue::new();
@@ -23,7 +25,7 @@ static TEST_QUEUE: BtfQueue<u64, 10> = BtfQueue::new();
 static TEST_STACK: BtfStack<u64, 10> = BtfStack::new();
 
 #[map]
-static RESULT_LEGACY: Array<u64> = Array::<u64>::with_max_entries(2, 0);
+static RESULT_LEGACY: Array<Outcome> = Array::with_max_entries(NUM_SLOTS, 0);
 
 #[map]
 static TEST_QUEUE_LEGACY: Queue<u64> = Queue::with_max_entries(10, 0);
@@ -39,10 +41,13 @@ macro_rules! define_linear_ds_test {
         $(,)?
     ) => {
         #[uprobe]
-        fn $push_fn(ctx: ProbeContext) -> Result<(), c_long> {
-            let value = ctx.arg(0).ok_or(-1)?;
-            $map.push(&value, 0)?;
-            Ok(())
+        fn $push_fn(ctx: ProbeContext) {
+            fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
+                let value: u64 = ctx.arg(0).ok_or(-1)?;
+                $map.push(&value, 0)?;
+                Ok(value as i64)
+            }
+            unsafe { Outcome::record($result_map.get_ptr_mut(PUSH_INDEX), try_run(&ctx)) }
         }
 
         define_linear_ds_test!(@probe $map, $result_map, $pop_fn, pop, POP_INDEX);
@@ -51,13 +56,13 @@ macro_rules! define_linear_ds_test {
 
     (@probe $map:ident, $result_map:ident, $fn:ident, $method:ident, $idx:ident) => {
         #[uprobe]
-        fn $fn(_: ProbeContext) -> Result<(), c_long> {
-            let value = $map.$method()?.ok_or(-1)?;
-            let ptr = $result_map.get_ptr_mut($idx).ok_or(-1)?;
-            let dst = unsafe { ptr.as_mut() };
-            let dst_res = dst.ok_or(-1)?;
-            *dst_res = value;
-            Ok(())
+        fn $fn(_: ProbeContext) {
+            let result = match $map.$method() {
+                Ok(Some(value)) => Ok(value as i64),
+                Ok(None) => Err(-1),
+                Err(err) => Err(i64::from(err)),
+            };
+            unsafe { Outcome::record($result_map.get_ptr_mut($idx), result) }
         }
     };
 }
