@@ -2290,7 +2290,9 @@ pub mod aya_ebpf::programs::perf_event
 pub struct aya_ebpf::programs::perf_event::PerfEventContext
 pub aya_ebpf::programs::perf_event::PerfEventContext::ctx: *mut aya_ebpf_bindings::x86_64::bindings::bpf_perf_event_data
 impl aya_ebpf::programs::perf_event::PerfEventContext
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::addr(&self) -> u64
 pub const fn aya_ebpf::programs::perf_event::PerfEventContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_perf_event_data) -> Self
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::sample_period(&self) -> u64
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::perf_event::PerfEventContext
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::as_ptr(&self) -> *mut core::ffi::c_void
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], i32>
@@ -2888,7 +2890,9 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::lsm::LsmContex
 pub struct aya_ebpf::programs::PerfEventContext
 pub aya_ebpf::programs::PerfEventContext::ctx: *mut aya_ebpf_bindings::x86_64::bindings::bpf_perf_event_data
 impl aya_ebpf::programs::perf_event::PerfEventContext
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::addr(&self) -> u64
 pub const fn aya_ebpf::programs::perf_event::PerfEventContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_perf_event_data) -> Self
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::sample_period(&self) -> u64
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::perf_event::PerfEventContext
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::as_ptr(&self) -> *mut core::ffi::c_void
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], i32>

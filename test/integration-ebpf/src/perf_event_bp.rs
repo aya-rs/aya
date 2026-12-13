@@ -24,7 +24,7 @@ fn perf_event_bp(ctx: PerfEventContext) -> u32 {
     if TARGET_TGID.get(0) != Some(&tgid) {
         return 0;
     }
-    let addr = unsafe { (*ctx.ctx).addr };
+    let addr = ctx.addr();
     let _unused: Result<_, _> = READERS.insert(&tgid, &addr, 0);
     0
 }
