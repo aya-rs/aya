@@ -49,6 +49,14 @@ fn bpf_strncmp() {
 }
 
 fn do_bpf_strncmp(array: &Array<&MapData, TestResult>, s1: &CStr) -> Ordering {
+    // `bpf_probe_read_user_str` copies with `strncpy_from_user_nofault` [1], which disables page
+    // faults [2]. A literal in a `.rodata` page this process has not touched yet fails to read,
+    // the program returns early, and the test observes the previous result. Copy the string to
+    // the heap so the program reads resident memory.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214
+    // [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/maccess.c#L191-L193
+    let s1 = s1.to_owned();
     trigger_bpf_strncmp(s1.as_ptr());
     let TestResult(ord) = array.get(&0, 0).unwrap();
     ord

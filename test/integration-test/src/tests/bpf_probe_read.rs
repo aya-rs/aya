@@ -63,6 +63,13 @@ fn set_user_buffer(bytes: &[u8], dest_len: usize) -> Ebpf {
         "trigger_bpf_probe_read_user",
         crate::BPF_PROBE_READ,
     );
+    // `bpf_probe_read_user_str` copies with `strncpy_from_user_nofault` [1], which disables page
+    // faults [2], so it cannot read a literal in a `.rodata` page this process has not touched
+    // yet. Copy the bytes to the heap so the program reads resident memory.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214
+    // [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/maccess.c#L191-L193
+    let bytes = bytes.to_vec();
     trigger_bpf_probe_read_user(bytes.as_ptr(), dest_len);
     bpf
 }
