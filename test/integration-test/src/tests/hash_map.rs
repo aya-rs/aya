@@ -7,7 +7,10 @@ use aya::{
     sys::is_map_supported,
     util::nr_cpus,
 };
+use integration_common::Outcome;
 use rstest::rstest;
+
+use super::run_outcome;
 
 const EXPECTED: u64 = 42;
 
@@ -101,10 +104,8 @@ fn hash_basic(
     )
     .unwrap();
 
-    trigger_hash_lookup();
-
-    let result: Array<_, u64> = bpf.map(result_map).unwrap().try_into().unwrap();
-    let observed = result.get(&0, 0).unwrap();
+    let mut result: Array<_, Outcome> = bpf.map_mut(result_map).unwrap().try_into().unwrap();
+    let observed = run_outcome(&mut result, 0, || trigger_hash_lookup()).unwrap() as u64;
     if let Some(range) = per_cpu_range {
         assert!(
             range.contains(&observed),

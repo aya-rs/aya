@@ -9,13 +9,18 @@
 )]
 
 use std::{
+    borrow::BorrowMut,
     collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
     path::{Path, PathBuf},
 };
 
-use aya::test_helpers::{NetNsGuard, with_tracefs_probes};
+use aya::{
+    maps::{Array, MapData},
+    test_helpers::{NetNsGuard, with_tracefs_probes},
+};
+use integration_common::{Outcome, OutcomeError};
 
 // Returns whether BPF LSM was activated at boot.
 fn is_bpf_lsm_active() -> bool {
@@ -90,6 +95,19 @@ fn check_tracefs_cleanup<L>(pmu: &str, count: usize, attach: impl FnOnce() -> L,
             "event still registered: {event}"
         );
     }
+}
+
+/// Resets `index` in `outcomes`, calls `trigger`, and returns what the program
+/// recorded there. The reset means a program that never runs or never records
+/// reads as [`OutcomeError::NotRun`] instead of an earlier call's value.
+fn run_outcome<T: BorrowMut<MapData>>(
+    outcomes: &mut Array<T, Outcome>,
+    index: u32,
+    trigger: impl FnOnce(),
+) -> Result<i64, OutcomeError> {
+    outcomes.set(index, &Outcome::NOT_RUN, 0).unwrap();
+    trigger();
+    outcomes.get(&index, 0).unwrap().result()
 }
 
 mod array;
