@@ -80,24 +80,35 @@ impl PtRegsLayout for pt_regs {
     }
 }
 
+/// Returns the first `N` registers of a 32-bit kernel's `pt_regs`.
+///
+/// The bindings declare these registers as `c_long`, which is 64 bits wide on
+/// the BPF target, but the 32-bit kernel's `long` is 32 bits wide, so every
+/// field of the generated `pt_regs` sits at twice its real offset.
+#[cfg(any(bpf_target_arch = "arm", bpf_target_arch = "x86"))]
+const fn regs32<const N: usize>(regs: &pt_regs) -> &[crate::bindings::__u32; N] {
+    const { assert!(size_of::<[crate::bindings::__u32; N]>() <= size_of::<pt_regs>()) };
+    // SAFETY: the kernel's `pt_regs` is an array of 32-bit registers, it is no
+    // larger than the generated one, and it is no more aligned.
+    unsafe { &*core::ptr::from_ref(regs).cast() }
+}
+
 #[cfg(bpf_target_arch = "arm")]
 impl PtRegsLayout for pt_regs {
-    type Reg = crate::cty::c_long;
+    type Reg = crate::bindings::__u32;
 
     fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
         // ARM arguments follow libbpf's __PT_PARM{1..7}_REG mapping (uregs[0..6]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/arm/include/uapi/asm/ptrace.h#L124-L152
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L198-L210
-        match index {
-            0..=6 => Some(&self.uregs[index]),
-            _ => None,
-        }
+        regs32::<7>(self).get(index)
     }
 
     fn rc_reg(&self) -> &Self::Reg {
         // Return codes use libbpf's __PT_RC_REG (uregs[0]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L211-L214
-        &self.uregs[0]
+        let [r0] = regs32(self);
+        r0
     }
 }
 
@@ -215,17 +226,18 @@ impl PtRegsLayout for pt_regs {
 
 #[cfg(bpf_target_arch = "x86")]
 impl PtRegsLayout for pt_regs {
-    type Reg = crate::cty::c_long;
+    type Reg = crate::bindings::__u32;
 
     fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
         // The i386 kernel is built with -mregparm=3, so arguments follow
         // libbpf's __PT_PARM{1..3}_REG mapping (eax, edx, ecx).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/x86/include/uapi/asm/ptrace.h#L18-L36
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L112-L117
+        let [_ebx, ecx, edx, _esi, _edi, _ebp, eax] = regs32(self);
         match index {
-            0 => Some(&self.eax),
-            1 => Some(&self.edx),
-            2 => Some(&self.ecx),
+            0 => Some(eax),
+            1 => Some(edx),
+            2 => Some(ecx),
             _ => None,
         }
     }
@@ -233,7 +245,8 @@ impl PtRegsLayout for pt_regs {
     fn rc_reg(&self) -> &Self::Reg {
         // Return codes use libbpf's __PT_RC_REG (eax).
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L126-L130
-        &self.eax
+        let [_ebx, _ecx, _edx, _esi, _edi, _ebp, eax] = regs32(self);
+        eax
     }
 }
 
@@ -269,6 +282,7 @@ pub(crate) fn arg<T: Argument>(ctx: &pt_regs, n: usize) -> Option<T> {
     let reg = ctx.arg_reg(n)?;
     #[expect(clippy::allow_attributes, reason = "architecture-specific")]
     #[allow(
+        clippy::cast_lossless,
         clippy::cast_sign_loss,
         clippy::unnecessary_cast,
         trivial_numeric_casts,
@@ -282,6 +296,7 @@ pub(crate) fn ret<T: Argument>(ctx: &pt_regs) -> T {
     let reg = ctx.rc_reg();
     #[expect(clippy::allow_attributes, reason = "architecture-specific")]
     #[allow(
+        clippy::cast_lossless,
         clippy::cast_sign_loss,
         clippy::unnecessary_cast,
         trivial_numeric_casts,
