@@ -18,7 +18,7 @@ use aya::{
         uprobe::{UProbeLink, UProbeLinkId, UProbeScope},
         xdp::{XdpLink, XdpLinkId},
     },
-    sys::is_perf_link_supported,
+    sys::{SyscallError, is_perf_link_supported},
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
@@ -148,9 +148,18 @@ fn poll(mut predicate: impl FnMut() -> bool) -> bool {
 }
 
 fn is_loaded(id: u32) -> bool {
-    // Objects can disappear while the kernel's ID iterator is open.
     loaded_programs()
-        .filter_map(Result::ok)
+        .filter_map(|result| match result {
+            Ok(program) => Some(program),
+            // A program can be unloaded between BPF_PROG_GET_NEXT_ID and
+            // BPF_PROG_GET_FD_BY_ID.
+            // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L4762-L4777
+            Err(ProgramError::SyscallError(SyscallError {
+                call: "bpf_prog_get_fd_by_id",
+                io_error,
+            })) if io_error.raw_os_error() == Some(libc::ENOENT) => None,
+            Err(error) => panic!("unexpected error enumerating programs: {error}"),
+        })
         .any(|prog| prog.id() == id)
 }
 
