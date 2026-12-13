@@ -65,7 +65,7 @@ use std::{
     fmt::{LowerHex, UpperHex},
     net::{Ipv4Addr, Ipv6Addr},
     os::fd::{AsFd, AsRawFd},
-    ptr, str,
+    str,
 };
 
 const MAP_NAME: &str = "AYA_LOGS";
@@ -433,12 +433,10 @@ impl_format!(i8);
 impl_format!(i16);
 impl_format!(i32);
 impl_format!(i64);
-impl_format!(isize);
 
 impl_format!(u8);
 impl_format!(u16);
 impl_format!(u64);
-impl_format!(usize);
 
 macro_rules! impl_format_float {
     ($type:ident) => {
@@ -462,19 +460,16 @@ macro_rules! impl_format_float {
 impl_format_float!(f32);
 impl_format_float!(f64);
 
-impl<T> Format for *const T {
-    fn format(&self, last_hint: Option<DisplayHint>) -> Result<String, ()> {
-        match last_hint {
-            Some(DisplayHint::Pointer) => Ok(PointerFormatter::format(*self)),
-            _ => Err(()),
-        }
-    }
-}
+/// An address from an eBPF program. It is 64 bits wide, which may not fit in
+/// a userspace pointer.
+struct EbpfPointer(u64);
 
-impl<T> Format for *mut T {
+impl Format for EbpfPointer {
     fn format(&self, last_hint: Option<DisplayHint>) -> Result<String, ()> {
+        let Self(addr) = self;
         match last_hint {
-            Some(DisplayHint::Pointer) => Ok(PointerFormatter::format(*self)),
+            // Same output as `PointerFormatter`.
+            Some(DisplayHint::Pointer) => Ok(format!("{addr:#x}")),
             _ => Err(()),
         }
     }
@@ -654,7 +649,8 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), LogDecodeE
                 let bytes = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                let value = isize::from_ne_bytes(bytes);
+                // eBPF `isize` is 64 bits; userspace's may be narrower.
+                let value = i64::from_ne_bytes(bytes);
                 let formatted = value.format(last_hint.take())?;
                 full_log_msg.push_str(&formatted);
             }
@@ -694,7 +690,8 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), LogDecodeE
                 let bytes = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                let value = usize::from_ne_bytes(bytes);
+                // eBPF `usize` is 64 bits; userspace's may be narrower.
+                let value = u64::from_ne_bytes(bytes);
                 let formatted = value.format(last_hint.take())?;
                 full_log_msg.push_str(&formatted);
             }
@@ -776,7 +773,7 @@ fn log_buf<T: ?Sized + Log>(mut buf: &[u8], logger: &T) -> Result<(), LogDecodeE
                 let value = value
                     .try_into()
                     .map_err(|std::array::TryFromSliceError { .. }| ())?;
-                let ptr = ptr::without_provenance::<()>(usize::from_ne_bytes(value));
+                let ptr = EbpfPointer(u64::from_ne_bytes(value));
                 let formatted = ptr.format(last_hint.take())?;
                 full_log_msg.push_str(&formatted);
             }
