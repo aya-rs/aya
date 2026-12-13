@@ -176,14 +176,39 @@ fn btf_map_of_maps_get_value(
     let mut inner_2: Array<MapData, u32> = Array::create(INNER_MAX_ENTRIES, 0).unwrap();
     inner_2.set(0, &0u32, 0).unwrap();
 
+    // Shows which slot the program's lookup of outer index 1 reads; see below.
+    let inner_3: Array<MapData, u32> = Array::create(INNER_MAX_ENTRIES, 0).unwrap();
+
     kind.insert_inner(&mut ebpf, 0, &inner_1);
     kind.insert_inner(&mut ebpf, 1, &inner_2);
+    kind.insert_inner(&mut ebpf, 2, &inner_3);
 
     load_and_attach(&mut ebpf, name);
     assert_result(&mut ebpf, result_index, expected_get, || {
         kind.trigger_get_value()
     });
-    assert_eq!(inner_2.get(&0, 0).unwrap(), expected_mut_write);
+
+    // TODO(https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L1394-L1402):
+    // 32-bit kernels store `BPF_MAP_TYPE_ARRAY_OF_MAPS` entries at a stride of
+    // `sizeof(void *)` [1] but, without the 64-bit-only inlined lookup [2][3],
+    // look them up at a stride of `value_size` rounded up to 8 [4][5], an
+    // upstream bug. The lookup of outer index 1 then reads the slot of index 2,
+    // so the program writes through `inner_3` instead of `inner_2`. Kernels
+    // that fix the stride write through `inner_2` like every other kernel.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L911-L915
+    // [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/verifier.c#L22525-L22547
+    // [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L1404-L1433
+    // [4]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L93
+    // [5]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L167-L176
+    let writes = [inner_2, inner_3].map(|inner| inner.get(&0, 0).unwrap());
+    let stride_bug = match kind {
+        MapKind::Array => !super::kernel_config_enabled("CONFIG_64BIT"),
+        MapKind::Hash => false,
+    };
+    if !(stride_bug && writes == [0, expected_mut_write]) {
+        assert_eq!(writes, [expected_mut_write, 0]);
+    }
 }
 
 /// Inserting an inner map into a `HashOfMaps` does not consume the userspace handle:
