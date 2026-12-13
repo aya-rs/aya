@@ -291,9 +291,7 @@ fn ksyms_typeless() {
 
     // Typeless ksym: init_task - cross-verify with kallsyms when available
     let typeless_addr = read_output(&output, output_keys::TYPELESS_ADDR);
-    if typeless_addr != 0
-        && let Some(kallsyms_addr) = expected_addr
-    {
+    if let Some(kallsyms_addr) = expected_addr {
         assert_eq!(
             typeless_addr, kallsyms_addr,
             "BPF-resolved init_task ({typeless_addr:#x}) != kallsyms ({kallsyms_addr:#x})"
