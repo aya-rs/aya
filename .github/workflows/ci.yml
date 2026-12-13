@@ -148,6 +148,11 @@ jobs:
           - riscv64gc-unknown-linux-gnu
           - s390x-unknown-linux-gnu
           - x86_64-unknown-linux-gnu
+        include:
+          - arch: armv7-unknown-linux-gnueabi
+            time64: true
+          - arch: i686-unknown-linux-gnu
+            time64: true
 
     # taiki-e/setup-cross-toolchain-action does not provide arm images.
     #
@@ -189,6 +194,21 @@ jobs:
             --exclude integration-ebpf \
             --exclude xtask \
             --workspace
+
+      # `--cfg libc_unstable_time64` selects the 64-bit time_t ABI on 32-bit
+      # targets, which changes the layout of libc types such as timespec:
+      # https://github.com/rust-lang/libc/blob/ccc2ff4aa/build.rs#L328-L344
+      #
+      # TODO(https://github.com/nix-rust/nix/blob/a823fa9a8/src/sys/time.rs#L561-L564):
+      # check all features once nix builds with this cfg; it stores a 32-bit
+      # suseconds_t in timeval, which the cfg widens to 64 bits on glibc.
+      - name: Check with 64-bit time_t
+        if: matrix.time64
+        run: |
+          set -euxo pipefail
+          RUSTFLAGS="${RUSTFLAGS:-} --cfg libc_unstable_time64" \
+            cargo check --locked --package aya \
+              --config 'build.warnings="deny"'
 
       - name: Test
         env:
