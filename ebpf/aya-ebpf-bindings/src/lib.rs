@@ -76,6 +76,8 @@ mod x86_64 {
     pub mod helpers;
 }
 
+mod layout32;
+
 mod generated {
     #[cfg(bpf_target_arch = "aarch64")]
     pub use super::aarch64::*;
