@@ -23,12 +23,13 @@ fn test_bpf_printk(_ctx: ProbeContext) {
         bpf_printk!(c"%s_U16:%u", m, TEST_U16);
         bpf_printk!(c"%s_U32:%x", m, TEST_U32);
         bpf_printk!(c"%s_U64:%llx", m, TEST_U64);
-        bpf_printk!(c"%s_USIZE:%llu", m, TEST_USIZE);
+        // Lossless: eBPF `usize` and `isize` are 64 bits.
+        bpf_printk!(c"%s_USIZE:%llu", m, TEST_USIZE as usize);
         bpf_printk!(c"%s_I8:%d", m, TEST_I8);
         bpf_printk!(c"%s_I16:%d", m, TEST_I16);
         bpf_printk!(c"%s_I32:%x", m, TEST_I32);
         bpf_printk!(c"%s_I64:%llx", m, TEST_I64);
-        bpf_printk!(c"%s_ISIZE:%lld", m, TEST_ISIZE);
+        bpf_printk!(c"%s_ISIZE:%lld", m, TEST_ISIZE as isize);
         bpf_printk!(c"%s_MULTI_printk:%x,%x", m, TEST_U8, TEST_I32);
     }
 }
