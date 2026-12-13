@@ -166,21 +166,18 @@ fn ring_buf(#[case] n: usize) {
             }
         }
 
+        // Every trigger has returned, so the ring buffer holds every record the
+        // probe wrote.
         let mut seen = Vec::<u64>::new();
-        while seen.len() < expected.len() {
-            if let Some(read) = ring_buf.next() {
-                let read: [u8; 8] = (*read)
-                    .try_into()
-                    .with_context(|| format!("data: {:?}", read.len()))
-                    .unwrap();
-                let arg = u64::from_ne_bytes(read);
-                assert_eq!(arg % 2, 0, "got {arg} from probe");
-                seen.push(arg);
-            }
+        while let Some(read) = ring_buf.next() {
+            let read: [u8; 8] = (*read)
+                .try_into()
+                .with_context(|| format!("data: {:?}", read.len()))
+                .unwrap();
+            let arg = u64::from_ne_bytes(read);
+            assert_eq!(arg % 2, 0, "got {arg} from probe");
+            seen.push(arg);
         }
-
-        // Make sure that there is nothing else in the ring_buf.
-        assert_matches!(ring_buf.next(), None);
 
         // Ensure that the data that was read matches what was passed, and the rejected count was set
         // properly.
@@ -253,8 +250,9 @@ fn ring_buf_mismatch_small() {
 
 #[test_log::test]
 fn ring_buf_mismatch_large() {
-    // The probe reads its argument from one register, so on 32-bit targets,
-    // which pass a u64 argument in two, it sees only the low half.
+    // The probe reads its argument from one register or stack slot, so on
+    // 32-bit targets, which pass a u64 argument in two, it sees only the low
+    // half.
     let value: u64 = 0xdead_beef_dead_beef & usize::MAX as u64;
     ring_buf_mismatch_size(
         RING_BUF_MISMATCH,
@@ -422,34 +420,42 @@ async fn ring_buf_async_no_drop() {
                 .filter(|v| v.is_multiple_of(2))
                 .collect();
             let batch = batch.to_vec();
-            let writer = tokio::spawn(async move {
+            let mut seen = Vec::with_capacity(expected.len());
+            let mut process_ring_buf = |ring_buf: &mut RingBuf<_>| {
+                while let Some(read) = ring_buf.next() {
+                    let read: [u8; 8] = (*read)
+                        .try_into()
+                        .with_context(|| format!("data: {:?}", read.len()))
+                        .unwrap();
+                    seen.push(u64::from_ne_bytes(read));
+                }
+            };
+            let mut writer = tokio::spawn(async move {
                 for value in batch {
                     ring_buf_trigger_ebpf_program(value);
                 }
             });
-            let reader = async {
-                let mut seen = Vec::with_capacity(expected.len());
-                while seen.len() < expected.len() {
-                    let mut guard = async_fd.readable_mut().await.unwrap();
-                    let ring_buf = guard.get_inner_mut();
-                    while let Some(read) = ring_buf.next() {
-                        let read: [u8; 8] = (*read)
-                            .try_into()
-                            .with_context(|| format!("data: {:?}", read.len()))
-                            .unwrap();
-                        seen.push(u64::from_ne_bytes(read));
+            loop {
+                let readable = async_fd.readable_mut();
+                futures::pin_mut!(readable);
+                match futures::future::select(readable, &mut writer).await {
+                    futures::future::Either::Left((guard, _writer)) => {
+                        let mut guard = guard.unwrap();
+                        process_ring_buf(guard.get_inner_mut());
+                        guard.clear_ready();
                     }
-                    guard.clear_ready();
+                    futures::future::Either::Right((writer, _readable)) => {
+                        writer.unwrap();
+                        break;
+                    }
                 }
-                seen
-            };
-            let (writer, seen) = futures::future::join(writer, reader).await;
-            writer.unwrap();
+            }
+
+            // The writer has returned, so every record is committed or discarded. Drain the rest
+            // without waiting for a readiness notification, as in `ring_buf_async_with_drops`.
+            process_ring_buf(async_fd.get_mut());
 
             assert_eq!(seen, expected);
-            // Drain any discarded records after the last submission and check that the producer
-            // did not leave unexpected records in the ring.
-            assert_matches!(async_fd.get_mut().next(), None);
         }
 
         let Registers { dropped, rejected } = regs.get(&0, 0).unwrap();
