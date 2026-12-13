@@ -33,9 +33,12 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
     let btf = Btf::from_sys_fs().unwrap();
     let mut bpf = result.unwrap();
     {
-        let mut target_tgid: Array<_, u32> =
-            Array::try_from(bpf.map_mut("TARGET_TGID").unwrap()).unwrap();
-        target_tgid.set(0, &std::process::id(), 0).unwrap();
+        // The trigger below binds on this thread.
+        // SAFETY: SYS_gettid takes no arguments and has no safety requirements.
+        let tid = u32::try_from(unsafe { libc::syscall(libc::SYS_gettid) }).unwrap();
+        let mut target_tid: Array<_, u32> =
+            Array::try_from(bpf.map_mut("TARGET_TID").unwrap()).unwrap();
+        target_tid.set(0, &tid, 0).unwrap();
     }
     let link_id = {
         let lsm: &mut Lsm = bpf
