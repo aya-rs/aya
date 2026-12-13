@@ -75,6 +75,8 @@ pub struct Program<'a> {
     pub kernel_version: Option<u32>,
     /// The section containing the program
     pub section: ProgramSection,
+    /// The original ELF section name.
+    pub section_name: Cow<'a, str>,
     /// The section index of the program
     pub section_index: usize,
     /// The address of the program
@@ -87,6 +89,7 @@ impl Program<'_> {
             license,
             kernel_version,
             section,
+            section_name,
             section_index,
             address,
         } = self;
@@ -94,6 +97,7 @@ impl Program<'_> {
             license: license.into_owned().into(),
             kernel_version,
             section,
+            section_name: section_name.into_owned().into(),
             section_index,
             address,
         }
@@ -701,13 +705,13 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    fn parse_btf(&mut self, section: &Section<'_>) -> Result<(), BtfError> {
+    fn parse_btf(&mut self, section: &Section<'_, '_>) -> Result<(), BtfError> {
         self.btf = Some(Btf::parse(section.data, self.endianness)?);
 
         Ok(())
     }
 
-    fn parse_btf_ext(&mut self, section: &Section<'_>) -> Result<(), BtfError> {
+    fn parse_btf_ext(&mut self, section: &Section<'_, '_>) -> Result<(), BtfError> {
         self.btf_ext = Some(BtfExt::parse(
             section.data,
             self.endianness,
@@ -716,13 +720,23 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    fn parse_programs(&mut self, section: &Section<'_>) -> Result<(), ParseError> {
-        let program_section = ProgramSection::from_str(section.name)?;
-        let syms = self.symbols_by_section.get(&section.index).ok_or_else(|| {
-            ParseError::NoSymbolsForSection {
-                section_name: section.name.to_string(),
-            }
-        })?;
+    fn parse_programs(&mut self, section: &Section<'a, '_>) -> Result<(), ParseError> {
+        let &Section {
+            index,
+            kind: _,
+            address: _,
+            name,
+            data: _,
+            size: _,
+            relocations: _,
+        } = section;
+        let program_section = ProgramSection::from_str(name)?;
+        let syms =
+            self.symbols_by_section
+                .get(&index)
+                .ok_or_else(|| ParseError::NoSymbolsForSection {
+                    section_name: name.to_owned(),
+                })?;
         for symbol_index in syms {
             let symbol = self
                 .symbol_table
@@ -746,7 +760,7 @@ impl<'a> Object<'a> {
 
     fn parse_program(
         &self,
-        section: &Section<'_>,
+        section: &Section<'a, '_>,
         program_section: ProgramSection,
         name: String,
         symbol: &Symbol,
@@ -755,7 +769,7 @@ impl<'a> Object<'a> {
             index: section_index,
             kind: _,
             address: section_address,
-            name: _,
+            name: section_name,
             data,
             size: _,
             relocations: _,
@@ -785,7 +799,6 @@ impl<'a> Object<'a> {
         let (func_info, line_info, func_info_rec_size, line_info_rec_size) =
             get_func_and_line_info(self.btf_ext.as_ref(), symbol, section, offset, true);
         let instructions = copy_instructions(&data[range])?;
-
         let function = Function {
             name,
             address: *address,
@@ -803,6 +816,7 @@ impl<'a> Object<'a> {
                 license: self.license.clone(),
                 kernel_version: self.kernel_version,
                 section: program_section,
+                section_name: (*section_name).into(),
                 section_index: section_number,
                 address: *address,
             },
@@ -810,7 +824,7 @@ impl<'a> Object<'a> {
         ))
     }
 
-    fn parse_text_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
+    fn parse_text_section(&mut self, section: Section<'_, '_>) -> Result<(), ParseError> {
         let Section {
             index,
             kind: _,
@@ -928,7 +942,7 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    fn parse_btf_maps(&mut self, section: &Section<'_>) -> Result<(), ParseError> {
+    fn parse_btf_maps(&mut self, section: &Section<'_, '_>) -> Result<(), ParseError> {
         if self.btf.is_none() {
             return Err(ParseError::NoBTF);
         }
@@ -981,7 +995,7 @@ impl<'a> Object<'a> {
     fn parse_maps_section<'symbols, I: Iterator<Item = &'symbols usize>>(
         &self,
         maps: &mut HashMap<String, Map>,
-        section: &Section<'_>,
+        section: &Section<'_, '_>,
         symbols: I,
     ) -> Result<(), ParseError> {
         let Section {
@@ -1040,13 +1054,22 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    fn parse_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
+    fn parse_section(&mut self, section: Section<'a, '_>) -> Result<(), ParseError> {
+        let Section {
+            index,
+            kind,
+            address: _,
+            name,
+            data: _,
+            size,
+            relocations,
+        } = &section;
         self.section_infos
-            .insert(section.name.to_owned(), (section.index, section.size));
-        match section.kind {
+            .insert((*name).to_owned(), (*index, *size));
+        match kind {
             EbpfSectionKind::Data | EbpfSectionKind::Rodata | EbpfSectionKind::Bss => {
                 let map = parse_data_map_section(&section)?;
-                self.maps.insert(section.name.to_owned(), map);
+                self.maps.insert((*name).to_owned(), map);
             }
             EbpfSectionKind::Text => self.parse_text_section(section)?,
             EbpfSectionKind::Btf => self.parse_btf(&section)?,
@@ -1061,9 +1084,9 @@ impl<'a> Object<'a> {
                 // during parsing
                 let symbols = self
                     .symbols_by_section
-                    .get(&section.index)
+                    .get(index)
                     .ok_or_else(|| ParseError::NoSymbolsForSection {
-                        section_name: section.name.to_owned(),
+                        section_name: (*name).to_owned(),
                     })?
                     .iter();
 
@@ -1076,14 +1099,10 @@ impl<'a> Object<'a> {
             }
             EbpfSectionKind::Program => {
                 self.parse_programs(&section)?;
-                if !section.relocations.is_empty() {
+                if !relocations.is_empty() {
                     self.relocations.insert(
-                        section.index,
-                        section
-                            .relocations
-                            .into_iter()
-                            .map(|rel| (rel.offset, rel))
-                            .collect(),
+                        *index,
+                        relocations.iter().map(|&rel| (rel.offset, rel)).collect(),
                     );
                 }
             }
@@ -1371,23 +1390,23 @@ impl EbpfSectionKind {
 }
 
 #[derive(Debug)]
-struct Section<'a> {
+struct Section<'a, 'data> {
     index: SectionIndex,
     kind: EbpfSectionKind,
     address: u64,
     name: &'a str,
-    data: &'a [u8],
+    data: &'data [u8],
     size: u64,
     relocations: Vec<Relocation>,
 }
 
-impl<'a> TryFrom<&'a ObjSection<'_, '_>> for Section<'a> {
+impl<'a> TryFrom<&ObjSection<'a, '_>> for Section<'a, 'a> {
     type Error = ParseError;
 
-    fn try_from(section: &'a ObjSection<'_, '_>) -> Result<Self, ParseError> {
-        let index = section.index();
+    fn try_from(section: &ObjSection<'a, '_>) -> Result<Self, ParseError> {
+        let index @ SectionIndex(section_index) = section.index();
         let map_err = |error| ParseError::SectionError {
-            index: index.0,
+            index: section_index,
             error,
         };
         let name = section.name().map_err(map_err)?;
@@ -1475,7 +1494,7 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
 
 // Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
 // bytes and are relocated based on their section index.
-fn parse_data_map_section(section: &Section<'_>) -> Result<Map, ParseError> {
+fn parse_data_map_section(section: &Section<'_, '_>) -> Result<Map, ParseError> {
     let Section {
         index: SectionIndex(section_index),
         kind,
@@ -1804,7 +1823,7 @@ pub fn copy_instructions(data: &[u8]) -> Result<Vec<bpf_insn>, ParseError> {
 fn get_func_and_line_info(
     btf_ext: Option<&BtfExt>,
     symbol: &Symbol,
-    section: &Section<'_>,
+    section: &Section<'_, '_>,
     offset: usize,
     rewrite_insn_off: bool,
 ) -> (FuncSecInfo, LineSecInfo, usize, usize) {
@@ -1856,12 +1875,12 @@ mod tests {
 
     const FAKE_INS_LEN: u64 = 8;
 
-    fn fake_section<'a>(
+    fn fake_section<'a, 'data>(
         kind: EbpfSectionKind,
         name: &'a str,
-        data: &'a [u8],
+        data: &'data [u8],
         index: Option<usize>,
-    ) -> Section<'a> {
+    ) -> Section<'a, 'data> {
         let idx = index.unwrap_or(0);
         Section {
             index: SectionIndex(idx),
@@ -2091,7 +2110,7 @@ mod tests {
         )
     }
 
-    fn fake_obj() -> Object<'static> {
+    fn fake_obj<'a>() -> Object<'a> {
         Object::new(Endianness::Little, c"GPL".into(), None)
     }
 

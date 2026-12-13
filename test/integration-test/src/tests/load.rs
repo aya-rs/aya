@@ -522,7 +522,11 @@ fn pin_lifecycle() {
     let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
     let program_pin = "/sys/fs/bpf/aya-xdp-test-prog";
     let link_pin = "/sys/fs/bpf/aya-xdp-test-lo";
-    let from_pin = |program_pin: &str| P::from_pin(program_pin, XdpAttachType::Interface).unwrap();
+    let from_pin = |program_pin: &str| {
+        let prog = P::from_pin(program_pin, XdpAttachType::Interface).unwrap();
+        assert_eq!(prog.section_name(), None);
+        prog
+    };
 
     let kernel_version = KernelVersion::current().unwrap();
     if kernel_version < KernelVersion::new(5, 18, 0) {
