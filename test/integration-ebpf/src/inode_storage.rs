@@ -30,7 +30,8 @@ fn inode_storage_test(ctx: LsmContext) -> i32 {
     // `inode_permission(inode, mask)` has 2 arguments; the prior LSM program's
     // return value is exposed as a synthetic last argument.
     let retval: i32 = ctx.arg(2);
-    if TARGET_TGID.get(0).copied() != Some(ctx.tgid()) {
+    // SAFETY: The harness sets this u32 before attaching and never updates it afterward.
+    if unsafe { TARGET_TGID.get(0) }.copied() != Some(ctx.tgid()) {
         return retval;
     }
     if let Some(ran) = RAN.get_ptr_mut(0) {

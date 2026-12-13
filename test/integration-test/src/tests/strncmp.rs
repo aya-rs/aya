@@ -9,7 +9,6 @@ use aya::{
     programs::{UProbe, uprobe::UProbeScope},
     util::KernelVersion,
 };
-use integration_common::strncmp::TestResult;
 
 #[test_log::test]
 fn bpf_strncmp() {
@@ -37,7 +36,7 @@ fn bpf_strncmp() {
         .unwrap();
     }
 
-    let array = Array::<_, TestResult>::try_from(bpf.map("RESULT").unwrap()).unwrap();
+    let array = Array::<_, i8>::try_from(bpf.map("RESULT").unwrap()).unwrap();
 
     assert_eq!(do_bpf_strncmp(&array, c"ff"), Ordering::Equal);
 
@@ -48,10 +47,10 @@ fn bpf_strncmp() {
     assert_eq!(do_bpf_strncmp(&array, c"zz"), Ordering::Greater);
 }
 
-fn do_bpf_strncmp(array: &Array<&MapData, TestResult>, s1: &CStr) -> Ordering {
+fn do_bpf_strncmp(array: &Array<&MapData, i8>, s1: &CStr) -> Ordering {
     trigger_bpf_strncmp(s1.as_ptr());
-    let TestResult(ord) = array.get(&0, 0).unwrap();
-    ord
+    let ord = array.get(&0, 0).unwrap();
+    ord.cmp(&0)
 }
 
 #[unsafe(no_mangle)]

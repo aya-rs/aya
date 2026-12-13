@@ -12,18 +12,12 @@ use libc::{
 };
 
 use super::{
-    NetlinkErrorInternal, NetlinkSocket, Pod, ifinfomsg,
+    NetlinkErrorInternal, NetlinkSocket, ifinfomsg,
     request::{attr, attr_bufs, attr_header, bufs_len, message, padding},
 };
 use crate::util::bytes_of;
 
 const CREATE_FLAGS: u16 = (NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL) as u16;
-
-// SAFETY: all fields are integers and cover the complete wire headers.
-unsafe impl Pod for ifaddrmsg {}
-
-// SAFETY: the generated structure has explicit fields for all padding.
-unsafe impl Pod for ndmsg {}
 
 pub(crate) fn create(
     sock: &NetlinkSocket,

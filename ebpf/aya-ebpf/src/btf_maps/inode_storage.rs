@@ -36,7 +36,10 @@ impl<T> InodeStorage<T> {
     ///
     /// If no value is associated with `inode`, `value` will be inserted.
     #[inline(always)]
-    pub fn get_or_insert_ptr_mut(&self, inode: *mut inode, value: Option<&mut T>) -> *mut T {
+    pub fn get_or_insert_ptr_mut(&self, inode: *mut inode, value: Option<&mut T>) -> *mut T
+    where
+        T: crate::IntoBytes,
+    {
         self.get_ptr(
             inode,
             value.map_or(ptr::null_mut(), ptr::from_mut),

@@ -10,7 +10,6 @@ use aya_obj::generated::bpf_cpumap_val;
 
 use super::{XdpMapError, check_value_layout};
 use crate::{
-    Pod,
     maps::{IterableMap, MapData, MapError, check_bounds},
     programs::ProgramFd,
     sys::{SyscallError, bpf_map_lookup_elem, bpf_map_update_elem},
@@ -174,8 +173,6 @@ impl<T: Borrow<MapData>> IterableMap<u32, CpuMapValue> for CpuMap<T> {
         self.get(*key, 0)
     }
 }
-
-unsafe impl Pod for bpf_cpumap_val {}
 
 #[derive(Clone, Copy, Debug)]
 #[expect(

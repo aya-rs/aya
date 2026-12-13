@@ -109,7 +109,8 @@ fn test_log(ctx: ProbeContext) {
         let () = debug!(&ctx, "{:x}", no_copy.consume());
     }
 
-    let Some(Buffer { buf, len }) = BUFFER.get(0) else {
+    // SAFETY: The harness fills this eight-byte-aligned buffer before attaching the probe.
+    let Some(Buffer { buf, len }) = (unsafe { BUFFER.get(0) }) else {
         return;
     };
     let len = *len;

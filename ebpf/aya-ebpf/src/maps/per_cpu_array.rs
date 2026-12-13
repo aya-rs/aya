@@ -20,12 +20,18 @@ impl<T> super::private::Map for PerCpuArray<T> {
 impl<T> PerCpuArray<T> {
     map_constructors!(u32, T, BPF_MAP_TYPE_PERCPU_ARRAY, phantom _t);
 
+    /// Borrows the value at the requested index.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `T` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
-        unsafe {
-            // FIXME: alignment
-            self.lookup(index).map(|p| p.as_ref())
-        }
+    pub unsafe fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::FromBytes,
+    {
+        unsafe { self.lookup(index).map(|p| p.as_ref()) }
     }
 
     #[inline(always)]
@@ -45,7 +51,10 @@ impl<T> PerCpuArray<T> {
 
     /// Sets the value of the current CPU's slot at the given index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         insert(self.def.as_ptr(), &index, value, flags)
     }
 }

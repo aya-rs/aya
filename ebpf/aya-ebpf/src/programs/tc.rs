@@ -94,7 +94,7 @@ impl TcContext {
     }
 
     #[inline]
-    pub fn load<T>(&self, offset: usize) -> Result<T, c_long> {
+    pub fn load<T: crate::FromBytes>(&self, offset: usize) -> Result<T, c_long> {
         self.skb.load(offset)
     }
 
@@ -150,7 +150,12 @@ impl TcContext {
     }
 
     #[inline]
-    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), c_long> {
+    pub fn store<T: crate::IntoBytes>(
+        &self,
+        offset: usize,
+        v: &T,
+        flags: u64,
+    ) -> Result<(), c_long> {
         self.skb.store(offset, v, flags)
     }
 

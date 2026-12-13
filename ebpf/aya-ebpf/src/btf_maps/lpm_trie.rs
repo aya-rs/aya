@@ -90,22 +90,38 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRI
     /// Looks up the value for the longest prefix in the trie that matches `key`.
     ///
     /// Returns `None` if no prefix in the trie matches.
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `V` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, key: &Key<K>) -> Option<&V> {
+    pub unsafe fn get(&self, key: &Key<K>) -> Option<&V>
+    where
+        K: crate::IntoBytes,
+        V: crate::FromBytes,
+    {
         let () = Self::CHECK;
         lookup(self.as_ptr(), key).map(|p| unsafe { p.as_ref() })
     }
 
     /// Inserts or updates the value for the exact `(prefix_len, data)` pair.
     #[inline(always)]
-    pub fn insert(&self, key: &Key<K>, value: &V, flags: u64) -> Result<(), i32> {
+    pub fn insert(&self, key: &Key<K>, value: &V, flags: u64) -> Result<(), i32>
+    where
+        K: crate::IntoBytes,
+        V: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         insert(self.as_ptr(), key, value, flags)
     }
 
     /// Removes the entry for the exact `(prefix_len, data)` pair.
     #[inline(always)]
-    pub fn remove(&self, key: &Key<K>) -> Result<(), i32> {
+    pub fn remove(&self, key: &Key<K>) -> Result<(), i32>
+    where
+        K: crate::IntoBytes,
+    {
         let () = Self::CHECK;
         remove(self.as_ptr(), key)
     }

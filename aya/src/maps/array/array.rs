@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{IterableMap, MapData, MapError, check_bounds, check_kv_size, hash_map},
 };
 
@@ -28,12 +28,12 @@ use crate::{
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[doc(alias = "BPF_MAP_TYPE_ARRAY")]
-pub struct Array<T, V: Pod> {
+pub struct Array<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> Array<T, V> {
+impl<T: Borrow<MapData>, V> Array<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<u32, V>(data)?;
@@ -57,7 +57,10 @@ impl<T: Borrow<MapData>, V: Pod> Array<T, V> {
     ///
     /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
     /// if `bpf_map_lookup_elem` fails.
-    pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError>
+    where
+        V: FromBytes,
+    {
         let data = self.inner.borrow();
         check_bounds(data, *index)?;
         hash_map::get(data, index, flags)
@@ -65,12 +68,15 @@ impl<T: Borrow<MapData>, V: Pod> Array<T, V> {
 
     /// An iterator over the elements of the array. The iterator item type is `Result<V,
     /// MapError>`.
-    pub fn iter(&self) -> impl Iterator<Item = Result<V, MapError>> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = Result<V, MapError>> + '_
+    where
+        V: FromBytes,
+    {
         (0..self.len()).map(move |i| self.get(&i, 0))
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> Array<T, V> {
+impl<T: BorrowMut<MapData>, V: IntoBytes> Array<T, V> {
     /// Sets the value of the element at the given index.
     ///
     /// # Errors
@@ -84,7 +90,7 @@ impl<T: BorrowMut<MapData>, V: Pod> Array<T, V> {
     }
 }
 
-impl<T: Borrow<MapData>, V: Pod> IterableMap<u32, V> for Array<T, V> {
+impl<T: Borrow<MapData>, V: FromBytes> IterableMap<u32, V> for Array<T, V> {
     fn map(&self) -> &MapData {
         self.inner.borrow()
     }

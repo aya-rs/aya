@@ -21,7 +21,7 @@ use libc::{
 use log::warn;
 
 use crate::{
-    Pod,
+    IntoBytes,
     sys::{SyscallError, mmap, munmap},
 };
 
@@ -427,18 +427,10 @@ pub(crate) fn page_size() -> usize {
     (unsafe { sysconf(_SC_PAGESIZE) }) as usize
 }
 
-// bytes_of converts a <T> to a byte slice
-pub(crate) const fn bytes_of<T: Pod>(val: &T) -> &[u8] {
+pub(crate) const fn bytes_of<T: IntoBytes + ?Sized>(val: &T) -> &[u8] {
+    // SAFETY: IntoBytes permits viewing the entire representation through a
+    // shared reference, including the elements of dynamically sized slices.
     unsafe { slice::from_raw_parts(ptr::from_ref(val).cast(), size_of_val(val)) }
-}
-
-pub(crate) const fn bytes_of_slice<T: Pod>(val: &[T]) -> &[u8] {
-    let size = val.len().wrapping_mul(size_of::<T>());
-    // Safety:
-    // Any alignment is allowed.
-    // The size is determined in this function.
-    // The Pod trait ensures the type is valid to cast to bytes.
-    unsafe { slice::from_raw_parts(val.as_ptr().cast(), size) }
 }
 
 pub(crate) fn bytes_of_bpf_name(bpf_name: &[core::ffi::c_char; 16]) -> &[u8] {

@@ -42,11 +42,12 @@
 //! # Ok::<(), Error>(())
 //! ```
 //!
-//! # Maps and `Pod` values
+//! # Map keys and values
 //!
-//! Many map operations copy data from kernel space to user space and vice
-//! versa. Because of that, all map values must be plain old data and therefore
-//! implement the [Pod] trait.
+//! Reading a key or value from kernel memory requires [`FromBytes`]. Passing a
+//! key or value to the kernel requires [`IntoBytes`]. Key iteration needs both
+//! because each returned key becomes the input to the next lookup.
+//! Implementing [`crate::Pod`] supplies both guarantees.
 use std::{
     borrow::Borrow,
     ffi::CString,
@@ -67,13 +68,13 @@ use aya_obj::{
 use thiserror::Error;
 
 use crate::{
-    PinningType, Pod,
+    FromBytes, IntoBytes, PinningType,
     pin::PinError,
     sys::{
         SyscallError, bpf_create_map, bpf_get_object, bpf_map_freeze, bpf_map_get_fd_by_id,
         bpf_map_get_next_key, bpf_map_update_elem_ptr, bpf_pin_object,
     },
-    util::nr_cpus,
+    util::{bytes_of, nr_cpus},
 };
 
 pub mod array;
@@ -529,7 +530,7 @@ macro_rules! impl_map_pin {
       $ty:ident
     ) => {
             $(#[$meta])*
-            impl<T: Borrow<MapData>, $($ty_param: Pod),*> $ty<T, $($ty_param),*>
+            impl<T: Borrow<MapData>, $($ty_param),*> $ty<T, $($ty_param),*>
             {
                     /// Pins the map to a BPF filesystem.
                     ///
@@ -580,8 +581,7 @@ impl_map_pin!((K, V) {
 
 // Implements TryFrom<Map> for different map implementations. Different map implementations can be
 // constructed from different variants of the map enum. Also, the implementation may have type
-// parameters. The dispatch arm adds `Pod` bounds explicitly before forwarding to the @impl arm,
-// which accepts arbitrary bounds and is also used by impl_try_from_map_of_maps.
+// parameters, including an inner map type for arrays and hashes of maps.
 macro_rules! impl_try_from_map {
     // At the root the type parameters are marked as a single token tree which will be pasted into
     // the invocation for each type. Note that the later patterns require that the token tree be
@@ -597,13 +597,13 @@ macro_rules! impl_try_from_map {
     ($(#[$meta:meta])* <$ty_param:tt> $ty:ident) => {
         impl_try_from_map!($(#[$meta])* <$ty_param> $ty from $ty);
     };
-    // Dispatch for each of the lifetimes, adding Pod bounds explicitly.
+    // Dispatch for each ownership form.
     (
         $(#[$meta:meta])* <($($ty_param:ident),*)> $ty:ident from $($variant:ident)|+
     ) => {
-        impl_try_from_map!(@impl $(#[$meta])* <'a> ($($ty_param: Pod),*) $ty from $($variant)|+);
-        impl_try_from_map!(@impl $(#[$meta])* <'a mut> ($($ty_param: Pod),*) $ty from $($variant)|+);
-        impl_try_from_map!(@impl $(#[$meta])* <> ($($ty_param: Pod),*) $ty from $($variant)|+);
+        impl_try_from_map!(@impl $(#[$meta])* <'a> ($($ty_param),*) $ty from $($variant)|+);
+        impl_try_from_map!(@impl $(#[$meta])* <'a mut> ($($ty_param),*) $ty from $($variant)|+);
+        impl_try_from_map!(@impl $(#[$meta])* <> ($($ty_param),*) $ty from $($variant)|+);
     };
     // An individual impl with explicit bounds. Used by both impl_try_from_map
     // and impl_try_from_map_of_maps via the @impl internal rule.
@@ -674,15 +674,15 @@ macro_rules! impl_try_from_map_of_maps {
     ($ty:ident) => {
         impl_try_from_map_of_maps!($ty <>);
     };
-    ($ty:ident <$($pre:ident : $pre_bound:path),*>) => {
-        impl_try_from_map!(@impl <'a> ($($pre: $pre_bound,)* V: InnerMap) $ty from $ty);
-        impl_try_from_map!(@impl <'a mut> ($($pre: $pre_bound,)* V: InnerMap) $ty from $ty);
-        impl_try_from_map!(@impl <> ($($pre: $pre_bound,)* V: InnerMap) $ty from $ty);
+    ($ty:ident <$($pre:ident),*>) => {
+        impl_try_from_map!(@impl <'a> ($($pre,)* V: InnerMap) $ty from $ty);
+        impl_try_from_map!(@impl <'a mut> ($($pre,)* V: InnerMap) $ty from $ty);
+        impl_try_from_map!(@impl <> ($($pre,)* V: InnerMap) $ty from $ty);
     };
 }
 
 impl_try_from_map_of_maps!(ArrayOfMaps);
-impl_try_from_map_of_maps!(HashOfMaps<K: Pod>);
+impl_try_from_map_of_maps!(HashOfMaps<K>);
 
 // Implements `sealed::FromMapData` and `sealed::InnerMap` for a map type.
 // Types with `inner: T` use the default arm; PerfEventArray and RingBuf
@@ -692,24 +692,24 @@ macro_rules! impl_from_map_data {
         $(impl_from_map_data!(<$ty_param> $ty);)+
     };
     (<($($ty_param:ident),*)> $ty:ident via $accessor:ident) => {
-        impl<$($ty_param: Pod),*> sealed::FromMapData for $ty<MapData, $($ty_param),*> {
+        impl<$($ty_param),*> sealed::FromMapData for $ty<MapData, $($ty_param),*> {
             fn from_map_data(map_data: MapData) -> Result<Self, MapError> {
                 Map::from_map_data(map_data)?.try_into()
             }
         }
-        impl<$($ty_param: Pod),*> sealed::InnerMap for $ty<MapData, $($ty_param),*> {
+        impl<$($ty_param),*> sealed::InnerMap for $ty<MapData, $($ty_param),*> {
             fn fd(&self) -> &MapFd {
                 self.$accessor().fd()
             }
         }
     };
     (<($($ty_param:ident),*)> $ty:ident) => {
-        impl<$($ty_param: Pod),*> sealed::FromMapData for $ty<MapData, $($ty_param),*> {
+        impl<$($ty_param),*> sealed::FromMapData for $ty<MapData, $($ty_param),*> {
             fn from_map_data(map_data: MapData) -> Result<Self, MapError> {
                 Map::from_map_data(map_data)?.try_into()
             }
         }
-        impl<$($ty_param: Pod),*> sealed::InnerMap for $ty<MapData, $($ty_param),*> {
+        impl<$($ty_param),*> sealed::InnerMap for $ty<MapData, $($ty_param),*> {
             fn fd(&self) -> &MapFd {
                 self.inner.fd()
             }
@@ -758,7 +758,7 @@ impl sealed::InnerMap for MapFd {
 
 macro_rules! impl_creatable_map {
     (
-        $ty:ident<MapData $(, $p:ident: Pod)*>,
+        $ty:ident<MapData $(, $p:ident)*>,
         $map_type:expr,
         $key_size:expr,
         $value_size:expr,
@@ -766,7 +766,7 @@ macro_rules! impl_creatable_map {
         $name:expr
         $(, $doc:literal)?
     ) => {
-        impl<$($p: Pod),*> $ty<MapData, $($p),*> {
+        impl<$($p),*> $ty<MapData, $($p),*> {
             /// Creates a standalone map with the given capacity and `flags`.
             $(
                 #[doc = ""]
@@ -782,21 +782,21 @@ macro_rules! impl_creatable_map {
     };
 }
 
-impl_creatable_map!(Array<MapData, V: Pod>,
+impl_creatable_map!(Array<MapData, V>,
     bpf_map_type::BPF_MAP_TYPE_ARRAY, size_of::<u32>() as u32, size_of::<V>() as u32, max_entries, "standalone_array");
-impl_creatable_map!(PerCpuArray<MapData, V: Pod>,
+impl_creatable_map!(PerCpuArray<MapData, V>,
     bpf_map_type::BPF_MAP_TYPE_PERCPU_ARRAY, size_of::<u32>() as u32, size_of::<V>() as u32, max_entries, "standalone_percpu_array");
-impl_creatable_map!(BloomFilter<MapData, V: Pod>,
+impl_creatable_map!(BloomFilter<MapData, V>,
     bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER, 0, size_of::<V>() as u32, max_entries, "standalone_bloom_filter");
-impl_creatable_map!(Queue<MapData, V: Pod>,
+impl_creatable_map!(Queue<MapData, V>,
     bpf_map_type::BPF_MAP_TYPE_QUEUE, 0, size_of::<V>() as u32, max_entries, "standalone_queue");
-impl_creatable_map!(Stack<MapData, V: Pod>,
+impl_creatable_map!(Stack<MapData, V>,
     bpf_map_type::BPF_MAP_TYPE_STACK, 0, size_of::<V>() as u32, max_entries, "standalone_stack");
-impl_creatable_map!(HashMap<MapData, K: Pod, V: Pod>,
+impl_creatable_map!(HashMap<MapData, K, V>,
     bpf_map_type::BPF_MAP_TYPE_HASH, size_of::<K>() as u32, size_of::<V>() as u32, max_entries, "standalone_hash");
-impl_creatable_map!(PerCpuHashMap<MapData, K: Pod, V: Pod>,
+impl_creatable_map!(PerCpuHashMap<MapData, K, V>,
     bpf_map_type::BPF_MAP_TYPE_PERCPU_HASH, size_of::<K>() as u32, size_of::<V>() as u32, max_entries, "standalone_percpu_hash");
-impl_creatable_map!(LpmTrie<MapData, K: Pod, V: Pod>,
+impl_creatable_map!(LpmTrie<MapData, K, V>,
     bpf_map_type::BPF_MAP_TYPE_LPM_TRIE, size_of::<lpm_trie::Key<K>>() as u32, size_of::<V>() as u32, max_entries, "standalone_lpm_trie");
 impl_creatable_map!(
     RingBuf<MapData>,
@@ -1132,7 +1132,7 @@ impl MapData {
 }
 
 /// An iterable map
-pub trait IterableMap<K: Pod, V> {
+pub trait IterableMap<K, V> {
     /// Get a generic map handle
     fn map(&self) -> &MapData;
 
@@ -1141,13 +1141,13 @@ pub trait IterableMap<K: Pod, V> {
 }
 
 /// Iterator returned by `map.keys()`.
-pub struct MapKeys<'coll, K: Pod> {
+pub struct MapKeys<'coll, K> {
     map: &'coll MapData,
     err: bool,
     key: Option<K>,
 }
 
-impl<'coll, K: Pod> MapKeys<'coll, K> {
+impl<'coll, K> MapKeys<'coll, K> {
     const fn new(map: &'coll MapData) -> Self {
         Self {
             map,
@@ -1157,7 +1157,7 @@ impl<'coll, K: Pod> MapKeys<'coll, K> {
     }
 }
 
-impl<K: Pod> Iterator for MapKeys<'_, K> {
+impl<K: FromBytes + IntoBytes> Iterator for MapKeys<'_, K> {
     type Item = Result<K, MapError>;
 
     fn next(&mut self) -> Option<Result<K, MapError>> {
@@ -1184,13 +1184,13 @@ impl<K: Pod> Iterator for MapKeys<'_, K> {
 }
 
 /// Iterator returned by `map.iter()`.
-pub struct MapIter<'coll, K: Pod, V, I: IterableMap<K, V>> {
+pub struct MapIter<'coll, K, V, I: IterableMap<K, V>> {
     keys: MapKeys<'coll, K>,
     map: &'coll I,
     _v: PhantomData<V>,
 }
 
-impl<'coll, K: Pod, V, I: IterableMap<K, V>> MapIter<'coll, K, V, I> {
+impl<'coll, K, V, I: IterableMap<K, V>> MapIter<'coll, K, V, I> {
     fn new(map: &'coll I) -> Self {
         Self {
             keys: MapKeys::new(map.map()),
@@ -1200,7 +1200,7 @@ impl<'coll, K: Pod, V, I: IterableMap<K, V>> MapIter<'coll, K, V, I> {
     }
 }
 
-impl<K: Pod, V, I: IterableMap<K, V>> Iterator for MapIter<'_, K, V, I> {
+impl<K: FromBytes + IntoBytes, V, I: IterableMap<K, V>> Iterator for MapIter<'_, K, V, I> {
     type Item = Result<(K, V), MapError>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -1253,11 +1253,11 @@ impl PerCpuKernelMem {
 /// # Ok::<(), Error>(())
 /// ```
 #[derive(Debug)]
-pub struct PerCpuValues<T: Pod> {
+pub struct PerCpuValues<T> {
     values: Box<[T]>,
 }
 
-impl<T: Pod> TryFrom<Vec<T>> for PerCpuValues<T> {
+impl<T> TryFrom<Vec<T>> for PerCpuValues<T> {
     type Error = io::Error;
 
     fn try_from(values: Vec<T>) -> Result<Self, Self::Error> {
@@ -1274,7 +1274,7 @@ impl<T: Pod> TryFrom<Vec<T>> for PerCpuValues<T> {
     }
 }
 
-impl<T: Pod> PerCpuValues<T> {
+impl<T> PerCpuValues<T> {
     pub(crate) fn alloc_kernel_mem() -> Result<PerCpuKernelMem, io::Error> {
         let value_size = size_of::<T>().next_multiple_of(8);
         let nr_cpus = nr_cpus().map_err(|(_, error)| error)?;
@@ -1283,7 +1283,10 @@ impl<T: Pod> PerCpuValues<T> {
         })
     }
 
-    pub(crate) unsafe fn from_kernel_mem(mem: PerCpuKernelMem) -> Self {
+    pub(crate) unsafe fn from_kernel_mem(mem: PerCpuKernelMem) -> Self
+    where
+        T: FromBytes,
+    {
         let stride = size_of::<T>().next_multiple_of(8);
         let mut values = Vec::new();
         let mut offset = 0;
@@ -1297,19 +1300,22 @@ impl<T: Pod> PerCpuValues<T> {
         }
     }
 
-    pub(crate) fn build_kernel_mem(&self) -> Result<PerCpuKernelMem, io::Error> {
+    pub(crate) fn build_kernel_mem(&self) -> Result<PerCpuKernelMem, io::Error>
+    where
+        T: IntoBytes,
+    {
         let mut mem = Self::alloc_kernel_mem()?;
-        let mem_ptr = mem.as_mut_ptr();
-        let value_size = size_of::<T>().next_multiple_of(8);
+        let stride = size_of::<T>().next_multiple_of(8);
         for (i, value) in self.values.iter().enumerate() {
-            unsafe { ptr::write_unaligned(mem_ptr.byte_add(i * value_size).cast(), *value) }
+            let start = i * stride;
+            mem.bytes[start..start + size_of::<T>()].copy_from_slice(bytes_of(value));
         }
 
         Ok(mem)
     }
 }
 
-impl<T: Pod> Deref for PerCpuValues<T> {
+impl<T> Deref for PerCpuValues<T> {
     type Target = Box<[T]>;
 
     fn deref(&self) -> &Self::Target {

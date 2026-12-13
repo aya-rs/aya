@@ -10,7 +10,7 @@ use aya_obj::generated::{self, ifinfomsg, tcmsg};
 use libc::{NLA_ALIGNTO, NLA_F_NESTED, nlattr, nlmsghdr};
 
 use super::{NetlinkErrorInternal, NetlinkSocket};
-use crate::{Pod, util::bytes_of};
+use crate::{IntoBytes, util::bytes_of};
 
 pub(super) struct Link<X> {
     family_header: ifinfomsg,
@@ -321,7 +321,7 @@ impl<T> Optional<T> for Option<T> {
     }
 }
 
-fn send_without_attrs<B: Pod>(
+fn send_without_attrs<B: IntoBytes>(
     sock: &NetlinkSocket,
     kind: u16,
     flags: u16,
@@ -335,7 +335,7 @@ fn send_without_attrs<B: Pod>(
     ]])
 }
 
-pub(super) fn message<'a, B: Pod>(
+pub(super) fn message<'a, B: IntoBytes>(
     kind: u16,
     flags: u16,
     family_header: &'a B,

@@ -8,12 +8,14 @@ use std::{
     sync::Arc,
 };
 
+pub use aya_obj::maps::{PinningType, bpf_map_def};
 use aya_obj::{
     EbpfSectionKind, KsymsError, Object, ParseError, ProgramSection,
     btf::{Btf, BtfError, BtfRelocationError},
     generated::{BPF_F_SLEEPABLE, BPF_F_XDP_HAS_FRAGS, bpf_map_type},
     relocation::EbpfRelocationError,
 };
+pub use aya_types::{FromBytes, IntoBytes, Pod};
 use log::warn;
 use thiserror::Error;
 
@@ -28,32 +30,8 @@ use crate::{
         UProbe, Xdp, uprobe::AttachMode,
     },
     sys::{bpf_load_btf, retry_with_verifier_logs},
-    util::{bytes_of, bytes_of_slice, nr_cpus, page_size},
+    util::{bytes_of, nr_cpus, page_size},
 };
-
-/// Marker trait for types that can safely be converted to and from byte slices.
-///
-/// # Safety
-///
-/// Every sequence of initialized bytes of the appropriate size must represent
-/// a valid value of the type. The type must not contain padding or uninitialized
-/// bytes.
-pub unsafe trait Pod: Copy + 'static {}
-
-macro_rules! unsafe_impl_pod {
-    ($($struct_name:ident),+ $(,)?) => {
-        $(
-            unsafe impl Pod for $struct_name { }
-        )+
-    }
-}
-
-unsafe_impl_pod!(i8, u8, i16, u16, i32, u32, i64, u64, u128, i128);
-
-// It only makes sense that an array of POD types is itself POD
-unsafe impl<T: Pod, const N: usize> Pod for [T; N] {}
-
-pub use aya_obj::maps::{PinningType, bpf_map_def};
 
 /// Builder style API for advanced loading of eBPF programs.
 ///
@@ -280,9 +258,8 @@ impl<'a> EbpfLoader<'a> {
     ///
     /// From Rust eBPF, a global variable can be defined using `Global` - please refer to the `aya-ebpf` documentation.
     ///
-    /// The type of a global variable must be `Pod` (plain old data), for instance `u8`, `u32` and
-    /// all other primitive types. You may use custom types as well, but you must ensure that those
-    /// types are `#[repr(C)]` and only contain other `Pod` types.
+    /// The value must implement [`IntoBytes`], as `u8` and `u32` do. A custom
+    /// type may implement it if all of its bytes are initialized.
     ///
     /// The type used here and in the eBPF must be the same (or have a compatible layout).
     ///
@@ -1465,25 +1442,14 @@ fn load_btf(
 
 /// Global data that can be exported to eBPF programs before they are loaded.
 ///
-/// Valid global data includes `Pod` types and slices of `Pod` types. See also
+/// Valid global data includes `IntoBytes` types and slices of those types. See also
 /// [`EbpfLoader::override_global`].
 pub struct GlobalData<'a> {
     bytes: &'a [u8],
 }
 
-impl<'a, T: Pod> From<&'a [T]> for GlobalData<'a> {
-    fn from(s: &'a [T]) -> Self {
-        GlobalData {
-            bytes: bytes_of_slice(s),
-        }
-    }
-}
-
-impl<'a, T: Pod> From<&'a T> for GlobalData<'a> {
+impl<'a, T: IntoBytes + ?Sized> From<&'a T> for GlobalData<'a> {
     fn from(v: &'a T) -> Self {
-        GlobalData {
-            // Safety: v is Pod
-            bytes: bytes_of(v),
-        }
+        GlobalData { bytes: bytes_of(v) }
     }
 }

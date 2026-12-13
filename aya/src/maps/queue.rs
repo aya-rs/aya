@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{MapData, MapError, check_kv_size},
     sys::{SyscallError, bpf_map_lookup_and_delete_elem, bpf_map_push_elem},
 };
@@ -30,12 +30,12 @@ use crate::{
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[doc(alias = "BPF_MAP_TYPE_QUEUE")]
-pub struct Queue<T, V: Pod> {
+pub struct Queue<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> Queue<T, V> {
+impl<T: Borrow<MapData>, V> Queue<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<(), V>(data)?;
@@ -54,14 +54,17 @@ impl<T: Borrow<MapData>, V: Pod> Queue<T, V> {
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> Queue<T, V> {
+impl<T: BorrowMut<MapData>, V> Queue<T, V> {
     /// Removes the first element and returns it.
     ///
     /// # Errors
     ///
     /// Returns [`MapError::ElementNotFound`] if the queue is empty, [`MapError::SyscallError`]
     /// if `bpf_map_lookup_and_delete_elem` fails.
-    pub fn pop(&mut self, flags: u64) -> Result<V, MapError> {
+    pub fn pop(&mut self, flags: u64) -> Result<V, MapError>
+    where
+        V: FromBytes,
+    {
         let fd = self.inner.borrow().fd().as_fd();
 
         let value =
@@ -79,7 +82,10 @@ impl<T: BorrowMut<MapData>, V: Pod> Queue<T, V> {
     /// # Errors
     ///
     /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
-    pub fn push(&mut self, value: &V, flags: u64) -> Result<(), MapError> {
+    pub fn push(&mut self, value: &V, flags: u64) -> Result<(), MapError>
+    where
+        V: IntoBytes,
+    {
         let fd = self.inner.borrow().fd().as_fd();
         bpf_map_push_elem(fd, value, flags)
             .map_err(|io_error| SyscallError {

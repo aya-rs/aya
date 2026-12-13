@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    Pod,
+    FromBytes, IntoBytes,
     maps::{MapData, MapError, check_kv_size, hash_map},
 };
 
@@ -20,12 +20,12 @@ use crate::{
 /// The minimum kernel version required to use this feature is 5.10.
 #[doc(alias = "BPF_MAP_TYPE_INODE_STORAGE")]
 #[derive(Debug)]
-pub struct InodeStorage<T, V: Pod> {
+pub struct InodeStorage<T, V> {
     pub(crate) inner: T,
     _v: PhantomData<V>,
 }
 
-impl<T: Borrow<MapData>, V: Pod> InodeStorage<T, V> {
+impl<T: Borrow<MapData>, V> InodeStorage<T, V> {
     pub(crate) fn new(map: T) -> Result<Self, MapError> {
         let data = map.borrow();
         check_kv_size::<i32, V>(data)?;
@@ -37,14 +37,20 @@ impl<T: Borrow<MapData>, V: Pod> InodeStorage<T, V> {
     }
 
     /// Returns the value associated with `inode`.
-    pub fn get(&self, inode: &impl AsRawFd, flags: u64) -> Result<V, MapError> {
+    pub fn get(&self, inode: &impl AsRawFd, flags: u64) -> Result<V, MapError>
+    where
+        V: FromBytes,
+    {
         hash_map::get(self.inner.borrow(), &inode.as_raw_fd(), flags)
     }
 }
 
-impl<T: BorrowMut<MapData>, V: Pod> InodeStorage<T, V> {
+impl<T: BorrowMut<MapData>, V> InodeStorage<T, V> {
     /// Creates or updates the value associated with `inode`.
-    pub fn insert(&mut self, inode: &impl AsRawFd, value: &V, flags: u64) -> Result<(), MapError> {
+    pub fn insert(&mut self, inode: &impl AsRawFd, value: &V, flags: u64) -> Result<(), MapError>
+    where
+        V: IntoBytes,
+    {
         hash_map::insert(self.inner.borrow_mut(), &inode.as_raw_fd(), value, flags)
     }
 

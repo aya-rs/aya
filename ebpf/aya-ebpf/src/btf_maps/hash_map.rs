@@ -58,8 +58,14 @@ macro_rules! define_btf_hash_map {
             };
 
             $(#[$get_attr])+
+            /// No code, including userspace or another program, may write the
+            /// value while the returned reference is live.
             #[inline(always)]
-            pub unsafe fn get(&self, key: &K) -> Option<&V> {
+            pub unsafe fn get(&self, key: &K) -> Option<&V>
+            where
+                K: crate::IntoBytes,
+                V: crate::FromBytes,
+            {
                 let () = Self::CHECK;
                 // SAFETY: The caller upholds the aliasing invariants documented above.
                 unsafe { self.lookup(key).map(|p| p.as_ref()) }
@@ -71,7 +77,10 @@ macro_rules! define_btf_hash_map {
             /// caller's responsibility to decide whether dereferencing the
             /// pointer is safe.
             #[inline(always)]
-            pub fn get_ptr(&self, key: &K) -> Option<*const V> {
+            pub fn get_ptr(&self, key: &K) -> Option<*const V>
+            where
+                K: crate::IntoBytes,
+            {
                 let () = Self::CHECK;
                 unsafe { self.lookup(key).map(|p| p.as_ptr().cast_const()) }
             }
@@ -81,13 +90,19 @@ macro_rules! define_btf_hash_map {
             /// The same aliasing caveat as [`Self::get`] applies, and the
             /// caller must additionally avoid concurrent writes.
             #[inline(always)]
-            pub fn get_ptr_mut(&self, key: &K) -> Option<*mut V> {
+            pub fn get_ptr_mut(&self, key: &K) -> Option<*mut V>
+            where
+                K: crate::IntoBytes,
+            {
                 let () = Self::CHECK;
                 unsafe { self.lookup(key).map(NonNull::as_ptr) }
             }
 
             #[inline(always)]
-            unsafe fn lookup(&self, key: &K) -> Option<NonNull<V>> {
+            unsafe fn lookup(&self, key: &K) -> Option<NonNull<V>>
+            where
+                K: crate::IntoBytes,
+            {
                 lookup(self.as_ptr(), key)
             }
 
@@ -101,14 +116,21 @@ macro_rules! define_btf_hash_map {
                 key: &K,
                 value: &V,
                 flags: u64,
-            ) -> Result<(), i32> {
+            ) -> Result<(), i32>
+            where
+                K: crate::IntoBytes,
+                V: crate::IntoBytes,
+            {
                 let () = Self::CHECK;
                 insert(self.as_ptr(), key, value, flags)
             }
 
             /// Removes the entry for `key`.
             #[inline(always)]
-            pub fn remove(&self, key: &K) -> Result<(), i32> {
+            pub fn remove(&self, key: &K) -> Result<(), i32>
+            where
+                K: crate::IntoBytes,
+            {
                 let () = Self::CHECK;
                 remove(self.as_ptr(), key)
             }

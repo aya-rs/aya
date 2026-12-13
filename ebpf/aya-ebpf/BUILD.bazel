@@ -11,11 +11,11 @@ aya_rust_crate(
 )
 
 rust_doc_test(
-    name = "ring-buf-doc-test",
+    name = "aya-ebpf-doc-test",
     size = "small",
     crate = ":aya-ebpf",
     rustdoc_flags = [
-        "--test-args=maps::ring_buf::RingBuf",
+        "--test-args=maps::ring_buf::RingBuf Global maps::array::Array",
     ],
 )
 

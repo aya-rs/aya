@@ -20,8 +20,27 @@ impl<T> super::private::Map for Array<T> {
 impl<T> Array<T> {
     map_constructors!(u32, T, BPF_MAP_TYPE_ARRAY, phantom _t);
 
+    /// Borrows the value at the requested index.
+    ///
+    /// A reader must exclude updates to its slot for the duration of the borrow.
+    ///
+    /// ```compile_fail,E0133
+    /// use aya_ebpf::maps::Array;
+    ///
+    /// fn first(map: &Array<u32>) -> Option<&u32> {
+    ///     map.get(0)
+    /// }
+    /// ```
+    ///
+    /// # Safety
+    ///
+    /// The entry must be aligned for `T` and remain live and unmodified for
+    /// the entire borrow, including accesses by userspace and other programs.
     #[inline(always)]
-    pub fn get(&self, index: u32) -> Option<&T> {
+    pub unsafe fn get(&self, index: u32) -> Option<&T>
+    where
+        T: crate::FromBytes,
+    {
         unsafe { self.lookup(index).map(|p| p.as_ref()) }
     }
 
@@ -42,7 +61,10 @@ impl<T> Array<T> {
 
     /// Sets the value of the element at the given index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32>
+    where
+        T: crate::IntoBytes,
+    {
         insert(self.def.as_ptr(), &index, value, flags)
     }
 }
