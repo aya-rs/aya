@@ -158,8 +158,10 @@ pub mod cgroup_array {
         pub under: i64,
         /// `current_task_under_cgroup` for `NOT_UNDER_INDEX`.
         pub not_under: i64,
-        /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
+        /// 1 in a recorded result, 0 in a zero-initialised slot. Not a `bool`,
+        /// whose tail padding the i386 psABI, which aligns `i64` to 4 bytes,
+        /// would shrink in i686 userspace.
+        pub ran: u64,
     }
 
     #[cfg(feature = "user")]

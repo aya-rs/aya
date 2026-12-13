@@ -253,8 +253,9 @@ fn ring_buf_mismatch_small() {
 
 #[test_log::test]
 fn ring_buf_mismatch_large() {
-    // The probe reads its argument from one register, so on 32-bit targets,
-    // which pass a u64 argument in two, it sees only the low half.
+    // The probe reads its argument from one register or stack slot, so on
+    // 32-bit targets, which pass a u64 argument in two, it sees only the low
+    // half.
     let value: u64 = 0xdead_beef_dead_beef & usize::MAX as u64;
     ring_buf_mismatch_size(
         RING_BUF_MISMATCH,
