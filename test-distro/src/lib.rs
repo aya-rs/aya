@@ -5,6 +5,7 @@ use anyhow::Context as _;
 #[derive(Clone, Copy)]
 pub enum Compression {
     None,
+    Gzip,
     Xz,
     Zstd,
 }
@@ -30,6 +31,10 @@ pub fn read_to_end(path: &Path, compression: Compression) -> anyhow::Result<Vec<
             reason = "https://github.com/rust-lang/rust-clippy/issues/8051"
         )]
         Compression::None => f.read_to_end(&mut contents),
+        Compression::Gzip => {
+            reserve_decompressed_capacity(&mut contents, &f)?;
+            flate2::read::GzDecoder::new(f).read_to_end(&mut contents)
+        }
         Compression::Xz => {
             cfg_select! {
                 feature = "xz2" => {
@@ -56,7 +61,6 @@ pub fn read_to_end(path: &Path, compression: Compression) -> anyhow::Result<Vec<
     Ok(contents)
 }
 
-#[cfg(any(feature = "xz2", feature = "zstd"))]
 fn reserve_decompressed_capacity(
     contents: &mut Vec<u8>,
     file: &std::fs::File,
