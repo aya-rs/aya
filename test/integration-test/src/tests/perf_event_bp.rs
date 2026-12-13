@@ -116,7 +116,7 @@ where
     // x86 debug registers cannot trigger on read-only watchpoints, so the
     // kernel rejects `HW_BREAKPOINT_R` outright, see
     // https://github.com/torvalds/linux/blob/adc218676/arch/x86/kernel/hw_breakpoint.c#L345-L377.
-    let type_supported = !(cfg!(target_arch = "x86_64")
+    let type_supported = !(cfg!(any(target_arch = "x86", target_arch = "x86_64"))
         && matches!(
             config,
             BreakpointConfig::Data {
@@ -412,6 +412,8 @@ fn perf_event_bp() {
         // `None` rather than `panic!` so the rest of the test stays reachable
         // on architectures that only build it.
         const GETPGID_SYMBOL: Option<&str> = cfg_select! {
+            // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/asm/syscall_wrapper.h#L14-L20
+            target_arch = "x86" => Some("__ia32_sys_getpgid"),
             target_arch = "x86_64" => Some("__x64_sys_getpgid"),
             target_arch = "aarch64" => Some("__arm64_sys_getpgid"),
             _ => None,
