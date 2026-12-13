@@ -2111,7 +2111,6 @@ name = "test-distro"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "assert_matches",
  "clap",
  "flate2",
  "glob",
