@@ -29,9 +29,8 @@ use xtask::{AYA_BUILD_INTEGRATION_BPF, Errors, libbpf_sys_env};
 
 use crate::{
     http::HttpClient,
-    ubuntu_mainline::{
-        KernelArchitecture, KernelPackage, download_ubuntu_mainline_kernel_packages,
-    },
+    kernel_package::KernelPackage,
+    ubuntu_mainline::{KernelArchitecture, download_ubuntu_mainline_kernel_packages},
 };
 
 struct GitHubLogGroup;
