@@ -1,7 +1,7 @@
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    programs::{Extension, Program, TracePoint, Xdp, XdpMode, tc},
+    programs::{Extension, Program, ProgramError, TracePoint, Xdp, XdpMode, tc},
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
@@ -21,19 +21,19 @@ fn modprobe() {
 
 #[test_log::test]
 fn xdp() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 18, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, support for BPF_F_XDP_HAS_FRAGS was added in 5.18.0; see https://github.com/torvalds/linux/commit/c2f2cdbef"
-        );
-        return;
-    }
-
-    let _netns = NetNsGuard::new().unwrap();
-
     let mut bpf = Ebpf::load(crate::PASS).unwrap();
     let dispatcher: &mut Xdp = bpf.program_mut("pass").unwrap().try_into().unwrap();
-    dispatcher.load().unwrap();
+    // The dispatcher sets BPF_F_XDP_HAS_FRAGS, which was added in 5.18:
+    // https://github.com/torvalds/linux/commit/c2f2cdbef
+    let Some(()) = super::ok_or_expect_before(
+        dispatcher.load(),
+        KernelVersion::new(5, 18, 0),
+        super::assert_rejected_before_verifier,
+    ) else {
+        return;
+    };
+
+    let _netns = NetNsGuard::new().unwrap();
     dispatcher.attach(c"lo", XdpMode::default()).unwrap();
 }
 
@@ -79,12 +79,6 @@ fn take_program() {
 
 #[test_log::test]
 fn extension() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 9, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, XDP uses netlink");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
 
     let mut bpf = Ebpf::load(crate::MAIN).unwrap();
@@ -97,7 +91,25 @@ fn extension() {
         .load(crate::EXT)
         .unwrap();
     let drop_: &mut Extension = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
-    drop_
-        .load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass")
-        .unwrap();
+    let loaded = drop_.load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass");
+    if KernelVersion::current().unwrap() < KernelVersion::new(5, 6, 0) {
+        // BPF_PROG_TYPE_EXT was added in 5.6:
+        // https://github.com/torvalds/linux/blob/7111951b8/include/uapi/linux/bpf.h#L183
+        super::assert_rejected_before_verifier(loaded.unwrap_err());
+    } else if super::vmlinux_btf_missing() {
+        // Without vmlinux BTF the verifier can't type the context argument of
+        // the target [1], so it marks the target's BTF unreliable [2] and
+        // refuses to replace it [3].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/btf.c#L4437-L4441
+        // [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/btf.c#L5600-L5605
+        // [3]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L13379-L13385
+        assert_matches!(loaded, Err(ProgramError::LoadError { io_error, verifier_log }) => {
+            let log = verifier_log.to_string();
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+            assert!(log.lines().any(|line| line == "Cannot replace static functions"), "{log}");
+        });
+    } else {
+        loaded.unwrap();
+    }
 }
