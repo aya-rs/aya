@@ -125,6 +125,7 @@ where
             }
         ));
 
+    let [arm32, arm64] = ["CONFIG_ARM", "CONFIG_ARM64"].map(super::kernel_config_enabled);
     let mut calling_process_scopes = Vec::new();
     let mut one_process_scopes = Vec::new();
     let mut all_processes_one_cpu_scopes = Vec::new();
@@ -155,9 +156,14 @@ where
             // arm64 rejects per-task kernel breakpoints (the scopes that carry
             // a PID) to avoid single-step bookkeeping, see
             // https://github.com/torvalds/linux/blob/adc218676/arch/arm64/kernel/hw_breakpoint.c#L566-L571.
+            // arm32 rejects per-CPU breakpoints for the same reason, see
+            // https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L642-L647.
             let scope_supported = type_supported
-                && (!cfg!(target_arch = "aarch64")
-                    || matches!(scope, PerfEventScope::AllProcessesOneCpu { cpu: _ }));
+                && match scope {
+                    PerfEventScope::CallingProcess { cpu: _ }
+                    | PerfEventScope::OneProcess { pid: _, cpu: _ } => !arm64,
+                    PerfEventScope::AllProcessesOneCpu { cpu: _ } => !arm32,
+                };
             let attach = prog.attach(
                 PerfEventConfig::Breakpoint(config),
                 *scope,
@@ -175,7 +181,7 @@ where
                     ProgramError::SyscallError(SyscallError {
                         call: "perf_event_open",
                         io_error,
-                    }) => assert_eq!(io_error.kind(), ErrorKind::InvalidInput)
+                    }) => assert_eq!(io_error.kind(), ErrorKind::InvalidInput, "{io_error}")
                 );
             }
         }
@@ -220,6 +226,74 @@ fn get_address(symbols: &HashMap<&str, Vec<u64>>, name: &str) -> Option<u64> {
     })
 }
 
+/// Returns the errno with which `attached` failed to open its perf event.
+fn perf_event_open_errno<T>(attached: Result<T, ProgramError>) -> i32 {
+    assert_matches!(attached.err(), Some(ProgramError::SyscallError(SyscallError {
+        call: "perf_event_open",
+        io_error,
+    })) => io_error.raw_os_error().unwrap())
+}
+
+/// 32-bit ARM opens breakpoint events with the default overflow handler,
+/// which Aya replaces only after `perf_event_open`, and that handler must
+/// single-step, which ARM can't do in the kernel: it rejects kernel addresses
+/// with EPERM [1], where any address at or above `PAGE_OFFSET` is one [2][3].
+/// It also rejects load-only and store-only watchpoints on debug
+/// architectures before v8 [4]. Watch this task's writes to a user-space
+/// address instead, unless the CPU lacks the debug monitor mode that every
+/// breakpoint needs [5].
+///
+/// [1]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L630-L640
+/// [2]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L452-L461
+/// [3]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/include/asm/memory.h#L34-L47
+/// [4]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L649-L656
+/// [5]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L594-L596
+fn perf_event_bp_arm32() {
+    let page_offset = match super::KERNEL_CONFIG.get("CONFIG_PAGE_OFFSET") {
+        Some(procfs::ConfigSetting::Value(value)) => {
+            u64::from_str_radix(value.strip_prefix("0x").unwrap(), 16).unwrap()
+        }
+        setting => panic!("unexpected CONFIG_PAGE_OFFSET: {setting:?}"),
+    };
+    let mut watched = 0u8;
+    let watched_ptr = &raw mut watched;
+    let watched_address = u64::try_from(watched_ptr.addr()).unwrap();
+    let watch = |address| BreakpointConfig::Data {
+        r#type: PerfBreakpointType::ReadWrite,
+        address,
+        length: PerfBreakpointLength::Len1,
+    };
+
+    let mut bpf = Ebpf::load(crate::PERF_EVENT_BP).unwrap();
+    let prog: &mut aya::programs::PerfEvent = bpf
+        .program_mut("perf_event_bp")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    prog.load().unwrap();
+    let mut attach = |address| {
+        prog.attach(
+            PerfEventConfig::Breakpoint(watch(address)),
+            PerfEventScope::CallingProcess { cpu: None },
+            SamplePolicy::Period(SAMPLE_PERIOD),
+            true,
+        )
+    };
+    match perf_event_open_errno(attach(page_offset)) {
+        libc::ENODEV => assert_eq!(perf_event_open_errno(attach(watched_address)), libc::ENODEV),
+        libc::EPERM => {
+            run_breakpoint_case(
+                watch(watched_address),
+                // SAFETY: watched_ptr points to `watched`, which outlives the call.
+                || unsafe { watched_ptr.write_volatile(1) },
+                watched_address,
+            );
+            assert_eq!(watched, 1);
+        }
+        errno => panic!("unexpected errno for a kernel breakpoint: {errno}"),
+    }
+}
+
 // TODO(https://github.com/aya-rs/aya/issues/349): run this on MIPS once
 // the program can read addr with a CO-RE relocation.
 #[cfg_attr(
@@ -228,6 +302,11 @@ fn get_address(symbols: &HashMap<&str, Vec<u64>>, name: &str) -> Option<u64> {
 )]
 #[test_log::test]
 fn perf_event_bp() {
+    if super::kernel_config_enabled("CONFIG_ARM") {
+        perf_event_bp_arm32();
+        return;
+    }
+
     // Search for the address of modprobe_path. Prefer to grab it directly from
     // kallsyms, but if it's not there we can grab it from System.map and apply
     // the kaslr offset.
