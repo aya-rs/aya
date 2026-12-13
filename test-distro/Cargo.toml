@@ -28,6 +28,7 @@ path = "src/depmod.rs"
 [dependencies]
 anyhow = { workspace = true, features = ["std"] }
 clap = { workspace = true, default-features = true, features = ["derive"] }
+flate2 = { workspace = true, features = ["rust_backend"] }
 glob = { workspace = true }
 nix = { workspace = true, features = ["fs", "mount", "reboot", "kmod"] }
 object = { workspace = true, features = ["elf", "read_core", "std"] }
