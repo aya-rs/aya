@@ -195,6 +195,7 @@ dependencies = [
  "env_logger",
  "log",
  "num_enum",
+ "rstest",
  "testing_logger",
  "thiserror",
  "tokio",
