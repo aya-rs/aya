@@ -46,6 +46,11 @@ macro_rules! define_ring_buf_test {
             let Some(regs) = $registers.get_ptr_mut(0) else {
                 return;
             };
+            // Read the argument before reserving, so that a failed read can't
+            // return with the entry still reserved.
+            let Some(arg) = ctx.arg::<u64>(0) else {
+                return;
+            };
             let Some(mut entry) = $reserve else {
                 unsafe {
                     core::intrinsics::atomic_xadd::<
@@ -58,10 +63,6 @@ macro_rules! define_ring_buf_test {
             };
             // Write the first argument to the function back out to RING_BUF if it is even,
             // otherwise increment the counter in REJECTED. This exercises discarding data.
-            let arg: u64 = match ctx.arg(0) {
-                Some(arg) => arg,
-                None => return,
-            };
             if arg.is_multiple_of(2) {
                 entry.write(arg);
                 entry.submit(0);
@@ -90,12 +91,13 @@ macro_rules! define_ring_buf_mismatch {
     ($name:ident, $ty:ty) => {
         #[uprobe]
         fn $name(ctx: ProbeContext) {
-            let Some(mut entry) = RING_BUF_MISMATCH.reserve_untyped::<$ty>(0) else {
+            // Read the argument before reserving, so that a failed read can't
+            // return with the entry still reserved.
+            let Some(arg) = ctx.arg::<$ty>(0) else {
                 return;
             };
-            let arg: $ty = match ctx.arg(0) {
-                Some(arg) => arg,
-                None => return,
+            let Some(mut entry) = RING_BUF_MISMATCH.reserve_untyped::<$ty>(0) else {
+                return;
             };
             entry.write(arg);
             entry.submit(0);

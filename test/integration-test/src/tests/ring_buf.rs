@@ -166,21 +166,18 @@ fn ring_buf(#[case] n: usize) {
             }
         }
 
+        // Every trigger has returned, so the ring buffer holds every record the
+        // probe wrote.
         let mut seen = Vec::<u64>::new();
-        while seen.len() < expected.len() {
-            if let Some(read) = ring_buf.next() {
-                let read: [u8; 8] = (*read)
-                    .try_into()
-                    .with_context(|| format!("data: {:?}", read.len()))
-                    .unwrap();
-                let arg = u64::from_ne_bytes(read);
-                assert_eq!(arg % 2, 0, "got {arg} from probe");
-                seen.push(arg);
-            }
+        while let Some(read) = ring_buf.next() {
+            let read: [u8; 8] = (*read)
+                .try_into()
+                .with_context(|| format!("data: {:?}", read.len()))
+                .unwrap();
+            let arg = u64::from_ne_bytes(read);
+            assert_eq!(arg % 2, 0, "got {arg} from probe");
+            seen.push(arg);
         }
-
-        // Make sure that there is nothing else in the ring_buf.
-        assert_matches!(ring_buf.next(), None);
 
         // Ensure that the data that was read matches what was passed, and the rejected count was set
         // properly.
@@ -253,8 +250,9 @@ fn ring_buf_mismatch_small() {
 
 #[test_log::test]
 fn ring_buf_mismatch_large() {
-    // The probe reads its argument from one register, so on 32-bit targets,
-    // which pass a u64 argument in two, it sees only the low half.
+    // The probe reads its argument from one register or stack slot, so on
+    // 32-bit targets, which pass a u64 argument in two, it sees only the low
+    // half.
     let value: u64 = 0xdead_beef_dead_beef & usize::MAX as u64;
     ring_buf_mismatch_size(
         RING_BUF_MISMATCH,

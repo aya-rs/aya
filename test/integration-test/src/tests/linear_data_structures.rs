@@ -29,18 +29,18 @@ macro_rules! define_linear_ds_host_test {
     ) => {
         #[unsafe(no_mangle)]
         #[inline(never)]
-        extern "C" fn $push_fn(arg: u64) {
+        extern "C" fn $push_fn(arg: u32) {
             core::hint::black_box(arg);
         }
         #[unsafe(no_mangle)]
         #[inline(never)]
-        extern "C" fn $peek_fn(marker: u64) -> u64 {
+        extern "C" fn $peek_fn(marker: u32) -> u32 {
             core::hint::black_box($peek_fn);
             marker + 1
         }
         #[unsafe(no_mangle)]
         #[inline(never)]
-        extern "C" fn $pop_fn(marker: u64) -> u64 {
+        extern "C" fn $pop_fn(marker: u32) -> u32 {
             core::hint::black_box($pop_fn);
             marker + 2
         }
@@ -74,12 +74,12 @@ macro_rules! define_linear_ds_host_test {
             for i in seq.clone() {
                 assert_eq!(
                     run_outcome(&mut array, PUSH_INDEX, || $push_fn(i)),
-                    Ok(i as i64)
+                    Ok(i64::from(i))
                 );
             }
             let mut rev = seq.clone().rev();
             let mut seq = seq;
-            let iter: &mut dyn Iterator<Item = u64> = match $order {
+            let iter: &mut dyn Iterator<Item = u32> = match $order {
                 Order::Lifo => &mut rev,
                 Order::Fifo => &mut seq,
             };
@@ -88,13 +88,13 @@ macro_rules! define_linear_ds_host_test {
                     run_outcome(&mut array, PEEK_INDEX, || {
                         $peek_fn(i);
                     }),
-                    Ok(i as i64)
+                    Ok(i64::from(i))
                 );
                 assert_eq!(
                     run_outcome(&mut array, POP_INDEX, || {
                         $pop_fn(i);
                     }),
-                    Ok(i as i64)
+                    Ok(i64::from(i))
                 );
             }
         }
