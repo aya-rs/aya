@@ -130,11 +130,17 @@ fn test_xdp_modify_packet() {
     // 5.3 reject every back-edge:
     // https://github.com/torvalds/linux/commit/2589726d1
     // https://github.com/torvalds/linux/blob/0ecfebd2b/kernel/bpf/verifier.c#L5470-L5474
-    let Some(()) = super::ok_or_expect_before(prog.load(), KernelVersion::new(5, 3, 0), |error| {
-        assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
-            assert_eq!(io_error.raw_os_error(), Some(EINVAL), "{verifier_log}");
-            assert!(verifier_log.to_string().contains("back-edge from insn"), "{verifier_log}");
-        });
+    let since = KernelVersion::new(5, 3, 0);
+    let loaded = prog.load();
+    let Some(()) = (if KernelVersion::current().unwrap() < since {
+        super::ok_or_expect_before(loaded, since, |error| {
+            assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                assert_eq!(io_error.raw_os_error(), Some(EINVAL), "{verifier_log}");
+                assert!(verifier_log.to_string().contains("back-edge from insn"), "{verifier_log}");
+            });
+        })
+    } else {
+        super::ok_or_expect_32bit_jit_rejection(loaded, crate::TEST_RUN, "test_xdp_modify")
     }) else {
         return;
     };

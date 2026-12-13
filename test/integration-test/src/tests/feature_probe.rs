@@ -156,50 +156,38 @@ fn probe_supported_programs() {
     let kern_version = KernelVersion::new(5, 3, 0);
     kernel_assert!(is_supported!(ProgramType::CgroupSockopt), kern_version);
 
-    // `is_program_supported` checks attach support through `BPF_RAW_TRACEPOINT_OPEN`;
-    // tracing and LSM programs go through `bpf_tracing_prog_attach()`, which links a
-    // BPF trampoline. On arm64 kernels before 6.4 this can fail with `-ENOTSUPP`.
-    // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/syscall.c#L3319-L3333
-    // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/trampoline.c#L234-L237
-    let kern_version = cfg_select! {
-        target_arch = "aarch64" => KernelVersion::new(6, 4, 0),
-        _ => KernelVersion::new(5, 5, 0),
+    // `is_program_supported` attaches tracing and LSM programs whose target
+    // function it finds in the kernel's BTF, which links a BPF trampoline.
+    // Without the target it reports support from the verifier log instead.
+    let btf_has_func = |name: &str| {
+        Btf::from_sys_fs()
+            .and_then(|btf| btf.id_by_type_name_kind(name, aya_obj::btf::BtfKind::Func))
+            .is_ok()
     };
-    kernel_assert!(is_supported!(ProgramType::Tracing), kern_version); // Requires `CONFIG_DEBUG_INFO_BTF=y`
+    let attachable = |target: &str| super::bpf_trampolines_supported() || !btf_has_func(target);
+
+    let kern_version = KernelVersion::new(5, 5, 0);
+    assert_eq!(
+        is_supported!(ProgramType::Tracing),
+        current >= kern_version && attachable("bpf_fentry_test1"),
+        "current={current}"
+    );
 
     let kern_version = KernelVersion::new(5, 6, 0);
     kernel_assert!(is_supported!(ProgramType::StructOps), kern_version);
     kernel_assert!(is_supported!(ProgramType::Extension), kern_version);
 
-    {
-        // Same attach-time BPF trampoline limitation as tracing above.
-        let kern_version = cfg_select! {
-            target_arch = "aarch64" => KernelVersion::new(6, 4, 0),
-            _ => KernelVersion::new(5, 7, 0),
-        };
-        // `lsm` requires `CONFIG_DEBUG_INFO_BTF=y` & `CONFIG_BPF_LSM=y`
-        // Ways to check if `CONFIG_BPF_LSM` is enabled:
-        // - kernel config has `CONFIG_BPF_LSM=y`, but config is not always exposed.
-        // - an LSM hook is present in BTF, e.g. `bpf_lsm_bpf`. hooks are found in `bpf_lsm.c`
-        if current >= kern_version {
-            let lsm_enabled = super::kernel_config_enabled("CONFIG_BPF_LSM")
-                || Btf::from_sys_fs()
-                    .and_then(|btf| {
-                        btf.id_by_type_name_kind("bpf_lsm_bpf", aya_obj::btf::BtfKind::Func)
-                    })
-                    .is_ok();
-            assert_eq!(
-                is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
-                lsm_enabled,
-                "current={current}"
-            );
-        } else {
-            assert!(
-                !is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
-                "{current} < {kern_version}"
-            );
-        }
-    }
+    // `lsm` requires `CONFIG_DEBUG_INFO_BTF=y` & `CONFIG_BPF_LSM=y`
+    // Ways to check if `CONFIG_BPF_LSM` is enabled:
+    // - kernel config has `CONFIG_BPF_LSM=y`, but config is not always exposed.
+    // - an LSM hook is present in BTF, e.g. `bpf_lsm_bpf`. hooks are found in `bpf_lsm.c`
+    let kern_version = KernelVersion::new(5, 7, 0);
+    let lsm_enabled = super::kernel_config_enabled("CONFIG_BPF_LSM") || btf_has_func("bpf_lsm_bpf");
+    assert_eq!(
+        is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
+        current >= kern_version && lsm_enabled && attachable("bpf_lsm_bpf"),
+        "current={current}"
+    );
 
     let kern_version = KernelVersion::new(5, 9, 0);
     kernel_assert!(is_supported!(ProgramType::SkLookup), kern_version);
@@ -1464,7 +1452,16 @@ fn probe_supported_maps() {
     kernel_assert!(is_supported!(MapType::CgrpStorage), kern_version);
 
     let kern_version = KernelVersion::new(6, 9, 0);
-    kernel_assert!(is_supported!(MapType::Arena), kern_version);
+    // The arena implementation is built only with CONFIG_MMU and CONFIG_64BIT.
+    // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/Makefile#L18-L20
+    let has_arena = ["CONFIG_MMU", "CONFIG_64BIT"]
+        .into_iter()
+        .all(super::kernel_config_enabled);
+    assert_eq!(
+        is_supported!(MapType::Arena),
+        current >= kern_version && has_arena,
+        "{current}"
+    );
 
     let kern_version = KernelVersion::new(6, 19, 0);
     kernel_assert!(is_supported!(MapType::InsnArray), kern_version);
