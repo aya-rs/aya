@@ -5,6 +5,8 @@ use aya::{
 };
 use integration_common::bpf_probe_read::{RESULT_BUF_LEN, TestResult};
 
+use super::resident_ptr;
+
 #[test_log::test]
 fn bpf_probe_read_user_str_bytes() {
     let bpf = set_user_buffer(b"foo\0", RESULT_BUF_LEN);
@@ -63,7 +65,7 @@ fn set_user_buffer(bytes: &[u8], dest_len: usize) -> Ebpf {
         "trigger_bpf_probe_read_user",
         crate::BPF_PROBE_READ,
     );
-    trigger_bpf_probe_read_user(bytes.as_ptr(), dest_len);
+    trigger_bpf_probe_read_user(resident_ptr(bytes), dest_len);
     bpf
 }
 
