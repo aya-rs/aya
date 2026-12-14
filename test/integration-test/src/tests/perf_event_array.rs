@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use assert_matches::assert_matches;
 use aya::{
     EbpfLoader,
     maps::{
@@ -7,7 +8,7 @@ use aya::{
         perf::{PerfEvent, PerfEventArrayBuffer},
     },
     programs::{
-        UProbe,
+        ProgramError, UProbe,
         perf_event::{
             PerfEventConfig, PerfEventGroup, PerfEventGroupRead, PerfEventScope, SoftwareEvent,
         },
@@ -110,7 +111,17 @@ fn read_counter() {
     }
 
     let uprobe: &mut UProbe = bpf.program_mut("read_counter").unwrap().try_into().unwrap();
-    uprobe.load().unwrap();
+    let loaded = uprobe.load();
+    if super::perf_event_read_value_unreachable() {
+        assert_matches!(loaded, Err(ProgramError::LoadError { io_error, verifier_log }) => {
+            let log = verifier_log.to_string();
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+            let expected = "program of this type cannot use helper bpf_perf_event_read_value#55";
+            assert!(log.lines().any(|line| line == expected), "{expected:?} not in {log}");
+        });
+        return;
+    }
+    loaded.unwrap();
     uprobe
         .attach(
             ["trigger_emit_event"],
