@@ -473,23 +473,24 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
             // Fixed VM launch configuration for each supported kernel
             // architecture.
             let (guest_arch, machine, cpu, console) = match kernel_arch {
-                KernelArchitecture::Amd64 => (
-                    "x86_64",
-                    None,
-                    cfg!(target_arch = "x86_64").then_some("host"),
-                    "ttyS0",
-                ),
+                // QEMU's host CPU model is max restricted to KVM and HVF, so
+                // it fails to start when QEMU falls back to TCG:
+                // https://github.com/qemu/qemu/blob/20c0565de/target/i386/host-cpu.c#L172-L186
+                // https://github.com/qemu/qemu/blob/20c0565de/target/i386/cpu.c#L10229-L10233
+                // max enables every feature the accelerator supports:
+                // https://github.com/qemu/qemu/blob/20c0565de/target/i386/cpu.c#L7382-L7395
+                KernelArchitecture::Amd64 => ("x86_64", None, "max", "ttyS0"),
                 KernelArchitecture::Arm64 => (
                     "aarch64",
                     Some("virt"),
                     // NB: we'd prefer to write:
                     //
                     // ```
-                    // Some(if cfg!(target_arch = "aarch64") {
+                    // if cfg!(target_arch = "aarch64") {
                     //   "host"
                     // } else {
                     //   "neoverse-n1"
-                    // }))
+                    // }
                     // ```
                     //
                     // but that only works in the presence of KVM or HVF and
@@ -502,7 +503,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     // too new. We used to use "max" and let QEMU pick the
                     // newest available cpu, until one day that triggered a
                     // QEMU bug that broke CI.
-                    Some("neoverse-n1"),
+                    "neoverse-n1",
                     "ttyAMA0",
                 ),
             };
@@ -718,9 +719,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     if let Some(machine) = machine {
                         qemu.args(["-machine", machine]);
                     }
-                    if let Some(cpu) = cpu {
-                        qemu.args(["-cpu", cpu]);
-                    }
+                    qemu.args(["-cpu", cpu]);
                     // Match the Bazel VM runner's software-emulation fallback.
                     for accel in iter::once("kvm")
                         .chain(hvf)
