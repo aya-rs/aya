@@ -22,6 +22,10 @@ use crate::{
     sys::{NetlinkError, NetlinkSocket, netlink_set_link_up},
 };
 
+/// The kernel's internal `ENOTSUPP` errno, which `bpf(2)` returns from some
+/// paths even though libc doesn't define it.
+pub const ENOTSUPP: i32 = crate::sys::ENOTSUPP;
+
 thread_local! {
     pub(crate) static FORCE_TRACEFS: Cell<bool> = const { Cell::new(false) };
     pub(crate) static FORCE_NETLINK_XDP: Cell<bool> = const { Cell::new(false) };
