@@ -386,8 +386,6 @@ impl Int {
         (self.data & 0x00ff0000) >> 16
     }
 
-    // TODO: Remove directive this when this crate is pub
-    #[cfg(test)]
     pub(crate) const fn bits(&self) -> u32 {
         self.data & 0x000000ff
     }

@@ -226,7 +226,13 @@ fn scalar_types_match(
     let local_type = local.type_by_id(local.resolve_type(local_id)?)?;
     let target_type = target.type_by_id(target.resolve_type(target_id)?)?;
     Ok(match (local_type, target_type) {
-        (BtfType::Int(l), BtfType::Int(t)) => l.size == t.size && l.data == t.data,
+        (BtfType::Int(l), BtfType::Int(t)) => {
+            // Different toolchains (e.g. clang for BPF, GCC + pahole for the
+            // kernel) can produce different integer encodings in BTF. These
+            // differences do not affect the byte copy performed during
+            // relocation, so ignore them.
+            l.size == t.size && l.offset() == t.offset() && l.bits() == t.bits()
+        }
         (BtfType::Enum(l), BtfType::Enum(t)) => l.size == t.size && l.is_signed() == t.is_signed(),
         (BtfType::Enum64(l), BtfType::Enum64(t)) => {
             l.size == t.size && l.is_signed() == t.is_signed()
@@ -295,9 +301,14 @@ mod tests {
     const I64: u32 = 8;
     const U16: u32 = 9;
     const SHORT_ARRAY: u32 = 10;
-    const LOCAL: u32 = 11;
-    const TARGET: u32 = 12;
-    const WRAPPER: u32 = 13;
+    const UNSIGNED_CHAR: u32 = 11;
+    const UNSIGNED_NAME: u32 = 12;
+    const CHAR_MARKER: u32 = 13;
+    const CHAR_MARKER_NAME: u32 = 14;
+    const OFFSET_U64: u32 = 15;
+    const LOCAL: u32 = 16;
+    const TARGET: u32 = 17;
+    const WRAPPER: u32 = 18;
 
     type Member = (&'static str, u32, u32);
 
@@ -326,7 +337,7 @@ mod tests {
         let mut btf = Btf::new();
         for ty in [
             BtfType::Int(Int::new(0, 8, IntEncoding::None, 0)),
-            BtfType::Int(Int::new(0, 1, IntEncoding::Char, 0)),
+            BtfType::Int(Int::new(0, 1, IntEncoding::Signed, 0)),
             BtfType::Array(Array::new(0, CHAR, U64, 16)),
             BtfType::FuncProto(FuncProto::new(Vec::new(), 0)),
             BtfType::Ptr(Ptr::new(0, PROTO)),
@@ -335,6 +346,11 @@ mod tests {
             BtfType::Int(Int::new(0, 8, IntEncoding::Signed, 0)),
             BtfType::Int(Int::new(0, 2, IntEncoding::None, 0)),
             BtfType::Array(Array::new(0, U16, U16, 8)),
+            BtfType::Int(Int::new(0, 1, IntEncoding::None, 0)),
+            BtfType::Array(Array::new(0, UNSIGNED_CHAR, U64, 16)),
+            BtfType::Int(Int::new(0, 1, IntEncoding::Char, 0)),
+            BtfType::Array(Array::new(0, CHAR_MARKER, U64, 16)),
+            BtfType::Int(Int::new(0, 8, IntEncoding::None, 1)),
         ] {
             btf.add_type(ty);
         }
@@ -714,7 +730,27 @@ mod tests {
     }
 
     #[test]
-    fn rejects_scalar_size_or_encoding_changes() {
+    fn accepts_scalars_with_different_encodings() {
+        for (flags_type, name_type) in [(U64, UNSIGNED_NAME), (U64, CHAR_MARKER_NAME), (I64, NAME)]
+        {
+            let (map, kernel) = fixture(
+                &[
+                    ("unused", CALLBACK, 0),
+                    ("init", CALLBACK, 8),
+                    ("flags", flags_type, 16),
+                    ("name", name_type, 24),
+                ],
+                WRAPPER_MEMBERS,
+                DATA,
+                RELOCATIONS,
+            );
+            let value = map.relocate(&kernel, TARGET, WRAPPER).unwrap();
+            assert_eq!(&value.data[32..], &DATA[..24]);
+        }
+    }
+
+    #[test]
+    fn rejects_scalar_size_or_bit_offset_changes() {
         for target_members in [
             &[
                 ("unused", CALLBACK, 0),
@@ -725,7 +761,7 @@ mod tests {
             &[
                 ("unused", CALLBACK, 0),
                 ("init", CALLBACK, 8),
-                ("flags", I64, 16),
+                ("flags", OFFSET_U64, 16),
                 ("name", NAME, 24),
             ],
         ] {
