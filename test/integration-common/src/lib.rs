@@ -233,6 +233,19 @@ pub mod linear_data_structures {
     pub const NUM_SLOTS: u32 = 3;
 }
 
+pub mod perf_event_bp {
+    /// What `perf_event_bp` records about a breakpoint hit.
+    #[derive(Clone, Copy, Debug)]
+    #[repr(C)]
+    pub struct Hit {
+        pub addr: u64,
+        pub sample_period: u64,
+    }
+
+    #[cfg(feature = "user")]
+    unsafe impl aya::Pod for Hit {}
+}
+
 pub mod printk {
     pub const C_MARKER: &core::ffi::CStr = c"PRINTK_TEST";
     pub const MARKER: &str = {
