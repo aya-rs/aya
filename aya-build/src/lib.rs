@@ -347,6 +347,7 @@ pub fn emit_bpf_target_arch_cfg() -> Result<()> {
         "powerpc64",
         "riscv64",
         "s390x",
+        "x86",
         "x86_64",
     ] {
         print!("\"{value}\",");
