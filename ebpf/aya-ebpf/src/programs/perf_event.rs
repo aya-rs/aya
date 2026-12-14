@@ -5,12 +5,33 @@ use aya_ebpf_bindings::bindings::bpf_perf_event_data;
 use crate::EbpfContext;
 
 pub struct PerfEventContext {
-    pub ctx: *mut bpf_perf_event_data,
+    ctx: *mut bpf_perf_event_data,
 }
 
 impl PerfEventContext {
-    pub const fn new(ctx: *mut bpf_perf_event_data) -> Self {
+    /// Creates a context from the pointer the kernel passes to a perf event
+    /// program.
+    ///
+    /// # Safety
+    ///
+    /// `ctx` must be valid for reads of a `bpf_perf_event_data` for as long as
+    /// the returned context is used. The pointer the kernel passes to a perf
+    /// event program is valid until the program returns.
+    pub const unsafe fn new(ctx: *mut bpf_perf_event_data) -> Self {
         Self { ctx }
+    }
+
+    /// Returns the sample period of the event.
+    pub fn sample_period(&self) -> u64 {
+        // SAFETY: `new`'s caller guarantees that `ctx` is valid.
+        unsafe { (*self.ctx).sample_period }
+    }
+
+    /// Returns the address of the event, e.g. the address that triggered a
+    /// hardware breakpoint.
+    pub fn addr(&self) -> u64 {
+        // SAFETY: `new`'s caller guarantees that `ctx` is valid.
+        unsafe { (*self.ctx).addr }
     }
 }
 
