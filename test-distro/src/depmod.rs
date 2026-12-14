@@ -7,13 +7,12 @@
 use std::{
     io::BufWriter,
     path::{Path, PathBuf},
-    str::Utf8Error,
 };
 
 use anyhow::{Context as _, anyhow};
 use clap::Parser;
 use object::{Object as _, ObjectSection as _, Section};
-use test_distro::{Compression, read_to_end, resolve_modules_dir};
+use test_distro::{parse_module_file_name, read_to_end, resolve_modules_dir};
 use walkdir::WalkDir;
 
 #[derive(Parser)]
@@ -48,20 +47,13 @@ fn main() -> anyhow::Result<()> {
         }
         let path = entry.path();
 
-        let module_name = path
+        let file_name = path
             .file_name()
             .ok_or_else(|| anyhow!("{} does not have a file name", path.display()))?
             .to_str()
             .ok_or_else(|| anyhow!("{} is not valid utf-8", path.display()))?;
 
-        let (module_name, compression) = match module_name.rsplit_once('.') {
-            Some((module_name, "xz")) => (module_name, Compression::Xz),
-            Some((module_name, "zst")) => (module_name, Compression::Zstd),
-            _ => (module_name, Compression::None),
-        };
-
-        let Some(module_name) = module_name.strip_suffix(".ko") else {
-            // Not a kernel module
+        let Some((module_name, compression)) = parse_module_file_name(file_name) else {
             continue;
         };
 
@@ -97,56 +89,39 @@ fn read_aliases_from_module(
         .data()
         .context("failed to get modinfo section data")?;
 
-    write_aliases_from_modinfo(data, module_name, output)
+    write_aliases_from_modinfo(data, module_name, output);
+    Ok(())
 }
 
-fn modinfo_entries(data: &[u8]) -> Result<Vec<&str>, Utf8Error> {
-    data.split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(std::str::from_utf8)
-        .collect()
-}
-
-fn write_aliases_from_modinfo(
-    data: &[u8],
-    module_name: &str,
-    output: &mut impl std::io::Write,
-) -> Result<(), anyhow::Error> {
-    for entry in modinfo_entries(data).context("failed to decode .modinfo entries as utf-8")? {
-        if let Some(alias) = entry.strip_prefix("alias=") {
-            writeln!(output, "alias {alias} {module_name}").expect("write");
+#[expect(clippy::print_stderr, reason = "depmod reports the aliases it skips")]
+fn write_aliases_from_modinfo(data: &[u8], module_name: &str, output: &mut impl std::io::Write) {
+    for entry in data.split(|byte| *byte == 0) {
+        let Some(alias) = entry.strip_prefix(b"alias=") else {
+            continue;
+        };
+        // Aliases are not necessarily UTF-8. modpost formats a
+        // platform_device_id's name with "%s", so a name that fills
+        // PLATFORM_NAME_SIZE has no NUL terminator and its alias runs into the
+        // driver_data that follows, which an i386 module stores as a
+        // relocation addend:
+        // https://github.com/torvalds/linux/blob/7d0a66e4b/scripts/mod/file2alias.c#L931-L936
+        // https://github.com/torvalds/linux/blob/2c85ebc57/include/linux/mod_devicetable.h#L583-L589
+        // https://github.com/torvalds/linux/blob/2c85ebc57/sound/soc/intel/boards/sof_da7219_max98373.c#L437-L440
+        // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/kernel/module.c#L63-L66
+        // modprobe only takes UTF-8 names, so it can never match such an alias.
+        match std::str::from_utf8(alias) {
+            Ok(alias) => writeln!(output, "alias {alias} {module_name}").expect("write"),
+            Err(std::str::Utf8Error { .. }) => eprintln!(
+                "skipping non-UTF-8 alias {} of {module_name}",
+                alias.escape_ascii()
+            ),
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use assert_matches::assert_matches;
-
-    use super::{modinfo_entries, write_aliases_from_modinfo};
-
-    #[test]
-    fn modinfo_entries_reads_nul_delimited_records() {
-        let entries = modinfo_entries(
-            b"description=test module\0alias=net-sch-clsact\0alias=net-sch-ingress\0",
-        )
-        .unwrap();
-
-        assert_eq!(
-            entries,
-            vec![
-                "description=test module",
-                "alias=net-sch-clsact",
-                "alias=net-sch-ingress"
-            ]
-        );
-    }
-
-    #[test]
-    fn modinfo_entries_rejects_invalid_utf8() {
-        assert_matches!(modinfo_entries(b"alias=\xff\0"), Err(err) => { assert_eq!(err.valid_up_to(), 6) });
-    }
+    use super::write_aliases_from_modinfo;
 
     #[test]
     fn write_aliases_from_modinfo_extracts_multiple_aliases() {
@@ -154,12 +129,22 @@ mod tests {
             b"description=test module\0alias=net-sch-clsact\0alias=net-sch-ingress\0name=sch_ingress\0";
         let mut output = Vec::new();
 
-        write_aliases_from_modinfo(modinfo, "sch_ingress", &mut output).unwrap();
+        write_aliases_from_modinfo(modinfo, "sch_ingress", &mut output);
 
         let output = String::from_utf8(output).unwrap();
         assert_eq!(
             output,
             "alias net-sch-clsact sch_ingress\nalias net-sch-ingress sch_ingress\n",
         );
+    }
+
+    #[test]
+    fn write_aliases_from_modinfo_skips_non_utf8_aliases() {
+        let modinfo = b"description=\xff\0alias=platform:\xff\0alias=platform:ok\0";
+        let mut output = Vec::new();
+
+        write_aliases_from_modinfo(modinfo, "m", &mut output);
+
+        assert_eq!(output, b"alias platform:ok m\n");
     }
 }

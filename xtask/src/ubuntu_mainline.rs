@@ -2,109 +2,53 @@
 #![allow(clippy::use_debug, reason = "debug output aids troubleshooting")]
 
 use std::{
-    borrow::Cow,
-    collections::{BTreeSet, HashSet},
+    collections::BTreeSet,
     ffi::{OsStr, OsString},
-    fmt::Debug,
     fs::{self, File},
     io::{self, Read as _, Seek as _, SeekFrom},
     os::unix::ffi::{OsStrExt as _, OsStringExt as _},
-    path::{self, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use clap::ValueEnum;
 use futures::future;
 
-use crate::http::{HttpClient, url_file_name};
+use crate::{
+    http::{HttpClient, directory_listing_urls, url_file_name},
+    kernel_package::{
+        Disposition, KernelPackage, KernelPackageContents, first_component_after,
+        prune_download_dir, unpack_kernel_packages, unpack_tar,
+    },
+};
 
 // Ubuntu documents the Mainline archive as per-tag release directories
 // containing generic/lowlatency kernel .deb packages.
 // https://wiki.ubuntu.com/Kernel/MainlineBuilds
 const UBUNTU_MAINLINE_URL: &str = "https://kernel.ubuntu.com/mainline/";
-const UBUNTU_MAINLINE_IMAGE_PACKAGE_PREFIX: &str = "linux-image-unsigned-";
-const UBUNTU_MAINLINE_MODULES_PACKAGE_PREFIX: &str = "linux-modules-";
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
-pub(crate) enum KernelArchitecture {
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Architecture {
     Amd64,
     Arm64,
+    Armhf,
 }
 
-impl KernelArchitecture {
+impl Architecture {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Amd64 => "amd64",
             Self::Arm64 => "arm64",
+            Self::Armhf => "armhf",
         }
     }
-}
 
-fn html_tag_href(tag: &str) -> Option<&str> {
-    // `html.split('<')` leaves chunks that start with a tag name. First
-    // identify anchor tags by the full `a` tag name; `href` is checked below
-    // as an attribute because it does not have to be the first attribute.
-    let tag = tag.trim_start();
-    let mut chars = tag.chars();
-    if !chars.next()?.eq_ignore_ascii_case(&'a') {
-        return None;
+    // Ubuntu Mainline publishes armhf images as linux-image packages.
+    const fn image_package_prefix(self) -> &'static str {
+        match self {
+            Self::Amd64 | Self::Arm64 => "linux-image-unsigned-",
+            Self::Armhf => "linux-image-",
+        }
     }
-    let mut rest = chars.as_str();
-    if !rest
-        .chars()
-        .next()
-        .is_none_or(|char| char.is_ascii_whitespace() || char == '>' || char == '/')
-    {
-        return None;
-    }
-
-    // Apache directory listings use quoted attributes. Walk the attributes
-    // until the `href` attribute is found, then return its value. Malformed
-    // tags simply do not yield a link.
-    loop {
-        rest = rest.trim_start();
-        if rest.starts_with('>') || rest.starts_with('/') {
-            return None;
-        }
-
-        let (name, after_name) = rest.split_once('=')?;
-        let after_equals = after_name.trim_start();
-        let quote = after_equals
-            .chars()
-            .next()
-            .filter(|quote| *quote == '"' || *quote == '\'')?;
-        let value = after_equals.strip_prefix(quote)?;
-        let value_end = value.find(quote)?;
-        if name.trim_end().eq_ignore_ascii_case("href") {
-            return Some(&value[..value_end]);
-        }
-        rest = &value[value_end + quote.len_utf8()..];
-    }
-}
-
-fn directory_listing_urls<'a>(
-    html: &'a str,
-    base_url: &'a str,
-) -> impl Iterator<Item = Cow<'a, str>> + 'a {
-    html.split('<').filter_map(html_tag_href).map(move |href| {
-        // Normalize Apache directory listing links to absolute URLs so callers
-        // can compare and inspect them without carrying base URL state, e.g.
-        // `/mainline/v6.18.32/`, `arm64/`, and `linux-modules-...deb`.
-        if href.starts_with('/')
-            && let Some(scheme_end) = base_url.find("://")
-        {
-            let host_start = scheme_end + "://".len();
-            let origin_end = base_url[host_start..]
-                .find('/')
-                .map_or(base_url.len(), |index| host_start + index);
-            return Cow::Owned(format!("{}{}", &base_url[..origin_end], href));
-        }
-
-        match href.split_once("://") {
-            Some(("http" | "https", _)) => Cow::Borrowed(href),
-            _ => Cow::Owned(format!("{}/{}", base_url.trim_end_matches('/'), href)),
-        }
-    })
 }
 
 struct UbuntuMainlineKernelUrls {
@@ -117,7 +61,7 @@ async fn ubuntu_mainline_kernel_urls(
     client: &HttpClient,
     mainline_html: &str,
     version: &str,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
 ) -> Result<UbuntuMainlineKernelUrls> {
     const MAX_MAINLINE_BUILD_CANDIDATES: usize = 10;
 
@@ -138,6 +82,7 @@ async fn ubuntu_mainline_kernel_urls(
         .collect::<Vec<_>>();
     mainline_versions.sort_by_key(|(patch, _)| *patch);
 
+    let image_package_prefix = architecture.image_package_prefix();
     let architecture = architecture.as_str();
     let mut skipped = Vec::new();
     for (_, mainline_version) in mainline_versions
@@ -165,15 +110,14 @@ async fn ubuntu_mainline_kernel_urls(
             .await
             .with_context(|| format!("failed to list Ubuntu Mainline packages at {base_url}"))?;
 
-        // The VM needs the unsigned image to boot and the matching modules
-        // package for config, System.map, and the module tree. Keep both on
-        // the generic flavor for the same release.
+        // Pair the image with the generic modules package for config,
+        // System.map, and the module tree from the same release.
         let image_prefix = format!(
-            "{UBUNTU_MAINLINE_IMAGE_PACKAGE_PREFIX}{}-",
+            "{image_package_prefix}{}-",
             mainline_version.trim_start_matches('v')
         );
         let modules_prefix = format!(
-            "{UBUNTU_MAINLINE_MODULES_PACKAGE_PREFIX}{}-",
+            "linux-modules-{}-",
             mainline_version.trim_start_matches('v')
         );
 
@@ -188,8 +132,7 @@ async fn ubuntu_mainline_kernel_urls(
                 continue;
             };
             // Ubuntu Mainline documents generic and lowlatency kernel packages.
-            // The VM runner uses generic packages, and the unsigned image package
-            // must be paired with the matching generic modules package.
+            // The VM runner uses generic image and modules packages together.
             // https://wiki.ubuntu.com/Kernel/MainlineBuilds
             if !package_name.ends_with("-generic") || !file_name.ends_with(&package_suffix) {
                 continue;
@@ -226,7 +169,7 @@ async fn ubuntu_mainline_kernel_urls(
             .split_once('_')
             .ok_or_else(|| anyhow!("unexpected Ubuntu Mainline image package URL: {image}"))?;
         let base = image_package_name
-            .strip_prefix(UBUNTU_MAINLINE_IMAGE_PACKAGE_PREFIX)
+            .strip_prefix(image_package_prefix)
             .ok_or_else(|| anyhow!("unexpected Ubuntu Mainline image package URL: {image}"))?
             .to_owned();
 
@@ -260,7 +203,7 @@ async fn download_ubuntu_mainline_kernel_archive(
     client: &HttpClient,
     mainline_html: &str,
     output_dir: &Path,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
     version: &str,
 ) -> Result<UbuntuMainlineKernelArchives> {
     let urls = ubuntu_mainline_kernel_urls(client, mainline_html, version, architecture)
@@ -283,7 +226,7 @@ async fn download_ubuntu_mainline_kernel_archive(
 async fn download_ubuntu_mainline_kernel_archives(
     client: &HttpClient,
     cache_dir: &Path,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
     versions: &BTreeSet<String>,
 ) -> Result<Vec<UbuntuMainlineKernelArchives>> {
     let output_dir = cache_dir
@@ -308,39 +251,13 @@ async fn download_ubuntu_mainline_kernel_archives(
         )
     }))
     .await?;
-    let mut keep = HashSet::new();
-    for UbuntuMainlineKernelArchives { image, modules, .. } in &archives {
-        for archive in [image, modules] {
-            let file_name = archive
-                .file_name()
-                .ok_or_else(|| anyhow!("{} missing filename", archive.display()))?;
-            let mut etag_file_name = OsString::from(file_name);
-            etag_file_name.push(".etag");
-            keep.insert(archive.with_file_name(etag_file_name));
-            keep.insert(archive.clone());
-        }
-    }
-
-    // Keep each CI cache key from accumulating old Mainline packages as
-    // versions move forward. Locally, this means reusing the same cache dir for
-    // separate runs of the same architecture only keeps the most recent run.
-    for entry in fs::read_dir(&output_dir)
-        .with_context(|| format!("failed to read {}", output_dir.display()))?
-    {
-        let entry = entry.with_context(|| format!("failed to read {}", output_dir.display()))?;
-        let path = entry.path();
-        if path.is_file() && !keep.contains(&path) {
-            fs::remove_file(&path)
-                .with_context(|| format!("failed to remove {}", path.display()))?;
-        }
-    }
-
+    prune_download_dir(
+        &output_dir,
+        archives
+            .iter()
+            .flat_map(|UbuntuMainlineKernelArchives { image, modules, .. }| [image, modules]),
+    )?;
     Ok(archives)
-}
-
-enum Disposition<T> {
-    Skip,
-    Unpack(T),
 }
 
 fn with_deb<S, F>(archive: &Path, dest: &Path, mut state: S, mut select: F) -> Result<S>
@@ -351,8 +268,6 @@ where
         tar::EntryType,
     ) -> Disposition<Option<&'state mut Vec<PathBuf>>>,
 {
-    fs::create_dir_all(dest).with_context(|| format!("failed to create {}", dest.display()))?;
-
     // deb(5): .deb files are ar archives, with installable files in data.tar.*.
     // https://manpages.debian.org/unstable/dpkg-dev/deb.5.en.html
     let archive_reader = File::open(archive)
@@ -362,7 +277,6 @@ where
     // implement `Iterator` until iterator associated types can borrow `self`.
     // https://github.com/mdsteele/rust-ar/issues/15
     let mut data_tar_entries = 0;
-    let start = std::time::Instant::now();
     while let Some(entry) = archive_reader.next_entry() {
         let entry = entry.with_context(|| format!("({}).next_entry()", archive.display()))?;
         let data_archive = match std::str::from_utf8(entry.header().identifier()) {
@@ -379,51 +293,14 @@ where
             _ => continue,
         };
         data_tar_entries += 1;
-        let mut entry_reader = tar::Archive::new(entry_reader);
-        let entries = entry_reader
-            .entries()
-            .with_context(|| format!("({}/{data_archive}).entries()", archive.display()))?;
-        for (i, entry) in entries.enumerate() {
-            let mut entry = entry.with_context(|| {
-                format!("({}/{data_archive}).entries()[{i}]", archive.display())
-            })?;
-            let path = entry.path().with_context(|| {
-                format!(
-                    "({}/{data_archive}).entries()[{i}].path()",
-                    archive.display()
-                )
-            })?;
-            let entry_type = entry.header().entry_type();
-            let selected = match select(&mut state, path.as_ref(), entry_type) {
-                Disposition::Skip => continue,
-                Disposition::Unpack(selected) => selected,
-            };
-            if let Some(selected) = selected {
-                println!(
-                    "{}[{}] in {:?}",
-                    archive.display(),
-                    path.display(),
-                    start.elapsed()
-                );
-                selected.push(dest.join(path));
-            }
-            let unpacked = entry.unpack_in(dest).with_context(|| {
-                format!(
-                    "({}/{data_archive})[{i}].unpack_in({})",
-                    archive.display(),
-                    dest.display(),
-                )
-            })?;
-            if !unpacked {
-                bail!(
-                    "({}/{data_archive})[{i}].unpack_in({}) extracted outside destination",
-                    archive.display(),
-                    dest.display(),
-                );
-            }
-        }
+        state = unpack_tar(
+            tar::Archive::new(entry_reader),
+            format_args!("{}/{data_archive}", archive.display()),
+            dest,
+            state,
+            &mut select,
+        )?;
     }
-    println!("{} in {:?}", archive.display(), start.elapsed());
     if data_tar_entries != 1 {
         bail!(
             "{} has {data_tar_entries} data.tar entries, expected exactly one",
@@ -431,32 +308,6 @@ where
         );
     }
     Ok(state)
-}
-
-// Require exactly one match; zero or multiple matches mean the package layout
-// or filename rules are not precise enough.
-fn one<T: Debug>(slice: &[T]) -> Result<&T> {
-    if let [item] = slice {
-        Ok(item)
-    } else {
-        bail!("expected [{}], got {slice:?}", std::any::type_name::<T>())
-    }
-}
-
-#[derive(Default)]
-struct KernelPackageContents {
-    kernel_images: Vec<PathBuf>,
-    configs: Vec<PathBuf>,
-    modules_dirs: Vec<PathBuf>,
-    system_maps: Vec<PathBuf>,
-}
-
-fn first_component_after<'a>(path: &'a Path, prefix: &str) -> Option<&'a OsStr> {
-    let path = path.strip_prefix(prefix).ok()?;
-    match path.components().next()? {
-        path::Component::Normal(name) => Some(name),
-        _ => None,
-    }
 }
 
 // PE/COFF stores the PE header file offset at 0x3c, and the COFF
@@ -732,80 +583,51 @@ fn unpack_ubuntu_mainline_modules_package(
     )
 }
 
-pub(crate) struct KernelPackage {
-    pub(crate) base: PathBuf,
-    pub(crate) kernel_image: PathBuf,
-    pub(crate) config: PathBuf,
-    pub(crate) modules_dir: PathBuf,
-    pub(crate) system_map: PathBuf,
-}
-
 fn unpack_ubuntu_mainline_kernel_package(
     UbuntuMainlineKernelArchives {
         base,
         image,
         modules,
-    }: &UbuntuMainlineKernelArchives,
+    }: UbuntuMainlineKernelArchives,
     extraction_root: &Path,
     index: usize,
 ) -> Result<KernelPackage> {
     let base = PathBuf::from(base);
 
     // Ubuntu Mainline generic kernels are assembled from two packages:
-    // linux-image-unsigned provides vmlinuz, while linux-modules provides
-    // config, System.map, and modules.
+    // The image package provides vmlinuz; linux-modules provides config,
+    // System.map, and modules.
     let contents = unpack_ubuntu_mainline_image_package(
-        image,
+        &image,
         &extraction_root.join(format!("kernel-archive-{index}-image")),
         KernelPackageContents::default(),
     )
     .with_context(|| format!("failed to unpack image package for {}", base.display()))?;
     let contents = unpack_ubuntu_mainline_modules_package(
-        modules,
+        &modules,
         &extraction_root.join(format!("kernel-archive-{index}-modules")),
         contents,
     )
     .with_context(|| format!("failed to unpack modules package for {}", base.display()))?;
 
-    let kernel_image = maybe_extract_qemu_arm64_image(
-        one(contents.kernel_images.as_slice())
-            .with_context(|| format!("kernel image for {}", base.display()))?,
-    )?;
-
-    Ok(KernelPackage {
-        kernel_image,
-        config: one(contents.configs.as_slice())
-            .with_context(|| format!("config for {}", base.display()))?
-            .clone(),
-        modules_dir: one(contents.modules_dirs.as_slice())
-            .with_context(|| format!("modules directory for {}", base.display()))?
-            .clone(),
-        system_map: one(contents.system_maps.as_slice())
-            .with_context(|| format!("System.map for {}", base.display()))?
-            .clone(),
-        base,
-    })
+    let mut package = contents.into_package(base)?;
+    package.kernel_image = maybe_extract_qemu_arm64_image(&package.kernel_image)?;
+    Ok(package)
 }
 
 pub(crate) async fn download_ubuntu_mainline_kernel_packages(
     client: &HttpClient,
     cache_dir: &Path,
     extraction_root: &Path,
-    architecture: KernelArchitecture,
+    architecture: Architecture,
     versions: &BTreeSet<String>,
 ) -> Result<Vec<KernelPackage>> {
     let archives =
         download_ubuntu_mainline_kernel_archives(client, cache_dir, architecture, versions).await?;
-    // Unpacking decompresses every package, so keep it off the async runtime.
-    future::try_join_all(archives.into_iter().enumerate().map(|(index, archives)| {
-        let extraction_root = extraction_root.to_owned();
-        async move {
-            tokio::task::spawn_blocking(move || {
-                unpack_ubuntu_mainline_kernel_package(&archives, &extraction_root, index)
-            })
-            .await
-            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
-        }
-    }))
+    unpack_kernel_packages(
+        archives,
+        extraction_root,
+        unpack_ubuntu_mainline_kernel_package,
+    )
     .await
 }

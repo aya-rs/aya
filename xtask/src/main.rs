@@ -1,7 +1,9 @@
+mod alpine;
 mod clippy;
 mod codegen;
 mod docs;
 mod http;
+mod kernel_package;
 mod public_api;
 mod run;
 mod ubuntu_mainline;

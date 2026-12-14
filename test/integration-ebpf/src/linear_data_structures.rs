@@ -43,9 +43,9 @@ macro_rules! define_linear_ds_test {
         #[uprobe]
         fn $push_fn(ctx: ProbeContext) -> Result<(), i32> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
-                let value: u64 = ctx.arg(0).ok_or(-1)?;
-                $map.push(&value, 0)?;
-                Ok(value as i64)
+                let value: u32 = ctx.arg(0).ok_or(-1)?;
+                $map.push(&u64::from(value), 0)?;
+                Ok(i64::from(value))
             }
             $result_map.set(PUSH_INDEX, &Outcome::new(try_run(&ctx)), 0)
         }

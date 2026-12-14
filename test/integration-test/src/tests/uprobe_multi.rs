@@ -1,17 +1,17 @@
 use std::{
     path::Path,
-    process::{Command, Stdio},
+    process::{Command, Output},
 };
 
 use aya::{
     Ebpf, EbpfLoader,
-    maps::ring_buf::RingBuf,
+    maps::{MapType, ring_buf::RingBuf},
     programs::{
-        ProbeKind, ProgramError, ProgramType, UProbe,
+        ProbeKind, ProgramError, UProbe,
         links::{FdLink, LinkError},
         uprobe::{UProbeAttachLocation, UProbeAttachPoint, UProbeError, UProbeScope},
     },
-    sys::{BpfHelper, is_helper_supported},
+    sys::BpfHelper,
     util::KernelVersion,
 };
 use rstest::rstest;
@@ -60,24 +60,59 @@ fn tracefs_cleanup(#[values(1, 2)] count: usize) {
     );
 }
 
-fn bpf_cookie_supported() -> bool {
-    is_helper_supported(ProgramType::KProbe, BpfHelper::BPF_FUNC_get_attach_cookie).unwrap()
+fn load_uprobe_multi() -> Option<Ebpf> {
+    let missing = super::unsupported_map_names([(MapType::RingBuf, &["RING_BUF"][..])]);
+    let loaded = EbpfLoader::new()
+        .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
+        .load(crate::UPROBE_MULTI);
+    super::map_load_or_expect_unsupported(loaded, &missing)
+}
+
+/// Loads a program that calls `bpf_get_attach_cookie`, which 5.15 added:
+/// <https://github.com/torvalds/linux/commit/7adfc6c9b>
+fn load_cookie_program(prog: &mut UProbe) -> bool {
+    super::ok_or_expect_before(prog.load(), KernelVersion::new(5, 15, 0), |error| {
+        super::assert_unsupported_helper(error, BpfHelper::BPF_FUNC_get_attach_cookie);
+    })
+    .is_some()
+}
+
+fn uprobe_multi_supported_by_kernel() -> bool {
+    // Multi-uprobe landed in Linux 6.6 (see BPF_TRACE_UPROBE_MULTI in
+    // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042),
+    // for 64-bit kernels only:
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L3168-L3170
+    KernelVersion::current().unwrap() >= KernelVersion::new(6, 6, 0)
+        && super::kernel_config_enabled("CONFIG_64BIT")
 }
 
 fn run_scope_child() {
-    let status = Command::new(std::env::current_exe().unwrap())
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = Command::new(std::env::current_exe().unwrap())
         .arg("tests::uprobe_multi::uprobe_multi_scope_child")
         .arg("--exact")
         .env(UPROBE_SCOPE_CHILD, "1")
-        .stdout(Stdio::null())
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success(), "scope test child failed: {status}");
+    let stdout = String::from_utf8_lossy(&stdout);
+    let stderr = String::from_utf8_lossy(&stderr);
+    assert!(
+        status.success(),
+        "scope test child failed: {status}\nstdout: {stdout}\nstderr: {stderr}"
+    );
+    assert!(
+        stdout.contains("running 1 test"),
+        "scope test child did not run: {stdout}"
+    );
 }
 
 #[test]
 fn uprobe_multi_scope_child() {
     if std::env::var_os(UPROBE_SCOPE_CHILD).is_none() {
+        run_scope_child();
         return;
     }
 
@@ -87,20 +122,15 @@ fn uprobe_multi_scope_child() {
 
 #[test_log::test]
 fn test_uprobe_attach_multi() {
-    if !bpf_cookie_supported() {
-        eprintln!(
-            "skipping test: bpf_get_attach_cookie is unsupported so the test program cannot load"
-        );
+    let Some(mut bpf) = load_uprobe_multi() else {
         return;
-    }
-    let mut bpf = EbpfLoader::new()
-        .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
-        .load(crate::UPROBE_MULTI)
-        .unwrap();
+    };
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    if !load_cookie_program(prog) {
+        return;
+    }
 
     const COOKIE_A: u64 = 0x11;
     const COOKIE_B: u64 = 0x22;
@@ -127,11 +157,9 @@ fn test_uprobe_attach_multi() {
     let link_id = match attach_res {
         Ok(link) => link,
         Err(ProgramError::UProbeError(UProbeError::MultiLinkNotSupported)) => {
-            let kernel_version = KernelVersion::current().unwrap();
-            let multi_min = KernelVersion::new(6, 6, 0);
             assert!(
-                kernel_version < multi_min,
-                "kernel {kernel_version:?} is >= 6.6 but returned MultiLinkNotSupported"
+                !uprobe_multi_supported_by_kernel(),
+                "kernel supports multi-uprobes but returned MultiLinkNotSupported"
             );
             return;
         }
@@ -168,21 +196,16 @@ fn test_uprobe_attach_multi() {
 
 #[test_log::test]
 fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
-    if !bpf_cookie_supported() {
-        eprintln!(
-            "skipping test: bpf_get_attach_cookie is unsupported so the test program cannot load"
-        );
+    let Some(mut bpf) = load_uprobe_multi() else {
         return;
-    }
-    let mut bpf = EbpfLoader::new()
-        .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
-        .load(crate::UPROBE_MULTI)
-        .unwrap();
+    };
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let info = {
         let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
-        prog.load().unwrap();
+        if !load_cookie_program(prog) {
+            return;
+        }
         prog.info().unwrap()
     };
     // Handles reconstructed from program info do not know whether the original
@@ -255,20 +278,15 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
 
 #[test_log::test]
 fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
-    if !bpf_cookie_supported() {
-        eprintln!(
-            "skipping test: bpf_get_attach_cookie is unsupported so the test program cannot load"
-        );
+    let Some(mut bpf) = load_uprobe_multi() else {
         return;
-    }
-    let mut bpf = EbpfLoader::new()
-        .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
-        .load(crate::UPROBE_MULTI)
-        .unwrap();
+    };
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    if !load_cookie_program(prog) {
+        return;
+    }
 
     const COOKIE_A: u64 = 0x55;
     const COOKIE_B: u64 = 0x66;
@@ -319,18 +337,13 @@ fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
 
 #[test_log::test]
 fn test_uprobe_attach_multi_invalid_symbol() {
-    if !bpf_cookie_supported() {
-        eprintln!(
-            "skipping test: bpf_get_attach_cookie is unsupported so the test program cannot load"
-        );
+    let Some(mut bpf) = load_uprobe_multi() else {
+        return;
+    };
+    let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
+    if !load_cookie_program(prog) {
         return;
     }
-    let mut bpf = EbpfLoader::new()
-        .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
-        .load(crate::UPROBE_MULTI)
-        .unwrap();
-    let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
-    prog.load().unwrap();
 
     let points = [PROG_A, PROG_SYMBOL_INVALID];
 
@@ -344,13 +357,9 @@ fn test_uprobe_attach_multi_invalid_symbol() {
             assert_eq!(symbol, PROG_SYMBOL_INVALID);
         }
         Err(ProgramError::UProbeError(UProbeError::MultiLinkNotSupported)) => {
-            let kernel_version = KernelVersion::current().unwrap();
-            // Multi-uprobe landed in Linux 6.6 (see BPF_TRACE_UPROBE_MULTI in
-            // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042).
-            let multi_min = KernelVersion::new(6, 6, 0);
             assert!(
-                kernel_version < multi_min,
-                "kernel {kernel_version:?} is >= 6.6 but returned MultiLinkNotSupported"
+                !uprobe_multi_supported_by_kernel(),
+                "kernel supports multi-uprobes but returned MultiLinkNotSupported"
             );
         }
         Err(err) => panic!("unexpected error for invalid symbol: {err:?}"),

@@ -2,6 +2,7 @@
 #![allow(clippy::use_debug, reason = "debug output aids troubleshooting")]
 
 use std::{
+    borrow::Cow,
     ffi::OsString,
     fs::{self, File},
     io::{self, Write as _},
@@ -255,6 +256,73 @@ pub(crate) fn url_file_name(url: &str) -> Result<&str> {
         .next()
         .filter(|file_name| !file_name.is_empty())
         .ok_or_else(|| anyhow!("URL has no filename: {url}"))
+}
+
+fn html_tag_href(tag: &str) -> Option<&str> {
+    // `html.split('<')` leaves chunks that start with a tag name. First
+    // identify anchor tags by the full `a` tag name; `href` is checked below
+    // as an attribute because it does not have to be the first attribute.
+    let tag = tag.trim_start();
+    let mut chars = tag.chars();
+    if !chars.next()?.eq_ignore_ascii_case(&'a') {
+        return None;
+    }
+    let mut rest = chars.as_str();
+    if !rest
+        .chars()
+        .next()
+        .is_none_or(|char| char.is_ascii_whitespace() || char == '>' || char == '/')
+    {
+        return None;
+    }
+
+    // Apache directory listings use quoted attributes. Walk the attributes
+    // until the `href` attribute is found, then return its value. Malformed
+    // tags simply do not yield a link.
+    loop {
+        rest = rest.trim_start();
+        if rest.starts_with('>') || rest.starts_with('/') {
+            return None;
+        }
+
+        let (name, after_name) = rest.split_once('=')?;
+        let after_equals = after_name.trim_start();
+        let quote = after_equals
+            .chars()
+            .next()
+            .filter(|quote| *quote == '"' || *quote == '\'')?;
+        let value = after_equals.strip_prefix(quote)?;
+        let value_end = value.find(quote)?;
+        if name.trim_end().eq_ignore_ascii_case("href") {
+            return Some(&value[..value_end]);
+        }
+        rest = &value[value_end + quote.len_utf8()..];
+    }
+}
+
+pub(crate) fn directory_listing_urls<'a>(
+    html: &'a str,
+    base_url: &'a str,
+) -> impl Iterator<Item = Cow<'a, str>> + 'a {
+    html.split('<').filter_map(html_tag_href).map(move |href| {
+        // Normalize Apache directory listing links to absolute URLs so callers
+        // can compare and inspect them without carrying base URL state, e.g.
+        // `/mainline/v6.18.32/`, `arm64/`, and `linux-modules-...deb`.
+        if href.starts_with('/')
+            && let Some(scheme_end) = base_url.find("://")
+        {
+            let host_start = scheme_end + "://".len();
+            let origin_end = base_url[host_start..]
+                .find('/')
+                .map_or(base_url.len(), |index| host_start + index);
+            return Cow::Owned(format!("{}{}", &base_url[..origin_end], href));
+        }
+
+        match href.split_once("://") {
+            Some(("http" | "https", _)) => Cow::Borrowed(href),
+            _ => Cow::Owned(format!("{}/{}", base_url.trim_end_matches('/'), href)),
+        }
+    })
 }
 
 #[cfg(test)]

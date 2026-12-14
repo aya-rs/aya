@@ -2,7 +2,6 @@ use aya::{
     EbpfLoader,
     maps::{Array, MapType, PerCpuArray, PerCpuValues},
     programs::{UProbe, uprobe::UProbeScope},
-    sys::is_map_supported,
     util::nr_cpus,
 };
 use integration_common::{
@@ -11,7 +10,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{run_outcome, run_u32_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -56,14 +55,14 @@ fn per_cpu_array_basic(
     #[case] get_ptr_mut_prog: &str,
     #[case] set_prog: &str,
 ) {
-    if !is_map_supported(MapType::PerCpuArray).unwrap() {
-        eprintln!("skipping test - per-cpu array map not supported");
+    let missing =
+        super::unsupported_map_names([(MapType::PerCpuArray, &["ARRAY", "ARRAY_LEGACY"][..])]);
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        EbpfLoader::new().load(crate::PER_CPU_ARRAY),
+        &missing,
+    ) else {
         return;
-    }
-
-    let mut bpf = EbpfLoader::new()
-        .load(crate::PER_CPU_ARRAY)
-        .expect("load per_cpu_array program");
+    };
 
     for (prog_name, symbol) in [
         (get_prog, "trigger_get"),
@@ -96,15 +95,15 @@ fn per_cpu_array_basic(
 
     let expected = Ok(i64::from(VALUE));
     assert_eq!(
-        run_outcome(&mut result, GET_INDEX, || trigger_get(INDEX)),
+        run_u32_outcome(&mut result, GET_INDEX, || trigger_get(INDEX)),
         expected
     );
     assert_eq!(
-        run_outcome(&mut result, GET_PTR_INDEX, || trigger_get_ptr(INDEX)),
+        run_u32_outcome(&mut result, GET_PTR_INDEX, || trigger_get_ptr(INDEX)),
         expected
     );
     assert_eq!(
-        run_outcome(&mut result, GET_PTR_MUT_INDEX, || trigger_get_ptr_mut(
+        run_u32_outcome(&mut result, GET_PTR_MUT_INDEX, || trigger_get_ptr_mut(
             INDEX
         )),
         expected

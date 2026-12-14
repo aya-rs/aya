@@ -67,9 +67,12 @@ pub(crate) fn boot_time() -> SystemTime {
             0,
             "clock_gettime({clock_id}, _)"
         );
-        let libc::timespec { tv_sec, tv_nsec } = time;
-
-        Duration::new(tv_sec as u64, tv_nsec as u32)
+        // With 64-bit time on 32-bit targets (`--cfg libc_unstable_time64`),
+        // libc pads timespec with a private field, so it can't be destructured.
+        Duration::new(
+            u64::try_from(time.tv_sec).unwrap(),
+            u32::try_from(time.tv_nsec).unwrap(),
+        )
     };
     let since_boot = get_time(libc::CLOCK_BOOTTIME);
     let since_epoch = get_time(libc::CLOCK_REALTIME);

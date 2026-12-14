@@ -2110,8 +2110,8 @@ name = "test-distro"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "assert_matches",
  "clap",
+ "flate2",
  "glob",
  "nix 0.32.0",
  "object",
@@ -2707,6 +2707,7 @@ dependencies = [
  "clap",
  "dialoguer",
  "diff",
+ "flate2",
  "futures",
  "indoc",
  "nix 0.32.0",

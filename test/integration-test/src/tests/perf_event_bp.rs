@@ -13,7 +13,15 @@ use aya::{
     sys::SyscallError,
     util::online_cpus,
 };
+use integration_common::perf_event_bp::Hit;
 use scopeguard::defer;
+
+/// Breakpoint events report their sample period as each hit's period [1],
+/// and a period of 1 runs the program on every hit, which the tests trigger
+/// once per scope.
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/events/core.c#L10493-L10500
+const SAMPLE_PERIOD: u64 = 1;
 
 fn find_system_map() -> Vec<PathBuf> {
     const BOOT_PATH: &str = "/boot/";
@@ -96,7 +104,7 @@ where
     let tid = u32::try_from(unsafe { libc::syscall(libc::SYS_gettid) }).unwrap();
     let mut target_tgid = maps::Array::try_from(bpf.map_mut("TARGET_TGID").unwrap()).unwrap();
     target_tgid.set(0, &tgid, 0).unwrap();
-    let mut map: maps::HashMap<_, u32, u64> = bpf.take_map("READERS").unwrap().try_into().unwrap();
+    let mut map: maps::HashMap<_, u32, Hit> = bpf.take_map("READERS").unwrap().try_into().unwrap();
 
     let prog: &mut aya::programs::PerfEvent = bpf
         .program_mut("perf_event_bp")
@@ -108,7 +116,7 @@ where
     // x86 debug registers cannot trigger on read-only watchpoints, so the
     // kernel rejects `HW_BREAKPOINT_R` outright, see
     // https://github.com/torvalds/linux/blob/adc218676/arch/x86/kernel/hw_breakpoint.c#L345-L377.
-    let type_supported = !(cfg!(target_arch = "x86_64")
+    let type_supported = !(cfg!(any(target_arch = "x86", target_arch = "x86_64"))
         && matches!(
             config,
             BreakpointConfig::Data {
@@ -117,6 +125,7 @@ where
             }
         ));
 
+    let [arm32, arm64] = ["CONFIG_ARM", "CONFIG_ARM64"].map(super::kernel_config_enabled);
     let mut calling_process_scopes = Vec::new();
     let mut one_process_scopes = Vec::new();
     let mut all_processes_one_cpu_scopes = Vec::new();
@@ -147,13 +156,18 @@ where
             // arm64 rejects per-task kernel breakpoints (the scopes that carry
             // a PID) to avoid single-step bookkeeping, see
             // https://github.com/torvalds/linux/blob/adc218676/arch/arm64/kernel/hw_breakpoint.c#L566-L571.
+            // arm32 rejects per-CPU breakpoints for the same reason, see
+            // https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L642-L647.
             let scope_supported = type_supported
-                && (!cfg!(target_arch = "aarch64")
-                    || matches!(scope, PerfEventScope::AllProcessesOneCpu { cpu: _ }));
+                && match scope {
+                    PerfEventScope::CallingProcess { cpu: _ }
+                    | PerfEventScope::OneProcess { pid: _, cpu: _ } => !arm64,
+                    PerfEventScope::AllProcessesOneCpu { cpu: _ } => !arm32,
+                };
             let attach = prog.attach(
                 PerfEventConfig::Breakpoint(config),
                 *scope,
-                SamplePolicy::Period(1),
+                SamplePolicy::Period(SAMPLE_PERIOD),
                 true,
             );
             if scope_supported {
@@ -167,7 +181,7 @@ where
                     ProgramError::SyscallError(SyscallError {
                         call: "perf_event_open",
                         io_error,
-                    }) => io_error.kind() == ErrorKind::InvalidInput
+                    }) => assert_eq!(io_error.kind(), ErrorKind::InvalidInput, "{io_error}")
                 );
             }
         }
@@ -182,12 +196,19 @@ where
 
         let lookup = map.get(&tgid, 0);
         if attached {
-            let recorded = lookup.unwrap_or_else(|error| {
+            let Hit {
+                addr,
+                sample_period,
+            } = lookup.unwrap_or_else(|error| {
                 panic!("{config:?} {scope_group:?} map lookup failed: {error:?}")
             });
             assert_eq!(
-                recorded, expected_addr,
+                addr, expected_addr,
                 "{config:?} recorded unexpected address"
+            );
+            assert_eq!(
+                sample_period, SAMPLE_PERIOD,
+                "{config:?} recorded unexpected sample period"
             );
             // Each scope must record its own hit.
             map.remove(&tgid).unwrap();
@@ -205,8 +226,81 @@ fn get_address(symbols: &HashMap<&str, Vec<u64>>, name: &str) -> Option<u64> {
     })
 }
 
+/// Returns the errno with which `attached` failed to open its perf event.
+fn perf_event_open_errno<T>(attached: Result<T, ProgramError>) -> i32 {
+    assert_matches!(attached.err(), Some(ProgramError::SyscallError(SyscallError {
+        call: "perf_event_open",
+        io_error,
+    })) => io_error.raw_os_error().unwrap())
+}
+
+/// 32-bit ARM opens breakpoint events with the default overflow handler,
+/// which Aya replaces only after `perf_event_open`, and that handler must
+/// single-step, which ARM can't do in the kernel: it rejects kernel addresses
+/// with EPERM [1], where any address at or above `PAGE_OFFSET` is one [2][3].
+/// It also rejects load-only and store-only watchpoints on debug
+/// architectures before v8 [4]. Watch this task's writes to a user-space
+/// address instead, unless the CPU lacks the debug monitor mode that every
+/// breakpoint needs [5].
+///
+/// [1]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L630-L640
+/// [2]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L452-L461
+/// [3]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/include/asm/memory.h#L34-L47
+/// [4]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L649-L656
+/// [5]: https://github.com/torvalds/linux/blob/adc218676/arch/arm/kernel/hw_breakpoint.c#L594-L596
+fn perf_event_bp_arm32() {
+    let page_offset = match super::KERNEL_CONFIG.get("CONFIG_PAGE_OFFSET") {
+        Some(procfs::ConfigSetting::Value(value)) => {
+            u64::from_str_radix(value.strip_prefix("0x").unwrap(), 16).unwrap()
+        }
+        setting => panic!("unexpected CONFIG_PAGE_OFFSET: {setting:?}"),
+    };
+    let mut watched = 0u8;
+    let watched_ptr = &raw mut watched;
+    let watched_address = u64::try_from(watched_ptr.addr()).unwrap();
+    let watch = |address| BreakpointConfig::Data {
+        r#type: PerfBreakpointType::ReadWrite,
+        address,
+        length: PerfBreakpointLength::Len1,
+    };
+
+    let mut bpf = Ebpf::load(crate::PERF_EVENT_BP).unwrap();
+    let prog: &mut aya::programs::PerfEvent = bpf
+        .program_mut("perf_event_bp")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    prog.load().unwrap();
+    let mut attach = |address| {
+        prog.attach(
+            PerfEventConfig::Breakpoint(watch(address)),
+            PerfEventScope::CallingProcess { cpu: None },
+            SamplePolicy::Period(SAMPLE_PERIOD),
+            true,
+        )
+    };
+    match perf_event_open_errno(attach(page_offset)) {
+        libc::ENODEV => assert_eq!(perf_event_open_errno(attach(watched_address)), libc::ENODEV),
+        libc::EPERM => {
+            run_breakpoint_case(
+                watch(watched_address),
+                // SAFETY: watched_ptr points to `watched`, which outlives the call.
+                || unsafe { watched_ptr.write_volatile(1) },
+                watched_address,
+            );
+            assert_eq!(watched, 1);
+        }
+        errno => panic!("unexpected errno for a kernel breakpoint: {errno}"),
+    }
+}
+
 #[test_log::test]
 fn perf_event_bp() {
+    if super::kernel_config_enabled("CONFIG_ARM") {
+        perf_event_bp_arm32();
+        return;
+    }
+
     // Search for the address of modprobe_path. Prefer to grab it directly from
     // kallsyms, but if it's not there we can grab it from System.map and apply
     // the kaslr offset.
@@ -312,6 +406,8 @@ fn perf_event_bp() {
         // `None` rather than `panic!` so the rest of the test stays reachable
         // on architectures that only build it.
         const GETPGID_SYMBOL: Option<&str> = cfg_select! {
+            // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/asm/syscall_wrapper.h#L14-L20
+            target_arch = "x86" => Some("__ia32_sys_getpgid"),
             target_arch = "x86_64" => Some("__x64_sys_getpgid"),
             target_arch = "aarch64" => Some("__arm64_sys_getpgid"),
             _ => None,
