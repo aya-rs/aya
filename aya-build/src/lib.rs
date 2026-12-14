@@ -31,6 +31,8 @@ fn target_arch_fixup(target_arch: Cow<'_, str>) -> Cow<'_, str> {
     {
         // e.g. armv7 or armeb, but not Apple's or Windows' arm64*.
         "arm".into()
+    } else if matches!(target_arch.as_ref(), "i386" | "i586" | "i686") {
+        "x86".into()
     } else {
         target_arch
     }
@@ -378,6 +380,7 @@ pub fn emit_bpf_target_arch_cfg() -> Result<()> {
         "powerpc64",
         "riscv64",
         "s390x",
+        "x86",
         "x86_64",
     ] {
         print!("\"{value}\",");

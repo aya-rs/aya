@@ -13,6 +13,16 @@ impl ProbeContext {
 
     /// Returns the `n`th argument to passed to the probe function, starting from 0.
     ///
+    /// On 32-bit x86, the kernel's functions take their first three arguments in
+    /// registers because it is built with `-mregparm=3`, while user-space
+    /// functions take every argument on the stack. When the probe interrupted
+    /// user space, this reads the stack with `bpf_probe_read_user`, so programs
+    /// that call it on 32-bit x86 require Linux 5.5 or later.
+    ///
+    /// * <https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/Makefile#L114>
+    /// * <https://github.com/llvm/llvm-project/blob/2078da43e/llvm/lib/Target/X86/X86CallingConv.td#L827-L829>
+    /// * <https://github.com/torvalds/linux/blob/d5226fa6d/include/uapi/linux/bpf.h#L2938>
+    ///
     /// # Examples
     ///
     /// ```no_run
