@@ -9,7 +9,7 @@ use anyhow::{Context as _, anyhow, bail};
 use clap::Parser;
 use glob::{Pattern, glob};
 use nix::kmod::init_module;
-use test_distro::{Compression, read_to_end, resolve_modules_dir};
+use test_distro::{parse_module_file_name, read_to_end, resolve_modules_dir};
 
 macro_rules! output {
     ($quiet:expr, $($arg:tt)*) => {
@@ -62,16 +62,11 @@ fn load_module(quiet: bool, modules_dir: &str, module: &str) -> anyhow::Result<(
 
     output!(quiet, "loading module: {}", module_path.display());
 
-    let compression = match module_path
-        .as_path()
-        .extension()
-        .and_then(|extension| extension.to_str())
-    {
-        Some("gz") => Compression::Gzip,
-        Some("xz") => Compression::Xz,
-        Some("zst") => Compression::Zstd,
-        _ => Compression::None,
-    };
+    let (_, compression) = module_path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .and_then(parse_module_file_name)
+        .ok_or_else(|| anyhow!("not a kernel module: {}", module_path.display()))?;
 
     let contents = read_to_end(&module_path, compression)
         .with_context(|| format!("read_to_end({})", module_path.display()))?;
