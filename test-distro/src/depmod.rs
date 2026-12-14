@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context as _, anyhow};
 use clap::Parser;
 use object::{Object as _, ObjectSection as _, Section};
-use test_distro::{Compression, read_to_end, resolve_modules_dir};
+use test_distro::{parse_module_file_name, read_to_end, resolve_modules_dir};
 use walkdir::WalkDir;
 
 #[derive(Parser)]
@@ -47,21 +47,13 @@ fn main() -> anyhow::Result<()> {
         }
         let path = entry.path();
 
-        let module_name = path
+        let file_name = path
             .file_name()
             .ok_or_else(|| anyhow!("{} does not have a file name", path.display()))?
             .to_str()
             .ok_or_else(|| anyhow!("{} is not valid utf-8", path.display()))?;
 
-        let (module_name, compression) = match module_name.rsplit_once('.') {
-            Some((module_name, "gz")) => (module_name, Compression::Gzip),
-            Some((module_name, "xz")) => (module_name, Compression::Xz),
-            Some((module_name, "zst")) => (module_name, Compression::Zstd),
-            _ => (module_name, Compression::None),
-        };
-
-        let Some(module_name) = module_name.strip_suffix(".ko") else {
-            // Not a kernel module
+        let Some((module_name, compression)) = parse_module_file_name(file_name) else {
             continue;
         };
 
