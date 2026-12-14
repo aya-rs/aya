@@ -28,8 +28,9 @@ impl PerfEvent {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "perf_event")]
-            #vis fn #fn_name(ctx: *mut ::core::ffi::c_void) -> u32 {
-               let _ = #fn_name(::aya_ebpf::programs::PerfEventContext::new(ctx.cast()));
+            #vis unsafe fn #fn_name(ctx: *mut ::core::ffi::c_void) -> u32 {
+               // SAFETY: the kernel passes a valid context, which outlives this call.
+               let _ = #fn_name(unsafe { ::aya_ebpf::programs::PerfEventContext::new(ctx.cast()) });
                return 0;
 
                #item
@@ -59,8 +60,8 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "perf_event")]
-            fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
-               let _ = foo(::aya_ebpf::programs::PerfEventContext::new(ctx.cast()));
+            unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
+               let _ = foo(unsafe { ::aya_ebpf::programs::PerfEventContext::new(ctx.cast()) });
                return 0;
 
                fn foo(ctx: PerfEventContext) -> i32 {

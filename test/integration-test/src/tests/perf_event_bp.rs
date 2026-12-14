@@ -13,7 +13,15 @@ use aya::{
     sys::SyscallError,
     util::online_cpus,
 };
+use integration_common::perf_event_bp::Hit;
 use scopeguard::defer;
+
+/// Breakpoint events report their sample period as each hit's period [1],
+/// and a period of 1 runs the program on every hit, which the tests trigger
+/// once per scope.
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/events/core.c#L10493-L10500
+const SAMPLE_PERIOD: u64 = 1;
 
 fn find_system_map() -> Vec<PathBuf> {
     const BOOT_PATH: &str = "/boot/";
@@ -96,7 +104,7 @@ where
     let tid = u32::try_from(unsafe { libc::syscall(libc::SYS_gettid) }).unwrap();
     let mut target_tgid = maps::Array::try_from(bpf.map_mut("TARGET_TGID").unwrap()).unwrap();
     target_tgid.set(0, &tgid, 0).unwrap();
-    let mut map: maps::HashMap<_, u32, u64> = bpf.take_map("READERS").unwrap().try_into().unwrap();
+    let mut map: maps::HashMap<_, u32, Hit> = bpf.take_map("READERS").unwrap().try_into().unwrap();
 
     let prog: &mut aya::programs::PerfEvent = bpf
         .program_mut("perf_event_bp")
@@ -153,7 +161,7 @@ where
             let attach = prog.attach(
                 PerfEventConfig::Breakpoint(config),
                 *scope,
-                SamplePolicy::Period(1),
+                SamplePolicy::Period(SAMPLE_PERIOD),
                 true,
             );
             if scope_supported {
@@ -182,12 +190,19 @@ where
 
         let lookup = map.get(&tgid, 0);
         if attached {
-            let recorded = lookup.unwrap_or_else(|error| {
+            let Hit {
+                addr,
+                sample_period,
+            } = lookup.unwrap_or_else(|error| {
                 panic!("{config:?} {scope_group:?} map lookup failed: {error:?}")
             });
             assert_eq!(
-                recorded, expected_addr,
+                addr, expected_addr,
                 "{config:?} recorded unexpected address"
+            );
+            assert_eq!(
+                sample_period, SAMPLE_PERIOD,
+                "{config:?} recorded unexpected sample period"
             );
             // Each scope must record its own hit.
             map.remove(&tgid).unwrap();
