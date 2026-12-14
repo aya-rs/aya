@@ -7,12 +7,13 @@ use aya_ebpf::{
     maps::{Array, HashMap},
     programs::PerfEventContext,
 };
+use integration_common::perf_event_bp::Hit;
 
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
 #[map]
-static READERS: HashMap<u32, u64> = HashMap::with_max_entries(1, 0);
+static READERS: HashMap<u32, Hit> = HashMap::with_max_entries(1, 0);
 
 #[map]
 static TARGET_TGID: Array<u32> = Array::with_max_entries(1, 0);
@@ -24,7 +25,10 @@ fn perf_event_bp(ctx: PerfEventContext) -> u32 {
     if TARGET_TGID.get(0) != Some(&tgid) {
         return 0;
     }
-    let addr = unsafe { (*ctx.ctx).addr };
-    let _unused: Result<_, _> = READERS.insert(&tgid, &addr, 0);
+    let hit = Hit {
+        addr: ctx.addr(),
+        sample_period: ctx.sample_period(),
+    };
+    let _unused: Result<_, _> = READERS.insert(&tgid, &hit, 0);
     0
 }
