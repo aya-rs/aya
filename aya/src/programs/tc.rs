@@ -1,5 +1,5 @@
 //! Network traffic control programs.
-use std::{ffi::CString, io, os::fd::AsFd as _, path::Path};
+use std::{ffi::CStr, io, os::fd::AsFd as _};
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
@@ -85,9 +85,6 @@ pub enum TcError {
     /// a netlink error occurred.
     #[error(transparent)]
     NetlinkError(#[from] NetlinkError),
-    /// the provided string contains a nul byte.
-    #[error(transparent)]
-    NulError(#[from] std::ffi::NulError),
     /// an IO error occurred.
     #[error(transparent)]
     IoError(#[from] io::Error),
@@ -276,7 +273,7 @@ impl SchedClassifier {
     /// Links can be pinned to bpffs for atomic replacement across process restarts.
     ///
     /// ```no_run
-    /// # use std::{io, path::Path};
+    /// # use std::{io};
     ///
     /// # use aya::{
     /// #     programs::{
@@ -289,7 +286,7 @@ impl SchedClassifier {
     /// # let mut bpf = aya::Ebpf::load(&[])?;
     /// # let prog: &mut SchedClassifier = bpf.program_mut("prog").unwrap().try_into()?;
     /// # prog.load()?;
-    /// let pin_path = "/sys/fs/bpf/my_link";
+    /// let pin_path = c"/sys/fs/bpf/my_link";
     ///
     /// let link_id = match PinnedLink::from_pin(pin_path) {
     ///     Ok(old) => {
@@ -401,14 +398,12 @@ impl SchedClassifier {
         let prog_fd = self.fd()?;
         let prog_fd = prog_fd.as_fd();
 
-        let name = self.data.name.as_deref().unwrap_or_default();
-        // TODO: avoid this unwrap by adding a new error variant.
-        let name = CString::new(name).unwrap();
+        let name = self.data.name.as_deref().unwrap_or(c"");
         let (priority, handle) = netlink_qdisc_attach(
             if_index as i32,
             parent,
             prog_fd,
-            &name,
+            name,
             options.priority,
             options.handle,
             options.classid,
@@ -459,7 +454,7 @@ impl SchedClassifier {
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+    pub fn from_pin(path: &CStr) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })
     }
@@ -758,19 +753,18 @@ pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Resul
 pub fn qdisc_detach_program<'a>(
     interface: impl Into<NetworkInterface<'a>>,
     parent: TcHandle,
-    name: &str,
+    name: &CStr,
 ) -> Result<(), TcError> {
-    let cstr = CString::new(name).map_err(TcError::NulError)?;
     let if_index = interface.into().if_index()? as i32;
 
     let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
-    let filter_info = netlink_find_filter_with_name(&sock, if_index, parent, &cstr)?;
+    let filter_info = netlink_find_filter_with_name(&sock, if_index, parent, name)?;
     // Check for errors before detaching any programs.
     let filter_info: Vec<_> = filter_info.collect::<Result<_, _>>()?;
     if filter_info.is_empty() {
         return Err(TcError::IoError(io::Error::new(
             io::ErrorKind::NotFound,
-            name.to_owned(),
+            name.to_string_lossy().into_owned(),
         )));
     }
 

@@ -62,9 +62,12 @@ fn test_loaded_programs() {
     };
 
     let mut p: UProbe = unsafe {
-        UProbe::from_program_info(info, "test_uprobe".into(), aya::programs::ProbeKind::Entry)
+        UProbe::from_program_info(info, c"test_uprobe".into(), aya::programs::ProbeKind::Entry)
             .unwrap()
     };
+
+    // Reopening by ID gives us no pin to remove.
+    p.unpin().unwrap();
 
     // Ensure we can perform basic operations on the re-created program.
     let res = p

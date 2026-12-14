@@ -1,5 +1,7 @@
 //! Pinning BPF objects to the BPF filesystem.
 
+use std::{ffi::CStr, io};
+
 use thiserror::Error;
 
 use crate::sys::SyscallError;
@@ -26,4 +28,12 @@ pub enum PinError {
     /// An error occurred making a syscall.
     #[error(transparent)]
     SyscallError(#[from] SyscallError),
+}
+
+pub(crate) fn unpin(path: &CStr) -> io::Result<()> {
+    // SAFETY: path points to a NUL-terminated string for the duration of unlink.
+    if unsafe { libc::unlink(path.as_ptr()) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }

@@ -5,7 +5,6 @@ use std::{
     fmt,
     marker::PhantomData,
     os::fd::{AsFd as _, AsRawFd as _},
-    path::Path,
 };
 
 use crate::{
@@ -134,7 +133,7 @@ impl<V> ArrayOfMaps<MapData, V> {
     ///
     /// When a map is pinned it will remain loaded until the corresponding file
     /// is deleted. All parent directories in the given `path` must already exist.
-    pub fn pin<P: AsRef<Path>>(self, path: P) -> Result<(), PinError> {
+    pub fn pin(self, path: &std::ffi::CStr) -> Result<(), PinError> {
         self.inner.pin(path)
     }
 }

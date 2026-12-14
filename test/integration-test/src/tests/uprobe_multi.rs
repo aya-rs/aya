@@ -188,7 +188,8 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
     // Handles reconstructed from program info do not know whether the original
     // section was `uprobe` or `uprobe.multi`, so attach must probe and fall back.
     let mut prog =
-        unsafe { UProbe::from_program_info(info, UPROBE_SINGLE.into(), ProbeKind::Entry) }.unwrap();
+        unsafe { UProbe::from_program_info(info, c"uprobe_single".into(), ProbeKind::Entry) }
+            .unwrap();
 
     const COOKIE_A: u64 = 0x33;
     const COOKIE_B: u64 = 0x44;

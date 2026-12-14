@@ -17,6 +17,7 @@ fn cgroup_sock_addr_from_pin_attach() {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let pin = pins.path().join("connect4");
+    let pin = std::ffi::CString::new(pin.as_os_str().as_encoded_bytes()).unwrap();
     {
         let mut ebpf = EbpfLoader::new().load(crate::SK_STORAGE).unwrap();
         let program: &mut CgroupSockAddr = ebpf

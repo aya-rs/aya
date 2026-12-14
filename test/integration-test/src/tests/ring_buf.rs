@@ -558,6 +558,7 @@ async fn ring_buf_pinned() {
         let pin_path =
             Path::new("/sys/fs/bpf/").join(format!("ring_buf_{}", rand::rng().random::<u64>()));
 
+        let c_pin = std::ffi::CString::new(pin_path.as_os_str().as_encoded_bytes()).unwrap();
         let RingBufTest {
             mut ring_buf,
             regs: _,
@@ -567,7 +568,7 @@ async fn ring_buf_pinned() {
             |_loader| {},
             |bpf| {
                 let ring_buf = bpf.map_mut(variant.map).unwrap();
-                ring_buf.pin(&pin_path).unwrap();
+                ring_buf.pin(&c_pin).unwrap();
             },
         );
         defer! { std::fs::remove_file(&pin_path).unwrap() }
@@ -594,7 +595,7 @@ async fn ring_buf_pinned() {
         } = RingBufTest::new_with_mutators(
             variant,
             |loader| {
-                loader.map_pin_path(variant.map, &pin_path);
+                loader.map_pin_path(variant.map, c_pin);
             },
             |_bpf| {},
         );

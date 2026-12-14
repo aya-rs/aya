@@ -1,4 +1,8 @@
-use std::path::Path;
+use std::{
+    ffi::{CString, OsStr},
+    os::unix::ffi::OsStrExt as _,
+    path::Path,
+};
 
 use assert_matches::assert_matches;
 use aya::{
@@ -43,17 +47,19 @@ fn loader_reuses_only_compatible_pinned_maps() {
         }
     };
 
-    let pin_path = Path::new("/sys/fs/bpf").join(format!(
-        "test_loader_reuse_{:x}",
-        rand::rng().random::<u64>()
-    ));
+    let directory = tempfile::Builder::new()
+        .prefix("map-reuse-")
+        .tempdir_in("/sys/fs/bpf")
+        .unwrap();
+    let pin_path = directory.path().join(OsStr::from_bytes(b"map-\xff"));
     let mut map: HashMap<_, u32, u8> = HashMap::try_from(bpf.map_mut("BAR").unwrap()).unwrap();
     map.insert(&KEY, &VALUE, 0).unwrap();
-    map.pin(&pin_path).unwrap();
+    let c_pin = CString::new(pin_path.as_os_str().as_bytes()).unwrap();
+    map.pin(&c_pin).unwrap();
     defer! { std::fs::remove_file(&pin_path).unwrap() }
-    let original = MapData::from_pin(&pin_path).unwrap().info().unwrap();
+    let original = MapData::from_pin(&c_pin).unwrap().info().unwrap();
     let reopened = EbpfLoader::new()
-        .map_pin_path("BAR", &pin_path)
+        .map_pin_path("BAR", c_pin.as_c_str())
         .load(crate::MAP_TEST)
         .unwrap();
     assert_matches!(reopened.map("BAR"), Some(Map::HashMap(data)) => {
@@ -62,21 +68,16 @@ fn loader_reuses_only_compatible_pinned_maps() {
     let map: HashMap<_, u32, u8> = HashMap::try_from(reopened.map("BAR").unwrap()).unwrap();
     assert_eq!(map.get(&KEY, 0).unwrap(), VALUE);
 
-    let incompatible_path = pin_path.with_file_name(format!(
-        "test_loader_reuse_incompatible_{:x}",
-        rand::rng().random::<u64>()
-    ));
+    let incompatible_path = directory.path().join("incompatible");
     let map =
         HashMap::<MapData, u32, [u8; INCOMPATIBLE_VALUE_SIZE as usize]>::create(MAX_ENTRIES, 0)
             .unwrap();
-    map.pin(&incompatible_path).unwrap();
+    let c_pin = CString::new(incompatible_path.as_os_str().as_bytes()).unwrap();
+    map.pin(&c_pin).unwrap();
     defer! { std::fs::remove_file(&incompatible_path).unwrap() }
-    let original = MapData::from_pin(&incompatible_path)
-        .unwrap()
-        .info()
-        .unwrap();
+    let original = MapData::from_pin(&c_pin).unwrap().info().unwrap();
     let error = EbpfLoader::new()
-        .map_pin_path("BAR", &incompatible_path)
+        .map_pin_path("BAR", c_pin.as_c_str())
         .load(crate::MAP_TEST)
         .unwrap_err();
     assert_matches!(error, EbpfError::MapError(error) => {
@@ -90,10 +91,7 @@ fn loader_reuses_only_compatible_pinned_maps() {
             assert_eq!(actual, u64::from(INCOMPATIBLE_VALUE_SIZE));
         });
     });
-    let retained = MapData::from_pin(&incompatible_path)
-        .unwrap()
-        .info()
-        .unwrap();
+    let retained = MapData::from_pin(&c_pin).unwrap().info().unwrap();
     assert_eq!(retained.id(), original.id());
     assert_eq!(retained.value_size(), INCOMPATIBLE_VALUE_SIZE);
 }
@@ -127,14 +125,15 @@ fn pin_and_reopen_hashmap() {
         "test_pin_and_reopen_hashmap_{:x}",
         rng.random::<u64>()
     ));
-    hash_to_pin.map().pin(&pin_path).unwrap();
+    let c_pin = CString::new(pin_path.as_os_str().as_bytes()).unwrap();
+    hash_to_pin.map().pin(&c_pin).unwrap();
     defer! {
         std::fs::remove_file(&pin_path).unwrap();
     }
 
     // This is the critical part of the test. We reopen the map using the pin and verify both
     // references point to the same underlying map data.
-    let reopened_map_data = MapData::from_pin(&pin_path).unwrap();
+    let reopened_map_data = MapData::from_pin(&c_pin).unwrap();
     let mut reopened_map = Map::from_map_data(reopened_map_data).unwrap();
     let mut hash_from_pin: HashMap<_, u32, u8> = HashMap::try_from(&mut reopened_map).unwrap();
     assert_eq!(hash_from_pin.get(&KEY, 0).unwrap(), INITIAL_VALUE);
@@ -190,7 +189,8 @@ fn loader_reuses_kernel_normalized_maps(
         }
     };
     let pin_path = directory.path().join(name);
-    let original = MapData::from_pin(&pin_path).unwrap().info().unwrap();
+    let c_pin = CString::new(pin_path.as_os_str().as_bytes()).unwrap();
+    let original = MapData::from_pin(&c_pin).unwrap().info().unwrap();
     assert_eq!(original.map_type().unwrap(), map_type);
     match map_type {
         MapType::LruHash => {
@@ -226,7 +226,7 @@ fn loader_reuses_kernel_normalized_maps(
         })
         .map_max_entries(name, requested);
     if explicit_path {
-        loader.map_pin_path(name, &pin_path);
+        loader.map_pin_path(name, c_pin.as_c_str());
     }
     let mut reused = loader.load(crate::MAP_REUSE).unwrap();
     if explicit_path {
@@ -257,7 +257,7 @@ fn loader_reuses_kernel_normalized_maps(
         });
     });
     assert_eq!(
-        MapData::from_pin(&pin_path).unwrap().info().unwrap().id(),
+        MapData::from_pin(&c_pin).unwrap().info().unwrap().id(),
         original.id(),
     );
     log::info!(

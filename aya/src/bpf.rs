@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    ffi::{CStr, CString},
     fmt, fs, io, iter,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _},
@@ -83,7 +84,7 @@ pub struct EbpfLoader<'a> {
     max_entries: HashMap<&'a str, u32>,
     // Map pin path overrides the pin path of the map that matches the provided name before
     // it is created.
-    map_pin_path_by_name: HashMap<&'a str, Cow<'a, Path>>,
+    map_pin_path_by_name: HashMap<&'a str, Cow<'a, CStr>>,
 
     extensions: HashSet<&'a str>,
     verifier_log_level: VerifierLogLevel,
@@ -360,17 +361,14 @@ impl<'a> EbpfLoader<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// # use std::path::Path;
-    ///
     /// # let mut loader = aya::EbpfLoader::new();
-    /// # let pin_path = Path::new("/sys/fs/bpf/my-pinned-map");
     /// let bpf = loader
-    ///     .map_pin_path("map", pin_path)
+    ///     .map_pin_path("map", c"/sys/fs/bpf/my-pinned-map")
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
     ///
-    pub fn map_pin_path<P: Into<Cow<'a, Path>>>(&mut self, name: &'a str, path: P) -> &mut Self {
+    pub fn map_pin_path<P: Into<Cow<'a, CStr>>>(&mut self, name: &'a str, path: P) -> &mut Self {
         self.map_pin_path_by_name.insert(name, path.into());
         self
     }
@@ -655,8 +653,8 @@ impl<'a> EbpfLoader<'a> {
                     PinningType::None => {
                         let btf_inner_map;
                         let inner_map_fd = if let Some(inner_map_obj) = inner_map_obj {
-                            btf_inner_map =
-                                MapData::create(inner_map_obj, &format!("{name}.inner"), btf_fd)?;
+                            let inner_name = format!("{name}.inner");
+                            btf_inner_map = MapData::create(inner_map_obj, &inner_name, btf_fd)?;
                             Some(btf_inner_map.fd().as_fd())
                         } else {
                             None
@@ -679,9 +677,22 @@ impl<'a> EbpfLoader<'a> {
                         if component != name_path.as_os_str() {
                             return Err(MapError::InvalidName { name }.into());
                         }
+                        use std::os::unix::ffi::OsStrExt as _;
                         let path = path.join(component);
+                        let path = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
+                            MapError::PinError {
+                                name: Some(name.clone()),
+                                error: crate::pin::PinError::InvalidPinPath { path, error },
+                            }
+                        })?;
 
-                        MapData::create_pinned_by_name(path, map_obj, &name, btf_fd, inner_map_obj)?
+                        MapData::create_pinned_by_name(
+                            &path,
+                            map_obj,
+                            &name,
+                            btf_fd,
+                            inner_map_obj,
+                        )?
                     }
                 }
             };
@@ -712,9 +723,14 @@ impl<'a> EbpfLoader<'a> {
             .map(|(name, prog_obj)| {
                 let function_obj = obj.functions[&prog_obj.function_key()].clone();
 
-                let prog_name = FEATURES
-                    .is_supported(Feature::BpfName)
-                    .then(|| name.clone().into());
+                let prog_name = if FEATURES.is_supported(Feature::BpfName) {
+                    let name = CString::new(name.as_str()).map_err(|error| {
+                        ProgramError::IOError(io::Error::new(io::ErrorKind::InvalidData, error))
+                    })?;
+                    Some(name.into())
+                } else {
+                    None
+                };
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
@@ -893,9 +909,9 @@ impl<'a> EbpfLoader<'a> {
                         }
                     }
                 };
-                (name, program)
+                Ok((name, program))
             })
-            .collect();
+            .collect::<Result<_, EbpfError>>()?;
         let maps = maps
             .drain()
             .map(|data| parse_map(data, *allow_unsupported_maps))
@@ -1250,7 +1266,6 @@ impl Ebpf {
     ///
     /// # Examples
     /// ```no_run
-    /// # use std::path::Path;
     /// # #[derive(thiserror::Error, Debug)]
     /// # enum Error {
     /// #     #[error(transparent)]
@@ -1259,7 +1274,7 @@ impl Ebpf {
     /// #     Pin(#[from] aya::pin::PinError)
     /// # }
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let pin_path = Path::new("/tmp/pin_path");
+    /// # let pin_path = c"/tmp/pin_path";
     /// for (_, map) in bpf.maps_mut() {
     ///     map.pin(pin_path)?;
     /// }
@@ -1369,7 +1384,6 @@ impl Ebpf {
     ///
     /// # Examples
     /// ```no_run
-    /// # use std::path::Path;
     /// # #[derive(thiserror::Error, Debug)]
     /// # enum Error {
     /// #     #[error(transparent)]
@@ -1378,7 +1392,7 @@ impl Ebpf {
     /// #     Pin(#[from] aya::pin::PinError)
     /// # }
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let pin_path = Path::new("/tmp/pin_path");
+    /// # let pin_path = c"/tmp/pin_path";
     /// for (_, program) in bpf.programs_mut() {
     ///     program.pin(pin_path)?;
     /// }

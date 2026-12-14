@@ -1,9 +1,8 @@
 //! Metadata information about an eBPF program.
 
 use std::{
-    ffi::CString,
+    ffi::CStr,
     os::fd::{AsFd as _, BorrowedFd},
-    path::Path,
     sync::OnceLock,
     time::{Duration, SystemTime},
 };
@@ -221,12 +220,8 @@ impl ProgramInfo {
     /// Loads a program from a pinned path in bpffs.
     ///
     /// Uses kernel v4.4 and v4.13 features.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // TODO: avoid this unwrap by adding a new error variant.
-        let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
+    pub fn from_pin(path: &CStr) -> Result<Self, ProgramError> {
+        let fd = bpf_get_object(path).map_err(|io_error| SyscallError {
             call: "BPF_OBJ_GET",
             io_error,
         })?;
