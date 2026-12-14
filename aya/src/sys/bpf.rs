@@ -148,7 +148,8 @@ pub(crate) struct EbpfLoadProgramAttrs<'a> {
     pub(crate) insns: &'a [bpf_insn],
     pub(crate) license: &'a CStr,
     pub(crate) kernel_version: u32,
-    pub(crate) expected_attach_type: Option<bpf_attach_type>,
+    // Struct ops uses this field for a raw struct member index.
+    pub(crate) expected_attach_type: Option<u32>,
     pub(crate) prog_btf_fd: Option<BorrowedFd<'a>>,
     pub(crate) attach_btf_obj_fd: Option<BorrowedFd<'a>>,
     pub(crate) attach_btf_id: Option<u32>,
@@ -179,7 +180,7 @@ pub(crate) fn bpf_load_program(
     u.prog_flags = aya_attr.flags;
     u.prog_type = aya_attr.ty as u32;
     if let Some(v) = aya_attr.expected_attach_type {
-        u.expected_attach_type = v as u32;
+        u.expected_attach_type = v;
     }
     u.insns = aya_attr.insns.as_ptr().expose_provenance() as u64;
     u.insn_cnt = aya_attr.insns.len() as u32;
@@ -421,6 +422,7 @@ pub(crate) enum LinkTarget<'f> {
     Fd(BorrowedFd<'f>),
     IfIndex(u32),
     Iter,
+    // Links such as struct ops and multi-uprobes do not take a target.
     None,
 }
 
@@ -994,7 +996,7 @@ fn with_raised_rlimit_retry<T, F: FnMut() -> io::Result<T>>(
     result
 }
 
-pub(super) fn bpf_map_create(attr: &mut bpf_attr) -> io::Result<crate::MockableFd> {
+pub(crate) fn bpf_map_create(attr: &mut bpf_attr) -> io::Result<crate::MockableFd> {
     // SAFETY: BPF_MAP_CREATE returns a new file descriptor.
     with_raised_rlimit_retry(
         || unsafe { fd_sys_bpf(bpf_cmd::BPF_MAP_CREATE, attr) },
@@ -1670,6 +1672,33 @@ mod tests {
 
     thread_local! {
         static BPF_PROG_LOAD_CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn test_struct_ops_link_has_no_target() {
+        const MAP_FD: i32 = 4321;
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_LINK_CREATE,
+                attr,
+            } => {
+                let link = unsafe { &attr.link_create };
+                assert_eq!(unsafe { link.__bindgen_anon_1.prog_fd }, MAP_FD as u32);
+                assert_eq!(unsafe { link.__bindgen_anon_2.target_fd }, 0);
+                assert_eq!(link.attach_type, bpf_attach_type::BPF_STRUCT_OPS as u32);
+                assert_eq!(link.flags, 0);
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            unexpected => panic!("unexpected syscall: {unexpected:?}"),
+        });
+        bpf_link_create(
+            unsafe { BorrowedFd::borrow_raw(MAP_FD) },
+            LinkTarget::None,
+            bpf_attach_type::BPF_STRUCT_OPS,
+            0,
+            None,
+        )
+        .unwrap();
     }
 
     #[test]
