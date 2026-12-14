@@ -8511,6 +8511,7 @@ impl core::marker::Unpin for aya::test_helpers::NetNsGuard where https://github.
 impl core::marker::UnsafeUnpin for aya::test_helpers::NetNsGuard where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, core::marker::PhantomData<*mut ()>: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::test_helpers::NetNsGuard where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::test_helpers::NetNsGuard where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, *mut (): core::panic::unwind_safe::UnwindSafe
+pub const aya::test_helpers::ENOTSUPP: i32
 pub fn aya::test_helpers::with_netlink_xdp<T>(impl core::ops::function::FnOnce() -> T) -> T
 pub fn aya::test_helpers::with_tracefs_probes<T>(impl core::ops::function::FnOnce() -> T) -> T
 pub type aya::test_helpers::AyaTestResult<T> = core::result::Result<T, aya::test_helpers::AyaTestError>
