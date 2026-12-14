@@ -1,5 +1,4 @@
 use std::{
-    borrow::Cow,
     env,
     ffi::{OsStr, OsString},
     fs,
@@ -20,14 +19,6 @@ pub struct Package<'a> {
     pub root_dir: &'a str,
     pub no_default_features: bool,
     pub features: &'a [&'a str],
-}
-
-fn target_arch_fixup(target_arch: Cow<'_, str>) -> Cow<'_, str> {
-    if target_arch.starts_with("riscv64") {
-        "riscv64".into()
-    } else {
-        target_arch
-    }
 }
 
 /// Build binary artifacts produced by `packages`.
@@ -91,7 +82,6 @@ pub fn build_ebpf<'a>(
             bpf_target_arch.display()
         )
     })?;
-    let bpf_target_arch = target_arch_fixup(bpf_target_arch.into());
     let target = format!("{target}-unknown-none");
 
     const RUSTUP: &str = "rustup";
@@ -320,18 +310,13 @@ pub fn emit_bpf_target_arch_cfg() -> Result<()> {
     // emit it again. Note that we cannot *set* this environment variable - it
     // is set by cargo.
     if env::var_os("CARGO_CFG_BPF_TARGET_ARCH").is_none() {
-        let host;
-
         let bpf_target_arch = if let Some(bpf_target_arch) = env::var_os(AYA_BPF_TARGET_ARCH) {
-            bpf_target_arch
-                .into_string()
-                .map_err(|bpf_target_arch| {
-                    anyhow!(
-                        "OsString::into_string({AYA_BPF_TARGET_ARCH}={})",
-                        bpf_target_arch.display()
-                    )
-                })?
-                .into()
+            bpf_target_arch.into_string().map_err(|bpf_target_arch| {
+                anyhow!(
+                    "OsString::into_string({AYA_BPF_TARGET_ARCH}={})",
+                    bpf_target_arch.display()
+                )
+            })?
         } else {
             const TARGET_ARCH: &str = "CARGO_CFG_TARGET_ARCH";
             let target_arch =
@@ -342,22 +327,12 @@ pub fn emit_bpf_target_arch_cfg() -> Result<()> {
                     target_arch.display()
                 )
             })?;
-            let target_arch = if target_arch == "bpf" {
-                const HOST: &str = "HOST";
-                host = {
-                    let host = env::var_os(HOST).ok_or_else(|| anyhow!("{HOST} not set"))?;
-                    host.into_string().map_err(|host| {
-                        anyhow!("OsString::into_string({HOST}={})", host.display())
-                    })?
-                };
-                let host = host.as_str();
-                host.split_once('-')
-                    .map_or(host, |(arch, _rest)| arch)
-                    .into()
+            if target_arch == "bpf" {
+                // Build scripts run on the host.
+                env::consts::ARCH.to_owned()
             } else {
-                target_arch.into()
-            };
-            target_arch_fixup(target_arch)
+                target_arch
+            }
         };
         println!("cargo::rustc-cfg=bpf_target_arch=\"{bpf_target_arch}\"");
     }
