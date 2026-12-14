@@ -19,11 +19,11 @@ use aya_obj::{
 use libc::{E2BIG, EBADF, EINVAL, EOPNOTSUPP};
 
 use super::{
-    SyscallError, UProbeMultiFeature, bpf_map_create, bpf_prog_load, bpf_raw_tracepoint_open,
-    new_insn, probe_bpf_global_data, probe_bpf_name, probe_btf, probe_btf_datasec,
-    probe_btf_datasec_zero, probe_btf_decl_tag, probe_btf_enum64, probe_btf_float, probe_btf_func,
-    probe_btf_func_global, probe_btf_type_tag, probe_perf_link, probe_prog_id,
-    probe_uprobe_multi_link, unit_sys_bpf, with_prog_insns, with_trivial_prog,
+    ENOTSUPP, SyscallError, UProbeMultiFeature, bpf_map_create, bpf_prog_load,
+    bpf_raw_tracepoint_open, new_insn, probe_bpf_global_data, probe_bpf_name, probe_btf,
+    probe_btf_datasec, probe_btf_datasec_zero, probe_btf_decl_tag, probe_btf_enum64,
+    probe_btf_float, probe_btf_func, probe_btf_func_global, probe_btf_type_tag, probe_perf_link,
+    probe_prog_id, probe_uprobe_multi_link, unit_sys_bpf, with_prog_insns, with_trivial_prog,
 };
 use crate::{
     MockableFd,
@@ -399,7 +399,7 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
                 // and does not exist.
                 //
                 // [0] https://github.com/torvalds/linux/blob/7111951b8/kernel/bpf/verifier.c#L9740
-                Some(524) if program_type == ProgramType::StructOps => Ok(true),
+                Some(ENOTSUPP) if program_type == ProgramType::StructOps => Ok(true),
                 _ => Err(ProgramError::SyscallError(SyscallError {
                     call: "bpf_prog_load",
                     io_error,
@@ -426,7 +426,7 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
                     match bpf_raw_tracepoint_open(None, prog_fd.as_fd()) {
                         Ok(_) => Ok(true),
                         Err(io_error) => match io_error.raw_os_error() {
-                            Some(524) => Ok(false),
+                            Some(ENOTSUPP) => Ok(false),
                             _ => Err(ProgramError::SyscallError(SyscallError {
                                 call: "bpf_raw_tracepoint_open",
                                 io_error,
@@ -633,7 +633,7 @@ pub fn is_map_supported(map_type: MapType) -> Result<bool, SyscallError> {
         // Otherwise, negative support produces `EINVAL`, meaning it was immediately rejected.
         //
         // [0] https://github.com/torvalds/linux/blob/7111951b8/kernel/bpf/bpf_struct_ops.c#L542-L561
-        Some(524) if map_type == MapType::StructOps => Ok(true),
+        Some(ENOTSUPP) if map_type == MapType::StructOps => Ok(true),
         _ => Err(SyscallError {
             call: "bpf_map_create",
             io_error,
