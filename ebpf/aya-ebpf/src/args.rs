@@ -213,6 +213,32 @@ impl PtRegsLayout for pt_regs {
     }
 }
 
+#[cfg(bpf_target_arch = "x86")]
+impl PtRegsLayout for pt_regs {
+    type Reg = u32;
+
+    fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
+        // The i386 kernel is built with -mregparm=3, so kernel functions take
+        // their first three arguments in eax, edx and ecx, following libbpf's
+        // __PT_PARM{1..3}_REG mapping. User-space functions take theirs on the
+        // stack; see `user_stack_arg`.
+        // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/Makefile#L114
+        // https://github.com/libbpf/libbpf/blob/45e89348e/src/bpf_tracing.h#L112-L117
+        match index {
+            0 => Some(&self.eax),
+            1 => Some(&self.edx),
+            2 => Some(&self.ecx),
+            _ => None,
+        }
+    }
+
+    fn rc_reg(&self) -> &Self::Reg {
+        // Return codes use libbpf's __PT_RC_REG (eax).
+        // https://github.com/libbpf/libbpf/blob/45e89348e/src/bpf_tracing.h#L128
+        &self.eax
+    }
+}
+
 #[cfg(bpf_target_arch = "x86_64")]
 impl PtRegsLayout for pt_regs {
     type Reg = crate::cty::c_ulong;
@@ -242,6 +268,10 @@ impl PtRegsLayout for pt_regs {
 /// Coerces a `T` from the `n`th argument of a `pt_regs` context where `n` starts
 /// at 0 and increases by 1 for each successive argument.
 pub(crate) fn arg<T: Argument>(ctx: &pt_regs, n: usize) -> Option<T> {
+    #[cfg(bpf_target_arch = "x86")]
+    if user_mode(ctx) {
+        return user_stack_arg(ctx, n);
+    }
     let reg = ctx.arg_reg(n)?;
     #[expect(clippy::allow_attributes, reason = "architecture-specific")]
     #[allow(
@@ -252,6 +282,53 @@ pub(crate) fn arg<T: Argument>(ctx: &pt_regs, n: usize) -> Option<T> {
         reason = "architecture-specific"
     )]
     Some(T::from_register((*reg) as u64))
+}
+
+/// Returns whether `regs` were saved in user mode, as the 32-bit kernel's
+/// `user_mode` decides.
+///
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/asm/ptrace.h#L209-L216>
+#[cfg(bpf_target_arch = "x86")]
+const fn user_mode(regs: &pt_regs) -> bool {
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/asm/segment.h#L33
+    const SEGMENT_RPL_MASK: u32 = 0x3;
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/asm/segment.h#L48
+    const USER_RPL: u32 = 0x3;
+    // EFLAGS.VM. Kernels without vm86 support use 0 instead, but nothing can
+    // enter virtual-8086 mode there, so the flag is clear anyway.
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/asm/processor-flags.h#L8-L12
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/include/uapi/asm/processor-flags.h#L37-L38
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/arch/x86/kernel/Makefile#L118
+    const X86_VM_MASK: u32 = 1 << 17;
+    ((regs.xcs & SEGMENT_RPL_MASK) | (regs.eflags & X86_VM_MASK)) >= USER_RPL
+}
+
+/// Reads the `n`th 4-byte slot after the return address on a user-space
+/// function's stack.
+///
+/// User-space functions take their arguments on the stack in 4-byte slots,
+/// two for an 8-byte argument [1][2], and on entry esp points at the return
+/// address just below the first.
+///
+/// [1]: https://github.com/llvm/llvm-project/blob/2078da43e/llvm/lib/Target/X86/X86CallingConv.td#L855-L877
+/// [2]: https://github.com/llvm/llvm-project/blob/2078da43e/llvm/lib/Target/X86/X86CallingConv.td#L827-L829
+#[cfg(bpf_target_arch = "x86")]
+fn user_stack_arg<T: Argument>(regs: &pt_regs, n: usize) -> Option<T> {
+    // Lossless: eBPF `usize` is 64 bits.
+    let slot = core::ptr::with_exposed_provenance::<u32>(regs.esp as usize)
+        .wrapping_add(1)
+        .wrapping_add(n);
+    let mut word = [0; size_of::<u32>()];
+    // SAFETY: the helper reads arbitrary user memory, failing rather than
+    // faulting.
+    let read = unsafe { crate::helpers::bpf_probe_read_user_buf(slot.cast(), &mut word) };
+    // Convert eagerly so the argument is defined even when the read fails.
+    // Otherwise LLVM may leave an unrelated register (such as the context
+    // pointer) in the `None` payload and test the helper's result again
+    // before using it; verifiers that don't learn `r0 != 0` from the first
+    // test then reject the program for passing that register to a helper.
+    read.is_ok()
+        .then_some(T::from_register(u64::from(u32::from_ne_bytes(word))))
 }
 
 /// Coerces a `T` from the return value of a `pt_regs` context.
