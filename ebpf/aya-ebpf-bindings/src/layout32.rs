@@ -84,3 +84,24 @@ pub struct bpf_perf_event_data {
     pub sample_period: u64,
     pub addr: u64,
 }
+
+/// The kernel's `struct bpf_cgroup_storage_key`.
+///
+/// The i386 psABI aligns `__u64` to 4 bytes, so the key has no tail padding
+/// and is 12 bytes wide rather than the generated struct's 16. The kernel
+/// accepts only two key sizes for cgroup storage maps: its struct's, which
+/// keeps storage per attach type, and a bare `u64` cgroup id's, which shares
+/// it across attach types. BTF keys must match the size.
+///
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/bpf.h#L111-L114>
+/// <https://github.com/llvm/llvm-project/blob/4434dabb6/clang/lib/Basic/Targets/X86.h#L456>
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/local_storage.c#L298-L300>
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/local_storage.c#L34-L37>
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L1254-L1257>
+#[cfg(bpf_target_arch = "x86")]
+#[repr(C, packed(4))]
+#[derive(Debug, Copy, Clone)]
+pub struct bpf_cgroup_storage_key {
+    pub cgroup_inode_id: u64,
+    pub attach_type: u32,
+}
