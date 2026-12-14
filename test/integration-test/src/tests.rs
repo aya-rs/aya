@@ -20,6 +20,7 @@ use std::{
 use aya::{
     maps::{Array, MapData},
     test_helpers::{NetNsGuard, with_tracefs_probes},
+    util::KernelVersion,
 };
 use integration_common::{Outcome, Status};
 
@@ -44,6 +45,22 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+/// Returns whether the kernel is a 6.12 stable release whose kprobe, uprobe
+/// and tracepoint programs can't call `bpf_perf_event_read_value`.
+///
+/// 6.12.122 backported a change that drops the helper from
+/// `bpf_tracing_func_proto` [1] because upstream already returns it from
+/// `bpf_base_func_proto` [2], but not that earlier change.
+///
+/// [1]: https://github.com/gregkh/linux/commit/182d92b1c
+/// [2]: https://github.com/torvalds/linux/commit/ae0a457f5
+// TODO(https://lore.kernel.org/all/CAJ-ks9k6jhiK4f=EvuMV1y=2mOFE3T=P-j-kqSaQSr=veLchhw@mail.gmail.com/):
+// end the range at the first 6.12 stable release that backports [2].
+fn perf_event_read_value_unreachable() -> bool {
+    let current = KernelVersion::current().unwrap();
+    (KernelVersion::new(6, 12, 122)..KernelVersion::new(6, 13, 0)).contains(&current)
 }
 
 // Returns whether BPF LSM was activated at boot.

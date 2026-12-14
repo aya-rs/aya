@@ -583,8 +583,9 @@ fn probe_supported_helpers() {
         ProgramType::Xdp,                    // >= v4.8
         BpfHelper::BPF_FUNC_xdp_adjust_meta  // >= v4.15
     );
-    assert_helper_supported!(
+    assert_helper_supported_if!(
         KernelVersion::new(4, 15, 0),
+        !super::perf_event_read_value_unreachable(),
         ProgramType::KProbe,                       // >= v4.1
         BpfHelper::BPF_FUNC_perf_event_read_value  // >= v4.15
     );
