@@ -10,7 +10,7 @@ use std::{
 
 use aya_obj::{
     EbpfSectionKind, KsymsError, Object, ParseError, ProgramSection,
-    btf::{Btf, BtfError, BtfRelocationError},
+    btf::{Btf, BtfError, BtfKind, BtfRelocationError},
     generated::{BPF_F_SLEEPABLE, BPF_F_XDP_HAS_FRAGS, bpf_map_type},
     relocation::EbpfRelocationError,
 };
@@ -24,10 +24,13 @@ use crate::{
         BtfTracePoint, CgroupDevice, CgroupSkb, CgroupSock, CgroupSockAddr, CgroupSockopt,
         CgroupSysctl, Extension, FEntry, FExit, FlowDissector, Iter, KProbe, LircMode2, Lsm,
         LsmCgroup, PerfEvent, ProbeKind, Program, ProgramData, ProgramError, RawTracePoint,
-        SchedClassifier, SkLookup, SkMsg, SkReuseport, SkSkb, SockOps, SocketFilter, TracePoint,
-        UProbe, Xdp, uprobe::AttachMode,
+        SchedClassifier, SkLookup, SkMsg, SkReuseport, SkSkb, SockOps, SocketFilter, StructOps,
+        TracePoint, UProbe, Xdp, links::FdLink, struct_ops::StructOpsLink, uprobe::AttachMode,
     },
-    sys::{bpf_load_btf, retry_with_verifier_logs},
+    sys::{
+        LinkTarget, bpf_link_create, bpf_load_btf, bpf_map_update_elem_ptr,
+        retry_with_verifier_logs,
+    },
     util::{bytes_of, bytes_of_slice, nr_cpus, page_size},
 };
 
@@ -484,7 +487,8 @@ impl<'a> EbpfLoader<'a> {
                             | ProgramSection::Lsm { sleepable: _ }
                             | ProgramSection::LsmCgroup
                             | ProgramSection::BtfTracePoint
-                            | ProgramSection::Iter { sleepable: _ } => {
+                            | ProgramSection::Iter { sleepable: _ }
+                            | ProgramSection::StructOps { sleepable: _ } => {
                                 return Err(EbpfError::BtfError(err));
                             }
                             ProgramSection::KRetProbe
@@ -535,7 +539,16 @@ impl<'a> EbpfLoader<'a> {
             None
         };
 
-        if obj.has_btf_relocations() || obj.has_typed_ksyms() {
+        // Struct ops initializers need target BTF even when they have no callbacks.
+        let has_struct_ops = obj
+            .maps
+            .values()
+            .any(|map| matches!(map, aya_obj::Map::StructOps(_)))
+            || obj
+                .programs
+                .values()
+                .any(|p| matches!(p.section, ProgramSection::StructOps { .. }));
+        if has_struct_ops || obj.has_btf_relocations() || obj.has_typed_ksyms() {
             let endianness = obj.endianness;
             let target_btf: Result<Cow<'_, Btf>, EbpfError> = match btf {
                 TargetBtf::System => Btf::from_sys_fs().map(Cow::Owned).map_err(EbpfError::from),
@@ -564,7 +577,7 @@ impl<'a> EbpfLoader<'a> {
                 Err(err) => {
                     // CO-RE relocations and strong typed ksyms cannot be resolved without target
                     // BTF, so preserve the original loading error.
-                    if obj.has_btf_relocations() || obj.has_strong_typed_ksyms() {
+                    if has_struct_ops || obj.has_btf_relocations() || obj.has_strong_typed_ksyms() {
                         return Err(err);
                     }
 
@@ -589,7 +602,12 @@ impl<'a> EbpfLoader<'a> {
         let mut regular_maps: Vec<(String, aya_obj::Map, bpf_map_type)> = Vec::new();
         let mut maps_of_maps: Vec<(String, aya_obj::Map, bpf_map_type)> = Vec::new();
 
+        let mut struct_ops_maps = HashMap::new();
         for (name, map_obj) in obj.maps.drain() {
+            if matches!(map_obj, aya_obj::Map::StructOps(_)) {
+                struct_ops_maps.insert(name, map_obj);
+                continue;
+            }
             if matches!(
                 map_obj.section_kind(),
                 EbpfSectionKind::Bss | EbpfSectionKind::Data | EbpfSectionKind::Rodata
@@ -891,6 +909,17 @@ impl<'a> EbpfLoader<'a> {
                             }
                             Program::Iter(Iter { data })
                         }
+                        ProgramSection::StructOps { sleepable } => {
+                            let mut data =
+                                ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level);
+                            if *sleepable {
+                                data.flags = BPF_F_SLEEPABLE;
+                            }
+                            Program::StructOps(StructOps {
+                                data,
+                                binding: None,
+                            })
+                        }
                     }
                 };
                 (name, program)
@@ -901,7 +930,20 @@ impl<'a> EbpfLoader<'a> {
             .map(|data| parse_map(data, *allow_unsupported_maps))
             .collect::<Result<HashMap<String, Map>, EbpfError>>()?;
 
-        Ok(Ebpf { maps, programs })
+        Ok(Ebpf {
+            maps,
+            programs,
+            struct_ops_maps,
+            btf_fd,
+            kernel_btf: if has_struct_ops {
+                match btf {
+                    TargetBtf::Parsed(btf) => Some(btf.as_ref().clone()),
+                    _ => None,
+                }
+            } else {
+                None
+            },
+        })
     }
 }
 
@@ -1027,15 +1069,251 @@ const fn adjust_to_page_size(byte_size: u32, page_size: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroU32;
+    use std::{cell::Cell, collections::HashMap, num::NonZeroU32};
 
-    use aya_obj::generated::{bpf_map_type, bpf_map_type::*};
+    use aya_obj::{
+        generated::{bpf_cmd, bpf_map_type, bpf_map_type::*, bpf_prog_type},
+        maps::{StructOpsProgram, StructOpsValue},
+    };
     use rstest::rstest;
 
-    use super::{Btf, BtfSource, EbpfLoader, TargetBtf};
+    use super::{
+        Btf, BtfSource, Ebpf, EbpfError, EbpfLoader, Program, ProgramData, ProgramError,
+        ProgramSection, StructOps, TargetBtf,
+    };
+    use crate::{
+        VerifierLogLevel,
+        sys::{Syscall, override_syscall},
+    };
 
     const PAGE_SIZE: u32 = 4096;
     const NUM_CPUS: NonZeroU32 = NonZeroU32::new(4).unwrap();
+
+    thread_local! {
+        static STRUCT_OPS_LOADS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    fn struct_ops_program() -> StructOps {
+        StructOps {
+            data: ProgramData::new(
+                Some("scx_init".into()),
+                (
+                    aya_obj::Program {
+                        license: c"GPL".into(),
+                        kernel_version: Some(0),
+                        section: ProgramSection::StructOps { sleepable: false },
+                        section_index: 1,
+                        address: 0,
+                    },
+                    aya_obj::Function {
+                        address: 0,
+                        name: "scx_init".into(),
+                        section_index: object::SectionIndex(1),
+                        section_offset: 0,
+                        instructions: Vec::new(),
+                        func_info: Default::default(),
+                        line_info: Default::default(),
+                        func_info_rec_size: 0,
+                        line_info_rec_size: 0,
+                    },
+                ),
+                None,
+                VerifierLogLevel::DISABLE,
+            ),
+            binding: None,
+        }
+    }
+
+    fn struct_ops_ebpf() -> Ebpf {
+        Ebpf {
+            maps: HashMap::new(),
+            programs: HashMap::from([
+                ("scx_init".into(), Program::StructOps(struct_ops_program())),
+                ("init".into(), Program::StructOps(struct_ops_program())),
+            ]),
+            struct_ops_maps: HashMap::new(),
+            btf_fd: None,
+            kernel_btf: None,
+        }
+    }
+
+    fn callback_value(member_index: u32) -> StructOpsValue {
+        StructOpsValue {
+            data: vec![0xff; 8 + size_of::<u64>() + 1],
+            programs: vec![StructOpsProgram {
+                name: "scx_init".into(),
+                member_index,
+                offset: 8,
+                size: size_of::<u64>(),
+            }],
+        }
+    }
+
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "matches the syscall override signature"
+    )]
+    fn mock_struct_ops_load(call: Syscall<'_>) -> crate::sys::SysResult {
+        match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_PROG_LOAD,
+                attr,
+            } => {
+                let load = unsafe { &attr.__bindgen_anon_3 };
+                assert_eq!(
+                    load.prog_type,
+                    bpf_prog_type::BPF_PROG_TYPE_STRUCT_OPS as u32
+                );
+                assert_eq!(load.attach_btf_id, 42);
+                // This member index is not a bpf_attach_type discriminant.
+                assert_eq!(load.expected_attach_type, u32::MAX);
+                STRUCT_OPS_LOADS.set(STRUCT_OPS_LOADS.get() + 1);
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            unexpected => panic!("unexpected syscall: {unexpected:?}"),
+        }
+    }
+
+    #[test]
+    fn struct_ops_uses_initializer_symbols_and_reuses_loaded_callbacks() {
+        override_syscall(mock_struct_ops_load);
+        STRUCT_OPS_LOADS.set(0);
+        let mut ebpf = struct_ops_ebpf();
+        let mut value = callback_value(u32::MAX);
+        ebpf.load_struct_ops_programs(&mut value, 42).unwrap();
+        let pointer_size = size_of::<u64>();
+        assert_eq!(
+            &value.data[8..8 + pointer_size],
+            &u64::from(crate::MockableFd::mock_unsigned_fd()).to_ne_bytes()
+        );
+        assert_eq!(&value.data[..8], &[0xff; 8]);
+        assert_eq!(value.data[8 + pointer_size], 0xff);
+        assert!(matches!(
+            ebpf.programs["init"].fd(),
+            Err(ProgramError::NotLoaded)
+        ));
+        // Retrying after a map or link failure, or attaching another map, must
+        // not load the same callback a second time.
+        ebpf.load_struct_ops_programs(&mut value, 42).unwrap();
+        assert_eq!(STRUCT_OPS_LOADS.get(), 1);
+    }
+
+    #[test]
+    fn struct_ops_encodes_fds_at_kernel_pointer_width() {
+        override_syscall(mock_struct_ops_load);
+        STRUCT_OPS_LOADS.set(0);
+        let mut ebpf = struct_ops_ebpf();
+        for size in [4, 8] {
+            let mut value = StructOpsValue {
+                data: vec![0xff; 8 + size + 1],
+                programs: vec![StructOpsProgram {
+                    name: "scx_init".into(),
+                    member_index: u32::MAX,
+                    offset: 8,
+                    size,
+                }],
+            };
+            ebpf.load_struct_ops_programs(&mut value, 42).unwrap();
+            let fd = crate::MockableFd::mock_unsigned_fd();
+            let expected = if size == 4 {
+                fd.to_ne_bytes().to_vec()
+            } else {
+                u64::from(fd).to_ne_bytes().to_vec()
+            };
+            assert_eq!(&value.data[8..8 + size], expected);
+            assert_eq!(&value.data[..8], &[0xff; 8]);
+            assert_eq!(value.data[8 + size], 0xff);
+        }
+        assert_eq!(STRUCT_OPS_LOADS.get(), 1);
+    }
+
+    #[test]
+    fn struct_ops_rejects_invalid_callback_slots_before_loading() {
+        override_syscall(|call| panic!("must validate before loading: {call:?}"));
+        let mut ebpf = struct_ops_ebpf();
+        for (offset, size) in [(0, 0), (0, 3), (0, 16), (12, 8), (usize::MAX, 4)] {
+            let mut value = StructOpsValue {
+                data: vec![0; 16],
+                programs: vec![StructOpsProgram {
+                    name: "scx_init".into(),
+                    member_index: u32::MAX,
+                    offset,
+                    size,
+                }],
+            };
+            assert!(matches!(
+                ebpf.load_struct_ops_programs(&mut value, 42),
+                Err(EbpfError::StructOpsError(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn struct_ops_reuses_manual_load_without_mutating_binding_on_failed_reload() {
+        override_syscall(mock_struct_ops_load);
+        STRUCT_OPS_LOADS.set(0);
+        let mut ebpf = struct_ops_ebpf();
+        let Program::StructOps(program) = ebpf.programs.get_mut("scx_init").unwrap() else {
+            panic!("expected struct ops")
+        };
+        program.load(42, u32::MAX).unwrap();
+        assert!(matches!(
+            program.load(43, 0),
+            Err(ProgramError::AlreadyLoaded)
+        ));
+        assert_eq!(program.binding, Some((42, u32::MAX)));
+        assert_eq!(program.data.attach_btf_id, Some(42));
+        ebpf.load_struct_ops_programs(&mut callback_value(u32::MAX), 42)
+            .unwrap();
+        assert_eq!(STRUCT_OPS_LOADS.get(), 1);
+        ebpf.load_struct_ops_programs(&mut callback_value(u32::MAX), 43)
+            .unwrap_err();
+        ebpf.load_struct_ops_programs(&mut callback_value(0), 42)
+            .unwrap_err();
+        assert_eq!(STRUCT_OPS_LOADS.get(), 1);
+    }
+
+    #[test]
+    fn struct_ops_preflights_missing_or_conflicting_callbacks() {
+        override_syscall(|call| panic!("must validate before loading: {call:?}"));
+        let mut ebpf = struct_ops_ebpf();
+        let mut value = callback_value(0);
+        value.programs.push(StructOpsProgram {
+            name: "missing".into(),
+            member_index: 1,
+            offset: 0,
+            size: size_of::<u64>(),
+        });
+        ebpf.load_struct_ops_programs(&mut value, 42).unwrap_err();
+        value.programs[1].name = "scx_init".into();
+        ebpf.load_struct_ops_programs(&mut value, 42).unwrap_err();
+        assert!(matches!(
+            ebpf.programs["scx_init"].fd(),
+            Err(ProgramError::NotLoaded)
+        ));
+    }
+
+    #[test]
+    fn struct_ops_records_binding_only_after_successful_load() {
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_PROG_LOAD,
+                ..
+            } => Err((-1, std::io::Error::from_raw_os_error(libc::EINVAL))),
+            unexpected => panic!("unexpected syscall: {unexpected:?}"),
+        });
+        let mut ebpf = struct_ops_ebpf();
+        ebpf.load_struct_ops_programs(&mut callback_value(0), 41)
+            .unwrap_err();
+        let Program::StructOps(program) = &ebpf.programs["scx_init"] else {
+            panic!("expected struct ops")
+        };
+        assert_eq!(program.binding, None);
+        assert!(program.data.fd.is_none());
+        override_syscall(mock_struct_ops_load);
+        ebpf.load_struct_ops_programs(&mut callback_value(u32::MAX), 42)
+            .unwrap();
+    }
 
     #[test]
     fn test_adjust_to_page_size() {
@@ -1124,6 +1402,107 @@ mod tests {
         })
         .unwrap();
     }
+
+    fn no_callback_struct_ops_fixture() -> (Vec<u8>, Btf) {
+        use object::{
+            Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind,
+            SymbolScope,
+            write::{Object, Symbol, SymbolSection},
+        };
+
+        // The Struct constructor is private to aya-obj. Encode the
+        // immutable BTF records directly, including a kernel wrapper with data
+        // at a nonzero offset. There are deliberately no function types or
+        // program sections in this object.
+        const STRINGS: &[u8] =
+            b"\0test_ops\0bpf_struct_ops_test_ops\0data\0_ops\0.struct_ops\0long int\0";
+        let records: [u32; 23] = [
+            1,
+            4 << 24,
+            8, // 1: struct test_ops
+            10,
+            (4 << 24) | 1,
+            16,
+            34,
+            1,
+            64, // 2: wrapper, data at byte 8
+            39,
+            14 << 24,
+            1,
+            1, // 3: global _ops variable
+            44,
+            (15 << 24) | 1,
+            8,
+            3,
+            0,
+            8, // 4: .struct_ops datasec
+            56,
+            1 << 24,
+            8,
+            (1 << 24) | 64, // 5: signed long int
+        ];
+        let type_len = u32::try_from(size_of_val(&records)).unwrap();
+        let mut bytes = 0xeb9fu16.to_ne_bytes().to_vec();
+        bytes.extend_from_slice(&[1, 0]);
+        for word in [24, 0, type_len, type_len, STRINGS.len() as u32] {
+            bytes.extend_from_slice(&word.to_ne_bytes());
+        }
+        for word in &records {
+            bytes.extend_from_slice(&word.to_ne_bytes());
+        }
+        bytes.extend_from_slice(STRINGS);
+        let endianness = if cfg!(target_endian = "little") {
+            Endianness::Little
+        } else {
+            Endianness::Big
+        };
+        let btf = Btf::parse(&bytes, endianness).unwrap();
+
+        let mut object = Object::new(BinaryFormat::Elf, Architecture::Bpf, endianness);
+        let section = object.add_section(Vec::new(), b".struct_ops".to_vec(), SectionKind::Data);
+        object.append_section_data(section, &[0; 8], 8);
+        object.add_symbol(Symbol {
+            name: b"_ops".to_vec(),
+            value: 0,
+            size: 8,
+            kind: SymbolKind::Data,
+            scope: SymbolScope::Dynamic,
+            weak: false,
+            section: SymbolSection::Section(section),
+            flags: SymbolFlags::None,
+        });
+        let section = object.add_section(Vec::new(), b".BTF".to_vec(), SectionKind::Debug);
+        object.append_section_data(section, &bytes, 4);
+        (object.write().unwrap(), btf)
+    }
+
+    #[test]
+    fn struct_ops_without_callbacks_retains_explicit_target_btf() {
+        // Loading probes BTF support, but this fixture needs no program BTF FD.
+        override_syscall(|_| Err((-1, std::io::Error::from_raw_os_error(libc::EINVAL))));
+        let (object, target) = no_callback_struct_ops_fixture();
+        let mut ebpf = EbpfLoader::new().btf(&target).load(&object).unwrap();
+        assert!(ebpf.programs.is_empty());
+        assert!(ebpf.struct_ops_maps.contains_key("_ops"));
+        assert!(
+            ebpf.kernel_btf.is_some(),
+            "initializer-only objects still need target BTF"
+        );
+
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_MAP_CREATE | bpf_cmd::BPF_LINK_CREATE,
+                ..
+            } => Ok(crate::MockableFd::mock_signed_fd().into()),
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_MAP_UPDATE_ELEM,
+                ..
+            } => Ok(0),
+            unexpected => panic!("initializer-only attach must not load a program: {unexpected:?}"),
+        });
+        let _link = ebpf.attach_struct_ops("_ops").unwrap();
+        assert!(ebpf.programs.is_empty());
+    }
 }
 
 impl Default for EbpfLoader<'_> {
@@ -1137,6 +1516,9 @@ impl Default for EbpfLoader<'_> {
 pub struct Ebpf {
     maps: HashMap<String, Map>,
     programs: HashMap<String, Program>,
+    struct_ops_maps: HashMap<String, aya_obj::Map>,
+    btf_fd: Option<Arc<crate::MockableFd>>,
+    kernel_btf: Option<Btf>,
 }
 
 /// The main entry point into the library, used to work with eBPF programs and maps.
@@ -1387,6 +1769,171 @@ impl Ebpf {
     pub fn programs_mut(&mut self) -> impl Iterator<Item = (&str, &mut Program)> {
         self.programs.iter_mut().map(|(s, p)| (s.as_str(), p))
     }
+
+    /// Attaches a `struct_ops` map, loading its associated programs and creating
+    /// a BPF link.
+    ///
+    /// This method handles the complete `struct_ops` lifecycle:
+    /// 1. Loads each `struct_ops` program referenced by the map
+    /// 2. Creates the `struct_ops` BPF map with program FDs
+    /// 3. Attaches the map via `BPF_LINK_CREATE`
+    ///
+    /// The `map_name` should match the symbol name from the `.struct_ops` or
+    /// `.struct_ops.link` ELF section (e.g., `"_scx_ops"`).
+    ///
+    /// Returns a [`StructOpsLink`] that keeps the `struct_ops` attached. Dropping
+    /// the link detaches the `struct_ops`.
+    ///
+    /// # Minimum kernel version
+    ///
+    /// This method requires Linux 6.4 or later for link-based struct ops attachment.
+    pub fn attach_struct_ops(&mut self, map_name: &str) -> Result<StructOpsLink, EbpfError> {
+        use aya_obj::generated::{bpf_attach_type, bpf_attr};
+
+        let struct_ops_obj =
+            self.struct_ops_maps
+                .get(map_name)
+                .ok_or_else(|| EbpfError::StructOpsMapNotFound {
+                    name: map_name.to_owned(),
+                })?;
+
+        let aya_obj::Map::StructOps(struct_ops_obj) = struct_ops_obj else {
+            return Err(EbpfError::StructOpsMapNotFound {
+                name: map_name.to_owned(),
+            });
+        };
+
+        let kernel_btf = self.kernel_btf.as_ref().ok_or(EbpfError::NoBTF)?;
+        let struct_type_name = &struct_ops_obj.struct_type_name;
+
+        // Look up inner struct and wrapper struct in vmlinux BTF
+        let vmlinux_type_id = kernel_btf
+            .id_by_type_name_kind(struct_type_name, BtfKind::Struct)
+            .map_err(EbpfError::BtfError)?;
+
+        let wrapper_name = format!("bpf_struct_ops_{struct_type_name}");
+        let vmlinux_value_type_id = kernel_btf
+            .id_by_type_name_kind(&wrapper_name, BtfKind::Struct)
+            .map_err(|e| {
+                EbpfError::StructOpsError(format!(
+                    "wrapper struct `{wrapper_name}` not found in vmlinux BTF: {e}"
+                ))
+            })?;
+
+        // The object's layout can differ from vmlinux. Translate initialized
+        // members by name, and retain only callbacks referenced by this map.
+        let mut value = struct_ops_obj
+            .relocate(kernel_btf, vmlinux_type_id, vmlinux_value_type_id)
+            .map_err(|error| EbpfError::StructOpsError(error.to_string()))?;
+        self.load_struct_ops_programs(&mut value, vmlinux_type_id)?;
+
+        // Create the struct_ops BPF map
+        let c_name = std::ffi::CString::new(map_name)
+            .map_err(|e| EbpfError::StructOpsError(format!("invalid map name: {e}")))?;
+        let map_fd = {
+            let mut attr = unsafe { std::mem::zeroed::<bpf_attr>() };
+            let u = unsafe { &mut attr.__bindgen_anon_1 };
+            u.map_type = bpf_map_type::BPF_MAP_TYPE_STRUCT_OPS as u32;
+            u.key_size = 4;
+            u.value_size = value.data.len() as u32;
+            u.max_entries = 1;
+            u.map_flags = aya_obj::generated::BPF_F_LINK;
+            u.btf_vmlinux_value_type_id = vmlinux_value_type_id;
+            if let Some(btf_fd) = &self.btf_fd {
+                u.btf_fd = btf_fd.as_fd().as_raw_fd() as u32;
+            }
+            let name_bytes = c_name.to_bytes();
+            let len = name_bytes.len().min(u.map_name.len() - 1);
+            u.map_name[..len].copy_from_slice(unsafe {
+                std::mem::transmute::<&[u8], &[std::ffi::c_char]>(&name_bytes[..len])
+            });
+            crate::sys::bpf_map_create(&mut attr).map_err(|io_error| {
+                EbpfError::StructOpsError(format!("failed to create struct_ops map: {io_error}"))
+            })?
+        };
+
+        // Populate the map value
+        bpf_map_update_elem_ptr(map_fd.as_fd(), &0u32, value.data.as_mut_ptr(), 0).map_err(
+            |io_error| {
+                EbpfError::StructOpsError(format!("failed to update struct_ops map: {io_error}"))
+            },
+        )?;
+
+        // Attach via BPF_LINK_CREATE (map fd goes in prog_fd position)
+        let link_fd = bpf_link_create(
+            map_fd.as_fd(),
+            LinkTarget::None,
+            bpf_attach_type::BPF_STRUCT_OPS,
+            0,
+            None,
+        )
+        .map_err(|io_error| {
+            EbpfError::StructOpsError(format!("failed to attach struct_ops: {io_error}"))
+        })?;
+
+        Ok(StructOpsLink::wrap(FdLink::new(link_fd)))
+    }
+
+    /// Loads only callbacks referenced by the initializer and writes their FDs
+    /// at the translated kernel member offsets.
+    fn load_struct_ops_programs(
+        &mut self,
+        value: &mut aya_obj::maps::StructOpsValue,
+        vmlinux_type_id: u32,
+    ) -> Result<(), EbpfError> {
+        let mut bindings = HashMap::new();
+        // Validate every binding before loading any programs. A program FD is
+        // verified against one struct/member pair, not just a function prototype.
+        for callback in &value.programs {
+            if !matches!(callback.size, 4 | 8)
+                || callback
+                    .offset
+                    .checked_add(callback.size)
+                    .is_none_or(|end| end > value.data.len())
+            {
+                return Err(EbpfError::StructOpsError(format!(
+                    "invalid struct ops callback slot for `{}`",
+                    callback.name
+                )));
+            }
+            let Some(Program::StructOps(program)) = self.programs.get(&callback.name) else {
+                return Err(EbpfError::StructOpsError(format!(
+                    "initializer callback `{}` is not a struct ops program",
+                    callback.name
+                )));
+            };
+            let binding = (vmlinux_type_id, callback.member_index);
+            if bindings
+                .insert(&callback.name, binding)
+                .is_some_and(|old| old != binding)
+                || (program.data.fd.is_some() && program.binding != Some(binding))
+            {
+                return Err(EbpfError::StructOpsError(format!(
+                    "struct ops callback `{}` is bound to a different struct or member",
+                    callback.name
+                )));
+            }
+        }
+        for callback in &value.programs {
+            let Some(Program::StructOps(program)) = self.programs.get_mut(&callback.name) else {
+                return Err(EbpfError::StructOpsError(format!(
+                    "initializer callback `{}` is not a struct ops program",
+                    callback.name
+                )));
+            };
+            if program.data.fd.is_none() {
+                program.load(vmlinux_type_id, callback.member_index)?;
+            }
+            let fd = program.fd()?.as_fd().as_raw_fd() as u32;
+            let slot = &mut value.data[callback.offset..callback.offset + callback.size];
+            if callback.size == 4 {
+                slot.copy_from_slice(&fd.to_ne_bytes());
+            } else {
+                slot.copy_from_slice(&u64::from(fd).to_ne_bytes());
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The error type returned by [`Ebpf::load_file`] and [`Ebpf::load`].
@@ -1444,6 +1991,17 @@ pub enum EbpfError {
     #[error("program error: {0}")]
     /// A program error
     ProgramError(#[from] ProgramError),
+
+    /// Struct ops map not found
+    #[error("struct_ops map `{name}` not found")]
+    StructOpsMapNotFound {
+        /// The map name
+        name: String,
+    },
+
+    /// Struct ops error
+    #[error("struct_ops error: {0}")]
+    StructOpsError(String),
 }
 
 /// The error type returned by [`Bpf::load_file`] and [`Bpf::load`].
