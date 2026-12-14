@@ -43,6 +43,12 @@ pub enum UProbeMultiFeature {
 
 pub(crate) type SysResult = Result<i64, (i64, io::Error)>;
 
+/// The kernel's internal `ENOTSUPP`, which `bpf(2)` returns from some paths
+/// even though libc doesn't define it.
+///
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/errno.h#L27>
+pub(crate) const ENOTSUPP: i32 = 524;
+
 #[cfg_attr(test, expect(dead_code, reason = "test stubs cut above this"))]
 #[derive(Debug)]
 pub(crate) enum PerfEventIoctlRequest<'a> {
