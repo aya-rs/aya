@@ -150,9 +150,12 @@ pub enum BtfError {
         section_name: String,
     },
 
-    /// unable to get symbol name
-    #[error("Unable to get symbol name")]
-    InvalidSymbolName,
+    /// A BTF extern has no matching ELF symbol.
+    #[error("ELF symbol `{name}` not found")]
+    SymbolNotFound {
+        /// The name of the missing symbol.
+        name: String,
+    },
 
     /// Inner map definition cannot be pinned.
     #[error("BTF map `{name}`: inner map definition cannot be pinned")]

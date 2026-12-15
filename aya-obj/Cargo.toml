@@ -23,5 +23,6 @@ thiserror = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 assert_matches = { workspace = true }
+object = { workspace = true, features = ["write_core"] }
 rbpf = { workspace = true }
 rstest = { workspace = true }

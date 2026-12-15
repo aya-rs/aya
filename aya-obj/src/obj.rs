@@ -516,13 +516,13 @@ impl<'a> Object<'a> {
 
         if let Some(symbol_table) = obj.symbol_table() {
             for symbol in symbol_table.symbols() {
+                let index = symbol.index().0;
                 let name = symbol
                     .name()
-                    .ok()
-                    .map(String::from)
-                    .ok_or(BtfError::InvalidSymbolName)?;
+                    .map_err(|error| ParseError::SymbolError { index, error })?
+                    .to_owned();
                 let sym = Symbol {
-                    index: symbol.index().0,
+                    index,
                     name: Some(name.clone()),
                     section_index: symbol.section().index().map(|i| i.0),
                     address: symbol.address(),
@@ -531,13 +531,13 @@ impl<'a> Object<'a> {
                     kind: symbol.kind(),
                     is_weak: symbol.is_weak(),
                 };
-                bpf_obj.symbol_table.insert(symbol.index().0, sym);
+                bpf_obj.symbol_table.insert(index, sym);
                 if let Some(section_idx) = symbol.section().index() {
                     bpf_obj
                         .symbols_by_section
                         .entry(section_idx)
                         .or_default()
-                        .push(symbol.index().0);
+                        .push(index);
                 }
                 if symbol.is_global() || symbol.kind() == SymbolKind::Data {
                     bpf_obj.symbol_offset_by_name.insert(name, symbol.address());
@@ -1177,6 +1177,16 @@ pub enum ParseError {
         /// The index of the section that failed to parse.
         index: usize,
         /// The underlying parsing error.
+        error: object::read::Error,
+    },
+
+    /// The symbol at the given index could not be parsed.
+    #[error("error parsing symbol with index {index}")]
+    SymbolError {
+        /// The index of the symbol that failed to parse.
+        index: usize,
+        /// The underlying parsing error.
+        #[source]
         error: object::read::Error,
     },
 
@@ -1933,6 +1943,49 @@ mod tests {
     #[test]
     fn test_parse_generic_error() {
         assert_matches!(Object::parse(&b"foo"[..]), Err(ParseError::ElfError(_)))
+    }
+
+    #[test]
+    fn test_parse_invalid_symbol_name() {
+        use std::error::Error as _;
+
+        use object::{Architecture, BinaryFormat};
+
+        let mut elf =
+            object::write::Object::new(BinaryFormat::Elf, Architecture::Bpf, Endianness::Little);
+        // 0xff can never appear in a valid UTF-8 symbol name.
+        elf.add_file_symbol(vec![0xff]);
+        let data = elf.write().unwrap();
+
+        let err = Object::parse(&data).unwrap_err();
+        assert_matches!(err, ParseError::SymbolError { index, error } => {
+            assert_eq!(index, 1);
+            let source = err.source().and_then(|source| source.downcast_ref());
+            assert_eq!(source, Some(&error));
+        });
+    }
+
+    #[test]
+    fn test_ksym_without_elf_symbol() {
+        use crate::btf::{DataSec, Var, VarLinkage};
+
+        let mut obj = fake_obj();
+        let btf = obj.btf.insert(Btf::new());
+        // Declare init_task in .ksyms without a corresponding ELF symbol.
+        let name = btf.add_string("init_task");
+        let var = btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Extern)));
+        let section = btf.add_string(".ksyms");
+        let entries = vec![DataSecEntry {
+            btf_type: var,
+            offset: 0,
+            size: 0,
+        }];
+        btf.add_type(BtfType::DataSec(DataSec::new(section, entries, 0)));
+
+        assert_matches!(
+            obj.collect_ksyms_from_btf(),
+            Err(BtfError::SymbolNotFound { name }) => assert_eq!(name, "init_task")
+        );
     }
 
     #[rstest]

@@ -21,7 +21,6 @@ pub aya_obj::btf::BtfError::InvalidRelocationKind
 pub aya_obj::btf::BtfError::InvalidRelocationKind::kind: u32
 pub aya_obj::btf::BtfError::InvalidStringOffset
 pub aya_obj::btf::BtfError::InvalidStringOffset::offset: usize
-pub aya_obj::btf::BtfError::InvalidSymbolName
 pub aya_obj::btf::BtfError::InvalidTypeInfo
 pub aya_obj::btf::BtfError::InvalidTypeKind
 pub aya_obj::btf::BtfError::InvalidTypeKind::kind: u32
@@ -34,6 +33,8 @@ pub aya_obj::btf::BtfError::MaximumTypeDepthReached
 pub aya_obj::btf::BtfError::MaximumTypeDepthReached::type_id: u32
 pub aya_obj::btf::BtfError::MultiLevelMapInMapNotSupported
 pub aya_obj::btf::BtfError::MultiLevelMapInMapNotSupported::name: alloc::string::String
+pub aya_obj::btf::BtfError::SymbolNotFound
+pub aya_obj::btf::BtfError::SymbolNotFound::name: alloc::string::String
 pub aya_obj::btf::BtfError::SymbolOffsetNotFound
 pub aya_obj::btf::BtfError::SymbolOffsetNotFound::symbol_name: alloc::string::String
 pub aya_obj::btf::BtfError::UnexpectedBtfType
@@ -5434,6 +5435,9 @@ pub aya_obj::obj::ParseError::NoSymbolsForSection::section_name: alloc::string::
 pub aya_obj::obj::ParseError::SectionError
 pub aya_obj::obj::ParseError::SectionError::error: object::read::Error
 pub aya_obj::obj::ParseError::SectionError::index: usize
+pub aya_obj::obj::ParseError::SymbolError
+pub aya_obj::obj::ParseError::SymbolError::error: object::read::Error
+pub aya_obj::obj::ParseError::SymbolError::index: usize
 pub aya_obj::obj::ParseError::SymbolNotFound
 pub aya_obj::obj::ParseError::SymbolNotFound::name: alloc::string::String
 pub aya_obj::obj::ParseError::SymbolTableConflict
@@ -6120,6 +6124,9 @@ pub aya_obj::ParseError::NoSymbolsForSection::section_name: alloc::string::Strin
 pub aya_obj::ParseError::SectionError
 pub aya_obj::ParseError::SectionError::error: object::read::Error
 pub aya_obj::ParseError::SectionError::index: usize
+pub aya_obj::ParseError::SymbolError
+pub aya_obj::ParseError::SymbolError::error: object::read::Error
+pub aya_obj::ParseError::SymbolError::index: usize
 pub aya_obj::ParseError::SymbolNotFound
 pub aya_obj::ParseError::SymbolNotFound::name: alloc::string::String
 pub aya_obj::ParseError::SymbolTableConflict
