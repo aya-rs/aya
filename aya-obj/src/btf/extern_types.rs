@@ -101,9 +101,9 @@ impl Btf {
             _ => return Err(BtfError::InvalidDatasec),
         };
 
-        let symbol = symbols_by_name
-            .get(name.as_str())
-            .ok_or(BtfError::InvalidSymbolName)?;
+        let Some(symbol) = symbols_by_name.get(name.as_str()) else {
+            return Err(BtfError::SymbolNotFound { name });
+        };
 
         // Resolve through modifiers (const, volatile, typedef, etc.)
         // Type ID 0 represents void in BTF
