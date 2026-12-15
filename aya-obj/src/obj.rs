@@ -516,14 +516,10 @@ impl<'a> Object<'a> {
 
         if let Some(symbol_table) = obj.symbol_table() {
             for symbol in symbol_table.symbols() {
-                let name = symbol
-                    .name()
-                    .ok()
-                    .map(String::from)
-                    .ok_or(BtfError::InvalidSymbolName)?;
+                let name = symbol.name().ok().ok_or(BtfError::InvalidSymbolName)?;
                 let sym = Symbol {
                     index: symbol.index().0,
-                    name: Some(name.clone()),
+                    name: Some(name.to_owned()),
                     section_index: symbol.section().index().map(|i| i.0),
                     address: symbol.address(),
                     size: symbol.size(),
@@ -540,7 +536,9 @@ impl<'a> Object<'a> {
                         .push(symbol.index().0);
                 }
                 if symbol.is_global() || symbol.kind() == SymbolKind::Data {
-                    bpf_obj.symbol_offset_by_name.insert(name, symbol.address());
+                    bpf_obj
+                        .symbol_offset_by_name
+                        .insert(name.to_owned(), symbol.address());
                 }
             }
         }
@@ -652,19 +650,24 @@ impl<'a> Object<'a> {
             .is_some_and(|ext| !ext.relocations().is_empty())
     }
 
-    /// Patches map data
+    /// Overrides the initial values of global variables by symbol name.
+    ///
+    /// Each entry contains the replacement bytes and whether the symbol must exist.
     pub fn patch_map_data(
         &mut self,
-        globals: HashMap<&str, (&[u8], bool)>,
+        globals: &HashMap<&str, (&[u8], bool)>,
     ) -> Result<(), ParseError> {
-        let symbols: HashMap<String, &Symbol> = self
+        if globals.is_empty() {
+            return Ok(());
+        }
+
+        let symbols: HashMap<&str, &Symbol> = self
             .symbol_table
-            .iter()
-            .filter(|(_, s)| s.name.is_some())
-            .map(|(_, s)| (s.name.as_ref().unwrap().clone(), s))
+            .values()
+            .filter_map(|symbol| Some((symbol.name.as_deref()?, symbol)))
             .collect();
 
-        for (name, (data, must_exist)) in globals {
+        for (&name, &(data, must_exist)) in globals {
             if let Some(symbol) = symbols.get(name) {
                 if data.len() as u64 != symbol.size {
                     return Err(ParseError::InvalidGlobalData {
@@ -691,7 +694,7 @@ impl<'a> Object<'a> {
                         data_size: data.len(),
                     });
                 }
-                map.data_mut().splice(start..end, data.iter().copied());
+                map.data_mut()[start..end].copy_from_slice(data);
             } else if must_exist {
                 return Err(ParseError::SymbolNotFound {
                     name: name.to_owned(),
@@ -3123,48 +3126,28 @@ mod tests {
     #[test]
     fn test_patch_map_data() {
         let mut obj = fake_obj();
-        obj.maps.insert(
-            ".rodata".to_owned(),
-            Map::Legacy(LegacyMap {
-                def: bpf_map_def {
-                    map_type: BPF_MAP_TYPE_ARRAY as u32,
-                    key_size: size_of::<u32>() as u32,
-                    value_size: 3,
-                    max_entries: 1,
-                    map_flags: BPF_F_RDONLY_PROG,
-                    id: 1,
-                    pinning: PinningType::None,
-                },
-                inner_def: None,
-                section_index: 1,
-                section_kind: EbpfSectionKind::Rodata,
-                symbol_index: Some(1),
-                data: vec![0, 0, 0],
-            }),
-        );
-        obj.symbol_table.insert(
-            1,
-            Symbol {
-                index: 1,
-                section_index: Some(1),
-                name: Some("my_config".to_owned()),
-                address: 0,
-                size: 3,
-                is_definition: true,
-                kind: SymbolKind::Data,
-                is_weak: false,
-            },
-        );
+        let section = fake_section(EbpfSectionKind::Rodata, ".rodata", b"[old]", Some(1));
+        let replacement: &[u8] = b"new";
+        let symbol = Symbol {
+            index: 2,
+            section_index: Some(section.index.0),
+            name: Some("my_config".to_owned()),
+            address: 1,
+            size: replacement.len() as u64,
+            is_definition: true,
+            kind: SymbolKind::Data,
+            is_weak: false,
+        };
+        obj.symbol_table.insert(symbol.index, symbol);
+        obj.parse_section(section).unwrap();
 
-        let test_data: &[u8] = &[1, 2, 3];
-        obj.patch_map_data(HashMap::from([
-            ("my_config", (test_data, true)),
-            ("optional_variable", (test_data, false)),
+        obj.patch_map_data(&HashMap::from([
+            ("my_config", (replacement, true)),
+            ("optional_variable", (replacement, false)),
         ]))
         .unwrap();
 
-        let map = &obj.maps[".rodata"];
-        assert_eq!(test_data, map.data());
+        assert_eq!(obj.maps[".rodata"].data(), b"[new]");
     }
 
     #[test]
