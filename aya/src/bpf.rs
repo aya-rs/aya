@@ -465,7 +465,7 @@ impl<'a> EbpfLoader<'a> {
         // Borrowing their licenses would avoid these copies but would add lifetime
         // parameters to Ebpf and each public program type.
         let mut obj = obj.into_owned();
-        obj.patch_map_data(globals.clone())?;
+        obj.patch_map_data(globals)?;
 
         let btf_fd = if let Some(btf) = obj.fixup_and_sanitize_btf(|| {
             FEATURES

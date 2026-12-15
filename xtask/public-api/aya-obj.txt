@@ -5586,7 +5586,7 @@ impl<'a> aya_obj::Object<'a>
 pub fn aya_obj::Object<'a>::has_btf_relocations(&self) -> bool
 pub fn aya_obj::Object<'a>::into_owned(self) -> aya_obj::Object<'static>
 pub fn aya_obj::Object<'a>::parse(&'a [u8]) -> core::result::Result<Self, aya_obj::ParseError>
-pub fn aya_obj::Object<'a>::patch_map_data(&mut self, std::collections::hash::map::HashMap<&str, (&[u8], bool)>) -> core::result::Result<(), aya_obj::ParseError>
+pub fn aya_obj::Object<'a>::patch_map_data(&mut self, &std::collections::hash::map::HashMap<&str, (&[u8], bool)>) -> core::result::Result<(), aya_obj::ParseError>
 pub fn aya_obj::Object<'a>::sanitize_functions(&mut self, impl core::ops::function::FnOnce() -> bool)
 impl<'a> core::clone::Clone for aya_obj::Object<'a>
 pub fn aya_obj::Object<'a>::clone(&self) -> Self
@@ -6275,7 +6275,7 @@ impl<'a> aya_obj::Object<'a>
 pub fn aya_obj::Object<'a>::has_btf_relocations(&self) -> bool
 pub fn aya_obj::Object<'a>::into_owned(self) -> aya_obj::Object<'static>
 pub fn aya_obj::Object<'a>::parse(&'a [u8]) -> core::result::Result<Self, aya_obj::ParseError>
-pub fn aya_obj::Object<'a>::patch_map_data(&mut self, std::collections::hash::map::HashMap<&str, (&[u8], bool)>) -> core::result::Result<(), aya_obj::ParseError>
+pub fn aya_obj::Object<'a>::patch_map_data(&mut self, &std::collections::hash::map::HashMap<&str, (&[u8], bool)>) -> core::result::Result<(), aya_obj::ParseError>
 pub fn aya_obj::Object<'a>::sanitize_functions(&mut self, impl core::ops::function::FnOnce() -> bool)
 impl<'a> core::clone::Clone for aya_obj::Object<'a>
 pub fn aya_obj::Object<'a>::clone(&self) -> Self
