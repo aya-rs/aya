@@ -162,6 +162,7 @@ mod cgrp_storage;
 mod elf;
 mod feature_probe;
 mod fexit;
+mod global_mut;
 mod hash_map;
 mod info;
 mod inode_storage;
