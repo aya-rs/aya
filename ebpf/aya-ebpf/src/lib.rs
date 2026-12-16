@@ -32,6 +32,7 @@ pub mod maps;
 pub mod programs;
 
 use core::{
+    cell::UnsafeCell,
     mem::MaybeUninit,
     ptr::{self, NonNull},
 };
@@ -195,6 +196,8 @@ pub(crate) const ENOENT: i32 = 2;
 /// Prefer using this to a plain `static` variable to avoid compiler optimizations eliding reads.
 ///
 /// Use `EbpfLoader::override_global` to override the value at load time from userspace.
+/// For a value the eBPF program can also write, see [`GlobalMut`].
+///
 /// # Example
 /// ```
 /// # use aya_ebpf::Global;
@@ -237,5 +240,96 @@ where
     #[inline]
     pub fn load(&self) -> T {
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
+    }
+}
+
+/// A writable global value shared across eBPF program invocations.
+///
+/// Within a single loaded object, all references to a given global resolve
+/// to the same offset in the same data section map. Different eBPF programs
+/// in that object therefore access the same memory location for that global.
+///
+/// Use `EbpfLoader::override_global` to set the initial value from userspace.
+/// Reads and writes are volatile and non-atomic. The caller must synchronize
+/// conflicting accesses, including those from userspace. For read-only values,
+/// use [`Global`].
+///
+/// # Example
+///
+/// Count packets in a program run exclusively through `BPF_PROG_TEST_RUN`.
+///
+/// ```
+/// use aya_ebpf::GlobalMut;
+///
+/// #[unsafe(no_mangle)]
+/// static PACKETS: GlobalMut<u64> = GlobalMut::new(0);
+///
+/// // SAFETY: The test runs the program serially and reads the counter from
+/// // userspace only after the program returns.
+/// unsafe {
+///     PACKETS.store(PACKETS.load().wrapping_add(1));
+/// }
+/// ```
+#[repr(transparent)]
+pub struct GlobalMut<T> {
+    value: UnsafeCell<T>,
+}
+
+// Shared statics require `Sync`, which `UnsafeCell<T>` does not implement.
+//
+// SAFETY: Access through `&GlobalMut<T>` requires calling `load` or `store`,
+// both of which require the caller to prevent data races. `T: Send` allows
+// a value written on one CPU to be read on another.
+unsafe impl<T: Send> Sync for GlobalMut<T> {}
+
+impl<T> GlobalMut<T> {
+    /// Creates a writable global with the given initial value.
+    pub const fn new(value: T) -> Self {
+        Self {
+            value: UnsafeCell::new(value),
+        }
+    }
+}
+
+impl<T: Default> Default for GlobalMut<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
+impl<T: Copy> GlobalMut<T> {
+    /// Reads the current value with [`ptr::read_volatile`].
+    ///
+    /// # Safety
+    ///
+    /// The global must contain a valid `T`. The caller must ensure that no
+    /// other program invocation or userspace thread writes to it concurrently.
+    ///
+    /// Concurrent reads are allowed. If the global may be written
+    /// concurrently, eBPF programs can guard all accesses with the
+    /// same [`bpf_spin_lock`](bindings::bpf_spin_lock). Coordinate
+    /// userspace access separately.
+    #[inline]
+    pub unsafe fn load(&self) -> T {
+        // The loader can override the initial value after compilation.
+        // A volatile read prevents the compiler from substituting the initializer.
+        unsafe { ptr::read_volatile(self.value.get()) }
+    }
+
+    /// Writes a new value with [`ptr::write_volatile`].
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that no other program invocation or userspace
+    /// thread reads or writes the global concurrently.
+    ///
+    /// For example, when incrementing a counter protected by a
+    /// [`bpf_spin_lock`](bindings::bpf_spin_lock), acquire the lock before
+    /// calling [`load`](Self::load) and release it only after `store` returns.
+    #[inline]
+    pub unsafe fn store(&self, value: T) {
+        // Userspace can observe writes through the backing map.
+        // A volatile write prevents the compiler from eliding the store.
+        unsafe { ptr::write_volatile(self.value.get(), value) }
     }
 }
