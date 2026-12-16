@@ -3310,6 +3310,22 @@ impl<T> core::marker::Unpin for aya_ebpf::Global<T> where T: core::marker::Unpin
 impl<T> core::marker::UnsafeUnpin for aya_ebpf::Global<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::Global<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::Global<T> where T: core::panic::unwind_safe::UnwindSafe
+#[repr(transparent)] pub struct aya_ebpf::GlobalMut<T>
+impl<T: core::marker::Copy> aya_ebpf::GlobalMut<T>
+pub unsafe fn aya_ebpf::GlobalMut<T>::load(&self) -> T
+pub unsafe fn aya_ebpf::GlobalMut<T>::store(&self, T)
+impl<T> aya_ebpf::GlobalMut<T>
+pub const fn aya_ebpf::GlobalMut<T>::as_ptr(&self) -> *mut T
+pub const fn aya_ebpf::GlobalMut<T>::new(T) -> Self
+impl<T: core::marker::Send> core::marker::Sync for aya_ebpf::GlobalMut<T>
+impl<T> core::marker::Forget for aya_ebpf::GlobalMut<T>
+impl<T> !core::marker::Freeze for aya_ebpf::GlobalMut<T>
+impl<T> core::marker::Move for aya_ebpf::GlobalMut<T>
+impl<T> core::marker::Send for aya_ebpf::GlobalMut<T> where T: core::marker::Send
+impl<T> core::marker::Unpin for aya_ebpf::GlobalMut<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for aya_ebpf::GlobalMut<T> where T: core::marker::UnsafeUnpin
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::GlobalMut<T>
+impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::GlobalMut<T> where T: core::panic::unwind_safe::UnwindSafe
 pub const aya_ebpf::TASK_COMM_LEN: usize
 pub trait aya_ebpf::Argument: aya_ebpf::args::sealed::Argument
 impl<T: aya_ebpf::args::sealed::Argument> aya_ebpf::Argument for T
