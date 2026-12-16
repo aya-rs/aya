@@ -2,8 +2,8 @@
 #![no_main]
 
 use aya_ebpf::{
-    EbpfContext as _, Global,
-    macros::{map, raw_tracepoint},
+    EbpfContext as _,
+    macros::{global, map, raw_tracepoint},
     maps::Array,
     programs::RawTracePointContext,
 };
@@ -18,8 +18,8 @@ static RESULT: Array<SysEnterEvent> = Array::with_max_entries(1, 0);
 #[map]
 static TASK_RENAME_RESULT: Array<TaskRenameEvent> = Array::with_max_entries(1, 0);
 
-#[unsafe(no_mangle)]
-static TARGET_TGID: Global<u32> = Global::new(0);
+#[global]
+static TARGET_TGID: u32 = 0;
 
 #[raw_tracepoint(tracepoint = "sys_enter")]
 fn sys_enter(ctx: RawTracePointContext) -> i32 {
