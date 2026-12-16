@@ -3547,8 +3547,12 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf_bindings::bindings::bp
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf_bindings::bindings::bpf_sockopt where *mut aya_ebpf_bindings::bindings::bpf_sock: core::panic::unwind_safe::UnwindSafe, *mut core::ffi::c_void: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf_bindings::bindings::bpf_spin_lock
 pub aya_ebpf_bindings::bindings::bpf_spin_lock::val: aya_ebpf_bindings::bindings::__u32
+impl aya_ebpf_bindings::bindings::bpf_spin_lock
+pub const fn aya_ebpf_bindings::bindings::bpf_spin_lock::new() -> Self
 impl core::clone::Clone for aya_ebpf_bindings::bindings::bpf_spin_lock
 pub fn aya_ebpf_bindings::bindings::bpf_spin_lock::clone(&self) -> Self
+impl core::default::Default for aya_ebpf_bindings::bindings::bpf_spin_lock
+pub fn aya_ebpf_bindings::bindings::bpf_spin_lock::default() -> Self
 impl core::fmt::Debug for aya_ebpf_bindings::bindings::bpf_spin_lock
 pub fn aya_ebpf_bindings::bindings::bpf_spin_lock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for aya_ebpf_bindings::bindings::bpf_spin_lock
