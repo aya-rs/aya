@@ -10,6 +10,7 @@ mod cgroup_sysctl;
 mod fentry;
 mod fexit;
 mod flow_dissector;
+mod global;
 mod kprobe;
 mod lsm;
 mod lsm_cgroup;
@@ -38,6 +39,7 @@ use cgroup_sysctl::CgroupSysctl;
 use fentry::FEntry;
 use fexit::FExit;
 use flow_dissector::FlowDissector;
+use global::Global;
 use kprobe::{KProbe, KProbeKind};
 use lsm::Lsm;
 use lsm_cgroup::LsmCgroup;
@@ -55,6 +57,42 @@ use tc::SchedClassifier;
 use tracepoint::TracePoint;
 use uprobe::{UProbe, UProbeKind};
 use xdp::Xdp;
+
+/// Declares an eBPF global and exports its name for `EbpfLoader::override_global`.
+///
+/// Use `static` for configuration that stays fixed after loading. The macro
+/// wraps the value in [`Global<T>`][Global], which provides a safe `load` method.
+///
+/// Use `static mut` if eBPF programs or userspace may change the value at
+/// runtime. The macro wraps the value in [`GlobalMut<T>`][GlobalMut]. Both
+/// `load` and `store` are unsafe because the caller must synchronize
+/// conflicting accesses.
+///
+/// Both declarations expand to an ordinary `static` and preserve any explicit
+/// `link_section` attribute.
+///
+/// [Global]: https://docs.rs/aya-ebpf/latest/aya_ebpf/struct.Global.html
+/// [GlobalMut]: https://docs.rs/aya-ebpf/latest/aya_ebpf/struct.GlobalMut.html
+///
+/// # Example
+///
+/// ```
+/// use aya_ebpf::macros::global;
+///
+/// #[global]
+/// static ENABLED: u8 = 1;
+///
+/// #[global]
+/// static mut PACKETS: u64 = 0;
+/// ```
+#[proc_macro_attribute]
+pub fn global(attrs: TokenStream, item: TokenStream) -> TokenStream {
+    match Global::parse(attrs.into(), item.into()) {
+        Ok(global) => global.expand(),
+        Err(err) => err.into_compile_error(),
+    }
+    .into()
+}
 
 /// Declares a BTF map in the `.maps` section.
 ///

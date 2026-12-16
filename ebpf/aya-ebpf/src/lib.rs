@@ -32,6 +32,7 @@ pub mod maps;
 pub mod programs;
 
 use core::{
+    cell::UnsafeCell,
     mem::MaybeUninit,
     ptr::{self, NonNull},
 };
@@ -192,18 +193,32 @@ pub(crate) const ENOENT: i32 = 2;
 
 /// A read-only global value that may be initialized by the loader.
 ///
-/// Prefer using this to a plain `static` variable to avoid compiler optimizations eliding reads.
+/// Use [`#[global]`](macros::global) on a `static` for configuration that
+/// stays fixed after loading, such as a log level or a target process ID.
+/// Use it on a `static mut` to declare a [`GlobalMut`] instead.
 ///
-/// Use `EbpfLoader::override_global` to override the value at load time from userspace.
+/// Userspace can set the value at load time with `EbpfLoader::override_global`.
+/// [`Global::load`] uses a volatile read to prevent the compiler from
+/// optimizing away the access as it might for a plain `static`.
+///
+/// By default, the compiler places the global in `.rodata`. The loader freezes
+/// the corresponding map before loading the program. The verifier can then
+/// treat the value as a constant and eliminate unreachable branches. In the
+/// example below, setting `DEBUG_LOGGING` to zero lets the verifier skip the
+/// logging branch.
+///
 /// # Example
-/// ```
-/// # use aya_ebpf::Global;
-/// #[unsafe(no_mangle)]
-/// static VERSION: Global<i32> = Global::new(0);
 ///
-/// # fn loadit() {
-/// let version = VERSION.load();
-/// # }
+/// ```
+/// use aya_ebpf::macros::global;
+///
+/// #[global]
+/// static DEBUG_LOGGING: u8 = 0;
+///
+/// # fn log_packet() {}
+/// if DEBUG_LOGGING.load() != 0 {
+///     log_packet();
+/// }
 /// ```
 #[repr(transparent)]
 pub struct Global<T> {
@@ -237,5 +252,122 @@ where
     #[inline]
     pub fn load(&self) -> T {
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
+    }
+}
+
+/// A writable global value shared across eBPF program invocations.
+///
+/// Use `GlobalMut` for state that changes at runtime, such as a packet
+/// counter. All eBPF programs in the same loaded object that reference
+/// this global share its value.
+///
+/// [`#[global]`](macros::global) turns `static mut` into an ordinary `static`
+/// of type `GlobalMut<T>`. By default, it goes in `.data` or `.bss` even if
+/// [`store`](Self::store) is never called. Use [`Global`] for fixed configuration
+/// so the verifier can eliminate unreachable branches based on its value.
+///
+/// Use `EbpfLoader::override_global` to set the initial value from userspace.
+///
+/// # Synchronization
+///
+/// Reads and writes are volatile and non-atomic. The caller must synchronize
+/// conflicting accesses, including those from userspace.
+///
+/// ## eBPF programs
+///
+/// eBPF programs can guard all reads and writes with the same
+/// [`bpf_spin_lock`](bindings::bpf_spin_lock). For example, when incrementing
+/// a counter, acquire the lock before calling [`load`](Self::load) and hold
+/// it until [`store`](Self::store) returns.
+///
+/// ## Userspace
+///
+/// To acquire the same lock from userspace, pass [`BPF_F_LOCK`](bindings::BPF_F_LOCK)
+/// to `BPF_MAP_LOOKUP_ELEM` or `BPF_MAP_UPDATE_ELEM`. This works only if the
+/// map's BTF identifies the lock in the value being accessed. The kernel
+/// holds the lock only while copying the value.
+///
+/// # Example
+///
+/// Count packets when program invocations are serialized.
+///
+/// ```
+/// use aya_ebpf::macros::global;
+///
+/// #[global]
+/// static mut PACKETS: u64 = 0;
+///
+/// // SAFETY: Program invocations are serialized, and userspace reads
+/// // the counter only after all invocations have finished.
+/// unsafe {
+///     PACKETS.store(PACKETS.load().wrapping_add(1));
+/// }
+/// ```
+#[repr(transparent)]
+pub struct GlobalMut<T> {
+    // `UnsafeCell` makes `GlobalMut<T>` `!Freeze`, so its storage must be
+    // writable even if `store` is never called. By default, the compiler
+    // places a `GlobalMut` static in `.bss` if its initial bytes are all
+    // zero and in `.data` otherwise.
+    //
+    // Keeping the types separate lets `Global<T>` implement `Freeze` when
+    // `T: Freeze`, so it can stay in `.rodata` and the verifier can prune
+    // branches based on its value.
+    value: UnsafeCell<T>,
+}
+
+// Shared statics require `Sync`, which `UnsafeCell<T>` does not implement.
+//
+// SAFETY: Access through `&GlobalMut<T>` requires calling `load` or `store`,
+// both of which require the caller to prevent data races. `T: Send` allows
+// a value written on one CPU to be read on another.
+unsafe impl<T: Send> Sync for GlobalMut<T> {}
+
+impl<T> GlobalMut<T> {
+    /// Creates a writable global with the given initial value.
+    pub const fn new(value: T) -> Self {
+        Self {
+            value: UnsafeCell::new(value),
+        }
+    }
+}
+
+impl<T: Default> Default for GlobalMut<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
+impl<T: Copy> GlobalMut<T> {
+    /// Reads the current value with [`ptr::read_volatile`].
+    ///
+    /// # Safety
+    ///
+    /// The global must contain a valid `T`. The caller must ensure that no
+    /// other program invocation or userspace thread writes to it concurrently.
+    ///
+    /// Concurrent reads are allowed.
+    ///
+    /// See [Synchronization](GlobalMut#synchronization).
+    #[inline]
+    pub unsafe fn load(&self) -> T {
+        // The loader can override the initial value after compilation.
+        // A volatile read prevents the compiler from substituting the initializer.
+        unsafe { ptr::read_volatile(self.value.get()) }
+    }
+
+    /// Writes a new value with [`ptr::write_volatile`].
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that no other program invocation or userspace
+    /// thread reads or writes the global concurrently.
+    ///
+    /// See [Synchronization](GlobalMut#synchronization).
+    #[inline]
+    pub unsafe fn store(&self, value: T) {
+        // Userspace can observe writes through the backing map.
+        // A volatile write prevents the compiler from eliding the store.
+        unsafe { ptr::write_volatile(self.value.get(), value) }
     }
 }
