@@ -100,7 +100,41 @@ mod generated {
 pub use generated::helpers;
 
 pub mod bindings {
+    use core::mem;
+
     pub use crate::generated::bindings::*;
+
+    // The kernel requires the BTF type name "bpf_spin_lock". It won't recognize
+    // a wrapper with a different name, such as "SpinLock", even with
+    // #[repr(transparent)].
+    // https://github.com/torvalds/linux/blob/830b3c68c/kernel/bpf/btf.c#L3366-L3389
+    impl bpf_spin_lock {
+        /// Creates an unlocked BPF spin lock.
+        ///
+        /// Use the [`bpf_spin_lock`](crate::helpers::bpf_spin_lock) and
+        /// [`bpf_spin_unlock`](crate::helpers::bpf_spin_unlock) helpers to
+        /// acquire and release the lock.
+        ///
+        /// ```
+        /// use aya_ebpf_bindings::bindings::bpf_spin_lock;
+        ///
+        /// const UNLOCKED: bpf_spin_lock = bpf_spin_lock::new();
+        /// # assert_eq!(UNLOCKED.val, 0);
+        /// # assert_eq!(bpf_spin_lock::default().val, 0);
+        /// ```
+        pub const fn new() -> Self {
+            // The kernel requires the initial (unlocked) state to be zero.
+            // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/helpers.c#L287-L329
+            // SAFETY: Zero is valid for the sole field of bpf_spin_lock, a u32.
+            unsafe { mem::zeroed() }
+        }
+    }
+
+    impl Default for bpf_spin_lock {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
 
     pub const TC_ACT_OK: i32 = crate::generated::bindings::TC_ACT_OK as i32;
     pub const TC_ACT_RECLASSIFY: i32 = crate::generated::bindings::TC_ACT_RECLASSIFY as i32;
