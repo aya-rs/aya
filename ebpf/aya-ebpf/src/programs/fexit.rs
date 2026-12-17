@@ -1,6 +1,6 @@
 use core::ffi::c_void;
 
-use crate::{Argument, EbpfContext, args::btf_arg, helpers::bpf_get_func_ret};
+use crate::{Argument, EbpfContext, args::btf_arg, errno, helpers::bpf_get_func_ret};
 
 pub struct FExitContext {
     ctx: *mut c_void,
@@ -89,11 +89,7 @@ impl FExitContext {
         // is also a prerequisite, because it preserves 32/64-bit bounds
         // across reg_set_min_max().
         let err = core::hint::black_box(err);
-        if err == 0 {
-            Ok(T::from_register(ret_val))
-        } else {
-            Err(err as i32)
-        }
+        errno(err).map(|()| T::from_register(ret_val))
     }
 }
 
