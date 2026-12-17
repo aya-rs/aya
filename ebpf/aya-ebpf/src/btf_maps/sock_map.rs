@@ -3,6 +3,7 @@ use crate::{
     bindings::bpf_sock_ops,
     btf_maps::btf_map_def,
     cty::c_long,
+    errno,
     helpers::{
         bpf_msg_redirect_map, bpf_sk_assign, bpf_sk_redirect_map, bpf_sk_release,
         bpf_sock_map_update,
@@ -77,7 +78,7 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
                 flags,
             )
         };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        errno(ret)
     }
 
     /// Redirects the message in `ctx` to the socket at `index`.
@@ -116,6 +117,6 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
         let sk = lookup(self.as_ptr(), &index).ok_or(-ENOENT)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };
         let _: c_long = unsafe { bpf_sk_release(sk.as_ptr()) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        errno(ret)
     }
 }

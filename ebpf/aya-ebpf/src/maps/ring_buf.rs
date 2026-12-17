@@ -7,6 +7,7 @@ use core::{
 use crate::{
     bindings::bpf_map_type::BPF_MAP_TYPE_RINGBUF,
     cty::c_void,
+    errno,
     helpers::{
         bpf_ringbuf_discard, bpf_ringbuf_output, bpf_ringbuf_query, bpf_ringbuf_reserve,
         bpf_ringbuf_submit,
@@ -206,7 +207,7 @@ impl RingBuf {
                 flags,
             )
         };
-        if ret < 0 { Err(ret as i32) } else { Ok(()) }
+        errno(ret)
     }
 
     /// Query various information about the ring buffer.

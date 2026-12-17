@@ -4,6 +4,7 @@ use crate::{
     ENOENT, EbpfContext as _,
     bindings::{bpf_map_type::BPF_MAP_TYPE_SOCKHASH, bpf_sock_ops},
     cty::c_long,
+    errno,
     helpers::{
         bpf_msg_redirect_hash, bpf_sk_assign, bpf_sk_redirect_hash, bpf_sk_release,
         bpf_sock_hash_update,
@@ -36,7 +37,7 @@ impl<K> SockHash<K> {
                 flags,
             )
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        errno(ret)
     }
 
     pub fn redirect_msg(&self, ctx: &SkMsgContext, key: &mut K, flags: u64) -> c_long {
@@ -70,6 +71,6 @@ impl<K> SockHash<K> {
         let sk = lookup(self.def.as_ptr(), key).ok_or(-ENOENT)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };
         let _: c_long = unsafe { bpf_sk_release(sk.as_ptr()) };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        errno(ret)
     }
 }
