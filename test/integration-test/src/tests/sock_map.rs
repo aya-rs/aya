@@ -66,8 +66,12 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
     assert_attached(None);
 
     macro_rules! attach {
-        ($program:ident) => {{
-            $program.load().unwrap();
+        ($program:ident, $since:expr) => {{
+            let Some(()) = super::ok_or_expect_before($program.load(), $since, |error| {
+                super::assert_rejected_before_verifier(error);
+            }) else {
+                return;
+            };
             let program_id = $program.info().unwrap().id();
             let attach = $program.attach(map);
             if !attach_supported {
@@ -89,8 +93,11 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
     }
 
     let (program_id, link) = match bpf.program_mut(name).unwrap() {
-        Program::SkMsg(program) => attach!(program),
-        Program::SkSkb(program) => attach!(program),
+        // BPF_PROG_TYPE_SK_MSG was added in 4.17, after sockmaps:
+        // https://github.com/torvalds/linux/commit/4f738adba
+        Program::SkMsg(program) => attach!(program, KernelVersion::new(4, 17, 0)),
+        // BPF_PROG_TYPE_SK_SKB was added in 4.14 with sockmaps.
+        Program::SkSkb(program) => attach!(program, KernelVersion::new(4, 14, 0)),
         program => panic!("unexpected program: {program:?}"),
     };
     drop(bpf);
