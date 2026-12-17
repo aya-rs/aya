@@ -1,0 +1,42 @@
+name: Configure BuildBuddy
+description: >-
+  Add the most capable BuildBuddy API key this job can read to `--config=ci`
+
+inputs:
+  read-write-api-key:
+    description: >-
+      Secret BuildBuddy "Read+Write" API key. Only this kind of key lets the
+      client upload what it builds locally, such as remote repository
+      contents. GitHub withholds it from pull requests from forks.
+    required: false
+  rbe-only-api-key:
+    description: >-
+      Public BuildBuddy "RBE-only" API key. It can execute remotely, but only
+      BuildBuddy's executors may write to the action cache, so its holders
+      can't poison what trusted builds read.
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        READ_WRITE_API_KEY: ${{ inputs.read-write-api-key }}
+        RBE_ONLY_API_KEY: ${{ inputs.rbe-only-api-key }}
+      run: |
+        set -euo pipefail
+
+        if [[ -n "$READ_WRITE_API_KEY" ]]; then
+          rc=("common:ci --remote_header=x-buildbuddy-api-key=$READ_WRITE_API_KEY")
+        elif [[ -n "$RBE_ONLY_API_KEY" ]]; then
+          rc=(
+            "common:ci --remote_header=x-buildbuddy-api-key=$RBE_ONLY_API_KEY"
+            'common:ci --noremote_upload_local_results'
+          )
+        else
+          echo '::error::No BuildBuddy API key is available to this job.'
+          exit 1
+        fi
+
+        # Bazel reads the user's rc file after the workspace's.
+        printf '%s\n' "${rc[@]}" >> ~/.bazelrc

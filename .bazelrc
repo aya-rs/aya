@@ -53,9 +53,8 @@ common:remote --extra_execution_platforms=//platforms:ci_x86_64_gnu
 # so tests target a platform for which we have remote executors.
 test:remote --platforms=//platforms:ci_x86_64_gnu
 
-# Fork PRs use this intentionally public BuildBuddy key.
+# .github/actions/buildbuddy adds the API key to this config.
 common:ci --config=remote
-common:ci --remote_header=x-buildbuddy-api-key=5CeVmFS0jDnutd00x9Xl
 
 # Allow users to specify repo-specific personal settings.
 try-import %workspace%/.bazelrc.user
