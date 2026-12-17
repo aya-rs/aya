@@ -6,6 +6,7 @@ use aya::{
         ProgramError, RawTracePoint, RawTracePointTestRunResult, SchedClassifier, SocketFilter,
         TestRun as _, Xdp,
     },
+    sys::BpfHelper,
     test_helpers::ENOTSUPP,
     util::KernelVersion,
 };
@@ -48,6 +49,14 @@ fn test_run_or_expect_before<T>(
 /// `BPF_PROG_TEST_RUN` arrived in 4.12, supporting `sched_cls` programs:
 /// <https://github.com/torvalds/linux/commit/1cf1cae96>
 const SCHED_CLS_TEST_RUN: KernelVersion = KernelVersion::new(4, 12, 0);
+
+/// `bpf_skb_change_head` arrived in 4.10:
+/// <https://github.com/torvalds/linux/commit/3a0af8fd6>
+const CHANGE_HEAD: KernelVersion = KernelVersion::new(4, 10, 0);
+
+/// `bpf_skb_change_tail` arrived in 4.9:
+/// <https://github.com/torvalds/linux/commit/5293efe62>
+const CHANGE_TAIL: KernelVersion = KernelVersion::new(4, 9, 0);
 
 // https://github.com/torvalds/linux/blob/8fdb05de0/tools/testing/selftests/bpf/prog_tests/xdp_context_test_run.c#L48
 // `sizeof(pkt_v4)` = Size(Ethernet) + Size(IPv4) + Size(TCP) = 14 + 20 + 20
@@ -384,17 +393,18 @@ fn test_xdp_context() {
 /// Runs the classifier `name` from the `test-run` object against a packet of
 /// `PKT_V4_SIZE` bytes with a recognizable pattern, returning the input packet,
 /// the test run result, and the output buffer (sized with enough slack for
-/// programs that grow the packet), or `None` when the kernel lacks
-/// `BPF_PROG_TEST_RUN`. The helpers these classifiers call predate it:
-/// `bpf_skb_change_tail` arrived in 4.9 [1] and `bpf_skb_change_head` in 4.10
-/// [2].
-///
-/// [1]: https://github.com/torvalds/linux/commit/5293efe62
-/// [2]: https://github.com/torvalds/linux/commit/3a0af8fd6
-fn run_classifier(name: &str) -> Option<(Vec<u8>, TestRunResult, Vec<u8>)> {
+/// programs that grow the packet), or `None` when the kernel lacks `helper`,
+/// which arrived in `since`, or `BPF_PROG_TEST_RUN`.
+fn run_classifier(
+    name: &str,
+    helper: BpfHelper,
+    since: KernelVersion,
+) -> Option<(Vec<u8>, TestRunResult, Vec<u8>)> {
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut SchedClassifier = bpf.program_mut(name).unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    super::ok_or_expect_before(prog.load(), since, |error| {
+        super::assert_unsupported_helper(error, helper);
+    })?;
 
     let data_in: Vec<u8> = (0..PKT_V4_SIZE).map(|i| i as u8).collect();
     let mut data_out = vec![0u8; PKT_V4_SIZE * 2];
@@ -420,7 +430,11 @@ fn test_classifier_change_head() {
             ctx_size_out: _,
         },
         data_out,
-    )) = run_classifier("test_change_head")
+    )) = run_classifier(
+        "test_change_head",
+        BpfHelper::BPF_FUNC_skb_change_head,
+        CHANGE_HEAD,
+    )
     else {
         return;
     };
@@ -448,7 +462,11 @@ fn test_classifier_change_tail_grow() {
             ctx_size_out: _,
         },
         data_out,
-    )) = run_classifier("test_change_tail_grow")
+    )) = run_classifier(
+        "test_change_tail_grow",
+        BpfHelper::BPF_FUNC_skb_change_tail,
+        CHANGE_TAIL,
+    )
     else {
         return;
     };
@@ -475,7 +493,11 @@ fn test_classifier_change_tail_shrink() {
             ctx_size_out: _,
         },
         data_out,
-    )) = run_classifier("test_change_tail_shrink")
+    )) = run_classifier(
+        "test_change_tail_shrink",
+        BpfHelper::BPF_FUNC_skb_change_tail,
+        CHANGE_TAIL,
+    )
     else {
         return;
     };

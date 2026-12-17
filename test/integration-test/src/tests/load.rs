@@ -396,11 +396,11 @@ fn pin_tcx_link() {
     let mut bpf = Ebpf::load(crate::TCX).unwrap();
     let prog: &mut SchedClassifier = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
-    let id = prog.info().unwrap().id();
 
     let Some(link_id) = super::tcx::attach_tcx_ingress(prog, LinkOrder::default()) else {
         return;
     };
+    let id = prog.info().unwrap().id();
     let link = prog.take_link(link_id).unwrap();
     assert_loaded(id);
 
