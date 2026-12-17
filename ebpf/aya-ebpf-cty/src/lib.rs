@@ -4,6 +4,9 @@
 
 cfg_select! {
     target_arch = "bpf" => {
+        pub type c_int = i32;
+        pub type c_uint = u32;
+
         cfg_select! {
             any(
                 bpf_target_arch = "aarch64",
@@ -23,65 +26,16 @@ cfg_select! {
                 pub type c_char = c_schar;
             }
         }
-    }
-    any(
-        target_arch = "aarch64",
-        target_arch = "arm",
-        target_arch = "asmjs",
-        target_arch = "msp430",
-        target_arch = "powerpc",
-        target_arch = "powerpc64",
-        target_arch = "riscv32",
-        target_arch = "riscv64",
-        target_arch = "s390x",
-        target_arch = "wasm32",
-        target_arch = "wasm64",
-    ) => {
-        pub type c_char = c_uchar;
-    }
-    any(
-        target_arch = "loongarch64",
-        target_arch = "mips",
-        target_arch = "mips64",
-        target_arch = "nvptx",
-        target_arch = "nvptx64",
-        target_arch = "sparc64",
-        target_arch = "x86",
-        target_arch = "x86_64",
-        target_arch = "xtensa",
-    ) => {
-        pub type c_char = c_schar;
-    }
-}
 
-cfg_select! {
-    target_arch = "msp430" => {
-        pub type c_int = i16;
-        pub type c_uint = u16;
+        pub type c_long = i64;
+        pub type c_ulong = u64;
     }
     _ => {
-        pub type c_int = i32;
-        pub type c_uint = u32;
-    }
-}
-
-// NOTE c_{,u}long definitions come from libc v0.2.3
-cfg_select! {
-    windows => {
-        pub type c_long = i32;
-        pub type c_ulong = u32;
-    }
-    any(target_os = "redox", target_os = "solaris") => {
-        pub type c_long = i64;
-        pub type c_ulong = u64;
-    }
-    any(target_pointer_width = "16", target_pointer_width = "32") => {
-        pub type c_long = i32;
-        pub type c_ulong = u32;
-    }
-    target_pointer_width = "64" => {
-        pub type c_long = i64;
-        pub type c_ulong = u64;
+        pub type c_char = core::ffi::c_char;
+        pub type c_int = core::ffi::c_int;
+        pub type c_uint = core::ffi::c_uint;
+        pub type c_long = core::ffi::c_long;
+        pub type c_ulong = core::ffi::c_ulong;
     }
 }
 
