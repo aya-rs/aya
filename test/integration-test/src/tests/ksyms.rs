@@ -7,9 +7,10 @@ use std::{
 
 use assert_matches::assert_matches;
 use aya::{
-    Ebpf, EbpfError, EbpfLoader,
+    Btf, Ebpf, EbpfError, EbpfLoader,
     maps::{Array, MapData},
     programs::{BtfTracePoint, ProgramError},
+    util::KernelVersion,
 };
 use aya_obj::{
     KsymsError,
@@ -58,6 +59,24 @@ fn kallsyms_find(symbol_name: &str) -> Option<u64> {
         line.clear();
     }
     None
+}
+
+/// Loads `prog`, or asserts that the kernel rejected it with EINVAL because it
+/// predates typed ksyms, which 5.10 added:
+/// https://github.com/torvalds/linux/commit/4976b718c
+///
+/// Kernels with BTF but without typed ksyms reject the BTF tracepoint program
+/// type before 5.5, and its `ld_imm64` of a BTF ID after that.
+fn load_or_expect_no_typed_ksyms(prog: &mut BtfTracePoint, btf: &Btf) -> Option<()> {
+    super::ok_or_expect_before(
+        prog.load(SYS_ENTER, btf),
+        KernelVersion::new(5, 10, 0),
+        |error| {
+            assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{verifier_log}");
+            });
+        },
+    )
 }
 
 /// Written to every output slot before the program attaches. The programs ignore
@@ -197,9 +216,9 @@ fn ksyms_typed_weak() {
         .try_into()
         .unwrap();
 
-    if let Err(e) = prog.load(SYS_ENTER, &btf) {
-        panic!("failed to load program {SYS_ENTER}: {e:?}");
-    }
+    let Some(()) = load_or_expect_no_typed_ksyms(prog, &btf) else {
+        return;
+    };
     prog.attach().unwrap();
 
     // Trigger the tracepoint
@@ -250,9 +269,9 @@ fn ksyms_typeless() {
         .try_into()
         .unwrap();
 
-    if let Err(e) = prog.load(SYS_ENTER, &btf) {
-        panic!("failed to load program {SYS_ENTER}: {e:?}");
-    }
+    let Some(()) = load_or_expect_no_typed_ksyms(prog, &btf) else {
+        return;
+    };
     prog.attach().unwrap();
 
     // Trigger the tracepoint
