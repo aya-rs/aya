@@ -239,12 +239,16 @@ fn test_xdp_test_run() {
         ..TestRunOptions::default()
     };
 
-    let TestRunResult {
+    // XDP gained BPF_PROG_TEST_RUN alongside sched_cls.
+    let Some(TestRunResult {
         return_value,
         duration,
         data_size_out,
         ctx_size_out,
-    } = prog.test_run(opts).unwrap();
+    }) = test_run_since(prog.test_run(opts), SCHED_CLS_TEST_RUN)
+    else {
+        return;
+    };
 
     assert_eq!(return_value, 2, "Expected XDP_PASS(2)");
     assert!(!duration.is_zero());
