@@ -10,7 +10,8 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError, EbpfLoader,
     maps::{
-        Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, XskMap, xdp::XdpMapError,
+        Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, MapType, XskMap,
+        xdp::XdpMapError,
     },
     programs::{ProgramError, Xdp, XdpMode},
     test_helpers::{NetNsGuard, with_netlink_xdp},
@@ -103,14 +104,22 @@ fn af_xdp(#[case] socks_name: &str, #[case] prog_name: &str) {
     reason = "the network namespace guard must stay on the test thread"
 )]
 async fn run_af_xdp(socks_name: &str, prog_name: &str) {
+    let Some(bpf) =
+        super::map_load_or_expect_unsupported(Ebpf::load(crate::XSK_MAP), MapType::XskMap)
+    else {
+        return;
+    };
+
     let pair = VethPair::new().unwrap();
+    // Drop the object, which detaches the program from the interface, before
+    // `pair` leaves the network namespace.
+    let mut bpf = bpf;
     let udp = UdpSocket::bind((VethPair::LOCAL_IP, 0)).unwrap();
     udp.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
     let target = udp.local_addr().unwrap();
     let sender = peer_udp(&pair, target);
     let source = sender.local_addr().unwrap();
 
-    let mut bpf = Ebpf::load(crate::XSK_MAP).unwrap();
     let mut socks: XskMap<_> = bpf.take_map(socks_name).unwrap().try_into().unwrap();
 
     let xdp: &mut Xdp = bpf.program_mut(prog_name).unwrap().try_into().unwrap();
@@ -119,30 +128,34 @@ async fn run_af_xdp(socks_name: &str, prog_name: &str) {
 
     const SIZE: usize = 2 * 4096;
 
-    // So this needs to be page aligned. Pages are 4k on all mainstream architectures except for
-    // Apple Silicon which uses 16k pages. So let's align on that for tests to run natively there.
-    #[repr(C, align(16384))]
+    // The kernel requires page alignment. Pages have up to 64 KiB, on arm64.
+    // https://github.com/torvalds/linux/blob/2c85ebc57/net/xdp/xdp_umem.c#L178
+    #[repr(C, align(65536))]
     struct PageAligned([u8; SIZE]);
 
     let mut alloc = Box::new(PageAligned([0; SIZE]));
     let umem = {
         let PageAligned(mem) = alloc.as_mut();
         let mem = mem.as_mut().into();
-        // Safety: we cannot access `mem` further down the line because it falls out of scope.
+        // SAFETY: `alloc` is dropped after `umem` and everything that uses it, and
+        // is not accessed until then.
         unsafe { Umem::new(UmemConfig::default(), mem).unwrap() }
     };
 
     let mut iface = IfInfo::invalid();
     iface.from_name(VethPair::IFACE).unwrap();
-    let sock = match Socket::with_shared(&iface, &umem) {
-        Ok(sock) => sock,
-        Err(err) => {
-            if err.get_raw() == libc::ENOPROTOOPT {
-                eprintln!("skipping test - AF_XDP sockets not available: {err}");
-                return;
-            }
-            panic!("failed to create AF_XDP socket: {err} {}", err.get_raw());
-        }
+    // xdpilone reads SO_NETNS_COOKIE, which 5.14 added:
+    // https://github.com/torvalds/linux/commit/e8b9eab99
+    // TODO(https://github.com/HeroicKatora/xdpilone/blob/088ab27c4/src/xsk/socket.rs#L26-L40):
+    // xdpilone compares getsockopt's return value rather than errno with
+    // ENOPROTOOPT, so instead of falling back to the initial namespace's cookie
+    // it fails on older kernels.
+    let Some(sock) = super::ok_or_expect_before(
+        Socket::with_shared(&iface, &umem),
+        KernelVersion::new(5, 14, 0),
+        |err| assert_eq!(err.get_raw(), libc::ENOPROTOOPT, "{err}"),
+    ) else {
+        return;
     };
 
     let mut fq_cq = umem.fq_cq(&sock).unwrap(); // Fill Queue / Completion Queue
