@@ -33,6 +33,10 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@v1
 
+      - uses: $/.github/actions/buildbuddy
+        with:
+          read-write-api-key: ${{ secrets.BUILDBUDDY_READ_WRITE_API_KEY }}
+
       - name: Check production targets without dev dependencies
         run: >-
           bash .github/scripts/ci-bazel.sh query --config=ci
