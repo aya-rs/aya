@@ -1,9 +1,8 @@
 use assert_matches::assert_matches;
 use aya::{
-    Btf, Ebpf,
+    Ebpf,
     maps::{CgrpStorage, MapError, MapType},
-    programs::{BtfTracePoint, ProgramType},
-    sys::{is_map_supported, is_program_supported},
+    programs::BtfTracePoint,
     test_helpers::Cgroup,
 };
 use integration_common::local_storage::SENTINEL;
@@ -11,24 +10,24 @@ use test_log::test;
 
 #[test]
 fn cgrp_storage() {
-    if !is_map_supported(MapType::CgrpStorage).unwrap() {
-        eprintln!("skipping test - cgroup storage maps not supported");
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        Ebpf::load(crate::CGRP_STORAGE),
+        &[MapType::CgrpStorage],
+    ) else {
         return;
-    }
+    };
 
-    if !is_program_supported(ProgramType::Tracing).unwrap() {
-        eprintln!("skipping test - tracing programs not supported");
+    let Some(btf) = super::kernel_btf() else {
         return;
-    }
-
-    let btf = Btf::from_sys_fs().unwrap();
-    let mut bpf: Ebpf = Ebpf::load(crate::CGRP_STORAGE).unwrap();
-
+    };
     let prog: &mut BtfTracePoint = bpf
         .program_mut("cgrp_storage_test")
         .unwrap()
         .try_into()
         .unwrap();
+    // Unlike fentry/fexit, tp_btf attaches through a raw tracepoint link rather than a BPF
+    // trampoline, so it does not depend on `ProgramType::Tracing` attach support.
+    // https://github.com/torvalds/linux/blob/ffc253263/kernel/bpf/syscall.c#L3581-L3595
     prog.load("cgroup_mkdir", &btf).unwrap();
     prog.attach().unwrap();
 

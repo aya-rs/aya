@@ -1,8 +1,8 @@
 use aya::{
-    Btf, Ebpf,
+    Ebpf,
     maps::Array,
-    programs::{FExit, ProgramError, ProgramType, TestRun as _},
-    sys::is_program_supported,
+    programs::{FExit, ProgramError, TestRun as _},
+    sys::BpfHelper,
     util::KernelVersion,
 };
 use aya_obj::btf::BtfError;
@@ -40,27 +40,8 @@ fn fexit_reads_args_and_return_values_from_prog_test_run_targets(
     #[case] target: &str,
     #[case] index: u32,
 ) {
-    // The fexit program itself requires Linux 5.5, but FExitContext::ret uses
-    // bpf_get_func_ret, which was added in Linux 5.17:
-    // https://github.com/torvalds/linux/blob/f443e374a/kernel/trace/bpf_trace.c#L1122-L1127
-    // https://github.com/torvalds/linux/blob/f443e374a/kernel/trace/bpf_trace.c#L1679-L1683
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 17, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?} - bpf_get_func_ret requires 5.17");
+    let Some(btf) = super::kernel_btf() else {
         return;
-    }
-
-    if !is_program_supported(ProgramType::Tracing).unwrap() {
-        eprintln!("skipping test - tracing programs not supported");
-        return;
-    }
-
-    let btf = match Btf::from_sys_fs() {
-        Ok(btf) => btf,
-        Err(err) => {
-            eprintln!("skipping test - kernel BTF not available: {err}");
-            return;
-        }
     };
 
     let mut bpf = Ebpf::load(crate::FEXIT).unwrap();
@@ -69,21 +50,28 @@ fn fexit_reads_args_and_return_values_from_prog_test_run_targets(
     results.set(index, &TestResult::default(), 0).unwrap();
 
     let prog: &mut FExit = bpf.program_mut(program).unwrap().try_into().unwrap();
-    match prog.load(target, &btf) {
-        Ok(()) => {}
-        // The kernel's tracing test-run targets have grown over time. Keep
-        // older kernels useful by skipping only the case whose target is not in
-        // BTF, instead of skipping the whole fexit test.
-        Err(ProgramError::Btf(BtfError::UnknownBtfTypeName { type_name }))
-            if type_name == target =>
-        {
-            eprintln!("skipping fexit target {target} - missing from kernel BTF");
-            return;
+    let loaded = match prog.load(target, &btf) {
+        // The kernel's tracing test-run targets have grown over time; Aya looks
+        // each one up in the kernel's BTF before loading.
+        Err(ProgramError::Btf(BtfError::UnknownBtfTypeName { type_name })) => {
+            assert_eq!(type_name, target);
+            None
         }
-        Err(err) => panic!("unexpected error loading {program}: {err}"),
-    }
-
-    prog.attach().unwrap();
+        // The fexit program itself requires Linux 5.5, but FExitContext::ret
+        // uses bpf_get_func_ret, which was added in Linux 5.17:
+        // https://github.com/torvalds/linux/blob/f443e374a/kernel/trace/bpf_trace.c#L1122-L1127
+        // https://github.com/torvalds/linux/blob/f443e374a/kernel/trace/bpf_trace.c#L1679-L1683
+        result => super::ok_or_expect_before(result, KernelVersion::new(5, 17, 0), |error| {
+            super::assert_unsupported_helper(error, BpfHelper::BPF_FUNC_get_func_ret);
+        }),
+    };
+    let Some(()) = loaded else {
+        return;
+    };
+    let Some(_) = super::attach_or_expect_no_trampoline(prog.attach(), "bpf_raw_tracepoint_open")
+    else {
+        return;
+    };
     // This triggers the kernel's fixed tracing test-run sequence. For FENTRY and
     // FEXIT, a successful syscall only means that sequence ran; the test-run
     // retval carries no additional result. The eBPF program checks the traced
