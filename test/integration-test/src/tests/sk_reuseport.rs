@@ -8,7 +8,7 @@ use std::{
 use assert_matches::assert_matches;
 use aya::{
     Ebpf,
-    maps::{Array, MapData, ReusePortSockArray},
+    maps::{Array, MapData, MapType, ReusePortSockArray},
     programs::{ProgramError, SkReuseport, SkReuseportError},
     util::KernelVersion,
 };
@@ -17,7 +17,7 @@ use integration_common::sk_reuseport::{
     CLEAR_FALLBACK_HITS_INDEX, MIGRATE_HITS_INDEX, MIGRATE_SOCKET_INDEX, SELECT_HITS_INDEX,
     SELECT_SOCKET_INDEX,
 };
-use libc::ENOENT;
+use libc::{EACCES, ENOENT};
 use rstest::rstest;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
@@ -302,16 +302,17 @@ fn sk_reuseport_migrates_to_expected_listener(
     #[case] socket_map: &str,
     #[case] migrate_prog: &str,
 ) {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 14, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, sk_reuseport/migrate requires 5.14");
-        return;
-    }
-
     run_netns_tokio(async || {
-        std::fs::write("/proc/sys/net/ipv4/tcp_migrate_req", "1").unwrap();
-
-        let mut ebpf = Ebpf::load(crate::SK_REUSEPORT).unwrap();
+        // Reuseport socket arrays were added in 4.19.
+        let missing = super::unsupported_map_names([(
+            MapType::ReuseportSockArray,
+            &["socket_map", "socket_map_btf"][..],
+        )]);
+        let Some(mut ebpf) =
+            super::map_load_or_expect_unsupported(Ebpf::load(crate::SK_REUSEPORT), &missing)
+        else {
+            return;
+        };
         let mut socket_array: ReusePortSockArray<_> =
             ebpf.take_map(socket_map).unwrap().try_into().unwrap();
         let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
@@ -325,7 +326,27 @@ fn sk_reuseport_migrates_to_expected_listener(
         }
 
         let prog: &mut SkReuseport = ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
-        prog.load().unwrap();
+        // sk_reuseport/migrate programs read migrating_sk, which 5.14 added
+        // along with the tcp_migrate_req sysctl [1][2]. Older verifiers reject
+        // the unknown context field [3].
+        //
+        // [1]: https://github.com/torvalds/linux/commit/d5e4ddaeb
+        // [2]: https://github.com/torvalds/linux/commit/f9ac779f8
+        // [3]: https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/verifier.c#L2791-L2792
+        let Some(()) =
+            super::ok_or_expect_before(prog.load(), KernelVersion::new(5, 14, 0), |error| {
+                assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                    assert_eq!(io_error.raw_os_error(), Some(EACCES), "{verifier_log}");
+                    assert!(
+                        verifier_log.to_string().contains("invalid bpf_context access"),
+                        "{verifier_log}"
+                    );
+                });
+            })
+        else {
+            return;
+        };
+        std::fs::write("/proc/sys/net/ipv4/tcp_migrate_req", "1").unwrap();
 
         {
             // Limit the mutable borrow of `ebpf` from `program_mut()` to this block.
