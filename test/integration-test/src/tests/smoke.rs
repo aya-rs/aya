@@ -1,7 +1,7 @@
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    programs::{Extension, Program, ProgramError, TracePoint, Xdp, XdpMode, tc},
+    programs::{Extension, ExtensionError, Program, ProgramError, TracePoint, Xdp, XdpMode, tc},
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
@@ -92,7 +92,16 @@ fn extension() {
         .unwrap();
     let drop_: &mut Extension = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
     let loaded = drop_.load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass");
-    if KernelVersion::current().unwrap() < KernelVersion::new(5, 6, 0) {
+    let kernel_version = KernelVersion::current().unwrap();
+    if kernel_version < KernelVersion::new(5, 0, 0) {
+        // Programs gained BTF, which aya reads to find the target function,
+        // in 5.0:
+        // https://github.com/torvalds/linux/commit/838e96904
+        assert_matches!(
+            loaded,
+            Err(ProgramError::ExtensionError(ExtensionError::NoBTF))
+        );
+    } else if kernel_version < KernelVersion::new(5, 6, 0) {
         // BPF_PROG_TYPE_EXT was added in 5.6:
         // https://github.com/torvalds/linux/blob/7111951b8/include/uapi/linux/bpf.h#L183
         super::assert_rejected_before_verifier(loaded.unwrap_err());

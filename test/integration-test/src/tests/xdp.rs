@@ -515,8 +515,18 @@ fn cpumap_4byte() {
 
 #[test_log::test]
 fn pinned_map_layout_mismatch_rejected() {
+    let missing = super::unsupported_map_names([
+        (MapType::DevMap, &["DEVS", "DEVS_4B", "DEVS_BTF"][..]),
+        (
+            MapType::DevMapHash,
+            &["DEVS_HASH", "DEVS_HASH_4B", "DEVS_HASH_BTF"],
+        ),
+    ]);
+    let Some(bpf) = super::map_load_or_expect_unsupported(Ebpf::load(crate::DEV_MAP), &missing)
+    else {
+        return;
+    };
     let prog_id_supported = is_devmap_prog_id_supported().unwrap();
-    let bpf = Ebpf::load(crate::DEV_MAP).unwrap();
     let devs = bpf.map("DEVS").unwrap();
     let pin_dir = tempfile::Builder::new()
         .prefix("aya-devmap-layout-")

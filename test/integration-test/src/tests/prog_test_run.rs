@@ -240,7 +240,15 @@ fn test_raw_tracepoint_test_run() {
     last_arg.set(0, &0, 0).unwrap();
 
     let prog: &mut RawTracePoint = bpf.program_mut("test_raw_tp").unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    // BPF_PROG_TYPE_RAW_TRACEPOINT was added in 4.17:
+    // https://github.com/torvalds/linux/commit/c4f6699df
+    let Some(()) = super::ok_or_expect_before(
+        prog.load(),
+        KernelVersion::new(4, 17, 0),
+        super::assert_rejected_before_verifier,
+    ) else {
+        return;
+    };
 
     // Pass a sentinel as arg0 via ctx_in. The kernel requires ctx_size_in to
     // be at least max_ctx_offset bytes; since the program reads arg(0), the
