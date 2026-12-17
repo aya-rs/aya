@@ -6,16 +6,13 @@
 //       isn't supported on the kernel.
 //       Issue is that `bpf_obj_get_info_by_fd()` will need to be public. :/
 
-use std::{fs, panic, path::Path, time::SystemTime};
+use std::time::SystemTime;
 
 use aya::{
     Ebpf,
     maps::{Array, HashMap, IterableMap as _, MapError, MapType, loaded_maps},
-    programs::{
-        ProgramError, SocketFilter, TracePoint, UProbe, loaded_programs, uprobe::UProbeScope,
-    },
+    programs::{ProgramError, SocketFilter, UProbe, loaded_programs, uprobe::UProbeScope},
     sys::SyscallError,
-    test_helpers::kernel_assert,
     util::KernelVersion,
 };
 use aya_obj::generated::bpf_prog_type;
@@ -71,9 +68,6 @@ fn test_loaded_programs() {
 
 #[test_log::test]
 fn test_program_info() {
-    // `size_jitted` is zero without the JIT.
-    let _guard = ensure_sysctl_enabled("/proc/sys/net/core/bpf_jit_enable");
-
     let mut bpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
     let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
@@ -94,9 +88,12 @@ fn test_program_info() {
     assert_eq!(maps, Some(Vec::new()));
     assert_eq!(Some("simple_prog"), test_prog.name_as_str());
     assert_eq!(Some(true), test_prog.gpl_compatible());
-    kernel_assert!(
-        test_prog.verified_instruction_count().is_some(),
-        KernelVersion::new(5, 16, 0),
+    // https://github.com/torvalds/linux/commit/aba64c7da
+    let kernel_version = KernelVersion::current().unwrap();
+    assert!(
+        test_prog.verified_instruction_count().is_some()
+            || kernel_version < KernelVersion::new(5, 16, 0),
+        "verified_insns is missing on {kernel_version}"
     );
 
     // We can't reliably test these fields since `0` can be interpreted as the actual value or
@@ -147,28 +144,6 @@ fn test_loaded_at() {
 }
 
 #[test_log::test]
-fn test_prog_stats() {
-    if !Path::new("/sys/kernel/debug/tracing/events/syscalls/sys_enter_bpf").exists() {
-        eprintln!("skipping test - `syscalls/sys_enter_bpf` not available");
-        return;
-    }
-
-    let _guard = ensure_sysctl_enabled("/proc/sys/kernel/bpf_stats_enabled");
-
-    let mut bpf = Ebpf::load(crate::TEST).unwrap();
-    let prog: &mut TracePoint = bpf
-        .program_mut("test_tracepoint")
-        .unwrap()
-        .try_into()
-        .unwrap();
-    prog.load().unwrap();
-    prog.attach("syscalls", "sys_enter_bpf").unwrap();
-    let test_prog = prog.info().unwrap();
-
-    assert!(test_prog.run_count() > 0);
-}
-
-#[test_log::test]
 fn list_loaded_maps() {
     // Load a program with maps.
     let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
@@ -194,14 +169,8 @@ fn list_loaded_maps() {
             Err(err) => panic!("{err:?}"),
         })
         .collect();
-    let map_ids = prog.info().unwrap().map_ids().unwrap().unwrap();
-    assert_eq!(2, map_ids.len());
-    for id in map_ids {
-        assert!(
-            maps.iter().any(|m| m.id() == id),
-            "expected `loaded_maps()` to have `map_ids` from program",
-        );
-    }
+    let mut map_ids = prog.info().unwrap().map_ids().unwrap().unwrap();
+    map_ids.sort_unstable();
 
     let hash: HashMap<_, u32, u8> = HashMap::try_from(bpf.map("BAR").unwrap()).unwrap();
     let hash_id = hash.map().info().unwrap().id();
@@ -210,13 +179,15 @@ fn list_loaded_maps() {
     let array: Array<_, u32> = Array::try_from(bpf.map("FOO").unwrap()).unwrap();
     let array_id = array.map().info().unwrap().id();
     assert!(maps.iter().any(|map| map.id() == array_id));
+
+    let mut expected_ids = [hash_id, array_id];
+    expected_ids.sort_unstable();
+    assert_eq!(map_ids, expected_ids);
 }
 
 #[test_log::test]
 fn test_map_info() {
-    let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
-    let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    let bpf = Ebpf::load(crate::MAP_TEST).unwrap();
 
     // Test `bpf_map_info` fields.
     let hash: HashMap<_, u32, u8> = HashMap::try_from(bpf.map("BAR").unwrap()).unwrap();
@@ -228,7 +199,7 @@ fn test_map_info() {
     assert_eq!(8, hash.max_entries());
     assert_eq!(Some("BAR"), hash.name_as_str());
 
-    hash.map_flags();
+    assert_eq!(0, hash.map_flags());
     hash.fd().unwrap();
 
     let array: Array<_, u32> = Array::try_from(bpf.map("FOO").unwrap()).unwrap();
@@ -240,16 +211,6 @@ fn test_map_info() {
     assert_eq!(10, array.max_entries());
     assert_eq!(Some("FOO"), array.name_as_str());
 
-    array.map_flags();
+    assert_eq!(0, array.map_flags());
     array.fd().unwrap();
-}
-
-fn ensure_sysctl_enabled<'a>(
-    path: &'a str,
-) -> Option<scopeguard::ScopeGuard<&'a str, impl FnOnce(&'a str)>> {
-    let content = fs::read_to_string(path).unwrap();
-    (!content.starts_with('1')).then(move || {
-        fs::write(path, b"1").unwrap();
-        scopeguard::guard(path, |path| fs::write(path, b"0").unwrap())
-    })
 }

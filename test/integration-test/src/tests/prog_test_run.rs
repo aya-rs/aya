@@ -4,6 +4,7 @@ use aya::{
     programs::{
         RawTracePoint, RawTracePointTestRunResult, SchedClassifier, SocketFilter, TestRun as _, Xdp,
     },
+    sys::{Stats, enable_stats},
 };
 use integration_common::test_run::{
     CHANGE_HEAD_LEN, CHANGE_HEAD_VAL, CHANGE_TAIL_GROW_LEN, CHANGE_TAIL_SHRINK_LEN, IF_INDEX,
@@ -150,6 +151,10 @@ fn test_socket_filter_test_run() {
         ..TestRunOptions::default()
     };
 
+    let run_count = |prog: &SocketFilter| prog.info().unwrap().run_count();
+    let _stats = enable_stats(Stats::RunTime).unwrap();
+    assert_eq!(run_count(prog), 0);
+
     let TestRunResult {
         return_value,
         duration,
@@ -157,6 +162,7 @@ fn test_socket_filter_test_run() {
         ctx_size_out,
     } = prog.test_run(opts).unwrap();
 
+    assert_eq!(run_count(prog), 1);
     assert_eq!(return_value as usize, PKT_V4_SIZE - PKT_ETH_HDR_SIZE);
     assert!(!duration.is_zero());
     assert_eq!(data_size_out as usize, PKT_V4_SIZE);
