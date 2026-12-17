@@ -3,7 +3,7 @@ use std::error::Error as _;
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError,
-    programs::{SocketFilter, UProbe, Xdp, uprobe::UProbeScope},
+    programs::{ProgramError, SocketFilter, UProbe, Xdp, uprobe::UProbeScope},
     util::KernelVersion,
 };
 use aya_obj::relocation::RelocationError;
@@ -31,7 +31,7 @@ fn absent_func_info() {
 
 #[test_log::test]
 fn relocations() {
-    let bpf = load_and_attach("test_64_32_call_relocs", crate::RELOCATIONS);
+    let bpf = load_and_attach("test_64_32_call_relocs", crate::RELOCATIONS).unwrap();
 
     trigger_relocations_program();
 
@@ -44,15 +44,31 @@ fn relocations() {
 
 #[test_log::test]
 fn text_64_64_reloc() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 13, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, support for bpf_for_each_map_elem was added in 5.13.0; see https://github.com/torvalds/linux/commit/69c087ba6"
-        );
+    // bpf_for_each_map_elem and its callbacks were added in 5.13; see
+    // https://github.com/torvalds/linux/commit/69c087ba6
+    // Older verifiers reject the callback before checking helpers. They don't
+    // recognize its BPF_PSEUDO_FUNC load [1], but since 5.10 [2] they first
+    // check func_info, if aya sends it, and find no subprog for the callback's
+    // record [3].
+    //
+    // [1]: https://github.com/torvalds/linux/blob/219d54332/kernel/bpf/verifier.c#L7936-L7943
+    // [2]: https://github.com/torvalds/linux/commit/4976b718c
+    // [3]: https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/verifier.c#L8186-L8189
+    let Some(mut bpf) = super::ok_or_expect_before(
+        load_and_attach("test_text_64_64_reloc", crate::TEXT_64_64_RELOC),
+        KernelVersion::new(5, 13, 0),
+        |error| {
+            super::assert_rejected_by_verifier(
+                error,
+                &[
+                    "unrecognized bpf_ld_imm64 insn",
+                    "number of funcs in func_info doesn't match number of subprogs",
+                ],
+            );
+        },
+    ) else {
         return;
-    }
-
-    let mut bpf = load_and_attach("test_text_64_64_reloc", crate::TEXT_64_64_RELOC);
+    };
 
     let mut m = aya::maps::Array::<_, u64>::try_from(bpf.map_mut("RESULTS").unwrap()).unwrap();
     m.set(0, &1, 0).unwrap();
@@ -75,11 +91,11 @@ fn variables_reloc() {
     prog.load(None).unwrap();
 }
 
-fn load_and_attach(name: &str, bytes: &[u8]) -> Ebpf {
+fn load_and_attach(name: &str, bytes: &[u8]) -> Result<Ebpf, ProgramError> {
     let mut bpf = Ebpf::load(bytes).unwrap();
 
     let prog: &mut UProbe = bpf.program_mut(name).unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    prog.load()?;
 
     prog.attach(
         ["trigger_relocations_program"],
@@ -88,7 +104,7 @@ fn load_and_attach(name: &str, bytes: &[u8]) -> Ebpf {
     )
     .unwrap();
 
-    bpf
+    Ok(bpf)
 }
 
 #[unsafe(no_mangle)]
