@@ -118,6 +118,19 @@ fn ok_or_expect_before<T, E: Display>(
     }
 }
 
+/// Asserts that the kernel rejected a program before verifying it, as it does
+/// a program type [1] or load flag [2] it doesn't know: with EINVAL and an
+/// empty verifier log.
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L1642-L1651
+/// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L2176-L2181
+fn assert_rejected_before_verifier(error: ProgramError) {
+    assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{verifier_log}");
+        assert!(verifier_log.to_string().is_empty(), "{verifier_log}");
+    });
+}
+
 fn unsupported_map_names<'a>(
     maps: impl IntoIterator<Item = (MapType, &'a [&'a str])>,
 ) -> Vec<&'a str> {
