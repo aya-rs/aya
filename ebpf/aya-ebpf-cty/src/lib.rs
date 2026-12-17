@@ -81,6 +81,15 @@ mod ad {
 // NOTE c_{,u}long definitions come from libc v0.2.3
 mod od {
     cfg_select! {
+        // The BPF target's pointers are 64 bits wide, but bindings for 32-bit
+        // kernels describe structures and helpers whose `long` is 32 bits.
+        all(
+            target_arch = "bpf",
+            any(bpf_target_arch = "arm", bpf_target_arch = "mips")
+        ) => {
+            pub type c_long = i32;
+            pub type c_ulong = u32;
+        }
         windows => {
             pub type c_long = i32;
             pub type c_ulong = u32;
