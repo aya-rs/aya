@@ -7,7 +7,10 @@ use anyhow::{Context as _, Result};
 use aya_tool::bindgen;
 use proc_macro2::TokenStream;
 use quote::ToTokens as _;
-use syn::{Item, parse_str};
+use syn::{
+    ForeignItem, GenericArgument, Item, PathArguments, PathSegment, Type, TypePath, parse_quote,
+    parse_str,
+};
 use xtask::{exec, install_libbpf_headers_cmd};
 
 use crate::codegen::{
@@ -101,6 +104,56 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let bindings = bindings.to_string();
 
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
+
+        // Pointers are 64 bits wide on the BPF target, but 32-bit kernels lay
+        // out these structures with 32-bit pointers, so declare pointer fields
+        // as uintptr_t, which aya-ebpf-cty sizes like the kernel's pointers.
+        // Unions are left alone: the uapi pads the pointers in them to 64 bits
+        // with __bpf_md_ptr.
+        //
+        // bpf_task_pt_regs is declared to return long, but the kernel returns
+        // a pointer in a 64-bit register. Keep its return type 64 bits wide so
+        // that casting it back to a pointer doesn't narrow it, which the
+        // verifier rejects.
+        match arch {
+            Architecture::ARMv7 | Architecture::Mips => {
+                for item in &mut tree.items {
+                    match item {
+                        Item::Struct(item) => {
+                            for field in &mut item.fields {
+                                if let Type::Ptr(_) = field.ty {
+                                    field.ty = parse_quote!(::aya_ebpf_cty::uintptr_t);
+                                }
+                            }
+                        }
+                        Item::ForeignMod(module) => {
+                            for item in &mut module.items {
+                                if let ForeignItem::Static(item) = item
+                                    && item.ident == "bpf_task_pt_regs"
+                                    && let Type::Path(TypePath { path, .. }) = &mut *item.ty
+                                    && let Some(PathSegment {
+                                        arguments: PathArguments::AngleBracketed(arguments),
+                                        ..
+                                    }) = path.segments.last_mut()
+                                    && let Some(GenericArgument::Type(Type::FnPtr(ty))) =
+                                        arguments.args.first_mut()
+                                {
+                                    ty.output = parse_quote!(-> ::aya_ebpf_cty::c_longlong);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Architecture::AArch64
+            | Architecture::LoongArch64
+            | Architecture::Mips64
+            | Architecture::PowerPC64
+            | Architecture::RISCV64
+            | Architecture::S390X
+            | Architecture::X86_64 => {}
+        }
 
         let (indexes, helpers) = extract_helpers(&tree.items);
         let helpers = expand_helpers(&helpers);
