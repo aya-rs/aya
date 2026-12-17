@@ -2,7 +2,6 @@ use aya::{
     EbpfLoader,
     maps::{Array, MapType, PerCpuArray, PerCpuValues},
     programs::{UProbe, uprobe::UProbeScope},
-    sys::is_map_supported,
     util::nr_cpus,
 };
 use integration_common::{
@@ -56,14 +55,12 @@ fn per_cpu_array_basic(
     #[case] get_ptr_mut_prog: &str,
     #[case] set_prog: &str,
 ) {
-    if !is_map_supported(MapType::PerCpuArray).unwrap() {
-        eprintln!("skipping test - per-cpu array map not supported");
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        EbpfLoader::new().load(crate::PER_CPU_ARRAY),
+        &[MapType::PerCpuArray],
+    ) else {
         return;
-    }
-
-    let mut bpf = EbpfLoader::new()
-        .load(crate::PER_CPU_ARRAY)
-        .expect("load per_cpu_array program");
+    };
 
     for (prog_name, symbol) in [
         (get_prog, "trigger_get"),

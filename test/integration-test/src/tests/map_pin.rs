@@ -19,28 +19,11 @@ fn loader_reuses_only_compatible_pinned_maps() {
     const MAX_ENTRIES: u32 = 8;
     const INCOMPATIBLE_VALUE_SIZE: u32 = 4096;
 
-    let hash_supported = is_map_supported(MapType::Hash).unwrap();
-    let array_supported = is_map_supported(MapType::Array).unwrap();
-    let mut bpf = match Ebpf::load(crate::MAP_TEST) {
-        Ok(bpf) => {
-            assert!(hash_supported);
-            assert!(array_supported);
-            bpf
-        }
-        Err(error) => {
-            assert_matches!(error, EbpfError::MapError(error) => {
-                assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
-                    match name.as_str() {
-                        "BAR" => assert!(!hash_supported),
-                        "FOO" => assert!(!array_supported),
-                        "MAP_WITH_LOOOONG_NAAAAAAAAME" => assert!(!hash_supported),
-                        name => panic!("unexpected map {name}"),
-                    }
-                    assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
-                });
-            });
-            return;
-        }
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        Ebpf::load(crate::MAP_TEST),
+        &[MapType::Array, MapType::Hash],
+    ) else {
+        return;
     };
 
     let pin_path = Path::new("/sys/fs/bpf").join(format!(
@@ -167,27 +150,16 @@ fn loader_reuses_kernel_normalized_maps(
         .default_map_pin_directory(directory.path())
         .map_max_entries(name, requested)
         .load(crate::MAP_REUSE);
-    let first = match first {
-        Ok(bpf) => {
-            assert!(is_map_supported(map_type).unwrap());
-            bpf
-        }
-        Err(error) => {
-            assert_matches!(error, EbpfError::MapError(error) => {
-                assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
-                    let map_type = match name.as_str() {
-                        "DEVMAP" => MapType::DevMap,
-                        "DEVMAP_HASH" => MapType::DevMapHash,
-                        "LRU_HASH" => MapType::LruHash,
-                        "LRU_PERCPU" => MapType::LruPerCpuHash,
-                        name => panic!("unexpected map {name}"),
-                    };
-                    assert!(!is_map_supported(map_type).unwrap());
-                    assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
-                });
-            });
-            return;
-        }
+    let Some(first) = super::map_load_or_expect_unsupported(
+        first,
+        &[
+            MapType::DevMap,
+            MapType::DevMapHash,
+            MapType::LruHash,
+            MapType::LruPerCpuHash,
+        ],
+    ) else {
+        return;
     };
     let pin_path = directory.path().join(name);
     let original = MapData::from_pin(&pin_path).unwrap().info().unwrap();

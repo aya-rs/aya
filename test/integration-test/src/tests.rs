@@ -17,8 +17,11 @@ use std::{
     ptr,
 };
 
+use assert_matches::assert_matches;
 use aya::{
-    maps::{Array, MapData},
+    Ebpf, EbpfError,
+    maps::{Array, MapData, MapError, MapType},
+    sys::is_map_supported,
     test_helpers::{NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
@@ -45,6 +48,41 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+/// Returns the loaded object, or `None` if the running kernel lacks one of
+/// `map_types`, the types of the object's maps that not every kernel has.
+///
+/// Asserts that the load fails exactly when [`is_map_supported`] reports one of
+/// them missing, and then with the EINVAL that the kernel returns for a type it
+/// doesn't know [1].
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L113-L118
+fn map_load_or_expect_unsupported(
+    result: Result<Ebpf, EbpfError>,
+    map_types: &[MapType],
+) -> Option<Ebpf> {
+    let missing: Vec<_> = map_types
+        .iter()
+        .copied()
+        .filter(|&map_type| !is_map_supported(map_type).unwrap())
+        .collect();
+    match result {
+        Ok(bpf) => {
+            assert!(missing.is_empty(), "loaded without support for {missing:?}");
+            Some(bpf)
+        }
+        Err(error) => {
+            assert_matches!(error, EbpfError::MapError(MapError::CreateError { name, map_type, io_error }) => {
+                assert!(
+                    missing.iter().any(|&missing| missing as u32 == map_type),
+                    "creating {name} of type {map_type} failed: {io_error}; missing {missing:?}",
+                );
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name}: {io_error}");
+            });
+            None
+        }
+    }
 }
 
 /// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint
