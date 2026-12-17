@@ -6,10 +6,9 @@ use std::{
 };
 
 use aya::{
-    Ebpf, EbpfLoader,
+    Ebpf,
     maps::{Array, MapType, SockHash, SockMap},
     programs::SkLookup,
-    sys::is_map_supported,
     test_helpers::NetNsGuard,
 };
 use libc::ENOENT;
@@ -25,11 +24,12 @@ enum MapKind {
 }
 
 impl MapKind {
-    const fn map_type(self) -> MapType {
-        match self {
-            Self::Hash => MapType::SockHash,
-            Self::Map => MapType::SockMap,
-        }
+    fn load(self) -> Option<Ebpf> {
+        let (bytes, map_type) = match self {
+            Self::Hash => (crate::SOCK_HASH, MapType::SockHash),
+            Self::Map => (crate::SOCK_MAP, MapType::SockMap),
+        };
+        super::map_load_or_expect_unsupported(Ebpf::load(bytes), map_type)
     }
 
     fn insert_canary(self, bpf: &mut Ebpf, name: &str, canary: &TcpListener) {
@@ -56,21 +56,17 @@ impl MapKind {
 }
 
 #[rstest]
-#[case::sock_hash_legacy(crate::SOCK_HASH, MapKind::Hash, "SOCKETS_LEGACY", "sk_lookup_legacy")]
-#[case::sock_hash_btf(crate::SOCK_HASH, MapKind::Hash, "SOCKETS_BTF", "sk_lookup_btf")]
-#[case::sock_map_legacy(crate::SOCK_MAP, MapKind::Map, "SOCKETS_LEGACY", "sk_lookup_legacy")]
-#[case::sock_map_btf(crate::SOCK_MAP, MapKind::Map, "SOCKETS_BTF", "sk_lookup_btf")]
+#[case::legacy("SOCKETS_LEGACY", "sk_lookup_legacy")]
+#[case::btf("SOCKETS_BTF", "sk_lookup_btf")]
 #[test_attr(test_log::test)]
 fn redirect_sk_lookup(
-    #[case] bpf_bytes: &[u8],
-    #[case] kind: MapKind,
     #[case] map_name: &str,
     #[case] prog_name: &str,
+    #[values(MapKind::Hash, MapKind::Map)] kind: MapKind,
 ) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+    let Some(mut bpf) = kind.load() else {
         return;
-    }
+    };
 
     let netns = NetNsGuard::new().unwrap();
 
@@ -83,10 +79,6 @@ fn redirect_sk_lookup(
         probe.local_addr().expect("probe local_addr")
     };
 
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
-
-    kind.insert_canary(&mut bpf, map_name, &canary);
-
     let prog: &mut SkLookup = bpf
         .program_mut(prog_name)
         .unwrap_or_else(|| panic!("missing program {prog_name}"))
@@ -97,51 +89,8 @@ fn redirect_sk_lookup(
     prog.attach(&netns)
         .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
 
-    let stream =
-        TcpStream::connect_timeout(&probe_addr, CONNECT_TIMEOUT).expect("connect to probe address");
-
-    canary.accept().expect("canary accept failed");
-
-    drop(stream);
-}
-
-#[rstest]
-#[case::sock_hash_legacy(crate::SOCK_HASH, MapKind::Hash, "sk_lookup_legacy")]
-#[case::sock_hash_btf(crate::SOCK_HASH, MapKind::Hash, "sk_lookup_btf")]
-#[case::sock_map_legacy(crate::SOCK_MAP, MapKind::Map, "sk_lookup_legacy")]
-#[case::sock_map_btf(crate::SOCK_MAP, MapKind::Map, "sk_lookup_btf")]
-#[test_attr(test_log::test)]
-fn redirect_sk_lookup_miss_propagates_enoent(
-    #[case] bpf_bytes: &[u8],
-    #[case] kind: MapKind,
-    #[case] prog_name: &str,
-) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
-        return;
-    }
-
-    let netns = NetNsGuard::new().unwrap();
-
-    // Empty map: `redirect_sk_lookup` must return `Err(-ENOENT)` and the BPF
-    // program records it in LAST_ERRNO before returning SK_DROP.
-    let probe_addr = {
-        let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
-        probe.local_addr().expect("probe local_addr")
-    };
-
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
-
-    let prog: &mut SkLookup = bpf
-        .program_mut(prog_name)
-        .unwrap_or_else(|| panic!("missing program {prog_name}"))
-        .try_into()
-        .unwrap_or_else(|err| panic!("program {prog_name} is not an SkLookup: {err}"));
-    prog.load()
-        .unwrap_or_else(|err| panic!("load {prog_name}: {err}"));
-    prog.attach(&netns)
-        .unwrap_or_else(|err| panic!("attach {prog_name}: {err}"));
-
+    // The map is empty, so `redirect_sk_lookup` must return `Err(-ENOENT)`. The
+    // BPF program records that in LAST_ERRNO before it returns SK_DROP.
     let err = TcpStream::connect_timeout(&probe_addr, MISS_TIMEOUT)
         .expect_err("connect should fail when redirect_sk_lookup misses");
     assert_eq!(err.kind(), ErrorKind::ConnectionRefused, "got {err:?}");
@@ -152,4 +101,13 @@ fn redirect_sk_lookup_miss_propagates_enoent(
         .try_into()
         .expect("LAST_ERRNO is not an Array");
     assert_eq!(last_errno.get(&0, 0).unwrap(), -ENOENT);
+
+    kind.insert_canary(&mut bpf, map_name, &canary);
+
+    let stream =
+        TcpStream::connect_timeout(&probe_addr, CONNECT_TIMEOUT).expect("connect to probe address");
+
+    canary.accept().expect("canary accept failed");
+
+    drop(stream);
 }
