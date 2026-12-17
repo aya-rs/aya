@@ -3,6 +3,7 @@ use core::ffi::c_void;
 use crate::{
     EbpfContext,
     bindings::sk_msg_md,
+    errno,
     helpers::{bpf_msg_pop_data, bpf_msg_push_data},
 };
 
@@ -29,12 +30,12 @@ impl SkMsgContext {
 
     pub fn push_data(&self, start: u32, len: u32, flags: u64) -> Result<(), i32> {
         let ret = unsafe { bpf_msg_push_data(self.msg, start, len, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        if ret == 0 { Ok(()) } else { Err(errno(ret)) }
     }
 
     pub fn pop_data(&self, start: u32, len: u32, flags: u64) -> Result<(), i32> {
         let ret = unsafe { bpf_msg_pop_data(self.msg, start, len, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        if ret == 0 { Ok(()) } else { Err(errno(ret)) }
     }
 }
 

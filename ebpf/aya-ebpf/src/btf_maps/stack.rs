@@ -5,6 +5,7 @@ use aya_ebpf_bindings::bindings::BPF_F_NO_PREALLOC;
 use crate::{
     ENOENT,
     btf_maps::btf_map_def,
+    errno,
     helpers::{bpf_map_peek_elem, bpf_map_pop_elem, bpf_map_push_elem},
 };
 
@@ -62,7 +63,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Stack<T, MAX_ENTRIES, FLAG
     pub fn push(&self, value: &T, flags: u64) -> Result<(), i32> {
         let () = Self::CHECK;
         let ret = unsafe { bpf_map_push_elem(self.as_ptr(), ptr::from_ref(value).cast(), flags) };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        (ret == 0).then_some(()).ok_or_else(|| errno(ret))
     }
 
     /// Removes and returns the top of the stack.
@@ -80,7 +81,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Stack<T, MAX_ENTRIES, FLAG
         let () = Self::CHECK;
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_pop_elem(self.as_ptr(), value.as_mut_ptr().cast()) as i32 {
+            match errno(bpf_map_pop_elem(self.as_ptr(), value.as_mut_ptr().cast())) {
                 0 => Ok(Some(value.assume_init())),
                 err if err == -ENOENT => Ok(None),
                 err => Err(err),
@@ -103,7 +104,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Stack<T, MAX_ENTRIES, FLAG
         let () = Self::CHECK;
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_peek_elem(self.as_ptr(), value.as_mut_ptr().cast()) as i32 {
+            match errno(bpf_map_peek_elem(self.as_ptr(), value.as_mut_ptr().cast())) {
                 0 => Ok(Some(value.assume_init())),
                 err if err == -ENOENT => Ok(None),
                 err => Err(err),

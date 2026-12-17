@@ -131,7 +131,7 @@ pub(crate) fn try_redirect_map(
     flags: u64,
 ) -> Result<u32, u32> {
     let ret = unsafe { crate::helpers::bpf_redirect_map(ptr.cast(), key.into(), flags) };
-    match ret.unsigned_abs() as u32 {
+    match crate::errno(ret).unsigned_abs() {
         crate::bindings::xdp_action::XDP_REDIRECT => Ok(crate::bindings::xdp_action::XDP_REDIRECT),
         ret => Err(ret),
     }

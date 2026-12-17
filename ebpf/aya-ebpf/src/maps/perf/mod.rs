@@ -1,6 +1,8 @@
 use core::mem::MaybeUninit;
 
-use crate::{bindings::bpf_perf_event_value, cty::c_void, helpers::bpf_perf_event_read_value};
+use crate::{
+    bindings::bpf_perf_event_value, cty::c_void, errno, helpers::bpf_perf_event_read_value,
+};
 
 mod perf_event_array;
 mod perf_event_byte_array;
@@ -32,7 +34,7 @@ pub(crate) fn read_value(map: *mut c_void, index: u32) -> Result<PerfEventValue,
         )
     };
     if ret != 0 {
-        return Err(ret as i32);
+        return Err(errno(ret));
     }
 
     // SAFETY: bpf_perf_event_read_value initializes every field on success.

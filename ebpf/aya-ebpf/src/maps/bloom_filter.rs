@@ -2,6 +2,7 @@ use core::{marker::PhantomData, ptr};
 
 use crate::{
     bindings::bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER,
+    errno,
     helpers::{bpf_map_peek_elem, bpf_map_push_elem},
     maps::{MapDef, PinningType},
 };
@@ -28,7 +29,7 @@ impl<T> BloomFilter<T> {
                 ptr::from_ref(value).cast_mut().cast(),
             )
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        (ret == 0).then_some(()).ok_or_else(|| errno(ret))
     }
 
     #[inline]
@@ -36,6 +37,6 @@ impl<T> BloomFilter<T> {
         let ret = unsafe {
             bpf_map_push_elem(self.def.as_ptr().cast(), ptr::from_ref(value).cast(), flags)
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        (ret == 0).then_some(()).ok_or_else(|| errno(ret))
     }
 }

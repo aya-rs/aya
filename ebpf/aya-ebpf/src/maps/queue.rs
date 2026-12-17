@@ -3,6 +3,7 @@ use core::{marker::PhantomData, mem::MaybeUninit, ptr};
 use crate::{
     ENOENT,
     bindings::bpf_map_type::BPF_MAP_TYPE_QUEUE,
+    errno,
     helpers::{bpf_map_peek_elem, bpf_map_pop_elem, bpf_map_push_elem},
     maps::{MapDef, PinningType},
 };
@@ -25,7 +26,7 @@ impl<T> Queue<T> {
         let ret = unsafe {
             bpf_map_push_elem(self.def.as_ptr().cast(), ptr::from_ref(value).cast(), flags)
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        (ret == 0).then_some(()).ok_or_else(|| errno(ret))
     }
 
     /// Removes and returns the head of the queue.
@@ -41,7 +42,10 @@ impl<T> Queue<T> {
     pub fn pop(&self) -> Result<Option<T>, i32> {
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_pop_elem(self.def.as_ptr().cast(), value.as_mut_ptr().cast()) as i32 {
+            match errno(bpf_map_pop_elem(
+                self.def.as_ptr().cast(),
+                value.as_mut_ptr().cast(),
+            )) {
                 0 => Ok(Some(value.assume_init())),
                 err if err == -ENOENT => Ok(None),
                 err => Err(err),
@@ -62,7 +66,10 @@ impl<T> Queue<T> {
     pub fn peek(&self) -> Result<Option<T>, i32> {
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_peek_elem(self.def.as_ptr().cast(), value.as_mut_ptr().cast()) as i32 {
+            match errno(bpf_map_peek_elem(
+                self.def.as_ptr().cast(),
+                value.as_mut_ptr().cast(),
+            )) {
                 0 => Ok(Some(value.assume_init())),
                 err if err == -ENOENT => Ok(None),
                 err => Err(err),

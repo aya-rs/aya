@@ -10,6 +10,8 @@ pub use dev_map::{DevMap, DevMapValue};
 pub use dev_map_hash::DevMapHash;
 pub use xsk_map::XskMap;
 
+use crate::errno;
+
 /// Wrapper around the `bpf_redirect_map` function.
 ///
 /// # Return value
@@ -22,7 +24,7 @@ fn try_redirect_map(def: *mut c_void, key: u32, flags: u64) -> Result<u32, u32> 
     // error. Thus I have no idea why it returns a long (i64) instead of something saner, hence the
     // unsigned_abs.
     let ret = unsafe { bpf_redirect_map(def.cast(), key.into(), flags) };
-    match ret.unsigned_abs() as u32 {
+    match errno(ret).unsigned_abs() {
         XDP_REDIRECT => Ok(XDP_REDIRECT),
         ret => Err(ret),
     }

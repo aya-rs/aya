@@ -1,6 +1,6 @@
 use core::ffi::c_void;
 
-use crate::{Argument, EbpfContext, args::btf_arg, helpers::bpf_get_func_ret};
+use crate::{Argument, EbpfContext, args::btf_arg, errno, helpers::bpf_get_func_ret};
 
 pub struct FExitContext {
     ctx: *mut c_void,
@@ -92,7 +92,7 @@ impl FExitContext {
         if err == 0 {
             Ok(T::from_register(ret_val))
         } else {
-            Err(err as i32)
+            Err(errno(err))
         }
     }
 }

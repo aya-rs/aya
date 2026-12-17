@@ -25,6 +25,7 @@ use crate::{
     btf_maps::reuseport_sock_array::ReusePortSockArrayImpl,
     check_bounds_signed,
     cty::{c_char, c_long, c_void},
+    errno,
     maps::reuseport_sock_array::ReusePortSockArray,
     programs::SkReuseportContext,
 };
@@ -93,7 +94,7 @@ pub unsafe fn bpf_probe_read<T>(src: *const T) -> Result<T, i32> {
     if ret >= 0 {
         Ok(unsafe { v.assume_init() })
     } else {
-        Err(ret as i32)
+        Err(errno(ret))
     }
 }
 
@@ -122,7 +123,7 @@ pub unsafe fn bpf_probe_read<T>(src: *const T) -> Result<T, i32> {
 pub unsafe fn bpf_probe_read_buf(src: *const u8, dst: &mut [u8]) -> Result<(), i32> {
     let ret =
         unsafe { generated::bpf_probe_read(dst.as_mut_ptr().cast(), dst.len() as u32, src.cast()) };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    if ret == 0 { Ok(()) } else { Err(errno(ret)) }
 }
 
 /// Read bytes stored at the _user space_ pointer `src` and store them as a `T`.
@@ -155,7 +156,7 @@ pub unsafe fn bpf_probe_read_user<T>(src: *const T) -> Result<T, i32> {
     if ret == 0 {
         Ok(unsafe { v.assume_init() })
     } else {
-        Err(ret as i32)
+        Err(errno(ret))
     }
 }
 
@@ -183,7 +184,7 @@ pub unsafe fn bpf_probe_read_user_buf(src: *const u8, dst: &mut [u8]) -> Result<
     let ret = unsafe {
         generated::bpf_probe_read_user(dst.as_mut_ptr().cast(), dst.len() as u32, src.cast())
     };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    if ret == 0 { Ok(()) } else { Err(errno(ret)) }
 }
 
 /// Read bytes stored at the _kernel space_ pointer `src` and store them as a `T`.
@@ -216,7 +217,7 @@ pub unsafe fn bpf_probe_read_kernel<T>(src: *const T) -> Result<T, i32> {
     if ret == 0 {
         Ok(unsafe { v.assume_init() })
     } else {
-        Err(ret as i32)
+        Err(errno(ret))
     }
 }
 
@@ -244,7 +245,7 @@ pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Resul
     let ret = unsafe {
         generated::bpf_probe_read_kernel(dst.as_mut_ptr().cast(), dst.len() as u32, src.cast())
     };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    if ret == 0 { Ok(()) } else { Err(errno(ret)) }
 }
 
 /// Read a null-terminated string stored at `src` into `dest`.
@@ -427,8 +428,7 @@ pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> 
 /// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm64/net/bpf_jit_comp.c#L1604-L1611
 /// [4]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/net/bpf_jit_32.c#L150-L152
 fn str_len(ret: c_long) -> Result<usize, i32> {
-    usize::try_from(ret)
-        .map_err(|core::num::TryFromIntError { .. }| i32::try_from(ret).unwrap_or(i32::MIN))
+    usize::try_from(ret).map_err(|core::num::TryFromIntError { .. }| errno(ret))
 }
 
 fn read_str_bytes(ret: c_long, dest: &[u8]) -> Result<&[u8], i32> {
@@ -609,7 +609,7 @@ pub unsafe fn bpf_probe_read_kernel_str_bytes(
 pub unsafe fn bpf_probe_write_user<T>(dst: *mut T, src: *const T) -> Result<(), i32> {
     let ret =
         unsafe { generated::bpf_probe_write_user(dst.cast(), src.cast(), size_of::<T>() as u32) };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    if ret == 0 { Ok(()) } else { Err(errno(ret)) }
 }
 
 pub const TASK_COMM_LEN: usize = 16;
@@ -636,7 +636,7 @@ pub fn bpf_get_current_comm() -> Result<[u8; TASK_COMM_LEN], i32> {
     let ret = unsafe {
         generated::bpf_get_current_comm(comm.as_mut_ptr().cast(), size_of_val(&comm) as u32)
     };
-    if ret == 0 { Ok(comm) } else { Err(ret as i32) }
+    if ret == 0 { Ok(comm) } else { Err(errno(ret)) }
 }
 
 /// Read the process id and thread group id associated with the current task struct as
