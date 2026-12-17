@@ -164,6 +164,21 @@ pub fn check_bounds_signed<T: Into<i64>>(value: T, lower: T, upper: T) -> bool {
 
 /// Converts a helper's `long` return value, zero or a negative errno, to the
 /// `Result` that aya-ebpf reports, narrowing the errno to `i32`.
+#[cfg_attr(
+    all(
+        target_arch = "bpf",
+        any(
+            bpf_target_arch = "arm",
+            bpf_target_arch = "mips",
+            bpf_target_arch = "x86",
+        ),
+    ),
+    expect(
+        clippy::unnecessary_cast,
+        trivial_numeric_casts,
+        reason = "long is 32 bits wide on 32-bit kernels"
+    )
+)]
 #[inline(always)]
 const fn errno(ret: c_long) -> Result<(), i32> {
     if ret == 0 { Ok(()) } else { Err(ret as i32) }
