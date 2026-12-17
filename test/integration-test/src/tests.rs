@@ -17,8 +17,11 @@ use std::{
     ptr,
 };
 
+use assert_matches::assert_matches;
 use aya::{
-    maps::{Array, MapData},
+    Ebpf, EbpfError,
+    maps::{Array, MapData, MapError, MapType},
+    sys::is_map_supported,
     test_helpers::{NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
@@ -45,6 +48,48 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+fn unsupported_map_names<'a>(
+    maps: impl IntoIterator<Item = (MapType, &'a [&'a str])>,
+) -> Vec<&'a str> {
+    maps.into_iter()
+        .filter(|&(map_type, _)| !is_map_supported(map_type).unwrap())
+        .flat_map(|(_, names)| names.iter().copied())
+        .collect()
+}
+
+/// Asserts that creating one of the maps in `names` failed because the running
+/// kernel lacks its type, which it rejects with EINVAL [1].
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L113-L118
+fn assert_unsupported_map(error: EbpfError, names: &[&str]) {
+    assert!(!names.is_empty(), "map creation failed: {error}");
+    assert_matches!(error, EbpfError::MapError(error) => {
+        assert_matches!(error, MapError::CreateError { name, io_error } => {
+            assert!(names.contains(&name.as_str()), "unexpected map {name}; expected {names:?}");
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name}: {io_error}");
+        });
+    });
+}
+
+fn map_load_or_expect_unsupported(
+    result: Result<Ebpf, EbpfError>,
+    missing: &[&str],
+) -> Option<Ebpf> {
+    match result {
+        Ok(bpf) => {
+            assert!(
+                missing.is_empty(),
+                "map probe reported unsupported: {missing:?}"
+            );
+            Some(bpf)
+        }
+        Err(error) => {
+            assert_unsupported_map(error, missing);
+            None
+        }
+    }
 }
 
 /// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint
