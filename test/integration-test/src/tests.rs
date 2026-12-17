@@ -16,7 +16,7 @@ use std::{
     io::{BufRead as _, BufReader, ErrorKind},
     path::{Path, PathBuf},
     ptr,
-    sync::LazyLock,
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
 use assert_matches::assert_matches;
@@ -30,6 +30,7 @@ use aya::{
 };
 use aya_obj::btf::{BtfError, BtfKind};
 use integration_common::{Outcome, Status};
+use scopeguard::ScopeGuard;
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
 /// program that reads them with `bpf_probe_read_user_str`.
@@ -138,6 +139,27 @@ fn ok_or_expect_before<T, E: Display>(
             None
         }
     }
+}
+
+/// Enables the JIT until the guard is dropped, which restores the old value.
+/// Tests that need the JIT run one at a time, so that none disables it for
+/// another.
+fn enable_jit() -> ScopeGuard<MutexGuard<'static, ()>, impl FnOnce(MutexGuard<'static, ()>)> {
+    const PATH: &str = "/proc/sys/net/core/bpf_jit_enable";
+    static LOCK: Mutex<()> = Mutex::new(());
+
+    let lock = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    // Other values than 0 also enable the JIT.
+    let is_disabled = fs::read_to_string(PATH).unwrap().trim() == "0";
+    if is_disabled {
+        fs::write(PATH, "1").unwrap();
+    }
+    scopeguard::guard(lock, move |lock| {
+        if is_disabled {
+            fs::write(PATH, "0").unwrap();
+        }
+        drop(lock);
+    })
 }
 
 /// Returns the loaded object, or `None` if the running kernel lacks `map_type`,
