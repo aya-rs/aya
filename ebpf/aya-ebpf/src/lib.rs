@@ -165,8 +165,28 @@ pub fn check_bounds_signed<T: Into<i64>>(value: T, lower: T, upper: T) -> bool {
 /// Converts a helper's `long` return value, zero or a negative errno, to the
 /// `Result` that aya-ebpf reports, narrowing the errno to `i32`.
 #[inline(always)]
-const fn errno(ret: c_long) -> Result<(), i32> {
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+fn errno(ret: c_long) -> Result<(), i32> {
+    // `c_long` is `i32` on 32-bit kernels, where casting it to `i32` would
+    // trip the lints against trivial casts, and `i64` elsewhere.
+    trait Narrow {
+        fn narrow(self) -> i32;
+    }
+
+    impl Narrow for i32 {
+        #[inline(always)]
+        fn narrow(self) -> i32 {
+            self
+        }
+    }
+
+    impl Narrow for i64 {
+        #[inline(always)]
+        fn narrow(self) -> i32 {
+            self as i32
+        }
+    }
+
+    if ret == 0 { Ok(()) } else { Err(ret.narrow()) }
 }
 
 #[inline]
