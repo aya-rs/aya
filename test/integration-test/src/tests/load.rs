@@ -446,7 +446,15 @@ fn pin_cgroup_link() {
     let pin_path = "/sys/fs/bpf/aya-cgroup-test-connect4";
     let mut bpf = Ebpf::load(crate::CGROUP_CONNECT).unwrap();
     let prog: &mut CgroupSockAddr = bpf.program_mut(program_name).unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    // BPF_PROG_TYPE_CGROUP_SOCK_ADDR was added in 4.17:
+    // https://github.com/torvalds/linux/commit/4fbac77d2
+    let Some(()) = super::ok_or_expect_before(
+        prog.load(),
+        KernelVersion::new(4, 17, 0),
+        super::assert_rejected_before_verifier,
+    ) else {
+        return;
+    };
     let id = prog.info().unwrap().id();
 
     let link_id = prog.attach(&cgroup_fd, CgroupAttachMode::Single).unwrap();

@@ -93,7 +93,15 @@ fn extension() {
     let drop_: &mut Extension = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
     let loaded = drop_.load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass");
     let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 0, 0) {
+    if kernel_version < KernelVersion::new(4, 13, 0) {
+        // aya reads the target's program info, and BPF_OBJ_GET_INFO_BY_FD was
+        // added in 4.13:
+        // https://github.com/torvalds/linux/commit/1e2709769
+        assert_matches!(loaded, Err(ProgramError::SyscallError(error)) => {
+            assert_eq!(error.call, "bpf_obj_get_info_by_fd");
+            assert_eq!(error.io_error.raw_os_error(), Some(libc::EINVAL), "{}", error.io_error);
+        });
+    } else if kernel_version < KernelVersion::new(5, 0, 0) {
         // Programs gained BTF, which aya reads to find the target function,
         // in 5.0:
         // https://github.com/torvalds/linux/commit/838e96904
