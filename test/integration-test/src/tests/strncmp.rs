@@ -1,27 +1,40 @@
 use std::{
     cmp::Ordering,
+    error::Error as _,
     ffi::{CStr, c_char},
 };
 
+use assert_matches::assert_matches;
 use aya::{
-    Ebpf,
+    Ebpf, EbpfError,
     maps::{Array, MapData},
     programs::{UProbe, uprobe::UProbeScope},
+    sys::{BpfHelper, is_bpf_global_data_supported},
     util::KernelVersion,
 };
+use aya_obj::relocation::RelocationError;
 use integration_common::{Outcome, Status};
 
 use super::{resident_ptr, run_outcome};
 
 #[test_log::test]
 fn bpf_strncmp() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 17, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, bpf_strncmp was added in 5.17");
+    // The program passes bpf_strncmp a string in .rodata. Kernels without
+    // global data (added in 5.2) get no .rodata map, so the loader can't
+    // relocate the reference to it.
+    let loaded = Ebpf::load(crate::STRNCMP);
+    let mut bpf = if is_bpf_global_data_supported().unwrap() {
+        loaded.unwrap()
+    } else {
+        assert_matches!(loaded, Err(EbpfError::RelocationError(error)) => {
+            assert_matches!(
+                error.source().and_then(|source| source.downcast_ref::<RelocationError>()),
+                Some(RelocationError::SectionNotFound { .. }),
+                "{error}"
+            );
+        });
         return;
-    }
-
-    let mut bpf = Ebpf::load(crate::STRNCMP).unwrap();
+    };
 
     {
         let prog: &mut UProbe = bpf
@@ -29,7 +42,15 @@ fn bpf_strncmp() {
             .unwrap()
             .try_into()
             .unwrap();
-        prog.load().unwrap();
+        // bpf_strncmp was added in 5.17:
+        // https://github.com/torvalds/linux/commit/c5fb19937
+        let Some(()) =
+            super::ok_or_expect_before(prog.load(), KernelVersion::new(5, 17, 0), |error| {
+                super::assert_unsupported_helper(error, BpfHelper::BPF_FUNC_strncmp);
+            })
+        else {
+            return;
+        };
 
         prog.attach(
             ["trigger_bpf_strncmp"],
