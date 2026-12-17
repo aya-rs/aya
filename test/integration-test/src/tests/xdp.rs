@@ -440,7 +440,7 @@ fn dev_bound_kfunc() {
     assert_matches!(xdp.load(None), Err(ProgramError::LoadError { io_error, verifier_log }) => {
         assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
         assert!(
-            verifier_log.to_string().contains("metadata kfuncs require device-bound program"),
+            verifier_log.as_ref().contains("metadata kfuncs require device-bound program"),
             "{verifier_log}",
         );
     });
