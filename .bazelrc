@@ -18,44 +18,54 @@ common --experimental_platform_in_output_dir
 # Aya's eBPF crates require unstable BPF inline assembly.
 common --@rules_rust//rust/toolchain/channel=nightly
 
+# BuildBuddy refuses remote execution and uploads to read-only API keys [1],
+# which may therefore be public. `remote-cache` is what such a key can use;
+# `remote` adds remote execution, which needs a key with cache write access.
+#
+# [1]: https://www.buildbuddy.io/docs/guide-auth/
+
 # Keep remote connections healthy.
-common:remote --grpc_keepalive_time=10s
-common:remote --remote_timeout=30
+common:remote-cache --grpc_keepalive_time=10s
+common:remote-cache --remote_timeout=30
 common:remote --experimental_remote_execution_keepalive
 
 # Use BuildBuddy for all remote APIs.
-common:remote --bes_results_url=https://app.buildbuddy.io/invocation/
-common:remote --bes_backend=grpcs://remote.buildbuddy.io
-common:remote --experimental_remote_downloader=grpcs://remote.buildbuddy.io
-common:remote --remote_cache=grpcs://remote.buildbuddy.io
+common:remote-cache --bes_results_url=https://app.buildbuddy.io/invocation/
+common:remote-cache --bes_backend=grpcs://remote.buildbuddy.io
+common:remote-cache --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+common:remote-cache --remote_cache=grpcs://remote.buildbuddy.io
+common:remote --config=remote-cache
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
 
+# The remote downloader can only serve read-only keys what it already has.
+common:remote-cache --experimental_remote_downloader_local_fallback
+
 # Minimize network traffic.
-common:remote --remote_cache_compression
-common:remote --experimental_remote_cache_chunking
-common:remote --remote_download_minimal
+common:remote-cache --remote_cache_compression
+common:remote-cache --experimental_remote_cache_chunking
+common:remote-cache --remote_download_minimal
 
 # Record remote builds for cache and execution diagnostics.
-common:remote --remote_grpc_log=bazel-remote-grpc.log
-common:remote --execution_log_compact_file=execution_log.binpb.zst
-common:remote --noslim_profile
-common:remote --experimental_profile_include_target_label
-common:remote --experimental_profile_include_primary_output
+common:remote-cache --remote_grpc_log=bazel-remote-grpc.log
+common:remote-cache --execution_log_compact_file=execution_log.binpb.zst
+common:remote-cache --noslim_profile
+common:remote-cache --experimental_profile_include_target_label
+common:remote-cache --experimental_profile_include_primary_output
 
 # Keep remote backends fed; throttling also waits for remote uploads.
 # https://github.com/bazelbuild/bazel/issues/28734
 common:remote --noexperimental_throttle_remote_action_building
 common:remote --jobs=400
 
-# Make Linux toolchains available for remote actions.
-common:remote --extra_execution_platforms=//platforms:ci_x86_64_gnu
+# Make Linux toolchains available for remote actions. Local builds on Linux
+# use the same platforms so that their actions hit the remote cache.
+common:remote-cache --extra_execution_platforms=//platforms:ci_x86_64_gnu
 # Bazel defaults the target platform to the client host. Select Linux here
 # so tests target a platform for which we have remote executors.
-test:remote --platforms=//platforms:ci_x86_64_gnu
+test:remote-cache --platforms=//platforms:ci_x86_64_gnu
 
-# Fork PRs use this intentionally public BuildBuddy key.
-common:ci --config=remote
-common:ci --remote_header=x-buildbuddy-api-key=5CeVmFS0jDnutd00x9Xl
+# .github/actions/buildbuddy adds BuildBuddy and its API key to this config.
+common:ci --build_metadata=ROLE=CI
 
 # Allow users to specify repo-specific personal settings.
 try-import %workspace%/.bazelrc.user

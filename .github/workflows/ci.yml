@@ -33,12 +33,20 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@v1
 
+      - uses: $/.github/actions/buildbuddy
+        id: buildbuddy
+        with:
+          read-write-api-key: ${{ secrets.BUILDBUDDY_READ_WRITE_API_KEY }}
+          read-only-api-key: ${{ vars.BUILDBUDDY_READ_ONLY_API_KEY }}
+
       - name: Check production targets without dev dependencies
         run: >-
           bash .github/scripts/ci-bazel.sh query --config=ci
           --build_metadata=COMMIT_STATUS_LABEL="Check production targets (${{ matrix.os }})"
 
       - name: Test
+        # Tests target Linux, which macOS can only run remotely.
+        if: runner.os == 'Linux' || steps.buildbuddy.outputs.remote-execution == 'true'
         run: >-
           bash .github/scripts/ci-bazel.sh test --config=ci
           --build_metadata=COMMIT_STATUS_LABEL="Test (${{ matrix.os }})"

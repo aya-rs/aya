@@ -47,6 +47,10 @@ jobs:
         with:
           submodules: recursive
 
+      - uses: $/.github/actions/buildbuddy
+        with:
+          read-write-api-key: ${{ secrets.BUILDBUDDY_READ_WRITE_API_KEY }}
+
       - name: Update the pinned Rust toolchains
         env:
           TOOLCHAINS: ${{ needs.resolve.outputs.rust-toolchains }}
