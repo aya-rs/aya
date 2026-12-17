@@ -6,16 +6,17 @@
 //       isn't supported on the kernel.
 //       Issue is that `bpf_obj_get_info_by_fd()` will need to be public. :/
 
-use std::{fs, panic, path::Path, time::SystemTime};
+use std::{fs, io::ErrorKind, panic, time::SystemTime};
 
+use assert_matches::assert_matches;
 use aya::{
     Ebpf,
     maps::{Array, HashMap, IterableMap as _, MapError, MapType, loaded_maps},
     programs::{
-        ProgramError, SocketFilter, TracePoint, UProbe, loaded_programs, uprobe::UProbeScope,
+        ProgramError, SocketFilter, TracePoint, TracePointError, UProbe, loaded_programs,
+        uprobe::UProbeScope,
     },
     sys::SyscallError,
-    test_helpers::kernel_assert,
     util::KernelVersion,
 };
 use aya_obj::generated::bpf_prog_type;
@@ -94,9 +95,12 @@ fn test_program_info() {
     assert_eq!(maps, Some(Vec::new()));
     assert_eq!(Some("simple_prog"), test_prog.name_as_str());
     assert_eq!(Some(true), test_prog.gpl_compatible());
-    kernel_assert!(
-        test_prog.verified_instruction_count().is_some(),
-        KernelVersion::new(5, 16, 0),
+    // https://github.com/torvalds/linux/commit/aba64c7da
+    let kernel_version = KernelVersion::current().unwrap();
+    assert!(
+        test_prog.verified_instruction_count().is_some()
+            || kernel_version < KernelVersion::new(5, 16, 0),
+        "verified_insns is missing on {kernel_version}"
     );
 
     // We can't reliably test these fields since `0` can be interpreted as the actual value or
@@ -148,11 +152,6 @@ fn test_loaded_at() {
 
 #[test_log::test]
 fn test_prog_stats() {
-    if !Path::new("/sys/kernel/debug/tracing/events/syscalls/sys_enter_bpf").exists() {
-        eprintln!("skipping test - `syscalls/sys_enter_bpf` not available");
-        return;
-    }
-
     let _guard = ensure_sysctl_enabled("/proc/sys/kernel/bpf_stats_enabled");
 
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
@@ -162,7 +161,17 @@ fn test_prog_stats() {
         .try_into()
         .unwrap();
     prog.load().unwrap();
-    prog.attach("syscalls", "sys_enter_bpf").unwrap();
+    // Syscall tracepoints exist only with CONFIG_FTRACE_SYSCALLS:
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/syscalls.h#L137-L215
+    let attached = prog.attach("syscalls", "sys_enter_bpf");
+    if !super::kernel_config_enabled("CONFIG_FTRACE_SYSCALLS") {
+        assert_matches!(attached, Err(ProgramError::TracePointError(TracePointError::FileError { filename, io_error })) => {
+            assert!(filename.ends_with("events/syscalls/sys_enter_bpf/id"), "{filename:?}");
+            assert_eq!(io_error.kind(), ErrorKind::NotFound);
+        });
+        return;
+    }
+    attached.unwrap();
     let test_prog = prog.info().unwrap();
 
     assert!(test_prog.run_count() > 0);
