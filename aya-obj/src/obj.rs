@@ -2210,6 +2210,10 @@ mod tests {
         let prog_foo = &obj.programs["foo"];
         assert_matches!(prog_foo.section, ProgramSection::BtfTracePoint);
         assert_eq!(prog_foo.section_name, "tp_btf/sched_process_exec");
+        assert_eq!(
+            prog_foo.clone().into_owned().section_name,
+            "tp_btf/sched_process_exec"
+        );
     }
 
     #[test]
