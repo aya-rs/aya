@@ -2,10 +2,10 @@ use std::fs::File;
 
 use assert_matches::assert_matches;
 use aya::{
-    Btf, Ebpf, EbpfError,
+    Ebpf, EbpfError,
     maps::{Array, InodeStorage, MapError, MapType},
-    programs::{Lsm, LsmAttachType, ProgramError, ProgramType},
-    sys::{SyscallError, is_map_supported, is_program_supported},
+    programs::Lsm,
+    sys::is_map_supported,
     util::KernelVersion,
 };
 use integration_common::local_storage::SENTINEL;
@@ -15,12 +15,8 @@ use super::is_bpf_lsm_active;
 
 #[test]
 fn inode_storage() {
-    let config = procfs::kernel_config().unwrap();
     let available = KernelVersion::current().unwrap() >= KernelVersion::new(5, 10, 0)
-        && matches!(
-            config.get("CONFIG_BPF_LSM"),
-            Some(procfs::ConfigSetting::Yes)
-        );
+        && super::kernel_config_enabled("CONFIG_BPF_LSM");
     // The configured BPF LSM may still be disabled at boot. Only query securityfs where
     // BPF LSM is available; configurations without it may not expose securityfs at all.
     let active = available && is_bpf_lsm_active();
@@ -51,7 +47,9 @@ fn inode_storage() {
         return;
     }
 
-    let btf = Btf::from_sys_fs().unwrap();
+    let Some(btf) = super::kernel_btf() else {
+        return;
+    };
     let mut bpf = result.unwrap();
     {
         let mut target_tgid: Array<_, u32> =
@@ -65,15 +63,12 @@ fn inode_storage() {
             .try_into()
             .unwrap();
         lsm.load("inode_permission", &btf).unwrap();
-        let result = lsm.attach();
-        if !is_program_supported(ProgramType::Lsm(LsmAttachType::Mac)).unwrap() {
-            assert_matches!(result, Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
-                assert_eq!(call, "bpf_raw_tracepoint_open");
-                assert_eq!(io_error.raw_os_error(), Some(524));
-            });
+        let Some(link_id) =
+            super::attach_or_expect_no_trampoline(lsm.attach(), "bpf_raw_tracepoint_open")
+        else {
             return;
-        }
-        result.unwrap()
+        };
+        link_id
     };
 
     // Opening a file fires `inode_permission` for its inode under this process.
