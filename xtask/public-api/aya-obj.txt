@@ -5603,6 +5603,7 @@ pub aya_obj::obj::Program::kernel_version: core::option::Option<u32>
 pub aya_obj::obj::Program::license: alloc::borrow::Cow<'a, core::ffi::c_str::CStr>
 pub aya_obj::obj::Program::section: aya_obj::ProgramSection
 pub aya_obj::obj::Program::section_index: usize
+pub aya_obj::obj::Program::section_name: alloc::string::String
 impl aya_obj::Program<'_>
 pub const fn aya_obj::Program<'_>::function_key(&self) -> (usize, u64)
 impl<'a> core::clone::Clone for aya_obj::Program<'a>
@@ -5610,14 +5611,14 @@ pub fn aya_obj::Program<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for aya_obj::Program<'a>
 pub fn aya_obj::Program<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for aya_obj::Program<'a>
-impl<'a> core::marker::Freeze for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Freeze, alloc::ffi::c_str::CString: core::marker::Freeze
+impl<'a> core::marker::Freeze for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Freeze, alloc::ffi::c_str::CString: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
 impl<'a> core::marker::Move for aya_obj::Program<'a>
-impl<'a> core::marker::Send for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Send, alloc::ffi::c_str::CString: core::marker::Send
-impl<'a> core::marker::Sync for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::marker::Sync
-impl<'a> core::marker::Unpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin
-impl<'a> core::marker::UnsafeUnpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin
+impl<'a> core::marker::Send for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Send, alloc::ffi::c_str::CString: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
+impl<'a> core::marker::Sync for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
+impl<'a> core::marker::Unpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl<'a> core::marker::UnsafeUnpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe
-impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe
+impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 pub fn aya_obj::obj::copy_instructions(&[u8]) -> core::result::Result<alloc::vec::Vec<aya_obj::generated::bpf_insn>, aya_obj::ParseError>
 pub const fn aya_obj::obj::parse_map_info(aya_obj::generated::bpf_map_info, aya_obj::maps::PinningType) -> aya_obj::maps::Map
 pub mod aya_obj::programs
@@ -6289,6 +6290,7 @@ pub aya_obj::Program::kernel_version: core::option::Option<u32>
 pub aya_obj::Program::license: alloc::borrow::Cow<'a, core::ffi::c_str::CStr>
 pub aya_obj::Program::section: aya_obj::ProgramSection
 pub aya_obj::Program::section_index: usize
+pub aya_obj::Program::section_name: alloc::string::String
 impl aya_obj::Program<'_>
 pub const fn aya_obj::Program<'_>::function_key(&self) -> (usize, u64)
 impl<'a> core::clone::Clone for aya_obj::Program<'a>
@@ -6296,14 +6298,14 @@ pub fn aya_obj::Program<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for aya_obj::Program<'a>
 pub fn aya_obj::Program<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for aya_obj::Program<'a>
-impl<'a> core::marker::Freeze for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Freeze, alloc::ffi::c_str::CString: core::marker::Freeze
+impl<'a> core::marker::Freeze for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Freeze, alloc::ffi::c_str::CString: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
 impl<'a> core::marker::Move for aya_obj::Program<'a>
-impl<'a> core::marker::Send for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Send, alloc::ffi::c_str::CString: core::marker::Send
-impl<'a> core::marker::Sync for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::marker::Sync
-impl<'a> core::marker::Unpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin
-impl<'a> core::marker::UnsafeUnpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin
+impl<'a> core::marker::Send for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Send, alloc::ffi::c_str::CString: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
+impl<'a> core::marker::Sync for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
+impl<'a> core::marker::Unpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::Unpin, alloc::ffi::c_str::CString: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl<'a> core::marker::UnsafeUnpin for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::marker::UnsafeUnpin, alloc::ffi::c_str::CString: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya_obj::Program<'a> where alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe
-impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe
+impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::Program<'a> where &'a core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 pub struct aya_obj::VerifierLog(_)
 impl aya_obj::VerifierLog
 pub const fn aya_obj::VerifierLog::new(alloc::string::String) -> Self
