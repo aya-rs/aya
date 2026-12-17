@@ -172,12 +172,12 @@ fn map_load_or_expect_unsupported(
     }
 }
 
-/// Asserts that the verifier rejected a program with EINVAL and logged one of
+/// Asserts that the verifier rejected a program with `errno` and logged one of
 /// `lines`.
-fn assert_rejected_by_verifier(error: ProgramError, lines: &[&str]) {
+fn assert_rejected_by_verifier(error: ProgramError, errno: i32, lines: &[&str]) {
     assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
         let log = verifier_log.as_ref();
-        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+        assert_eq!(io_error.raw_os_error(), Some(errno), "{log}");
         assert!(log.lines().any(|line| lines.contains(&line)), "none of {lines:?} in {log}");
     });
 }
@@ -191,7 +191,7 @@ fn assert_rejected_by_verifier(error: ProgramError, lines: &[&str]) {
 fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
     let id = helper as u32;
     let line = format!("invalid func unknown#{id}");
-    assert_rejected_by_verifier(error, &[&line]);
+    assert_rejected_by_verifier(error, libc::EINVAL, &[&line]);
 }
 
 /// Loads `prog`, which calls `helper`, or returns `false` after asserting that

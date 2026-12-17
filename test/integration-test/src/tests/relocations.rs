@@ -60,6 +60,7 @@ fn text_64_64_reloc() {
         |error| {
             super::assert_rejected_by_verifier(
                 error,
+                libc::EINVAL,
                 &[
                     "unrecognized bpf_ld_imm64 insn",
                     "number of funcs in func_info doesn't match number of subprogs",
