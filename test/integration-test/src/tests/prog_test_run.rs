@@ -280,7 +280,21 @@ fn test_xdp_context() {
         .unwrap()
         .try_into()
         .unwrap();
-    prog.load().unwrap();
+    // The program reads xdp_md.ingress_ifindex, which XDP programs can access
+    // from 4.16; older verifiers reject the context read with EACCES:
+    // https://github.com/torvalds/linux/commit/02dd3291b
+    // https://github.com/torvalds/linux/blob/d8a5b8056/kernel/bpf/verifier.c#L963-L964
+    let Some(()) = super::ok_or_expect_before(prog.load(), KernelVersion::new(4, 16, 0), |error| {
+        assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+            assert_eq!(io_error.raw_os_error(), Some(libc::EACCES), "{verifier_log}");
+            assert!(
+                verifier_log.to_string().contains("invalid bpf_context access"),
+                "{verifier_log}"
+            );
+        });
+    }) else {
+        return;
+    };
 
     let data_in = vec![0u8; PKT_V4_SIZE];
     let mut data_out = vec![0u8; PKT_V4_SIZE];
