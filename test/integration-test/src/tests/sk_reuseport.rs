@@ -16,7 +16,7 @@ use integration_common::sk_reuseport::{
     CLEAR_FALLBACK_HITS_INDEX, MIGRATE_HITS_INDEX, MIGRATE_SOCKET_INDEX, SELECT_HITS_INDEX,
     SELECT_SOCKET_INDEX,
 };
-use libc::ENOENT;
+use libc::{EACCES, ENOENT};
 use rstest::rstest;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _, unix::AsyncFd},
@@ -257,15 +257,7 @@ fn sk_reuseport_migrates_to_expected_listener(
     #[case] socket_map: &str,
     #[case] migrate_prog: &str,
 ) {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 14, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, sk_reuseport/migrate requires 5.14");
-        return;
-    }
-
     run_netns_tokio(async || {
-        std::fs::write("/proc/sys/net/ipv4/tcp_migrate_req", "1").unwrap();
-
         let mut ebpf = Ebpf::load(crate::SK_REUSEPORT).unwrap();
         let mut socket_array: ReusePortSockArray<_> =
             ebpf.take_map(socket_map).unwrap().try_into().unwrap();
@@ -280,7 +272,26 @@ fn sk_reuseport_migrates_to_expected_listener(
         }
 
         let prog: &mut SkReuseport = ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
-        prog.load().unwrap();
+        // The program reads sk [1] and migrating_sk [2], which 5.14 added. Older
+        // verifiers reject the unknown context fields [3].
+        //
+        // [1]: https://github.com/torvalds/linux/commit/e06104768
+        // [2]: https://github.com/torvalds/linux/commit/d5e4ddaeb
+        // [3]: https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/verifier.c#L2791-L2792
+        let Some(()) =
+            super::ok_or_expect_before(prog.load(), KernelVersion::new(5, 14, 0), |error| {
+                super::assert_rejected_by_verifier(
+                    error,
+                    EACCES,
+                    &[
+                        "invalid bpf_context access off=40 size=8",
+                        "invalid bpf_context access off=48 size=8",
+                    ],
+                );
+            })
+        else {
+            return;
+        };
         prog.attach(&listener_a).unwrap();
 
         let addr = listener_b.local_addr().unwrap();

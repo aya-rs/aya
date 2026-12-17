@@ -6,10 +6,9 @@ use std::{
 };
 
 use aya::{
-    Ebpf, EbpfLoader,
+    Ebpf,
     maps::{Array, MapType, SockHash, SockMap},
     programs::SkLookup,
-    sys::is_map_supported,
     test_helpers::NetNsGuard,
 };
 use libc::ENOENT;
@@ -25,11 +24,12 @@ enum MapKind {
 }
 
 impl MapKind {
-    const fn map_type(self) -> MapType {
-        match self {
-            Self::Hash => MapType::SockHash,
-            Self::Map => MapType::SockMap,
-        }
+    fn load(self) -> Option<Ebpf> {
+        let (bytes, map_type) = match self {
+            Self::Hash => (crate::SOCK_HASH, MapType::SockHash),
+            Self::Map => (crate::SOCK_MAP, MapType::SockMap),
+        };
+        super::map_load_or_expect_unsupported(Ebpf::load(bytes), map_type)
     }
 
     fn insert_canary(self, bpf: &mut Ebpf, name: &str, canary: &TcpListener) {
@@ -56,21 +56,15 @@ impl MapKind {
 }
 
 #[rstest]
-#[case::sock_hash_legacy(crate::SOCK_HASH, MapKind::Hash, "SOCKETS_LEGACY", "sk_lookup_legacy")]
-#[case::sock_hash_btf(crate::SOCK_HASH, MapKind::Hash, "SOCKETS_BTF", "sk_lookup_btf")]
-#[case::sock_map_legacy(crate::SOCK_MAP, MapKind::Map, "SOCKETS_LEGACY", "sk_lookup_legacy")]
-#[case::sock_map_btf(crate::SOCK_MAP, MapKind::Map, "SOCKETS_BTF", "sk_lookup_btf")]
+#[case::sock_hash_legacy(MapKind::Hash, "SOCKETS_LEGACY", "sk_lookup_legacy")]
+#[case::sock_hash_btf(MapKind::Hash, "SOCKETS_BTF", "sk_lookup_btf")]
+#[case::sock_map_legacy(MapKind::Map, "SOCKETS_LEGACY", "sk_lookup_legacy")]
+#[case::sock_map_btf(MapKind::Map, "SOCKETS_BTF", "sk_lookup_btf")]
 #[test_attr(test_log::test)]
-fn redirect_sk_lookup(
-    #[case] bpf_bytes: &[u8],
-    #[case] kind: MapKind,
-    #[case] map_name: &str,
-    #[case] prog_name: &str,
-) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+fn redirect_sk_lookup(#[case] kind: MapKind, #[case] map_name: &str, #[case] prog_name: &str) {
+    let Some(mut bpf) = kind.load() else {
         return;
-    }
+    };
 
     let netns = NetNsGuard::new().unwrap();
 
@@ -82,8 +76,6 @@ fn redirect_sk_lookup(
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
         probe.local_addr().expect("probe local_addr")
     };
-
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
 
     kind.insert_canary(&mut bpf, map_name, &canary);
 
@@ -106,20 +98,15 @@ fn redirect_sk_lookup(
 }
 
 #[rstest]
-#[case::sock_hash_legacy(crate::SOCK_HASH, MapKind::Hash, "sk_lookup_legacy")]
-#[case::sock_hash_btf(crate::SOCK_HASH, MapKind::Hash, "sk_lookup_btf")]
-#[case::sock_map_legacy(crate::SOCK_MAP, MapKind::Map, "sk_lookup_legacy")]
-#[case::sock_map_btf(crate::SOCK_MAP, MapKind::Map, "sk_lookup_btf")]
+#[case::sock_hash_legacy(MapKind::Hash, "sk_lookup_legacy")]
+#[case::sock_hash_btf(MapKind::Hash, "sk_lookup_btf")]
+#[case::sock_map_legacy(MapKind::Map, "sk_lookup_legacy")]
+#[case::sock_map_btf(MapKind::Map, "sk_lookup_btf")]
 #[test_attr(test_log::test)]
-fn redirect_sk_lookup_miss_propagates_enoent(
-    #[case] bpf_bytes: &[u8],
-    #[case] kind: MapKind,
-    #[case] prog_name: &str,
-) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+fn redirect_sk_lookup_miss_propagates_enoent(#[case] kind: MapKind, #[case] prog_name: &str) {
+    let Some(mut bpf) = kind.load() else {
         return;
-    }
+    };
 
     let netns = NetNsGuard::new().unwrap();
 
@@ -129,8 +116,6 @@ fn redirect_sk_lookup_miss_propagates_enoent(
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
         probe.local_addr().expect("probe local_addr")
     };
-
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
 
     let prog: &mut SkLookup = bpf
         .program_mut(prog_name)
