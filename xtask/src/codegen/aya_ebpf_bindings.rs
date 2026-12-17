@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result};
 use aya_tool::bindgen;
 use proc_macro2::TokenStream;
 use quote::ToTokens as _;
-use syn::{Item, parse_str};
+use syn::{Item, Type, parse_quote, parse_str};
 use xtask::{exec, install_libbpf_headers_cmd};
 
 use crate::codegen::{
@@ -101,6 +101,31 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let bindings = bindings.to_string();
 
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
+
+        // Pointers are 64 bits wide on the BPF target, but 32-bit kernels lay
+        // out these structures with 32-bit pointers, so declare pointer fields
+        // as the kernel's pointer-sized unsigned long. Unions are left alone:
+        // the uapi pads the pointers in them to 64 bits with __bpf_md_ptr.
+        match arch {
+            Architecture::ARMv7 | Architecture::Mips => {
+                for item in &mut tree.items {
+                    if let Item::Struct(item) = item {
+                        for field in &mut item.fields {
+                            if let Type::Ptr(_) = field.ty {
+                                field.ty = parse_quote!(::aya_ebpf_cty::c_ulong);
+                            }
+                        }
+                    }
+                }
+            }
+            Architecture::AArch64
+            | Architecture::LoongArch64
+            | Architecture::Mips64
+            | Architecture::PowerPC64
+            | Architecture::RISCV64
+            | Architecture::S390X
+            | Architecture::X86_64 => {}
+        }
 
         let (indexes, helpers) = extract_helpers(&tree.items);
         let helpers = expand_helpers(&helpers);

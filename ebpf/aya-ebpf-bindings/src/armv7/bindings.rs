@@ -3396,7 +3396,7 @@ impl bpf_sk_lookup {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct btf_ptr {
-    pub ptr: *mut ::aya_ebpf_cty::c_void,
+    pub ptr: ::aya_ebpf_cty::c_ulong,
     pub type_id: __u32,
     pub flags: __u32,
 }
