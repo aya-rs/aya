@@ -21,19 +21,19 @@ fn modprobe() {
 
 #[test_log::test]
 fn xdp() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 18, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, support for BPF_F_XDP_HAS_FRAGS was added in 5.18.0; see https://github.com/torvalds/linux/commit/c2f2cdbef"
-        );
-        return;
-    }
-
-    let _netns = NetNsGuard::new().unwrap();
-
     let mut bpf = Ebpf::load(crate::PASS).unwrap();
     let dispatcher: &mut Xdp = bpf.program_mut("pass").unwrap().try_into().unwrap();
-    dispatcher.load(None).unwrap();
+    // The dispatcher sets BPF_F_XDP_HAS_FRAGS, which was added in 5.18:
+    // https://github.com/torvalds/linux/commit/c2f2cdbef
+    let Some(()) = super::ok_or_expect_before(
+        dispatcher.load(None),
+        KernelVersion::new(5, 18, 0),
+        super::assert_rejected_before_verifier,
+    ) else {
+        return;
+    };
+
+    let _netns = NetNsGuard::new().unwrap();
     dispatcher.attach(c"lo", XdpMode::default()).unwrap();
 }
 
@@ -91,7 +91,20 @@ fn extension() {
         .load(crate::EXT)
         .unwrap();
     let drop_: &mut Extension = bpf.program_mut("xdp_drop").unwrap().try_into().unwrap();
-    drop_
-        .load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass")
-        .unwrap();
+    let loaded = drop_.load(pass.fd().unwrap().try_clone().unwrap(), "xdp_pass");
+    if super::vmlinux_btf_missing() {
+        // Without vmlinux BTF the verifier can't type the context argument of
+        // the target [1], so it marks the target's BTF unreliable [2] and
+        // refuses to replace it [3].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/btf.c#L4437-L4441
+        // [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/btf.c#L5600-L5605
+        // [3]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L13379-L13385
+        super::assert_rejected_by_verifier(
+            loaded.unwrap_err(),
+            &["Cannot replace static functions"],
+        );
+    } else {
+        loaded.unwrap();
+    }
 }

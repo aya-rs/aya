@@ -2,11 +2,6 @@
     clippy::self_named_module_files,
     reason = "the test harness uses a flat tests module"
 )]
-#![expect(clippy::print_stderr, reason = "integration tests print skip reasons")]
-#![expect(
-    clippy::use_debug,
-    reason = "debug formatting aids diagnostics in tests"
-)]
 
 use std::{
     borrow::BorrowMut,
@@ -138,6 +133,18 @@ fn ok_or_expect_before<T, E: Display>(
             None
         }
     }
+}
+
+/// Asserts that the kernel rejected a program before verifying it, as it does
+/// for a load flag that it doesn't know [1]: with EINVAL and an empty verifier
+/// log.
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L2176-L2181
+fn assert_rejected_before_verifier(error: ProgramError) {
+    assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{io_error}; {verifier_log}");
+        assert!(verifier_log.as_ref().is_empty(), "{verifier_log}");
+    });
 }
 
 /// Returns the loaded object, or `None` if the running kernel lacks one of

@@ -9,7 +9,7 @@ use aya::{
     pin::PinError,
     programs::{
         CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, LinkOrder, ProbeKind, Program,
-        ProgramError, SchedClassifier, TcAttach, TcAttachType, TracePoint, UProbe, Xdp, XdpMode,
+        ProgramError, SchedClassifier, TracePoint, UProbe, Xdp, XdpMode,
         flow_dissector::{FlowDissectorLink, FlowDissectorLinkId},
         kprobe::{KProbeLink, KProbeLinkId},
         links::{FdLink, LinkError, PinnedLink},
@@ -384,13 +384,6 @@ fn pin_link() {
 
 #[test_log::test]
 fn pin_tcx_link() {
-    // TCX links require kernel >= 6.6
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(6, 6, 0) {
-        eprintln!("skipping pin_tcx_link test on kernel {kernel_version:?}");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
 
     let program_name = "tcx_next";
@@ -398,17 +391,11 @@ fn pin_tcx_link() {
     let mut bpf = Ebpf::load(crate::TCX).unwrap();
     let prog: &mut SchedClassifier = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
-    let id = prog.info().unwrap().id();
 
-    let link_id = prog
-        .attach(
-            c"lo",
-            TcAttach::Tcx {
-                attach_type: TcAttachType::Ingress,
-                order: LinkOrder::default(),
-            },
-        )
-        .unwrap();
+    let Some(link_id) = super::tcx::attach_tcx_ingress(prog, LinkOrder::default()) else {
+        return;
+    };
+    let id = prog.info().unwrap().id();
     let link = prog.take_link(link_id).unwrap();
     assert_loaded(id);
 
@@ -524,12 +511,18 @@ fn pin_lifecycle() {
         prog
     };
 
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 18, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, support for BPF_F_XDP_HAS_FRAGS was added in 5.18.0; see https://github.com/torvalds/linux/commit/c2f2cdbef"
-        );
-        return;
+    {
+        // The program sets BPF_F_XDP_HAS_FRAGS, which was added in 5.18:
+        // https://github.com/torvalds/linux/commit/c2f2cdbef
+        let mut bpf = Ebpf::load(crate::PASS).unwrap();
+        let prog: &mut P = bpf.program_mut(program_name).unwrap().try_into().unwrap();
+        let Some(()) = super::ok_or_expect_before(
+            prog.load(None),
+            KernelVersion::new(5, 18, 0),
+            super::assert_rejected_before_verifier,
+        ) else {
+            return;
+        };
     }
     run_pin_program_lifecycle_test(
         crate::PASS,

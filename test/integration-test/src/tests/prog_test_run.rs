@@ -1,9 +1,13 @@
+use assert_matches::assert_matches;
 use aya::{
     Ebpf, RawTracePointRunOptions, TestRunOptions, TestRunResult,
     maps::Array,
     programs::{
-        RawTracePoint, RawTracePointTestRunResult, SchedClassifier, SocketFilter, TestRun as _, Xdp,
+        ProgramError, RawTracePoint, RawTracePointTestRunResult, SchedClassifier, SocketFilter,
+        TestRun as _, Xdp,
     },
+    sys::SyscallError,
+    util::KernelVersion,
 };
 use integration_common::test_run::{
     CHANGE_HEAD_LEN, CHANGE_HEAD_VAL, CHANGE_TAIL_GROW_LEN, CHANGE_TAIL_SHRINK_LEN, IF_INDEX,
@@ -219,18 +223,6 @@ fn test_raw_tracepoint_test_run() {
 
 #[test_log::test]
 fn test_xdp_context() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN gained ctx_in/ctx_out support for XDP programs in v5.15.
-    // Two commits together enabled this: 47316f4a3053 ("bpf: Support input xdp_md
-    // context in BPF_PROG_TEST_RUN") wired up the ctx_in/ctx_out fields so the
-    // test runner populates the XDP metadata (including ingress_ifindex) from the
-    // caller-supplied context, and ec94670fcb3b added ingress_ifindex propagation
-    // into the live xdp_buff. Before v5.15, passing ctx_in for an XDP program
-    // returns EINVAL because the kernel does not recognise or forward the context.
-    if kernel_version < aya::util::KernelVersion::new(5, 15, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut Xdp = bpf
         .program_mut("test_xdp_context")
@@ -278,12 +270,26 @@ fn test_xdp_context() {
         ..TestRunOptions::default()
     };
 
-    let TestRunResult {
+    // XDP test runs accept a context, including its ingress_ifindex, from 5.15
+    // [1][2]. Older kernels reject it with EINVAL [3].
+    //
+    // [1]: https://github.com/torvalds/linux/commit/47316f4a3
+    // [2]: https://github.com/torvalds/linux/commit/ec94670fc
+    // [3]: https://github.com/torvalds/linux/blob/7d2a07b76/net/bpf/test_run.c#L708-L709
+    let Some(TestRunResult {
         return_value,
         duration,
         data_size_out,
         ctx_size_out,
-    } = prog.test_run(opts).unwrap();
+    }) = super::ok_or_expect_before(prog.test_run(opts), KernelVersion::new(5, 15, 0), |error| {
+        assert_matches!(error, ProgramError::SyscallError(SyscallError { call, io_error }) => {
+            assert_eq!(call, "bpf_prog_test_run");
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{io_error}");
+        });
+    })
+    else {
+        return;
+    };
 
     assert_eq!(return_value, 2, "Expected XDP_PASS(2)");
     assert!(!duration.is_zero());
