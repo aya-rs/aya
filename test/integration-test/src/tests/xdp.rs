@@ -435,6 +435,15 @@ fn dev_bound_kfunc() {
         .unwrap()
         .try_into()
         .unwrap();
+    // vmlinux.h declares the kfunc weak, so without kernel BTF to resolve it the
+    // object still loads, and the verifier rejects the call.
+    if super::vmlinux_btf_missing() {
+        assert_matches!(xdp.load(None), Err(ProgramError::LoadError { io_error, verifier_log }) => {
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
+            assert!(verifier_log.as_ref().contains("invalid func unknown#"), "{verifier_log}");
+        });
+        return;
+    }
     // The verifier requires a device for XDP metadata kfuncs.
     // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/offload.c#L808-L814
     assert_matches!(xdp.load(None), Err(ProgramError::LoadError { io_error, verifier_log }) => {
