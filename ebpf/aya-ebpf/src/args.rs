@@ -118,10 +118,29 @@ impl PtRegsLayout for pt_regs {
     }
 }
 
-// TODO(https://github.com/torvalds/linux/blob/7d0a66e4b/arch/mips/include/asm/ptrace.h#L28-L52):
-// 32-bit MIPS kernels don't use the uapi pt_regs that the bindings describe:
-// theirs holds 32-bit registers, preceded by 8 saved syscall arguments.
-#[cfg(any(bpf_target_arch = "mips", bpf_target_arch = "mips64"))]
+#[cfg(bpf_target_arch = "mips")]
+impl PtRegsLayout for pt_regs {
+    fn arg_reg(&self, index: usize) -> Option<u64> {
+        // 32-bit kernels use the O32 ABI, which passes the first four
+        // arguments in $a0-$a3 (regs[4..7]) and the rest on the stack [1].
+        // libbpf's __PT_PARM{5..8}_REG assume N64 [2].
+        //
+        // [1] https://github.com/torvalds/linux/blob/7d0a66e4b/arch/mips/kernel/scall32-o32.S#L39-L64
+        // [2] https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L261-L275
+        match index {
+            0..=3 => Some(self.regs[4 + index].into()),
+            _ => None,
+        }
+    }
+
+    fn rc_reg(&self) -> u64 {
+        // Return codes use libbpf's __PT_RC_REG (regs[2], which aliases MIPS $v0).
+        // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L277-L279
+        self.regs[2].into()
+    }
+}
+
+#[cfg(bpf_target_arch = "mips64")]
 impl PtRegsLayout for pt_regs {
     fn arg_reg(&self, index: usize) -> Option<u64> {
         // MIPS N64 arguments correspond to libbpf's __PT_PARM{1..8}_REG (regs[4..11]).
