@@ -2,7 +2,6 @@ use aya::{
     EbpfLoader,
     maps::{Array, MapType, StackTraceMap},
     programs::{UProbe, uprobe::UProbeScope},
-    sys::is_map_supported,
 };
 use integration_common::Outcome;
 use rstest::rstest;
@@ -20,19 +19,18 @@ extern "C" fn trigger_record_stackid() {
 #[case::btf("STACKS", "RESULT", "record_stackid")]
 #[test_attr(test_log::test)]
 fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] prog: &str) {
-    if !is_map_supported(MapType::StackTrace).unwrap() {
-        eprintln!("skipping test - stack trace map not supported");
-        return;
-    }
-
     let directory = tempfile::Builder::new()
         .prefix("stack-trace-pin-")
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
-    let mut bpf = EbpfLoader::new()
-        .default_map_pin_directory(directory.path())
-        .load(crate::STACK_TRACE)
-        .expect("load stack_trace program");
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        EbpfLoader::new()
+            .default_map_pin_directory(directory.path())
+            .load(crate::STACK_TRACE),
+        &[MapType::StackTrace],
+    ) else {
+        return;
+    };
 
     let uprobe: &mut UProbe = bpf
         .program_mut(prog)

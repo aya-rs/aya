@@ -4,7 +4,6 @@ use aya::{
     EbpfLoader,
     maps::{Array, HashMap, MapType, PerCpuHashMap, PerCpuValues},
     programs::{UProbe, uprobe::UProbeScope},
-    sys::is_map_supported,
     util::nr_cpus,
 };
 use integration_common::Outcome;
@@ -61,13 +60,13 @@ fn hash_basic(
     #[case] map_name: &str,
     #[case] result_map: &str,
 ) {
-    if matches!(map_type, MapType::LruHash | MapType::LruPerCpuHash)
-        && !is_map_supported(map_type).unwrap()
-    {
-        eprintln!("skipping test - {map_type:?} not supported");
+    // Both LRU variants are present in the ELF, independent of this case's map.
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        EbpfLoader::new().load(crate::HASH_MAP),
+        &[MapType::LruHash, MapType::LruPerCpuHash],
+    ) else {
         return;
-    }
-    let mut bpf = EbpfLoader::new().load(crate::HASH_MAP).unwrap();
+    };
     let per_cpu_range =
         matches!(map_type, MapType::PerCpuHash | MapType::LruPerCpuHash).then(|| {
             let count = NonZeroU64::from(nr_cpus().unwrap());
