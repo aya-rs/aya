@@ -64,18 +64,30 @@ fn kallsyms_find(symbol_name: &str) -> Option<u64> {
 /// Loads `prog`, or asserts that the kernel rejected it with EINVAL because it
 /// predates typed ksyms, which 5.10 added [1].
 ///
-/// Kernels with BTF but without typed ksyms reject the BTF tracepoint program
-/// type before 5.5, and its `ld_imm64` of a BTF ID after that.
+/// Kernels before 5.5 predate BTF tracepoints and lack the `btf_trace_*`
+/// typedefs Aya looks up before loading; later kernels without typed ksyms
+/// reject the program's `ld_imm64` of a BTF ID.
 ///
 /// [1]: https://github.com/torvalds/linux/commit/4976b718c
 fn load_or_expect_no_typed_ksyms(prog: &mut BtfTracePoint, btf: &Btf) -> Option<()> {
     super::ok_or_expect_before(
         prog.load(SYS_ENTER, btf),
         KernelVersion::new(5, 10, 0),
-        |error| {
-            assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
-                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{verifier_log}");
-            });
+        |error| match error {
+            ProgramError::Btf(BtfError::UnknownBtfTypeName { type_name }) => {
+                assert_eq!(type_name, format!("btf_trace_{SYS_ENTER}"));
+                let current = KernelVersion::current().unwrap();
+                let since = KernelVersion::new(5, 5, 0);
+                assert!(
+                    current < since,
+                    "{type_name} missing on {current} >= {since}"
+                );
+            }
+            error => {
+                assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+                    assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{verifier_log}");
+                });
+            }
         },
     )
 }
