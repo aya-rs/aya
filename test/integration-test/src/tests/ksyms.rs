@@ -62,11 +62,12 @@ fn kallsyms_find(symbol_name: &str) -> Option<u64> {
 }
 
 /// Loads `prog`, or asserts that the kernel rejected it with EINVAL because it
-/// predates typed ksyms, which 5.10 added:
-/// https://github.com/torvalds/linux/commit/4976b718c
+/// predates typed ksyms, which 5.10 added [1].
 ///
 /// Kernels with BTF but without typed ksyms reject the BTF tracepoint program
 /// type before 5.5, and its `ld_imm64` of a BTF ID after that.
+///
+/// [1]: https://github.com/torvalds/linux/commit/4976b718c
 fn load_or_expect_no_typed_ksyms(prog: &mut BtfTracePoint, btf: &Btf) -> Option<()> {
     super::ok_or_expect_before(
         prog.load(SYS_ENTER, btf),
