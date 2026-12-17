@@ -53,6 +53,10 @@ name = "fexit"
 path = "src/fexit.rs"
 
 [[bin]]
+name = "global-spin-lock"
+path = "src/global_spin_lock.rs"
+
+[[bin]]
 name = "hash-map"
 path = "src/hash_map.rs"
 

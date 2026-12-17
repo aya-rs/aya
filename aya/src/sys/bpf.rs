@@ -112,6 +112,27 @@ pub(crate) fn bpf_create_map(
         }
     }
 
+    // A legacy map that backs a data section, unlike one defined in a `maps`
+    // section, can have BTF: the DATASEC that describes the section. The
+    // kernel looks in it for the global variables it gives a meaning to, such
+    // as a `bpf_spin_lock`, and the verifier refuses programs that use one in
+    // a map created without BTF.
+    //
+    // Such a map has no key type. The kernel accepts that for a data section:
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L547-L557
+    //
+    // There is no retry without BTF, unlike in libbpf. A data section's map
+    // is only created on a kernel that supports global data, and DATASEC
+    // arrived in the same series:
+    // https://github.com/torvalds/linux/commit/d8eca5bbb2be
+    if let aya_obj::Map::Legacy(m) = def
+        && let Some(btf_value_type_id) = m.btf_value_type_id
+        && let Some(btf_fd) = btf_fd
+    {
+        u.btf_fd = btf_fd.as_raw_fd() as u32;
+        u.btf_value_type_id = btf_value_type_id;
+    }
+
     // https://github.com/torvalds/linux/commit/ad5b177bd
     // The map name was added as a parameter in kernel 4.15+ so we skip adding it on
     // older kernels for compatibility
@@ -1270,6 +1291,7 @@ pub(crate) fn probe_bpf_global_data() -> io::Result<bool> {
             section_kind: EbpfSectionKind::Maps,
             symbol_index: None,
             data: Vec::new(),
+            btf_value_type_id: None,
         }),
         "aya_global",
         None,

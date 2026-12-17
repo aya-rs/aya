@@ -20,7 +20,10 @@ use object::{
 };
 
 use crate::{
-    btf::{Array, Btf, BtfError, BtfExt, BtfType, DataSecEntry, FuncSecInfo, LineSecInfo, Struct},
+    btf::{
+        Array, Btf, BtfError, BtfExt, BtfKind, BtfType, DataSecEntry, FuncSecInfo, LineSecInfo,
+        Struct,
+    },
     generated::{
         BPF_CALL, BPF_F_RDONLY_PROG, BPF_JMP, BPF_K, bpf_func_id, bpf_insn, bpf_map_info,
         bpf_map_type::BPF_MAP_TYPE_ARRAY,
@@ -1027,6 +1030,7 @@ impl<'a> Object<'a> {
                     def,
                     inner_def: None,
                     data: Vec::new(),
+                    btf_value_type_id: None,
                 }),
             );
             have_symbols = true;
@@ -1045,7 +1049,20 @@ impl<'a> Object<'a> {
             .insert(section.name.to_owned(), (section.index, section.size));
         match section.kind {
             EbpfSectionKind::Data | EbpfSectionKind::Rodata | EbpfSectionKind::Bss => {
-                let map = parse_data_map_section(&section)?;
+                // A DATASEC has the name of the section whose variables it
+                // lists, which is how libbpf finds it too:
+                // https://github.com/libbpf/libbpf/blob/f5dcbae73/src/libbpf.c#L4894-L4906
+                let btf_value_type_id = match &self.btf {
+                    Some(btf) => match btf.id_by_type_name_kind(section.name, BtfKind::DataSec) {
+                        Ok(id) => Some(id),
+                        // Not every data section has one: the compiler emits
+                        // none for a section of string literals.
+                        Err(BtfError::UnknownBtfTypeName { .. }) => None,
+                        Err(err) => return Err(err.into()),
+                    },
+                    None => None,
+                };
+                let map = parse_data_map_section(&section, btf_value_type_id)?;
                 self.maps.insert(section.name.to_owned(), map);
             }
             EbpfSectionKind::Text => self.parse_text_section(section)?,
@@ -1475,7 +1492,10 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
 
 // Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
 // bytes and are relocated based on their section index.
-fn parse_data_map_section(section: &Section<'_>) -> Result<Map, ParseError> {
+fn parse_data_map_section(
+    section: &Section<'_>,
+    btf_value_type_id: Option<u32>,
+) -> Result<Map, ParseError> {
     let Section {
         index: SectionIndex(section_index),
         kind,
@@ -1538,6 +1558,7 @@ fn parse_data_map_section(section: &Section<'_>) -> Result<Map, ParseError> {
         def,
         inner_def: None,
         data,
+        btf_value_type_id,
     }))
 }
 
@@ -1784,6 +1805,7 @@ pub const fn parse_map_info(info: bpf_map_info, pinned: PinningType) -> Map {
             symbol_index: None,
             section_kind: EbpfSectionKind::Undefined,
             data: Vec::new(),
+            btf_value_type_id: None,
         })
     }
 }
@@ -1850,7 +1872,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        btf::BtfFeature,
+        btf::{BtfFeature, DataSec},
         generated::{bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER, btf_ext_header},
     };
 
@@ -2071,6 +2093,7 @@ mod tests {
                     map_data,
                     None,
                 ),
+                None,
             ),
             Ok(Map::Legacy(LegacyMap {
                 section_index: 0,
@@ -2086,6 +2109,7 @@ mod tests {
                     pinning: PinningType::None,
                 },
                 data,
+                btf_value_type_id: None,
                 ..
             })) if data == map_data && value_size == map_data.len() as u32
         )
@@ -2750,6 +2774,37 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_section_data_btf_value_type() {
+        let mut obj = fake_obj();
+
+        // Only `.data.described` has a DATASEC.
+        let mut btf = Btf::new();
+        let name_offset = btf.add_string(".data.described");
+        let datasec_id = btf.add_type(BtfType::DataSec(DataSec::new(name_offset, Vec::new(), 8)));
+        let btf_data = btf.to_bytes();
+        obj.parse_section(fake_section(EbpfSectionKind::Btf, ".BTF", &btf_data, None))
+            .unwrap();
+
+        for name in [".data.described", ".data.plain"] {
+            obj.parse_section(fake_section(EbpfSectionKind::Data, name, b"map data", None))
+                .unwrap();
+        }
+
+        assert_matches!(
+            &obj.maps[".data.described"],
+            Map::Legacy(LegacyMap { btf_value_type_id, .. })
+                if *btf_value_type_id == Some(datasec_id)
+        );
+        assert_matches!(
+            &obj.maps[".data.plain"],
+            Map::Legacy(LegacyMap {
+                btf_value_type_id: None,
+                ..
+            })
+        );
+    }
+
+    #[test]
     fn test_parse_section_btf_tracepoint() {
         let mut obj = fake_obj();
         fake_sym(&mut obj, 0, 0, "foo", FAKE_INS_LEN);
@@ -3140,6 +3195,7 @@ mod tests {
                 section_kind: EbpfSectionKind::Rodata,
                 symbol_index: Some(1),
                 data: vec![0, 0, 0],
+                btf_value_type_id: None,
             }),
         );
         obj.symbol_table.insert(
