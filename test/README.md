@@ -24,6 +24,9 @@ From the root of this repository:
 cargo xtask integration-test local
 ```
 
+The `extension` test needs the BPF JIT: `/proc/sys/net/core/bpf_jit_enable` must
+not be `0`. The virtual machines enable it when they start.
+
 ### Virtualized
 
 ```bash

@@ -305,7 +305,7 @@ fn basic_tracepoint() {
     type P = TracePoint;
 
     let program_name = "test_tracepoint";
-    let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
+    let attach = |prog: &mut P| prog.attach("sched", "sched_switch").unwrap();
     run_unload_program_test(
         crate::TEST,
         program_name,
@@ -637,9 +637,9 @@ fn pin_lifecycle_tracepoint() {
     type P = TracePoint;
 
     let program_name = "test_tracepoint";
-    let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
+    let attach = |prog: &mut P| prog.attach("sched", "sched_switch").unwrap();
     let program_pin = "/sys/fs/bpf/aya-tracepoint-test-prog";
-    let link_pin = "/sys/fs/bpf/aya-tracepoint-test-sys-enter-kill";
+    let link_pin = "/sys/fs/bpf/aya-tracepoint-test-sched-switch";
     let from_pin = |program_pin: &str| P::from_pin(program_pin).unwrap();
     run_pin_program_lifecycle_test(
         crate::TEST,

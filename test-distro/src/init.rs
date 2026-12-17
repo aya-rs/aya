@@ -140,6 +140,15 @@ fn run() -> anyhow::Result<()> {
         })?;
     }
 
+    // Programs report a JITed size, and extensions load, only with the JIT. Other
+    // values than 0 also enable it.
+    const JIT: &str = "/proc/sys/net/core/bpf_jit_enable";
+    let jit =
+        std::fs::read_to_string(JIT).with_context(|| format!("read_to_string({JIT}) failed"))?;
+    if jit.trim() == "0" {
+        std::fs::write(JIT, "1").with_context(|| format!("write({JIT}) failed"))?;
+    }
+
     // By contract we run everything in /bin and assume they're rust test binaries.
     //
     // If the user requested command line arguments, they're named init.arg={}.
