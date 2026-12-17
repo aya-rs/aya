@@ -9,7 +9,7 @@ use aya::{
     pin::PinError,
     programs::{
         CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, LinkOrder, ProbeKind, Program,
-        ProgramError, SchedClassifier, TcAttach, TcAttachType, TracePoint, UProbe, Xdp, XdpMode,
+        ProgramError, SchedClassifier, TracePoint, UProbe, Xdp, XdpMode,
         flow_dissector::{FlowDissectorLink, FlowDissectorLinkId},
         kprobe::{KProbeLink, KProbeLinkId},
         links::{FdLink, LinkError, PinnedLink},
@@ -20,7 +20,6 @@ use aya::{
     },
     sys::{SyscallError, is_perf_link_supported},
     test_helpers::NetNsGuard,
-    util::KernelVersion,
 };
 use aya_obj::programs::XdpAttachType;
 use rstest::rstest;
@@ -228,7 +227,6 @@ fn unload_xdp() {
     let program_name = "pass";
     let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
     run_unload_program_test(
-        crate::TEST,
         program_name,
         attach,
         /* expect_fd_link: */
@@ -236,41 +234,48 @@ fn unload_xdp() {
     );
 }
 
-fn run_unload_program_test<P, F>(
-    bpf_image: &[u8],
+/// Checks that a link is backed by a file descriptor exactly if that is expected,
+/// and returns it if so.
+#[track_caller]
+fn check_fd_link(
+    link: Result<FdLink, LinkError>,
     program_name: &str,
-    attach: F,
     expect_fd_link: bool,
-) where
+) -> Option<FdLink> {
+    match link {
+        Ok(link) => {
+            assert!(expect_fd_link, "{program_name}: unexpected fd-backed link");
+            Some(link)
+        }
+        Err(err) => {
+            assert_matches!(err, LinkError::InvalidLink);
+            assert!(
+                !expect_fd_link,
+                "{program_name}: expected an fd-backed link"
+            );
+            None
+        }
+    }
+}
+
+fn run_unload_program_test<P, F>(program_name: &str, attach: F, expect_fd_link: bool)
+where
     P: UnloadProgramOps,
     F: Fn(&mut P) -> P::LinkId,
     P::OwnedLink: TryInto<FdLink, Error = LinkError>,
     for<'a> &'a mut Program: TryInto<&'a mut P, Error = ProgramError>,
 {
-    let mut bpf = Ebpf::load(bpf_image).unwrap();
+    let mut bpf = Ebpf::load(crate::TEST).unwrap();
     let prog: &mut P = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
     let id = prog.id();
     assert_loaded(id);
     let link = attach(prog);
     let owned_link: P::OwnedLink = prog.take_link(link).unwrap();
-    match owned_link.try_into() {
-        Ok(fd_link) => {
-            assert!(
-                expect_fd_link,
-                "{program_name}: unexpectedly obtained an fd-backed link",
-            );
-            prog.unload().unwrap();
-            assert_eq!(fd_link.info().unwrap().program_id(), id);
-        }
-        Err(err) => {
-            assert_matches!(err, LinkError::InvalidLink);
-            assert!(
-                !expect_fd_link,
-                "{program_name}: expected to obtain an fd-backed link on this kernel"
-            );
-            prog.unload().unwrap();
-        }
+    let link = check_fd_link(owned_link.try_into(), program_name, expect_fd_link);
+    prog.unload().unwrap();
+    if let Some(link) = link {
+        assert_eq!(link.info().unwrap().program_id(), id);
     }
 
     assert_unloaded(id);
@@ -293,7 +298,6 @@ fn unload_kprobe() {
     let program_name = "test_kprobe";
     let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
     run_unload_program_test(
-        crate::TEST,
         program_name,
         attach,
         is_perf_link_supported().unwrap(), // probe uses perf_attach.
@@ -307,7 +311,6 @@ fn basic_tracepoint() {
     let program_name = "test_tracepoint";
     let attach = |prog: &mut P| prog.attach("sched", "sched_switch").unwrap();
     run_unload_program_test(
-        crate::TEST,
         program_name,
         attach,
         is_perf_link_supported().unwrap(), // tracepoint uses perf_attach.
@@ -330,7 +333,6 @@ fn basic_uprobe_scopes(#[case] scope: UProbeScope) {
     };
 
     run_unload_program_test(
-        crate::TEST,
         program_name,
         attach,
         is_perf_link_supported().unwrap(), // probe uses perf_attach.
@@ -347,7 +349,7 @@ fn basic_flow_dissector() {
         let net_ns = std::fs::File::open("/proc/self/ns/net").unwrap();
         prog.attach(net_ns).unwrap()
     };
-    run_unload_program_test(crate::TEST, program_name, attach, true);
+    run_unload_program_test(program_name, attach, true);
 }
 
 #[test_log::test]
@@ -384,13 +386,6 @@ fn pin_link() {
 
 #[test_log::test]
 fn pin_tcx_link() {
-    // TCX links require kernel >= 6.6
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(6, 6, 0) {
-        eprintln!("skipping pin_tcx_link test on kernel {kernel_version:?}");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
 
     let program_name = "tcx_next";
@@ -398,17 +393,11 @@ fn pin_tcx_link() {
     let mut bpf = Ebpf::load(crate::TCX).unwrap();
     let prog: &mut SchedClassifier = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
-    let id = prog.info().unwrap().id();
 
-    let link_id = prog
-        .attach(
-            c"lo",
-            TcAttach::Tcx {
-                attach_type: TcAttachType::Ingress,
-                order: LinkOrder::default(),
-            },
-        )
-        .unwrap();
+    let Some(link_id) = super::tcx::attach_tcx_ingress(prog, LinkOrder::default()) else {
+        return;
+    };
+    let id = prog.info().unwrap().id();
     let link = prog.take_link(link_id).unwrap();
     assert_loaded(id);
 
@@ -524,37 +513,29 @@ fn pin_lifecycle() {
         prog
     };
 
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 18, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, support for BPF_F_XDP_HAS_FRAGS was added in 5.18.0; see https://github.com/torvalds/linux/commit/c2f2cdbef"
-        );
-        return;
-    }
     run_pin_program_lifecycle_test(
-        crate::PASS,
         program_name,
         program_pin,
         link_pin,
         from_pin,
         attach,
-        Some(|prog: &mut P, pinned: FdLink| {
-            prog.attach_to_link(pinned.try_into().unwrap()).unwrap()
-        }),
+        Some(|prog: &mut P, link| prog.attach_to_link(link).unwrap()),
         /* expect_fd_link: */
         true, // xdp fallback is automatic, minimum version unclear.
     );
 }
 
-#[expect(clippy::too_many_arguments, reason = "let's see you do better")]
+/// Replaces the program of a link with this one.
+type AttachToLink<P> =
+    fn(&mut P, <P as UnloadProgramOps>::OwnedLink) -> <P as UnloadProgramOps>::LinkId;
+
 fn run_pin_program_lifecycle_test<P>(
-    bpf_image: &[u8],
     program_name: &str,
     program_pin: &str,
     link_pin: &str,
     from_pin: fn(&str) -> P,
     attach: fn(&mut P) -> P::LinkId,
-    attach_to_link: Option<fn(&mut P, FdLink) -> P::LinkId>,
+    attach_to_link: Option<AttachToLink<P>>,
     expect_fd_link: bool,
 ) where
     P: UnloadProgramOps + PinProgramOps,
@@ -563,7 +544,7 @@ fn run_pin_program_lifecycle_test<P>(
 {
     let mut prog = {
         // 1. Load Program and Pin
-        let mut bpf = Ebpf::load(bpf_image).unwrap();
+        let mut bpf = Ebpf::load(crate::TEST).unwrap();
         let prog: &mut P = bpf.program_mut(program_name).unwrap().try_into().unwrap();
         prog.load().unwrap();
         prog.pin(program_pin).unwrap();
@@ -579,53 +560,44 @@ fn run_pin_program_lifecycle_test<P>(
     assert_loaded(id);
 
     // 3. Load program from bpffs and attach
-    {
-        let link_id = attach(&mut *prog);
-        let link = prog.take_link(link_id).unwrap();
-        match link.try_into() {
-            Ok(fd_link) => {
-                assert!(
-                    expect_fd_link,
-                    "{program_name}: unexpectedly obtained an fd-backed link when perf-link support is unavailable"
-                );
-                fd_link.pin(link_pin).unwrap();
+    let link_id = attach(&mut *prog);
+    let link = prog.take_link(link_id).unwrap();
+    let Some(link) = check_fd_link(link.try_into(), program_name, expect_fd_link) else {
+        // Unpin the program. It will be unloaded since its link was not pinned.
+        drop(prog);
+        assert_unloaded(id);
+        return;
+    };
+    link.pin(link_pin).unwrap();
 
-                // Unpin the program. It will stay attached since its links were pinned.
-                drop(prog);
+    // Unpin the program. It will stay attached since its links were pinned.
+    drop(prog);
 
-                // 4. Load a new version of the program, unpin link, and atomically replace old program
-                {
-                    let link = PinnedLink::from_pin(link_pin).unwrap().unpin().unwrap();
-                    // The pin kept the link and its program alive after drop(prog).
-                    assert_eq!(link.info().unwrap().program_id(), id);
-                    let link: P::OwnedLink = link
-                        .try_into()
-                        .expect("pinned link should round-trip through FdLink");
-                    let link: FdLink = link.try_into().unwrap();
-                    if let Some(attach_to_link) = attach_to_link {
-                        let mut bpf = Ebpf::load(bpf_image).unwrap();
-                        let prog: &mut P =
-                            bpf.program_mut(program_name).unwrap().try_into().unwrap();
-                        prog.load().unwrap();
-                        attach_to_link(prog, link);
-                        let replacement_id = prog.id();
-                        assert_loaded(replacement_id);
-                        drop(bpf);
-                        assert_unloaded(replacement_id);
-                    }
-                }
-            }
-            Err(err) => {
-                assert_matches!(err, LinkError::InvalidLink);
-                assert!(
-                    !expect_fd_link,
-                    "{program_name}: expected an fd-backed link on this kernel"
-                );
-
-                // Unpin the program. It will be unloaded since its link was not pinned.
-                drop(prog);
-            }
-        }
+    // 4. Load a new version of the program, unpin link, and atomically replace old program
+    let link = PinnedLink::from_pin(link_pin).unwrap().unpin().unwrap();
+    // The pin kept the link and its program alive after drop(prog).
+    let info = link.info().unwrap();
+    assert_eq!(info.program_id(), id);
+    let link: P::OwnedLink = link
+        .try_into()
+        .expect("pinned link should round-trip through FdLink");
+    if let Some(attach_to_link) = attach_to_link {
+        let mut bpf = Ebpf::load(crate::TEST).unwrap();
+        let prog: &mut P = bpf.program_mut(program_name).unwrap().try_into().unwrap();
+        prog.load().unwrap();
+        let replacement_id = prog.id();
+        let link_id = attach_to_link(prog, link);
+        let link: FdLink = prog.take_link(link_id).unwrap().try_into().unwrap();
+        let replaced = link.info().unwrap();
+        assert_eq!(replaced.id(), info.id());
+        assert_eq!(replaced.program_id(), replacement_id);
+        // The link alone keeps the replacement loaded.
+        drop(bpf);
+        assert_loaded(replacement_id);
+        drop(link);
+        assert_unloaded(replacement_id);
+    } else {
+        drop(link);
     }
 
     // program should be unloaded
@@ -642,7 +614,6 @@ fn pin_lifecycle_tracepoint() {
     let link_pin = "/sys/fs/bpf/aya-tracepoint-test-sched-switch";
     let from_pin = |program_pin: &str| P::from_pin(program_pin).unwrap();
     run_pin_program_lifecycle_test(
-        crate::TEST,
         program_name,
         program_pin,
         link_pin,
@@ -663,7 +634,6 @@ fn pin_lifecycle_kprobe() {
     let link_pin = "/sys/fs/bpf/aya-kprobe-test-try-to-wake-up";
     let from_pin = |program_pin: &str| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
     run_pin_program_lifecycle_test(
-        crate::TEST,
         program_name,
         program_pin,
         link_pin,
@@ -697,7 +667,6 @@ fn pin_lifecycle_uprobe() {
     let link_pin = "/sys/fs/bpf/aya-uprobe-test-uprobe-function";
     let from_pin = |program_pin: &str| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
     run_pin_program_lifecycle_test(
-        crate::TEST,
         program_name,
         program_pin,
         link_pin,
