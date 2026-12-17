@@ -10,9 +10,10 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError, EbpfLoader,
     maps::{
-        Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, XskMap, xdp::XdpMapError,
+        Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, MapType, XskMap,
+        xdp::XdpMapError,
     },
-    programs::{ProgramError, Xdp, XdpMode},
+    programs::{ProgramError, Xdp, XdpError, XdpMode},
     sys::is_devmap_prog_id_supported,
     test_helpers::{NetNsGuard, with_netlink_xdp},
     util::KernelVersion,
@@ -31,10 +32,6 @@ use super::veth::VethPair;
 
 #[test_log::test]
 fn netlink_attach_to_link_replaces_program() {
-    if KernelVersion::current().unwrap() < KernelVersion::new(5, 7, 0) {
-        eprintln!("skipping test - atomic netlink XDP replacement requires Linux 5.7");
-        return;
-    }
     let _netns = NetNsGuard::new().unwrap();
     let if_index = NetNsGuard::LOOPBACK_IFINDEX;
     let attached_program = || {
@@ -71,7 +68,22 @@ fn netlink_attach_to_link_replaces_program() {
     new.load(None).unwrap();
     let new_program_id = new.info().unwrap().id();
     assert_ne!(old_program_id, new_program_id);
-    let id = new.attach_to_link(old_link).unwrap();
+    // XDP_FLAGS_REPLACE was added in Linux 5.7; older kernels reject the
+    // unknown flag:
+    // https://github.com/torvalds/linux/commit/92234c8f1
+    // https://github.com/torvalds/linux/blob/7111951b8/net/core/rtnetlink.c#L2789-L2794
+    let Some(id) = super::ok_or_expect_before(
+        new.attach_to_link(old_link),
+        KernelVersion::new(5, 7, 0),
+        |error| {
+            assert_matches!(error, ProgramError::XdpError(XdpError::NetlinkError(err)) => {
+                assert_eq!(err.raw_os_error(), Some(libc::EINVAL), "{err}");
+            });
+            assert_eq!(attached_program(), old_program_id);
+        },
+    ) else {
+        return;
+    };
     drop(old_bpf);
     assert_eq!(attached_program(), new_program_id);
     new.detach(id).unwrap();
@@ -139,15 +151,18 @@ async fn run_af_xdp(socks_name: &str, prog_name: &str) {
 
     let mut iface = IfInfo::invalid();
     iface.from_name(VethPair::IFACE).unwrap();
-    let sock = match Socket::with_shared(&iface, &umem) {
-        Ok(sock) => sock,
-        Err(err) => {
-            if err.get_raw() == libc::ENOPROTOOPT {
-                eprintln!("skipping test - AF_XDP sockets not available: {err}");
-                return;
-            }
-            panic!("failed to create AF_XDP socket: {err} {}", err.get_raw());
-        }
+    // xdpilone reads SO_NETNS_COOKIE, which 5.14 added:
+    // https://github.com/torvalds/linux/commit/e8b9eab99
+    // TODO(https://github.com/HeroicKatora/xdpilone/blob/088ab27c4/src/xsk/socket.rs#L26-L40):
+    // xdpilone compares getsockopt's return value rather than errno with
+    // ENOPROTOOPT, so instead of falling back to the initial namespace's cookie
+    // it fails on older kernels.
+    let Some(sock) = super::ok_or_expect_before(
+        Socket::with_shared(&iface, &umem),
+        KernelVersion::new(5, 14, 0),
+        |err| assert_eq!(err.get_raw(), libc::ENOPROTOOPT, "{err}"),
+    ) else {
+        return;
     };
 
     let mut fq_cq = umem.fq_cq(&sock).unwrap(); // Fill Queue / Completion Queue
@@ -373,7 +388,13 @@ fn devmap_set(
 ) {
     let _netns = NetNsGuard::new().unwrap();
 
-    let mut bpf = Ebpf::load(crate::DEV_MAP).unwrap();
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        Ebpf::load(crate::DEV_MAP),
+        &[MapType::DevMap, MapType::DevMapHash],
+    ) else {
+        return;
+    };
+    let prog_id_supported = is_devmap_prog_id_supported().unwrap();
     let mut devs: DevMap<_> = bpf.take_map(devs_name).unwrap().try_into().unwrap();
     let mut devs_hash: DevMapHash<_> = bpf.take_map(devs_hash_name).unwrap().try_into().unwrap();
 
@@ -388,16 +409,20 @@ fn devmap_set(
         let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
         xdp.load(None).unwrap();
     }
-    if !is_devmap_prog_id_supported().unwrap() {
-        let kernel_version = KernelVersion::current().unwrap();
-        eprintln!(
-            "skipping {dev_get_prog} and {dev_hash_get_prog} on kernel {kernel_version:?}, devmap program IDs are unavailable; see https://github.com/torvalds/linux/commit/fbee97fee"
-        );
-        return;
-    }
     for prog in [dev_get_prog, dev_hash_get_prog] {
         let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
-        xdp.load(None).unwrap();
+        let load = xdp.load(None);
+        if prog_id_supported {
+            load.unwrap();
+        } else {
+            // Aya uses 4-byte devmap values when program IDs are unavailable.
+            // Reading bpf_devmap_val::bpf_prog.id must fail verification:
+            // https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/verifier.c#L2550-L2564
+            assert_matches!(load, Err(ProgramError::LoadError { io_error, verifier_log }) => {
+                assert_eq!(io_error.raw_os_error(), Some(libc::EACCES), "{verifier_log}");
+                assert!(verifier_log.to_string().contains("invalid access to map value, value_size=4"), "{verifier_log}");
+            });
+        }
     }
 }
 
@@ -532,10 +557,13 @@ fn cpumap_4byte() {
 
 #[test_log::test]
 fn pinned_map_layout_mismatch_rejected() {
-    if !is_devmap_prog_id_supported().unwrap() {
+    let Some(bpf) = super::map_load_or_expect_unsupported(
+        Ebpf::load(crate::DEV_MAP),
+        &[MapType::DevMap, MapType::DevMapHash],
+    ) else {
         return;
-    }
-    let bpf = Ebpf::load(crate::DEV_MAP).unwrap();
+    };
+    let prog_id_supported = is_devmap_prog_id_supported().unwrap();
     let devs = bpf.map("DEVS").unwrap();
     let pin_dir = tempfile::Builder::new()
         .prefix("aya-devmap-layout-")
@@ -550,13 +578,19 @@ fn pinned_map_layout_mismatch_rejected() {
     let result = EbpfLoader::new()
         .map_pin_path("DEVS_4B", &pin_path)
         .load(crate::DEV_MAP);
-    assert_matches!(
-        result,
-        Err(EbpfError::MapError(MapError::IncompatiblePinnedMap {
-            name,
-            property: "value_size",
-            expected: 4,
-            actual: 8,
-        })) if name == "DEVS_4B"
-    );
+    if prog_id_supported {
+        assert_matches!(
+            result,
+            Err(EbpfError::MapError(MapError::IncompatiblePinnedMap {
+                name,
+                property: "value_size",
+                expected: 4,
+                actual: 8,
+            })) if name == "DEVS_4B"
+        );
+    } else {
+        // Without devmap program IDs Aya shrinks DEVS to 4 bytes, so the pinned
+        // map matches DEVS_4B.
+        result.unwrap();
+    }
 }
