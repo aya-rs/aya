@@ -16,6 +16,18 @@
     ),
     feature(asm_experimental_arch)
 )]
+#![cfg_attr(
+    all(
+        target_arch = "bpf",
+        any(bpf_target_arch = "arm", bpf_target_arch = "mips")
+    ),
+    expect(
+        clippy::unnecessary_cast,
+        clippy::useless_conversion,
+        trivial_numeric_casts,
+        reason = "c_long is i32 on 32-bit kernels, so narrowing it to i32 is a no-op"
+    )
+)]
 #![warn(clippy::cast_lossless, clippy::cast_sign_loss)]
 #![no_std]
 

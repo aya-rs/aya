@@ -49,6 +49,13 @@ impl Outcome {
         }
     }
 
+    /// Like [`Outcome::new`], for results whose types are only known to fit
+    /// in `i64`, such as `c_long`, which is i32 on 32-bit kernels.
+    #[inline(always)]
+    pub fn widen<T: Into<i64>, E: Into<i64>>(result: Result<T, E>) -> Self {
+        Self::new(result.map(Into::into).map_err(Into::into))
+    }
+
     /// Returns the recorded value, or the status and value when the program
     /// did not record one. Tests compare this with `Ok(expected)` so a failure
     /// shows the program's error instead of a stale value.

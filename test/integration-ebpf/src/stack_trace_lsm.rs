@@ -42,9 +42,9 @@ macro_rules! define_lsm_stack_test {
             if target == 0 || ctx.pid() != target {
                 return retval;
             }
-            let result = ctx.get_stackid(&$stacks, 0).map_err(i64::from);
+            let result = ctx.get_stackid(&$stacks, 0);
             // A failed write leaves the slot not-run, which the test reports.
-            let _res = $result.set(0, &Outcome::new(result), 0);
+            let _res = $result.set(0, &Outcome::widen(result), 0);
             retval
         }
     };

@@ -25,11 +25,12 @@ static CGROUPS_LEGACY: LegacyCgroupArray = LegacyCgroupArray::with_max_entries(2
 #[map]
 static RESULT_LEGACY: LegacyArray<TestResult> = LegacyArray::with_max_entries(1, 0);
 
-const fn encode(result: Result<bool, c_long>) -> i64 {
+// Generic because `c_long` is i32 on 32-bit kernels and i64 elsewhere.
+fn encode<E: Into<i64>>(result: Result<bool, E>) -> i64 {
     match result {
         Ok(true) => 1,
         Ok(false) => 0,
-        Err(ret) => ret,
+        Err(ret) => ret.into(),
     }
 }
 

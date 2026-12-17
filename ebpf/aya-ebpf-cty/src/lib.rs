@@ -5,6 +5,7 @@
 // AD = Architecture dependent
 pub use ad::*;
 // OD = OS dependent
+#[cfg(not(target_arch = "bpf"))]
 pub use od::*;
 
 #[cfg(target_arch = "bpf")]
@@ -29,6 +30,27 @@ mod ad {
             bpf_target_arch = "x86_64",
         ) => {
             pub type c_char = super::c_schar;
+        }
+    }
+
+    // The BPF target's pointers are 64 bits wide whatever the kernel's are,
+    // so take long's width from the kernel the bindings describe.
+    cfg_select! {
+        any(bpf_target_arch = "arm", bpf_target_arch = "mips") => {
+            pub type c_long = i32;
+            pub type c_ulong = u32;
+        }
+        any(
+            bpf_target_arch = "aarch64",
+            bpf_target_arch = "loongarch64",
+            bpf_target_arch = "mips64",
+            bpf_target_arch = "powerpc64",
+            bpf_target_arch = "riscv64",
+            bpf_target_arch = "s390x",
+            bpf_target_arch = "x86_64",
+        ) => {
+            pub type c_long = i64;
+            pub type c_ulong = u64;
         }
     }
 }
@@ -79,6 +101,7 @@ mod ad {
 }
 
 // NOTE c_{,u}long definitions come from libc v0.2.3
+#[cfg(not(target_arch = "bpf"))]
 mod od {
     cfg_select! {
         windows => {
