@@ -19,7 +19,7 @@ use aya_obj::generated::BPF_RINGBUF_HDR_SZ;
 use integration_common::ring_buf::{AlignedEvent, Registers};
 use rand::RngExt as _;
 use rstest::rstest;
-use scopeguard::defer;
+use scopeguard::guard;
 use tokio::io::{Interest, unix::AsyncFd};
 
 struct RingBufTest {
@@ -68,17 +68,18 @@ const RING_BUF_MAX_ENTRIES: usize = 512;
 
 impl RingBufTest {
     fn new(variant: RingBufVariant) -> Self {
-        Self::new_with_mutators(variant, |_loader| {}, |_bpf| {})
+        let (test, ()) = Self::new_with_mutators(variant, |_loader| {}, |_bpf| {});
+        test
     }
 
     // Allows the test to mutate the EbpfLoader before it loads the object file from disk, and to
     // mutate the loaded Ebpf object after it has been loaded from disk but before it is loaded
-    // into the kernel.
-    fn new_with_mutators<'loader>(
+    // into the kernel. Returns what `bpf_fn` returned alongside the test.
+    fn new_with_mutators<'loader, T>(
         variant: RingBufVariant,
         loader_fn: impl FnOnce(&mut EbpfLoader<'loader>),
-        bpf_fn: impl FnOnce(&mut Ebpf),
-    ) -> Self {
+        bpf_fn: impl FnOnce(&mut Ebpf) -> T,
+    ) -> (Self, T) {
         const RING_BUF_BYTE_SIZE: u32 =
             (RING_BUF_MAX_ENTRIES * (size_of::<u64>() + BPF_RINGBUF_HDR_SZ as usize)) as u32;
 
@@ -89,7 +90,7 @@ impl RingBufTest {
         }
         loader_fn(&mut loader);
         let mut bpf = loader.load(crate::RING_BUF).unwrap();
-        bpf_fn(&mut bpf);
+        let mutated = bpf_fn(&mut bpf);
         let ring_buf = bpf.take_map(variant.map).unwrap();
         let ring_buf = RingBuf::try_from(ring_buf).unwrap();
         let regs = bpf.take_map(variant.regs).unwrap();
@@ -103,11 +104,14 @@ impl RingBufTest {
         )
         .unwrap();
 
-        Self {
-            bpf,
-            ring_buf,
-            regs,
-        }
+        (
+            Self {
+                bpf,
+                ring_buf,
+                regs,
+            },
+            mutated,
+        )
     }
 }
 
@@ -558,19 +562,24 @@ async fn ring_buf_pinned() {
         let pin_path =
             Path::new("/sys/fs/bpf/").join(format!("ring_buf_{}", rand::rng().random::<u64>()));
 
-        let RingBufTest {
-            mut ring_buf,
-            regs: _,
-            bpf,
-        } = RingBufTest::new_with_mutators(
+        let (
+            RingBufTest {
+                mut ring_buf,
+                regs: _,
+                bpf,
+            },
+            _unpin,
+        ) = RingBufTest::new_with_mutators(
             variant,
             |_loader| {},
             |bpf| {
                 let ring_buf = bpf.map_mut(variant.map).unwrap();
                 ring_buf.pin(&pin_path).unwrap();
+                guard(&pin_path, |pin_path| {
+                    std::fs::remove_file(pin_path).unwrap();
+                })
             },
         );
-        defer! { std::fs::remove_file(&pin_path).unwrap() }
 
         // Write a few items to the ring buffer.
         let to_write_before_reopen = [2, 4, 6, 8];
@@ -587,11 +596,14 @@ async fn ring_buf_pinned() {
         drop(bpf);
 
         // Reopen the ring buffer using the pinned map.
-        let RingBufTest {
-            mut ring_buf,
-            regs: _,
-            bpf: _bpf,
-        } = RingBufTest::new_with_mutators(
+        let (
+            RingBufTest {
+                mut ring_buf,
+                regs: _,
+                bpf: _bpf,
+            },
+            (),
+        ) = RingBufTest::new_with_mutators(
             variant,
             |loader| {
                 loader.map_pin_path(variant.map, &pin_path);
