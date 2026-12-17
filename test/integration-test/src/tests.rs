@@ -10,25 +10,26 @@
 
 use std::{
     borrow::BorrowMut,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     error::Error as _,
     fmt::Display,
     fs::{self, File, OpenOptions},
-    io::{BufRead as _, BufReader},
+    io::{BufRead as _, BufReader, ErrorKind},
     path::{Path, PathBuf},
     ptr,
+    sync::LazyLock,
 };
 
 use assert_matches::assert_matches;
 use aya::{
-    Ebpf, EbpfError,
+    Btf, Ebpf, EbpfError,
     maps::{Array, MapData, MapError, MapType},
     programs::ProgramError,
-    sys::{BpfHelper, is_bpf_global_data_supported, is_map_supported},
-    test_helpers::{NetNsGuard, with_tracefs_probes},
+    sys::{BpfHelper, SyscallError, is_bpf_global_data_supported, is_map_supported},
+    test_helpers::{ENOTSUPP, NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
-use aya_obj::relocation::RelocationError;
+use aya_obj::{btf::BtfError, relocation::RelocationError};
 use integration_common::{Outcome, Status};
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
@@ -52,6 +53,50 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+const VMLINUX_BTF: &str = "/sys/kernel/btf/vmlinux";
+
+/// The running kernel's configuration.
+///
+/// procfs omits `# CONFIG_... is not set` entries, so a disabled option is
+/// absent from it.
+static KERNEL_CONFIG: LazyLock<HashMap<String, procfs::ConfigSetting>> =
+    LazyLock::new(|| procfs::kernel_config().unwrap());
+
+/// Returns whether the running kernel was built with `name` set to `y`.
+fn kernel_config_enabled(name: &str) -> bool {
+    matches!(KERNEL_CONFIG.get(name), Some(procfs::ConfigSetting::Yes))
+}
+
+fn vmlinux_btf_missing() -> bool {
+    !kernel_config_enabled("CONFIG_DEBUG_INFO_BTF")
+}
+
+fn assert_missing_vmlinux_btf(error: BtfError) {
+    assert_matches!(error, BtfError::FileError { path, error } => {
+        assert_eq!(path, Path::new(VMLINUX_BTF));
+        assert_eq!(error.kind(), ErrorKind::NotFound);
+    });
+}
+
+fn kernel_btf() -> Option<Btf> {
+    let missing = vmlinux_btf_missing();
+    match Btf::from_sys_fs() {
+        Ok(btf) => {
+            assert!(!missing, "kernel BTF exists without CONFIG_DEBUG_INFO_BTF");
+            Some(btf)
+        }
+        Err(error) => {
+            assert!(missing, "failed to load available kernel BTF: {error}");
+            assert_missing_vmlinux_btf(error);
+            None
+        }
+    }
+}
+
+fn assert_missing_vmlinux_btf_on_load(error: EbpfError) {
+    assert_matches!(error, EbpfError::BtfError(error) => assert_missing_vmlinux_btf(error));
 }
 
 /// Returns the value of `result`, or `None` after asserting that the running
@@ -154,6 +199,34 @@ fn load_or_expect_no_global_data(bytes: &[u8]) -> Option<Ebpf> {
         );
     });
     None
+}
+
+/// Returns the link that `call` created, or `None` after asserting that it
+/// failed with ENOTSUPP on a kernel known to lack the BPF trampolines that
+/// fentry, fexit and LSM programs attach through. Without an implementation
+/// for the architecture, the kernel fails to prepare one with ENOTSUPP [1].
+/// arm64 kernels attach them to ftrace-managed kernel functions through
+/// ftrace direct calls [2], which 6.4 added there behind a config option
+/// [3]; without them that fails with ENOTSUPP [4].
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/trampoline.c#L1084-L1124
+/// [2]: https://www.exein.io/blog/exploring-bpf-lsm-support-on-aarch64-with-ftrace
+/// [3]: https://github.com/torvalds/linux/blob/2aa6ac035/arch/arm64/Kconfig#L188-L194
+/// [4]: https://github.com/torvalds/linux/blob/2aa6ac035/kernel/bpf/trampoline.c#L234-L239
+fn attach_or_expect_no_trampoline<T>(attached: Result<T, ProgramError>, call: &str) -> Option<T> {
+    match attached {
+        Ok(link) => Some(link),
+        Err(error) => {
+            let no_trampoline = kernel_config_enabled("CONFIG_ARM64")
+                && !kernel_config_enabled("CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS");
+            assert!(no_trampoline, "{call}: {error}");
+            assert_matches!(error, ProgramError::SyscallError(SyscallError { call: actual, io_error }) => {
+                assert_eq!(actual, call);
+                assert_eq!(io_error.raw_os_error(), Some(ENOTSUPP), "{io_error}");
+            });
+            None
+        }
+    }
 }
 
 /// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint
