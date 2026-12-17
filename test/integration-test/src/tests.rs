@@ -162,6 +162,29 @@ fn ok_or_expect_before<T, E: Display>(
     }
 }
 
+/// Asserts that the kernel rejected a program before verifying it, as it does
+/// a program type [1] or load flag [2] it doesn't know: with EINVAL and an
+/// empty verifier log. Before 4.17 added `expected_attach_type` [3], the kernel
+/// instead rejected a program that sets it with E2BIG [4].
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L1642-L1651
+/// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L2176-L2181
+/// [3]: https://github.com/torvalds/linux/commit/5e43f899b
+/// [4]: https://github.com/torvalds/linux/blob/bebc6082d/kernel/bpf/syscall.c#L75-L87
+fn assert_rejected_before_verifier(error: ProgramError) {
+    assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+        match io_error.raw_os_error() {
+            Some(libc::EINVAL) => {}
+            Some(libc::E2BIG) => {
+                let current = KernelVersion::current().unwrap();
+                assert!(current < KernelVersion::new(4, 17, 0), "{current}: {io_error}");
+            }
+            _ => panic!("unexpected load failure: {io_error}; {verifier_log}"),
+        }
+        assert!(verifier_log.as_ref().is_empty(), "{verifier_log}");
+    });
+}
+
 /// Returns the loaded object, or `None` if the running kernel lacks one of
 /// `map_types`, the types of the object's maps that not every kernel has.
 ///
