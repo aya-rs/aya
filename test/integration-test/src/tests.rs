@@ -11,6 +11,8 @@
 use std::{
     borrow::BorrowMut,
     collections::HashSet,
+    error::Error as _,
+    fmt::Display,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
     path::{Path, PathBuf},
@@ -21,10 +23,12 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError,
     maps::{Array, MapData, MapError, MapType},
-    sys::is_map_supported,
+    programs::ProgramError,
+    sys::{BpfHelper, is_bpf_global_data_supported, is_map_supported},
     test_helpers::{NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
+use aya_obj::relocation::RelocationError;
 use integration_common::{Outcome, Status};
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
@@ -48,6 +52,25 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+/// Returns the value of `result`, or `None` after asserting that the running
+/// kernel predates `since`, which added what `result` exercises, and that
+/// `check` accepts the error. Older kernels may succeed through a backport.
+fn ok_or_expect_before<T, E: Display>(
+    result: Result<T, E>,
+    since: KernelVersion,
+    check: impl FnOnce(E),
+) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            let current = KernelVersion::current().unwrap();
+            assert!(current < since, "failed on {current} >= {since}: {error}");
+            check(error);
+            None
+        }
+    }
 }
 
 fn unsupported_map_names<'a>(
@@ -90,6 +113,47 @@ fn map_load_or_expect_unsupported(
             None
         }
     }
+}
+
+/// Asserts that the verifier rejected a call to `helper` because the running
+/// kernel predates it: the helper's ID is past the last one the kernel knows,
+/// which it names `unknown` [1][2]. Kernels before 4.16 print only the ID [3].
+///
+/// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L6180-L6185
+/// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/disasm.c#L54-L60
+/// [3]: https://github.com/torvalds/linux/blob/c8d2bc9bc/kernel/bpf/verifier.c#L1081-L1084
+fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
+    assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
+        let log = verifier_log.to_string();
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+        let id = helper as u32;
+        let expected = [
+            format!("invalid func unknown#{id}"),
+            format!("invalid func {id}"),
+        ];
+        assert!(
+            log.lines().any(|line| expected.iter().any(|expected| line == expected)),
+            "{expected:?} not in {log}"
+        );
+    });
+}
+
+/// Loads `bytes`, or returns `None` after asserting that the running kernel
+/// lacks global data (added in 5.2): it gets no `.rodata` map, so the loader
+/// can't relocate references to it.
+fn load_or_expect_no_global_data(bytes: &[u8]) -> Option<Ebpf> {
+    let loaded = Ebpf::load(bytes);
+    if is_bpf_global_data_supported().unwrap() {
+        return Some(loaded.unwrap());
+    }
+    assert_matches!(loaded, Err(EbpfError::RelocationError(error)) => {
+        assert_matches!(
+            error.source().and_then(|source| source.downcast_ref::<RelocationError>()),
+            Some(RelocationError::SectionNotFound { .. }),
+            "{error}"
+        );
+    });
+    None
 }
 
 /// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint
