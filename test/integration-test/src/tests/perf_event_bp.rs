@@ -167,7 +167,7 @@ where
                     ProgramError::SyscallError(SyscallError {
                         call: "perf_event_open",
                         io_error,
-                    }) => io_error.kind() == ErrorKind::InvalidInput
+                    }) => assert_eq!(io_error.kind(), ErrorKind::InvalidInput)
                 );
             }
         }
