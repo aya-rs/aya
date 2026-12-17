@@ -5,7 +5,8 @@ use aya::{
     Ebpf,
     maps::Array,
     programs::{
-        LinkOrder, ProgramError, ProgramId, SchedClassifier, TcAttach, TcAttachType,
+        LinkOrder, NetkitAttachType, ProgramError, ProgramId, SchedClassifier, TcAttach,
+        TcAttachType,
         tc::{NlOptions, qdisc_add_clsact},
     },
     test_helpers::NetNsGuard,
@@ -210,4 +211,50 @@ fn tcx_link_order() {
             .collect::<Vec<_>>(),
         expected_order
     );
+}
+
+#[rstest]
+#[case::primary(NetkitAttachType::Primary)]
+#[case::peer(NetkitAttachType::Peer)]
+#[test_attr(test_log::test)]
+fn netkit_attach(#[case] attach_type: NetkitAttachType) {
+    let kernel_version = KernelVersion::current().unwrap();
+    if kernel_version < KernelVersion::new(6, 7, 0) {
+        eprintln!("skipping netkit_attach test on kernel {kernel_version:?}");
+        return;
+    }
+    let _netns = NetNsGuard::new().unwrap();
+    let status = std::process::Command::new("ip")
+        .args([
+            "link", "add", "name", "nk0", "type", "netkit", "peer", "name", "nk1",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success(), "failed to create netkit pair: {status}");
+
+    let mut ebpf = Ebpf::load(crate::TCX).unwrap();
+    let prog: &mut SchedClassifier = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
+    prog.load().unwrap();
+    let link = prog
+        .attach(
+            c"nk0",
+            TcAttach::Netkit {
+                attach_type,
+                order: LinkOrder::default(),
+            },
+        )
+        .unwrap();
+
+    for query_type in [NetkitAttachType::Primary, NetkitAttachType::Peer] {
+        let (_, programs) = SchedClassifier::query_netkit(c"nk0", query_type).unwrap();
+        if query_type == attach_type {
+            assert_matches!(
+                programs.as_slice(),
+                [program] => assert_eq!(program.id(), prog.info().unwrap().id())
+            );
+        } else {
+            assert!(programs.is_empty());
+        }
+    }
+    prog.detach(link).unwrap();
 }

@@ -3,7 +3,7 @@ use std::{ffi::CString, io, os::fd::AsFd as _, path::Path};
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
-    bpf_attach_type::{self, BPF_TCX_EGRESS, BPF_TCX_INGRESS},
+    bpf_attach_type::{self, BPF_NETKIT_PEER, BPF_NETKIT_PRIMARY, BPF_TCX_EGRESS, BPF_TCX_INGRESS},
     bpf_link_type,
     bpf_prog_type::BPF_PROG_TYPE_SCHED_CLS,
 };
@@ -32,6 +32,28 @@ pub enum TcAttachType {
     Ingress,
     /// Attach to egress.
     Egress,
+}
+
+/// Netkit attach type.
+///
+/// Netkit devices come in pairs: a primary device and its peer. Programs
+/// attached to the primary run on packets transmitted by the peer, and
+/// programs attached to the peer run on packets transmitted by the primary.
+#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq)]
+pub enum NetkitAttachType {
+    /// Attach to the primary device.
+    Primary,
+    /// Attach to the peer device.
+    Peer,
+}
+
+impl NetkitAttachType {
+    const fn bpf_attach_type(self) -> bpf_attach_type {
+        match self {
+            Self::Primary => BPF_NETKIT_PRIMARY,
+            Self::Peer => BPF_NETKIT_PEER,
+        }
+    }
 }
 
 /// A network traffic control classifier.
@@ -124,6 +146,15 @@ pub enum TcAttach {
     Tcx {
         /// Ingress or egress hook at which to attach the program.
         attach_type: TcAttachType,
+        /// Ordering relative to other programs attached at this hook.
+        order: LinkOrder,
+    },
+    /// A netkit primary or peer hook and program ordering.
+    ///
+    /// Requires kernel >= 6.7 and a netkit interface.
+    Netkit {
+        /// Primary or peer hook at which to attach the program.
+        attach_type: NetkitAttachType,
         /// Ordering relative to other programs attached at this hook.
         order: LinkOrder,
     },
@@ -241,6 +272,9 @@ impl SchedClassifier {
     /// kernel >= 6.6.0. TCX attachment failures are returned without falling back
     /// to netlink, including when TCX was selected automatically.
     ///
+    /// Pass [`TcAttach::Netkit`] to attach to a netkit interface's primary or
+    /// peer hook; this requires kernel >= 6.7.0.
+    ///
     /// Automatic selection may produce either link backend. Select
     /// [`TcAttach::Netlink`] if your application requires a specific parent,
     /// netlink options, or netlink-specific link operations such as
@@ -344,6 +378,9 @@ impl SchedClassifier {
                 self.attach_netlink(if_index, parent, options, true)
             }
             TcAttach::Tcx { attach_type, order } => self.attach_tcx(if_index, attach_type, order),
+            TcAttach::Netkit { attach_type, order } => {
+                self.attach_netkit(if_index, attach_type, order)
+            }
         }
     }
 
@@ -453,6 +490,32 @@ impl SchedClassifier {
             ))))
     }
 
+    fn attach_netkit(
+        &mut self,
+        if_index: u32,
+        attach_type: NetkitAttachType,
+        order: LinkOrder,
+    ) -> Result<SchedClassifierLinkId, ProgramError> {
+        let prog_fd = self.fd()?;
+        let link_fd = bpf_link_create(
+            prog_fd.as_fd(),
+            LinkTarget::IfIndex(if_index),
+            attach_type.bpf_attach_type(),
+            order.flags.bits(),
+            Some(BpfLinkCreateArgs::Netkit(&order.link_ref)),
+        )
+        .map_err(|io_error| SyscallError {
+            call: "bpf_mprog_attach",
+            io_error,
+        })?;
+
+        self.data
+            .links
+            .insert(SchedClassifierLink::new(TcLinkInner::Fd(FdLink::new(
+                link_fd,
+            ))))
+    }
+
     /// Creates a program from a pinned entry on a bpffs.
     ///
     /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
@@ -496,11 +559,37 @@ impl SchedClassifier {
         interface: impl Into<NetworkInterface<'a>>,
         attach_type: TcAttachType,
     ) -> Result<(u64, Vec<ProgramInfo>), ProgramError> {
+        Self::query_mprog(interface, attach_type.bpf_attach_type())
+    }
+
+    /// Queries a given netkit interface for attached programs.
+    ///
+    /// Pass a name such as `c"nk0"`, an interface index, or a
+    /// [`NetworkInterface`]. Queries support primary and peer attach points
+    /// and require kernel >= 6.7.0.
+    ///
+    /// # Errors
+    ///
+    /// If no interface with the given name exists,
+    /// [`ProgramError::UnknownInterface`] is returned.
+    ///
+    /// Other interface lookup failures return [`ProgramError::IOError`].
+    pub fn query_netkit<'a>(
+        interface: impl Into<NetworkInterface<'a>>,
+        attach_type: NetkitAttachType,
+    ) -> Result<(u64, Vec<ProgramInfo>), ProgramError> {
+        Self::query_mprog(interface, attach_type.bpf_attach_type())
+    }
+
+    fn query_mprog<'a>(
+        interface: impl Into<NetworkInterface<'a>>,
+        attach_type: bpf_attach_type,
+    ) -> Result<(u64, Vec<ProgramInfo>), ProgramError> {
         let if_index = interface.into().if_index_for_program()?;
 
         let (revision, prog_ids) = query(
             ProgQueryTarget::IfIndex(if_index),
-            attach_type.bpf_attach_type(),
+            attach_type,
             0,
             &mut None,
         )?;
@@ -603,7 +692,8 @@ impl_try_into_fdlink!(SchedClassifierLink, TcLinkInner);
 impl_try_from_fdlink!(
     SchedClassifierLink,
     TcLinkInner,
-    bpf_link_type::BPF_LINK_TYPE_TCX
+    bpf_link_type::BPF_LINK_TYPE_TCX,
+    bpf_link_type::BPF_LINK_TYPE_NETKIT
 );
 
 define_link_wrapper!(

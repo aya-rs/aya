@@ -599,7 +599,7 @@ macro_rules! impl_try_into_fdlink {
 pub(crate) use impl_try_into_fdlink;
 
 macro_rules! impl_try_from_fdlink {
-    ($wrapper:ident, $inner:ident, $link_type:expr) => {
+    ($wrapper:ident, $inner:ident, $($link_type:expr),+ $(,)?) => {
         impl TryFrom<$crate::programs::FdLink> for $wrapper {
             type Error = $crate::programs::LinkError;
 
@@ -607,7 +607,7 @@ macro_rules! impl_try_from_fdlink {
                 use std::os::fd::AsFd as _;
 
                 let info = $crate::sys::bpf_link_get_info_by_fd(fd_link.fd.as_fd())?;
-                if info.type_ == ($link_type as u32) {
+                if [$($link_type as u32),+].contains(&info.type_) {
                     return Ok(Self::new($inner::Fd(fd_link)));
                 }
                 Err($crate::programs::LinkError::InvalidLink)

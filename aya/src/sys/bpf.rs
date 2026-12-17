@@ -433,6 +433,8 @@ pub(crate) enum BpfLinkCreateArgs<'a> {
     },
     // since kernel 6.6
     Tcx(&'a LinkRef),
+    // since kernel 6.7
+    Netkit(&'a LinkRef),
     // since kernel 6.6
     UProbeMulti {
         path: &'a CStr,
@@ -494,6 +496,25 @@ pub(crate) fn bpf_link_create(
                             .link_create
                             .__bindgen_anon_3
                             .tcx
+                            .__bindgen_anon_1
+                            .relative_id,
+                    );
+                },
+            },
+            BpfLinkCreateArgs::Netkit(link_ref) => match link_ref {
+                LinkRef::Fd(fd) => {
+                    attr.link_create
+                        .__bindgen_anon_3
+                        .netkit
+                        .__bindgen_anon_1
+                        .relative_fd = fd.as_raw_fd() as u32;
+                }
+                LinkRef::Id(id) => unsafe {
+                    id.clone_into(
+                        &mut attr
+                            .link_create
+                            .__bindgen_anon_3
+                            .netkit
                             .__bindgen_anon_1
                             .relative_id,
                     );
