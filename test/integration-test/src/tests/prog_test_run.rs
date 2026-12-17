@@ -1,10 +1,13 @@
+use assert_matches::assert_matches;
 use aya::{
     Ebpf, RawTracePointRunOptions, TestRunOptions, TestRunResult,
     maps::Array,
     programs::{
-        RawTracePoint, RawTracePointTestRunResult, SchedClassifier, SocketFilter, TestRun as _, Xdp,
+        ProgramError, RawTracePoint, RawTracePointTestRunResult, SchedClassifier, SocketFilter,
+        TestRun as _, Xdp,
     },
-    sys::{Stats, enable_stats},
+    sys::{Stats, SyscallError, enable_stats},
+    util::KernelVersion,
 };
 use integration_common::test_run::{
     CHANGE_HEAD_LEN, CHANGE_HEAD_VAL, CHANGE_TAIL_GROW_LEN, CHANGE_TAIL_SHRINK_LEN, IF_INDEX,
@@ -17,11 +20,6 @@ const PKT_ETH_HDR_SIZE: usize = 14;
 const PKT_IP4_HDR_SIZE: usize = 20;
 const PKT_TCP_HDR_SIZE: usize = 20;
 const PKT_V4_SIZE: usize = PKT_ETH_HDR_SIZE + PKT_IP4_HDR_SIZE + PKT_TCP_HDR_SIZE;
-
-fn bytes_of<T: Sized>(val: &T) -> &[u8] {
-    let size = size_of::<T>();
-    unsafe { core::slice::from_raw_parts(core::ptr::from_ref::<T>(val).cast::<u8>(), size) }
-}
 
 #[test_log::test]
 fn test_classifier_test_run() {
@@ -225,18 +223,6 @@ fn test_raw_tracepoint_test_run() {
 
 #[test_log::test]
 fn test_xdp_context() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN gained ctx_in/ctx_out support for XDP programs in v5.15.
-    // Two commits together enabled this: 47316f4a3053 ("bpf: Support input xdp_md
-    // context in BPF_PROG_TEST_RUN") wired up the ctx_in/ctx_out fields so the
-    // test runner populates the XDP metadata (including ingress_ifindex) from the
-    // caller-supplied context, and ec94670fcb3b added ingress_ifindex propagation
-    // into the live xdp_buff. Before v5.15, passing ctx_in for an XDP program
-    // returns EINVAL because the kernel does not recognise or forward the context.
-    if kernel_version < aya::util::KernelVersion::new(5, 15, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut Xdp = bpf
         .program_mut("test_xdp_context")
@@ -248,53 +234,56 @@ fn test_xdp_context() {
     let data_in = vec![0u8; PKT_V4_SIZE];
     let mut data_out = vec![0u8; PKT_V4_SIZE];
 
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct XdpMd {
-        data: u32,
-        data_end: u32,
-        data_meta: u32,
-        ingress_ifindex: u32,
-        rx_queue_index: u32,
-        egress_ifindex: u32,
-    }
-
     // see: https://github.com/torvalds/linux/blob/63804fed1/tools/testing/selftests/bpf/prog_tests/xdp_context_test_run.c#L92
     // for more details.
-    let ctx = XdpMd {
-        data: 0,
-        data_end: data_in.len() as u32,
-        data_meta: 0,
-        ingress_ifindex: IF_INDEX,
+    let ctx_in = [
+        0,                  // data
+        PKT_V4_SIZE as u32, // data_end
+        0,                  // data_meta
+        IF_INDEX,           // ingress_ifindex
         // RX queue cannot be specified without specifying an ingress
-        rx_queue_index: 0,
+        0, // rx_queue_index
         // egress cannot be specified
-        egress_ifindex: 0,
-    };
-
-    let size = size_of::<XdpMd>();
-    let ctx_bytes = bytes_of(&ctx);
-    let mut ctx_out = vec![0u8; size];
+        0, // egress_ifindex
+    ]
+    .map(u32::to_ne_bytes);
+    let ctx_in = ctx_in.as_flattened();
+    let mut ctx_out = vec![0u8; ctx_in.len()];
 
     let opts = TestRunOptions {
         data_in: Some(&data_in),
         data_out: Some(&mut data_out),
-        ctx_in: Some(ctx_bytes),
+        ctx_in: Some(ctx_in),
         ctx_out: Some(&mut ctx_out),
         ..TestRunOptions::default()
     };
 
-    let TestRunResult {
+    // XDP test runs accept a context, including its ingress_ifindex, from 5.15
+    // [1][2]. Older kernels reject it with EINVAL [3].
+    //
+    // [1]: https://github.com/torvalds/linux/commit/47316f4a3
+    // [2]: https://github.com/torvalds/linux/commit/ec94670fc
+    // [3]: https://github.com/torvalds/linux/blob/7d2a07b76/net/bpf/test_run.c#L708-L709
+    let Some(TestRunResult {
         return_value,
         duration,
         data_size_out,
         ctx_size_out,
-    } = prog.test_run(opts).unwrap();
+    }) = super::ok_or_expect_before(prog.test_run(opts), KernelVersion::new(5, 15, 0), |error| {
+        assert_matches!(error, ProgramError::SyscallError(SyscallError { call, io_error }) => {
+            assert_eq!(call, "bpf_prog_test_run");
+            assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{io_error}");
+        });
+    })
+    else {
+        return;
+    };
 
     assert_eq!(return_value, 2, "Expected XDP_PASS(2)");
     assert!(!duration.is_zero());
     assert_eq!(data_size_out as usize, PKT_V4_SIZE);
-    assert_eq!(ctx_size_out as usize, size_of::<XdpMd>());
+    assert_eq!(ctx_size_out as usize, ctx_in.len());
+    assert_eq!(ctx_out, ctx_in);
 }
 
 /// Runs the classifier `name` from the `test-run` object against a packet of
@@ -307,7 +296,8 @@ fn run_classifier(name: &str) -> (Vec<u8>, TestRunResult, Vec<u8>) {
     prog.load().unwrap();
 
     let data_in: Vec<u8> = (0..PKT_V4_SIZE).map(|i| i as u8).collect();
-    let mut data_out = vec![0u8; PKT_V4_SIZE * 2];
+    // Not zeros, which the program can also write.
+    let mut data_out = vec![0xffu8; PKT_V4_SIZE * 2];
 
     let opts = TestRunOptions {
         data_in: Some(&data_in),
