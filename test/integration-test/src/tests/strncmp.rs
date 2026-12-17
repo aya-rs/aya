@@ -1,38 +1,22 @@
 use std::{
     cmp::Ordering,
-    error::Error as _,
     ffi::{CStr, c_char},
 };
 
-use assert_matches::assert_matches;
 use aya::{
-    Ebpf, EbpfError,
     maps::{Array, MapData},
     programs::{UProbe, uprobe::UProbeScope},
-    sys::{BpfHelper, is_bpf_global_data_supported},
+    sys::BpfHelper,
     util::KernelVersion,
 };
-use aya_obj::relocation::RelocationError;
 use integration_common::{Outcome, Status};
 
 use super::{resident_ptr, run_outcome};
 
 #[test_log::test]
 fn bpf_strncmp() {
-    // The program passes bpf_strncmp a string in .rodata. Kernels without
-    // global data (added in 5.2) get no .rodata map, so the loader can't
-    // relocate the reference to it.
-    let loaded = Ebpf::load(crate::STRNCMP);
-    let mut bpf = if is_bpf_global_data_supported().unwrap() {
-        loaded.unwrap()
-    } else {
-        assert_matches!(loaded, Err(EbpfError::RelocationError(error)) => {
-            assert_matches!(
-                error.source().and_then(|source| source.downcast_ref::<RelocationError>()),
-                Some(RelocationError::SectionNotFound { .. }),
-                "{error}"
-            );
-        });
+    // The program passes bpf_strncmp a string in .rodata.
+    let Some(mut bpf) = super::load_or_expect_no_global_data(crate::STRNCMP) else {
         return;
     };
 
