@@ -1761,8 +1761,8 @@ pub unsafe fn bpf_get_attach_cookie(ctx: *mut ::aya_ebpf_cty::c_void) -> __u64 {
         ::core::mem::transmute(174usize);
     fun(ctx)
 }
-pub unsafe fn bpf_task_pt_regs(task: *mut task_struct) -> ::aya_ebpf_cty::c_long {
-    let fun: unsafe extern "C" fn(task: *mut task_struct) -> ::aya_ebpf_cty::c_long =
+pub unsafe fn bpf_task_pt_regs(task: *mut task_struct) -> ::aya_ebpf_cty::c_longlong {
+    let fun: unsafe extern "C" fn(task: *mut task_struct) -> ::aya_ebpf_cty::c_longlong =
         ::core::mem::transmute(175usize);
     fun(task)
 }
