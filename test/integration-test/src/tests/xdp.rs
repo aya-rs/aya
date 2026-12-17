@@ -134,15 +134,18 @@ async fn run_af_xdp(socks_name: &str, prog_name: &str) {
 
     let mut iface = IfInfo::invalid();
     iface.from_name(VethPair::IFACE).unwrap();
-    let sock = match Socket::with_shared(&iface, &umem) {
-        Ok(sock) => sock,
-        Err(err) => {
-            if err.get_raw() == libc::ENOPROTOOPT {
-                eprintln!("skipping test - AF_XDP sockets not available: {err}");
-                return;
-            }
-            panic!("failed to create AF_XDP socket: {err} {}", err.get_raw());
-        }
+    // xdpilone reads SO_NETNS_COOKIE, which 5.14 added:
+    // https://github.com/torvalds/linux/commit/e8b9eab99
+    // TODO(https://github.com/HeroicKatora/xdpilone/blob/088ab27c4/src/xsk/socket.rs#L26-L40):
+    // xdpilone compares getsockopt's return value rather than errno with
+    // ENOPROTOOPT, so instead of falling back to the initial namespace's cookie
+    // it fails on older kernels.
+    let Some(sock) = super::ok_or_expect_before(
+        Socket::with_shared(&iface, &umem),
+        KernelVersion::new(5, 14, 0),
+        |err| assert_eq!(err.get_raw(), libc::ENOPROTOOPT, "{err}"),
+    ) else {
+        return;
     };
 
     let mut fq_cq = umem.fq_cq(&sock).unwrap(); // Fill Queue / Completion Queue

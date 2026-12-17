@@ -9,7 +9,6 @@ use aya::{
     Ebpf, EbpfLoader,
     maps::{Array, MapType, SockHash, SockMap},
     programs::SkLookup,
-    sys::is_map_supported,
     test_helpers::NetNsGuard,
 };
 use libc::ENOENT;
@@ -67,10 +66,12 @@ fn redirect_sk_lookup(
     #[case] map_name: &str,
     #[case] prog_name: &str,
 ) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        EbpfLoader::new().load(bpf_bytes),
+        &[kind.map_type()],
+    ) else {
         return;
-    }
+    };
 
     let netns = NetNsGuard::new().unwrap();
 
@@ -82,8 +83,6 @@ fn redirect_sk_lookup(
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
         probe.local_addr().expect("probe local_addr")
     };
-
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
 
     kind.insert_canary(&mut bpf, map_name, &canary);
 
@@ -116,10 +115,12 @@ fn redirect_sk_lookup_miss_propagates_enoent(
     #[case] kind: MapKind,
     #[case] prog_name: &str,
 ) {
-    if !is_map_supported(kind.map_type()).unwrap() {
-        eprintln!("skipping test - {:?} not supported", kind.map_type());
+    let Some(mut bpf) = super::map_load_or_expect_unsupported(
+        EbpfLoader::new().load(bpf_bytes),
+        &[kind.map_type()],
+    ) else {
         return;
-    }
+    };
 
     let netns = NetNsGuard::new().unwrap();
 
@@ -129,8 +130,6 @@ fn redirect_sk_lookup_miss_propagates_enoent(
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
         probe.local_addr().expect("probe local_addr")
     };
-
-    let mut bpf = EbpfLoader::new().load(bpf_bytes).expect("load bpf program");
 
     let prog: &mut SkLookup = bpf
         .program_mut(prog_name)
