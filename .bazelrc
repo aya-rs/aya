@@ -47,14 +47,19 @@ common:remote --experimental_profile_include_primary_output
 common:remote --noexperimental_throttle_remote_action_building
 common:remote --jobs=400
 
-# Make Linux toolchains available for remote actions.
-common:remote --extra_execution_platforms=//platforms:ci_x86_64_gnu
-# Bazel defaults the target platform to the client host. Select Linux here
-# so tests target a platform for which we have remote executors.
-test:remote --platforms=//platforms:ci_x86_64_gnu
+# remote selects no executors; remote_<arch> selects the executors'
+# architecture. It makes their Linux toolchains available for remote actions
+# and, since Bazel defaults the target platform to the client host, makes
+# tests target that platform too.
+common:remote_amd64 --config=remote
+common:remote_amd64 --extra_execution_platforms=//platforms:ci_x86_64_gnu
+test:remote_amd64 --platforms=//platforms:ci_x86_64_gnu
+common:remote_arm64 --config=remote
+common:remote_arm64 --extra_execution_platforms=//platforms:ci_aarch64_gnu
+test:remote_arm64 --platforms=//platforms:ci_aarch64_gnu
 
 # .github/actions/buildbuddy adds the API key to this config.
-common:ci --config=remote
+common:ci --config=remote_amd64
 
 # Allow users to specify repo-specific personal settings.
 try-import %workspace%/.bazelrc.user

@@ -1,5 +1,9 @@
 actions:
   - name: Check production targets (Linux)
+    # BuildBuddy hosts only amd64 Linux workflow runners; arm64 requires
+    # self-hosted macOS executors:
+    # https://www.buildbuddy.io/docs/workflows-config#action
+    arch: amd64
     triggers: &triggers
       pull_request:
         branches:
@@ -11,15 +15,26 @@ actions:
           - "*"
     steps:
       - run: bash .github/scripts/ci-bazel.sh query --config=remote
-  - name: Bazel (Linux)
+  # Test on each remote executor architecture. The second action inherits
+  # the first and overrides its name and EXECUTOR_ARCH.
+  - &bazel
+    name: Bazel (Linux, amd64 executors)
+    arch: amd64
     triggers: *triggers
+    env:
+      EXECUTOR_ARCH: amd64
     # A cold repository cache can require unpacking the Rust compiler sources.
     resource_requests: &bazel_test_resources
       disk: 48GB
       memory: 12GB
     steps:
-      - run: bash .github/scripts/ci-bazel.sh test --config=remote
+      - run: bash .github/scripts/ci-bazel.sh test --config=remote_$EXECUTOR_ARCH
+  - <<: *bazel
+    name: Bazel (Linux, arm64 executors)
+    env:
+      EXECUTOR_ARCH: arm64
   - name: Nondeterminism check
+    arch: amd64
     triggers: &nightly_triggers
       schedule:
         crons:
@@ -29,13 +44,14 @@ actions:
     resource_requests:
       disk: 48GB
     steps:
-      - run: bb detect nondeterminism --bazel_command='build --config=remote //...'
+      - run: bb detect nondeterminism --bazel_command='build --config=remote_amd64 //...'
   - name: Shuffled integration tests (Linux)
+    arch: amd64
     triggers: *nightly_triggers
     resource_requests: *bazel_test_resources
     steps:
       # Sample shuffled orders nightly to catch intermittent interference.
       - run: >-
-          bazel test --config=remote --build_tests_only --nocache_test_results
+          bazel test --config=remote_amd64 --build_tests_only --nocache_test_results
           --runs_per_test=1000 --test_arg=-Zunstable-options --test_arg=--shuffle
           //test/integration-test:all
