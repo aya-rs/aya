@@ -37,8 +37,8 @@ pub enum TcAttachType {
 /// Netkit attach type.
 ///
 /// Netkit devices come in pairs: a primary device and its peer. Programs
-/// attached to the primary run on packets transmitted by the peer, and
-/// programs attached to the peer run on packets transmitted by the primary.
+/// attached to the primary run on packets transmitted by the primary, and
+/// programs attached to the peer run on packets transmitted by the peer.
 #[derive(Debug, Clone, Copy, Hash, Eq, PartialEq)]
 pub enum NetkitAttachType {
     /// Attach to the primary device.

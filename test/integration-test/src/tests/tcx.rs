@@ -224,13 +224,7 @@ fn netkit_attach(#[case] attach_type: NetkitAttachType) {
         return;
     }
     let _netns = NetNsGuard::new().unwrap();
-    let status = std::process::Command::new("ip")
-        .args([
-            "link", "add", "name", "nk0", "type", "netkit", "peer", "name", "nk1",
-        ])
-        .status()
-        .unwrap();
-    assert!(status.success(), "failed to create netkit pair: {status}");
+    NetNsGuard::create_netkit_pair(c"nk0", c"nk1").unwrap();
 
     let mut ebpf = Ebpf::load(crate::TCX).unwrap();
     let prog: &mut SchedClassifier = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();

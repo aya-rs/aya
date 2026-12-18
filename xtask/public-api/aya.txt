@@ -8663,6 +8663,7 @@ impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::test_helpers::ChildCgr
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya::test_helpers::ChildCgroup<'a> where &'a aya::test_helpers::Cgroup<'a>: core::panic::unwind_safe::UnwindSafe, &'a std::path::Path: core::panic::unwind_safe::UnwindSafe, std::path::PathBuf: core::panic::unwind_safe::UnwindSafe
 pub struct aya::test_helpers::NetNsGuard
 impl aya::test_helpers::NetNsGuard
+pub fn aya::test_helpers::NetNsGuard::create_netkit_pair(&core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> aya::test_helpers::AyaTestResult<()>
 pub fn aya::test_helpers::NetNsGuard::new() -> core::result::Result<Self, aya::test_helpers::AyaTestError>
 pub fn aya::test_helpers::NetNsGuard::new_with_veth((&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6]), (&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6])) -> aya::test_helpers::AyaTestResult<(Self, std::fs::File)>
 impl core::ops::drop::Drop for aya::test_helpers::NetNsGuard

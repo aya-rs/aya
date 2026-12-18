@@ -520,6 +520,16 @@ impl NetNsGuard {
         Ok((local, peer_ns))
     }
 
+    /// Create a netkit pair in the current namespace via netlink.
+    ///
+    /// The integration-test initramfs does not package `ip`, so tests must
+    /// not shell out to it to create the pair.
+    pub fn create_netkit_pair(primary: &CStr, peer: &CStr) -> AyaTestResult<()> {
+        let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
+        crate::sys::netlink_create_netkit(&sock, primary, peer).map_err(NetlinkError::from)?;
+        Ok(())
+    }
+
     fn configure_veth(
         sock: &NetlinkSocket,
         iface: &CStr,
