@@ -1,28 +1,39 @@
 load("//bazel:starlark_sources.bzl", "starlark_sources")
 
-platform(
-    name = "ci_x86_64_gnu",
-    constraint_values = [
-        # Keep the default GNU UAPI headers for libbpf. The headers paired
-        # with glibc 2.23 lack linux/bpf_perf_event.h.
-        "@llvm//constraints/kernel/linux:4.19",
-        # AWS-LC reads entropy with getentropy, which glibc declares from 2.25.
-        # This also covers the large-file mode elfutils uses from fts.h, which
-        # glibc supports from 2.23.
-        "@llvm//constraints/libc:gnu.2.25",
-    ],
-    exec_properties = {
-        # Name the executors' architecture rather than rely on BuildBuddy's
-        # amd64 default:
-        # https://www.buildbuddy.io/docs/rbe-platforms#action-scheduling-properties
-        "Arch": "amd64",
-        # BuildBuddy's default image is Ubuntu 16.04 with glibc 2.23, older
-        # than the glibc targeted above. Use BuildBuddy's Ubuntu 22.04 RBE
-        # image (glibc 2.35), pinned to the digest of its latest tag.
-        "container-image": "docker://gcr.io/flame-public/rbe-ubuntu22-04@sha256:c3ea6288672add20a50fafbbeba27752731b24fe6cd4d20bac6c755a0619cc80",
-    },
-    parents = ["@rules_rs//rs/platforms:x86_64-unknown-linux-gnu"],
-    visibility = ["//visibility:public"],
-)
+_CI_GNU_CONSTRAINTS = [
+    # Keep the default GNU UAPI headers for libbpf. The headers paired
+    # with glibc 2.23 lack linux/bpf_perf_event.h.
+    "@llvm//constraints/kernel/linux:4.19",
+    # AWS-LC reads entropy with getentropy, which glibc declares from 2.25.
+    # This also covers the large-file mode elfutils uses from fts.h, which
+    # glibc supports from 2.23.
+    "@llvm//constraints/libc:gnu.2.25",
+]
+
+# BuildBuddy's default image is Ubuntu 16.04 with glibc 2.23, older than the
+# glibc targeted above, and has no arm64 variant. Use BuildBuddy's Ubuntu
+# 22.04 RBE image (glibc 2.35), pinned to the digest of its latest tag, an
+# index with amd64 and arm64 images.
+_CI_IMAGE = "docker://gcr.io/flame-public/rbe-ubuntu22-04@sha256:c3ea6288672add20a50fafbbeba27752731b24fe6cd4d20bac6c755a0619cc80"
+
+# Each platform names its executors' architecture rather than rely on
+# BuildBuddy's amd64 default:
+# https://www.buildbuddy.io/docs/rbe-platforms#action-scheduling-properties
+[
+    platform(
+        name = "ci_%s_gnu" % cpu,
+        constraint_values = _CI_GNU_CONSTRAINTS,
+        exec_properties = {
+            "Arch": arch,
+            "container-image": _CI_IMAGE,
+        },
+        parents = ["@rules_rs//rs/platforms:%s-unknown-linux-gnu" % cpu],
+        visibility = ["//visibility:public"],
+    )
+    for cpu, arch in [
+        ("aarch64", "arm64"),
+        ("x86_64", "amd64"),
+    ]
+]
 
 starlark_sources()
