@@ -54,6 +54,9 @@ common:remote --jobs=400
 common:remote_amd64 --config=remote
 common:remote_amd64 --extra_execution_platforms=//platforms:ci_x86_64_gnu
 test:remote_amd64 --platforms=//platforms:ci_x86_64_gnu
+common:remote_arm64 --config=remote
+common:remote_arm64 --extra_execution_platforms=//platforms:ci_aarch64_gnu
+test:remote_arm64 --platforms=//platforms:ci_aarch64_gnu
 
 # .github/actions/buildbuddy adds the API key to this config.
 common:ci --config=remote_amd64
