@@ -30,7 +30,7 @@ $ bazel build --lockfile_mode=error \
 After changing either fragment, rebuild both resolved configurations and run:
 
 ```console
-$ bazel test --config=remote --lockfile_mode=error \
+$ bazel test --config=remote_amd64 --lockfile_mode=error \
     //test/integration-test:vm_aarch64 \
     //test/integration-test:vm_x86_64
 ```

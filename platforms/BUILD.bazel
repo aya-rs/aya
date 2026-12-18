@@ -12,6 +12,10 @@ platform(
         "@llvm//constraints/libc:gnu.2.25",
     ],
     exec_properties = {
+        # Name the executors' architecture rather than rely on BuildBuddy's
+        # amd64 default:
+        # https://www.buildbuddy.io/docs/rbe-platforms#action-scheduling-properties
+        "Arch": "amd64",
         # BuildBuddy's default image is Ubuntu 16.04 with glibc 2.23, older
         # than the glibc targeted above. Use BuildBuddy's Ubuntu 22.04 RBE
         # image (glibc 2.35), pinned to the digest of its latest tag.
