@@ -21,6 +21,8 @@ C_BPF_OBJECTS = [
     ("bpf/enum_unsigned_32_reloc.bpf.c", True),
     ("bpf/enum_unsigned_64_checked_variants_reloc.bpf.c", True),
     ("bpf/enum_unsigned_64_reloc.bpf.c", True),
+    ("bpf/bitfield_reloc.bpf.c", True),
+    ("bpf/hoisted_bitfield_reloc.bpf.c", True),
     ("bpf/field_reloc.bpf.c", True),
     ("bpf/flex_array_reloc.bpf.c", True),
     ("bpf/nonfinal_zero_array_reloc.bpf.c", False),
