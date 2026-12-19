@@ -33,7 +33,7 @@ common:remote --remote_executor=grpcs://remote.buildbuddy.io
 # Minimize network traffic.
 common:remote --remote_cache_compression
 common:remote --experimental_remote_cache_chunking
-common:remote --remote_download_minimal
+common:remote --remote_download_outputs=minimal
 
 # Record remote builds for cache and execution diagnostics.
 common:remote --remote_grpc_log=bazel-remote-grpc.log
