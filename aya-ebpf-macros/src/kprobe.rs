@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{ItemFn, spanned::Spanned as _};
@@ -25,6 +23,7 @@ pub(crate) struct KProbe {
     kind: KProbeKind,
     function: Option<String>,
     offset: Option<u64>,
+    is_multi: bool,
     item: ItemFn,
 }
 
@@ -37,7 +36,7 @@ impl KProbe {
         let item = syn::parse2(item)?;
         let span = attrs.span();
         let mut args: Args = syn::parse2(attrs)?;
-        let function = args.pop_string("function");
+        let function = args.pop_string_literal("function");
         let offset = args
             .pop_string("offset")
             .as_deref()
@@ -46,12 +45,32 @@ impl KProbe {
             .map_err(|err| {
                 syn::Error::new(span, format!("failed to parse `offset` argument: {err}"))
             })?;
+        let is_multi = args.pop_bool("multi");
         args.into_error()?;
+
+        // `kprobe.multi` sections accept a function-name pattern, but no offset:
+        // https://github.com/torvalds/linux/blob/46d9f15a5/tools/lib/bpf/libbpf.c#L12351-L12363
+        if is_multi && offset.is_some() {
+            return Err(syn::Error::new(
+                span,
+                "`multi` cannot be combined with `offset`",
+            ));
+        }
+        if is_multi
+            && let Some(function) = &function
+            && function.value().contains('+')
+        {
+            return Err(syn::Error::new_spanned(
+                function,
+                "`multi` function patterns cannot contain an offset",
+            ));
+        }
 
         Ok(Self {
             kind,
-            function,
+            function: function.map(|function| function.value()),
             offset,
+            is_multi,
             item,
         })
     }
@@ -61,6 +80,7 @@ impl KProbe {
             kind,
             function,
             offset,
+            is_multi,
             item,
         } = self;
         let ItemFn {
@@ -70,17 +90,15 @@ impl KProbe {
             sig,
             block: _,
         } = item;
-        let section_name: Cow<'_, _> = match function {
-            None => self.kind.to_string().into(),
-            Some(function) => match offset {
-                None => format!("{kind}/{function}").into(),
-                Some(offset) => format!("{kind}/{function}+{offset}").into(),
-            },
+        let multi = if *is_multi { ".multi" } else { "" };
+        let section_name = match (function, offset) {
+            (Some(function), Some(offset)) => format!("{kind}/{function}+{offset}"),
+            (Some(function), None) => format!("{kind}{multi}/{function}"),
+            (None, _) => format!("{kind}{multi}"),
         };
-        let probe_type = if section_name.as_ref().starts_with("kprobe") {
-            quote! { ProbeContext }
-        } else {
-            quote! { RetProbeContext }
+        let probe_type = match kind {
+            KProbeKind::KProbe => quote! { ProbeContext },
+            KProbeKind::KRetProbe => quote! { RetProbeContext },
         };
         let fn_name = &sig.ident;
         quote! {
@@ -98,132 +116,101 @@ impl KProbe {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
     use syn::parse_quote;
 
     use super::*;
 
-    #[test]
-    fn test_kprobe() {
+    #[rstest]
+    #[case::kprobe(KProbeKind::KProbe, "", "kprobe")]
+    #[case::kprobe_with_function(
+        KProbeKind::KProbe,
+        r#"function = "fib_lookup""#,
+        "kprobe/fib_lookup"
+    )]
+    #[case::kprobe_with_function_and_offset(
+        KProbeKind::KProbe,
+        r#"function = "fib_lookup", offset = "10""#,
+        "kprobe/fib_lookup+10"
+    )]
+    #[case::kretprobe(KProbeKind::KRetProbe, "", "kretprobe")]
+    #[case::kprobe_multi(KProbeKind::KProbe, "multi", "kprobe.multi")]
+    #[case::kprobe_multi_with_function(
+        KProbeKind::KProbe,
+        r#"multi, function = "fib_lookup""#,
+        "kprobe.multi/fib_lookup"
+    )]
+    #[case::kretprobe_multi(KProbeKind::KRetProbe, "multi", "kretprobe.multi")]
+    #[case::kretprobe_multi_with_pattern(
+        KProbeKind::KRetProbe,
+        r#"multi, function = "fib_*""#,
+        "kretprobe.multi/fib_*"
+    )]
+    fn emits_expected_section(
+        #[case] kind: KProbeKind,
+        #[case] attrs: &str,
+        #[case] section_name: &str,
+    ) {
+        let probe_type = match kind {
+            KProbeKind::KProbe => quote! { ProbeContext },
+            KProbeKind::KRetProbe => quote! { RetProbeContext },
+        };
         let kprobe = KProbe::parse(
-            KProbeKind::KProbe,
-            parse_quote! {},
-            parse_quote! {
-                fn foo(ctx: ProbeContext) -> u32 {
-                    0
-                }
-            },
+            kind,
+            attrs.parse().unwrap(),
+            quote! { fn foo(ctx: #probe_type) -> u32 { 0 } },
         )
         .unwrap();
-        assert_eq!(
-            kprobe.expand().to_string(),
-            quote! {
-                #[unsafe(no_mangle)]
-                #[unsafe(link_section = "kprobe")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
-                    let _ = foo(::aya_ebpf::programs::ProbeContext::new(ctx));
-                    return 0;
-
-                    fn foo(ctx: ProbeContext) -> u32 {
-                        0
-                    }
-                }
-            }
-            .to_string()
-        );
+        let expanded: ItemFn = syn::parse2(kprobe.expand()).unwrap();
+        let expected: syn::Attribute = parse_quote! { #[unsafe(link_section = #section_name)] };
+        assert_eq!(expanded.attrs[1], expected);
     }
 
-    #[test]
-    fn test_kprobe_with_function() {
-        let kprobe = KProbe::parse(
-            KProbeKind::KProbe,
-            parse_quote! {
-                function = "fib_lookup"
-            },
-            parse_quote! {
-                fn foo(ctx: ProbeContext) -> u32 {
-                    0
-                }
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            kprobe.expand().to_string(),
-            quote! {
-                #[unsafe(no_mangle)]
-                #[unsafe(link_section = "kprobe/fib_lookup")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
-                    let _ = foo(::aya_ebpf::programs::ProbeContext::new(ctx));
-                    return 0;
-
-                    fn foo(ctx: ProbeContext) -> u32 {
-                        0
-                    }
-                }
+    #[rstest]
+    #[case::entry(KProbeKind::KProbe, quote! { ProbeContext })]
+    #[case::returning(KProbeKind::KRetProbe, quote! { RetProbeContext })]
+    fn passes_context_to_probe(#[case] kind: KProbeKind, #[case] context: TokenStream) {
+        let item = quote! { fn foo(ctx: #context) -> u32 { 0 } };
+        let kprobe = KProbe::parse(kind, quote! { multi }, item.clone()).unwrap();
+        let mut expanded: ItemFn = syn::parse2(kprobe.expand()).unwrap();
+        expanded.attrs.clear();
+        let expected: ItemFn = parse_quote! {
+            fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
+                let _ = foo(::aya_ebpf::programs::#context::new(ctx));
+                return 0;
+                #item
             }
-            .to_string()
-        );
+        };
+        assert_eq!(expanded, expected);
     }
 
-    #[test]
-    fn test_kprobe_with_function_and_offset() {
-        let kprobe = KProbe::parse(
+    #[rstest]
+    #[case::offset(r#"multi, offset = "10""#, "`multi` cannot be combined with `offset`")]
+    #[case::function_and_offset(
+        r#"multi, function = "fib_lookup", offset = "10""#,
+        "`multi` cannot be combined with `offset`"
+    )]
+    #[case::embedded_offset(
+        r#"multi, function = "foo+8""#,
+        "`multi` function patterns cannot contain an offset"
+    )]
+    #[case::embedded_zero_offset(
+        r#"multi, function = "foo+0""#,
+        "`multi` function patterns cannot contain an offset"
+    )]
+    fn kprobe_multi_rejects_offset(#[case] attrs: &str, #[case] message: &str) {
+        let Err(err) = KProbe::parse(
             KProbeKind::KProbe,
-            parse_quote! {
-                function = "fib_lookup",
-                offset = "10"
-            },
+            attrs.parse().unwrap(),
             parse_quote! {
                 fn foo(ctx: ProbeContext) -> u32 {
                     0
                 }
             },
-        )
-        .unwrap();
-        assert_eq!(
-            kprobe.expand().to_string(),
-            quote! {
-                #[unsafe(no_mangle)]
-                #[unsafe(link_section = "kprobe/fib_lookup+10")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
-                    let _ = foo(::aya_ebpf::programs::ProbeContext::new(ctx));
-                    return 0;
+        ) else {
+            panic!("expected multi-kprobe offset to be rejected");
+        };
 
-                    fn foo(ctx: ProbeContext) -> u32 {
-                        0
-                    }
-                }
-            }
-            .to_string()
-        );
-    }
-
-    #[test]
-    fn test_kretprobe() {
-        let kprobe = KProbe::parse(
-            KProbeKind::KRetProbe,
-            parse_quote! {},
-            parse_quote! {
-                fn foo(ctx: ProbeContext) -> u32 {
-                    0
-                }
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            kprobe.expand().to_string(),
-            quote! {
-                #[unsafe(no_mangle)]
-                #[unsafe(link_section = "kretprobe")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
-                    let _ = foo(::aya_ebpf::programs::RetProbeContext::new(ctx));
-                    return 0;
-
-                    fn foo(ctx: ProbeContext) -> u32 {
-                        0
-                    }
-                }
-            }
-            .to_string()
-        );
+        assert_eq!(err.to_string(), message);
     }
 }

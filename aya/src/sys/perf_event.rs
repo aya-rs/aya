@@ -1,5 +1,5 @@
 use std::{
-    ffi::{CString, OsStr, c_long, c_uint},
+    ffi::{CStr, c_long, c_uint},
     io, mem,
     os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _},
 };
@@ -174,23 +174,19 @@ fn perf_event_scope(scope: PerfEventScope) -> io::Result<(pid_t, i32)> {
 pub(crate) fn perf_event_open_probe(
     ty: u32,
     ret_bit: Option<u32>,
-    name: &OsStr,
+    name: &CStr,
     offset: u64,
     pid: Option<u32>,
 ) -> io::Result<crate::MockableFd> {
-    use std::os::unix::ffi::OsStrExt as _;
-
     let mut attr = unsafe { mem::zeroed::<perf_event_attr>() };
 
     if let Some(ret_bit) = ret_bit {
         attr.config = 1 << ret_bit;
     }
 
-    let c_name = CString::new(name.as_bytes()).unwrap();
-
     attr.size = size_of::<perf_event_attr>() as u32;
     attr.type_ = ty;
-    attr.__bindgen_anon_3.config1 = c_name.as_ptr().expose_provenance() as u64;
+    attr.__bindgen_anon_3.config1 = name.as_ptr().expose_provenance() as u64;
     attr.__bindgen_anon_4.config2 = offset;
 
     let (pid, cpu) = match pid {
