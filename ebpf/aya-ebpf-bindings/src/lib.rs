@@ -70,6 +70,11 @@ mod s390x {
     pub mod bindings;
     pub mod helpers;
 }
+#[cfg(bpf_target_arch = "x86")]
+mod x86 {
+    pub mod bindings;
+    pub mod helpers;
+}
 #[cfg(bpf_target_arch = "x86_64")]
 mod x86_64 {
     pub mod bindings;
@@ -93,6 +98,8 @@ mod generated {
     pub use super::riscv64::*;
     #[cfg(bpf_target_arch = "s390x")]
     pub use super::s390x::*;
+    #[cfg(bpf_target_arch = "x86")]
+    pub use super::x86::*;
     #[cfg(bpf_target_arch = "x86_64")]
     pub use super::x86_64::*;
 }
