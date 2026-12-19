@@ -75,6 +75,10 @@ pub struct Program<'a> {
     pub kernel_version: Option<u32>,
     /// The section containing the program
     pub section: ProgramSection,
+    /// The name of the ELF section containing the program, for example
+    /// `tp_btf/sched_process_exec`. The part after the program type prefix
+    /// typically names the attach target.
+    pub section_name: String,
     /// The section index of the program
     pub section_index: usize,
     /// The address of the program
@@ -87,6 +91,7 @@ impl Program<'_> {
             license,
             kernel_version,
             section,
+            section_name,
             section_index,
             address,
         } = self;
@@ -94,6 +99,7 @@ impl Program<'_> {
             license: license.into_owned().into(),
             kernel_version,
             section,
+            section_name,
             section_index,
             address,
         }
@@ -761,7 +767,7 @@ impl<'a> Object<'a> {
             index: section_index,
             kind: _,
             address: section_address,
-            name: _,
+            name: section_name,
             data,
             size: _,
             relocations: _,
@@ -809,6 +815,7 @@ impl<'a> Object<'a> {
                 license: self.license.clone(),
                 kernel_version: self.kernel_version,
                 section: program_section,
+                section_name: (*section_name).to_owned(),
                 section_index: section_number,
                 address: *address,
             },
@@ -2228,8 +2235,12 @@ mod tests {
             license,
             kernel_version: None,
             section: ProgramSection::KProbe,
+            section_name,
             ..
-        } => assert_eq!(license.to_str().unwrap(), "GPL"));
+        } => {
+            assert_eq!(license.to_str().unwrap(), "GPL");
+            assert_eq!(section_name, "kprobe/foo");
+        });
 
         assert_matches!(
             obj.functions.get(&prog_foo.function_key()),
@@ -2241,6 +2252,28 @@ mod tests {
                 instructions,
             ..}) if name == "foo" && instructions.len() == 1
         )
+    }
+
+    #[test]
+    fn test_parse_program_section_name_preserves_attach_target() {
+        let mut obj = fake_obj();
+        fake_sym(&mut obj, 0, 0, "foo", FAKE_INS_LEN);
+
+        obj.parse_programs(&fake_section(
+            EbpfSectionKind::Program,
+            "tp_btf/sched_process_exec",
+            bytes_of(&fake_ins()),
+            None,
+        ))
+        .unwrap();
+
+        let prog_foo = &obj.programs["foo"];
+        assert_matches!(prog_foo.section, ProgramSection::BtfTracePoint);
+        assert_eq!(prog_foo.section_name, "tp_btf/sched_process_exec");
+        assert_eq!(
+            prog_foo.clone().into_owned().section_name,
+            "tp_btf/sched_process_exec"
+        );
     }
 
     #[test]

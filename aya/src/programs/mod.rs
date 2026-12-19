@@ -458,6 +458,47 @@ impl Program {
         }
     }
 
+    /// Returns the name of the ELF section the program was parsed from, for
+    /// example `tp_btf/sched_process_exec`. The part after the program type
+    /// prefix typically names the attach target, which allows automatically
+    /// deriving it when loading and attaching many programs.
+    ///
+    /// Returns `None` for programs that were not parsed from an ELF object,
+    /// such as programs loaded from a pinned path.
+    pub fn section_name(&self) -> Option<&str> {
+        match self {
+            Self::KProbe(p) => p.data.section_name(),
+            Self::UProbe(p) => p.data.section_name(),
+            Self::TracePoint(p) => p.data.section_name(),
+            Self::SocketFilter(p) => p.data.section_name(),
+            Self::ReusePortSocketFilter(p) => p.data.section_name(),
+            Self::Xdp(p) => p.data.section_name(),
+            Self::SkMsg(p) => p.data.section_name(),
+            Self::SkSkb(p) => p.data.section_name(),
+            Self::CgroupSockAddr(p) => p.data.section_name(),
+            Self::SockOps(p) => p.data.section_name(),
+            Self::SchedClassifier(p) => p.data.section_name(),
+            Self::CgroupSkb(p) => p.data.section_name(),
+            Self::CgroupSysctl(p) => p.data.section_name(),
+            Self::CgroupSockopt(p) => p.data.section_name(),
+            Self::LircMode2(p) => p.data.section_name(),
+            Self::PerfEvent(p) => p.data.section_name(),
+            Self::RawTracePoint(p) => p.data.section_name(),
+            Self::Lsm(p) => p.data.section_name(),
+            Self::LsmCgroup(p) => p.data.section_name(),
+            Self::BtfTracePoint(p) => p.data.section_name(),
+            Self::FEntry(p) => p.data.section_name(),
+            Self::FExit(p) => p.data.section_name(),
+            Self::FlowDissector(p) => p.data.section_name(),
+            Self::Extension(p) => p.data.section_name(),
+            Self::SkLookup(p) => p.data.section_name(),
+            Self::SkReuseport(p) => p.data.section_name(),
+            Self::CgroupSock(p) => p.data.section_name(),
+            Self::CgroupDevice(p) => p.data.section_name(),
+            Self::Iter(p) => p.data.section_name(),
+        }
+    }
+
     /// Pin the program to the provided path
     pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
         match self {
@@ -742,6 +783,12 @@ impl<T: Link> ProgramData<T> {
 }
 
 impl<T: Link> ProgramData<T> {
+    fn section_name(&self) -> Option<&str> {
+        self.obj
+            .as_ref()
+            .map(|(program, _function)| program.section_name.as_str())
+    }
+
     fn fd(&self) -> Result<&ProgramFd, ProgramError> {
         self.fd.as_ref().ok_or(ProgramError::NotLoaded)
     }

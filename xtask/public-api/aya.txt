@@ -6331,6 +6331,7 @@ pub fn aya::programs::Program::fd(&self) -> core::result::Result<&aya::programs:
 pub fn aya::programs::Program::info(&self) -> core::result::Result<aya::programs::ProgramInfo, aya::programs::ProgramError>
 pub fn aya::programs::Program::pin<P: core::convert::AsRef<std::path::Path>>(&mut self, P) -> core::result::Result<(), aya::pin::PinError>
 pub const fn aya::programs::Program::prog_type(&self) -> aya::programs::ProgramType
+pub fn aya::programs::Program::section_name(&self) -> core::option::Option<&str>
 pub fn aya::programs::Program::unload(self) -> core::result::Result<(), aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::Program
 pub fn aya::programs::Program::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
