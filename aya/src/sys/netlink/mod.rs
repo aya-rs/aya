@@ -35,7 +35,10 @@ mod request_tests;
 mod veth;
 
 #[cfg(feature = "test-helpers")]
-pub(crate) use veth::{assign as netlink_assign_veth, create as netlink_create_veth};
+pub(crate) use veth::{
+    assign as netlink_assign_veth, create as netlink_create_veth,
+    create_netkit as netlink_create_netkit,
+};
 
 const NLMSG_HDR_LEN: usize = size_of::<nlmsghdr>();
 const NLMSG_HDR_ALIGN_LEN: usize = NLMSG_HDR_LEN.next_multiple_of(NLA_ALIGNTO as usize);
