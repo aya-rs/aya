@@ -53,6 +53,10 @@ name = "fexit"
 path = "src/fexit.rs"
 
 [[bin]]
+name = "global-mut"
+path = "src/global_mut.rs"
+
+[[bin]]
 name = "hash-map"
 path = "src/hash_map.rs"
 

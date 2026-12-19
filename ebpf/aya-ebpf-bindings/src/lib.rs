@@ -102,6 +102,41 @@ pub use generated::helpers;
 pub mod bindings {
     pub use crate::generated::bindings::*;
 
+    // We avoid wrapper types such as `SpinLock` for compatibility with older
+    // kernels. A wrapper works as the map value itself, but using it as a
+    // field of a map value nests `bpf_spin_lock` one level deeper in BTF,
+    // even with `#[repr(transparent)]`. Linux 5.1 introduced `bpf_spin_lock` [1],
+    // but recursive BTF field lookup was only added in Linux 6.11 [2].
+    //
+    // [1]: https://github.com/torvalds/linux/commit/d83525ca6
+    // [2]: https://github.com/torvalds/linux/commit/64e8ee814
+    impl bpf_spin_lock {
+        /// Creates an unlocked BPF spin lock.
+        ///
+        /// Use the [`bpf_spin_lock`](crate::helpers::bpf_spin_lock) and
+        /// [`bpf_spin_unlock`](crate::helpers::bpf_spin_unlock) helpers to
+        /// acquire and release the lock.
+        ///
+        /// ```
+        /// use aya_ebpf_bindings::bindings::bpf_spin_lock;
+        ///
+        /// const UNLOCKED: bpf_spin_lock = bpf_spin_lock::new();
+        /// # assert_eq!(UNLOCKED.val, 0);
+        /// # assert_eq!(bpf_spin_lock::default().val, 0);
+        /// ```
+        pub const fn new() -> Self {
+            // The kernel requires the initial (unlocked) state to be zero.
+            // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/helpers.c#L287-L329
+            Self { val: 0 }
+        }
+    }
+
+    impl Default for bpf_spin_lock {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
     pub const TC_ACT_OK: i32 = crate::generated::bindings::TC_ACT_OK as i32;
     pub const TC_ACT_RECLASSIFY: i32 = crate::generated::bindings::TC_ACT_RECLASSIFY as i32;
     pub const TC_ACT_SHOT: i32 = crate::generated::bindings::TC_ACT_SHOT as i32;
