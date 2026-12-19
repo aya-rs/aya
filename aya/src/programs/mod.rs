@@ -78,6 +78,7 @@ use std::{
     convert::Infallible,
     ffi::{CStr, CString, NulError},
     io,
+    num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
     sync::Arc,
@@ -155,27 +156,29 @@ use crate::{
 pub enum NetworkInterface<'a> {
     /// The name of the interface, such as `c"eth0"`.
     Name(&'a CStr),
-    /// The interface index.
-    Index(u32),
+    /// A nonzero interface index.
+    // Linux treats zero as a request to allocate an index. Each network namespace
+    // uses a one-based allocator (XA_FLAGS_ALLOC1) for its interface indices.
+    // https://github.com/torvalds/linux/blob/adc218676/net/core/dev.c#L9875-L9893
+    // https://github.com/torvalds/linux/blob/adc218676/net/core/dev.c#L11779
+    Index(NonZeroU32),
 }
 
 impl NetworkInterface<'_> {
-    pub(crate) fn if_index(self) -> io::Result<u32> {
+    /// Returns the interface index. Names are resolved in the calling thread's
+    /// network namespace. Numeric indices are returned without a lookup.
+    pub(crate) fn if_index(self) -> io::Result<NonZeroU32> {
         match self {
             Self::Name(name) => {
                 // SAFETY: name is a valid NUL-terminated string.
                 let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
-                if index == 0 {
-                    Err(io::Error::last_os_error())
-                } else {
-                    Ok(index)
-                }
+                NonZeroU32::new(index).ok_or_else(io::Error::last_os_error)
             }
             Self::Index(index) => Ok(index),
         }
     }
 
-    pub(crate) fn if_index_for_program(self) -> Result<u32, ProgramError> {
+    pub(crate) fn if_index_for_program(self) -> Result<NonZeroU32, ProgramError> {
         self.if_index().map_err(|io_error| {
             match (self, io_error.raw_os_error()) {
                 // if_nametoindex uses SIOCGIFINDEX, which returns ENODEV for a missing interface.
@@ -198,8 +201,8 @@ impl<'a, T: AsRef<CStr> + ?Sized> From<&'a T> for NetworkInterface<'a> {
     }
 }
 
-impl From<u32> for NetworkInterface<'_> {
-    fn from(index: u32) -> Self {
+impl From<NonZeroU32> for NetworkInterface<'_> {
+    fn from(index: NonZeroU32) -> Self {
         Self::Index(index)
     }
 }
@@ -342,8 +345,8 @@ impl AsFd for ProgramFd {
 pub struct ProgramId(u32);
 
 impl ProgramId {
-    /// Create a new program id.  
-    ///  
+    /// Create a new program id.
+    ///
     /// # Safety
     ///
     /// This method is unsafe since it doesn't check that the given `id` is a
@@ -780,7 +783,7 @@ fn load_program_without_attach_type<T: Link>(
     prog_type: bpf_prog_type,
     data: &mut ProgramData<T>,
 ) -> Result<(), ProgramError> {
-    load_program(prog_type, None, data)
+    load_program(prog_type, None, data, None)
 }
 
 fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
@@ -788,13 +791,14 @@ fn load_program_with_attach_type<A: Into<bpf_attach_type>, T: Link>(
     expected_attach_type: A,
     data: &mut ProgramData<T>,
 ) -> Result<(), ProgramError> {
-    load_program(prog_type, Some(expected_attach_type.into()), data)
+    load_program(prog_type, Some(expected_attach_type.into()), data, None)
 }
 
 fn load_program<T: Link>(
     prog_type: bpf_prog_type,
     expected_attach_type: Option<bpf_attach_type>,
     data: &mut ProgramData<T>,
+    prog_ifindex: Option<NonZeroU32>,
 ) -> Result<(), ProgramError> {
     let ProgramData {
         name,
@@ -848,21 +852,22 @@ fn load_program<T: Link>(
     };
 
     let attr = EbpfLoadProgramAttrs {
-        name: prog_name,
         ty: prog_type,
         insns: instructions,
         license,
         kernel_version: target_kernel_version,
+        flags: *flags,
+        name: prog_name,
+        prog_ifindex,
         expected_attach_type,
         prog_btf_fd: btf_fd.as_ref().map(|f| f.as_fd()),
-        attach_btf_obj_fd: attach_btf_obj_fd.as_ref().map(|fd| fd.as_fd()),
-        attach_btf_id: *attach_btf_id,
-        attach_prog_fd: attach_prog_fd.as_ref().map(|fd| fd.as_fd()),
         func_info_rec_size: *func_info_rec_size,
         func_info: func_info.clone(),
         line_info_rec_size: *line_info_rec_size,
         line_info: line_info.clone(),
-        flags: *flags,
+        attach_btf_id: *attach_btf_id,
+        attach_prog_fd: attach_prog_fd.as_ref().map(|fd| fd.as_fd()),
+        attach_btf_obj_fd: attach_btf_obj_fd.as_ref().map(|fd| fd.as_fd()),
     };
 
     let (ret, verifier_log) = retry_with_verifier_logs(10, |logger| {
@@ -1723,18 +1728,17 @@ pub fn loaded_links() -> impl Iterator<Item = Result<LinkInfo, LinkError>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{borrow::Cow, ffi::CStr, rc::Rc, sync::Arc};
+    use std::{borrow::Cow, ffi::CStr, num::NonZeroU32, rc::Rc, sync::Arc};
 
     use assert_matches::assert_matches;
     use rstest::rstest;
 
     use super::{NetworkInterface, ProgramError};
 
-    #[rstest]
-    #[case(0)]
-    #[case(u32::MAX)]
-    fn network_interface_index_is_not_validated(#[case] index: u32) {
-        assert_eq!(NetworkInterface::from(index).if_index().unwrap(), index);
+    #[test]
+    fn network_interface_index_does_not_require_lookup() {
+        let index = NetworkInterface::from(NonZeroU32::MAX).if_index().unwrap();
+        assert_eq!(index, NonZeroU32::MAX);
     }
 
     #[rstest]
@@ -1748,8 +1752,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "`if_nametoindex` is not supported by Miri")]
     fn network_interface_resolves_c_string_names(#[case] name: impl AsRef<CStr>) {
         let interface = NetworkInterface::from(&name);
-        let index = interface.if_index_for_program().unwrap();
-        assert_ne!(index, 0);
+        interface.if_index_for_program().unwrap();
     }
 
     #[rstest]
