@@ -70,7 +70,8 @@
     "https://bcr.bazel.build/modules/bazel_features/1.45.0/MODULE.bazel": "7daec6d87ab0703417486d4cb948af0b06f55d4d7c08cbb5978c80e79b538edf",
     "https://bcr.bazel.build/modules/bazel_features/1.50.0/MODULE.bazel": "2083ef9c7a469f520890483ccf8e0189d6e71e2117e7752e15e6554433d5ae3e",
     "https://bcr.bazel.build/modules/bazel_features/1.55.0/MODULE.bazel": "6cd2e9a25e1f28957c87c94ebf7a5a730d2312582d97c24ec1e1e9a5e6aca596",
-    "https://bcr.bazel.build/modules/bazel_features/1.55.0/source.json": "0bc67827e4a293029523788d7c0099a14fd6e55ec44f539731dad00edf9c5ddc",
+    "https://bcr.bazel.build/modules/bazel_features/1.57.0/MODULE.bazel": "2e55e441cc5d6a0963ab56e05f5cde72d5dae8d01c1f4959efadf0af7da2d0b0",
+    "https://bcr.bazel.build/modules/bazel_features/1.57.0/source.json": "7ae140a351fa66825b65a296c8958ef606a8d2df36814515575d0379802bd2cc",
     "https://bcr.bazel.build/modules/bazel_features/1.9.0/MODULE.bazel": "885151d58d90d8d9c811eb75e3288c11f850e1d6b481a8c9f766adee4712358b",
     "https://bcr.bazel.build/modules/bazel_features/1.9.1/MODULE.bazel": "8f679097876a9b609ad1f60249c49d68bfab783dd9be012faf9d82547b14815a",
     "https://bcr.bazel.build/modules/bazel_lib/3.0.0-rc.0/MODULE.bazel": "d6e00979a98ac14ada5e31c8794708b41434d461e7e7ca39b59b765e6d233b18",
@@ -331,8 +332,8 @@
     "https://bcr.bazel.build/modules/rules_qemu/0.4.0/MODULE.bazel": "40937dfe9e657984a334b1d4adb3cba4f5af66041c1661d395be830fb06ff20c",
     "https://bcr.bazel.build/modules/rules_qemu/0.4.0/source.json": "9f8c225da848934217dd0d048817bccadb94e890402e75df9c18ef2c7fa0c0ee",
     "https://bcr.bazel.build/modules/rules_rs/0.1.0/MODULE.bazel": "08c089c1aa0d823a6fa3e7718d75b8acc0e9fe1a726aead8aa1a758ddc0a3cde",
-    "https://bcr.bazel.build/modules/rules_rs/0.2.6/MODULE.bazel": "dd7ea99febdf3ef518f0f130829bfb1821058db9e2e2e5ef29b4be1d275c9bfc",
-    "https://bcr.bazel.build/modules/rules_rs/0.2.6/source.json": "1a393a4bbdcd6cea28a9fde88231bc3ac08c3e28e529d823dc10f947809b74a1",
+    "https://bcr.bazel.build/modules/rules_rs/0.2.7/MODULE.bazel": "22f66cbc990f08f7f203fb57a1b0d6d9425875a5f5fdb6e0a7e4b66621990ee0",
+    "https://bcr.bazel.build/modules/rules_rs/0.2.7/source.json": "d2ce9411281fae0b26806c29d447767b2a9a176bc1acd8a8ccdaa21e680cbe5d",
     "https://bcr.bazel.build/modules/rules_shell/0.2.0/MODULE.bazel": "fda8a652ab3c7d8fee214de05e7a9916d8b28082234e8d2c0094505c5268ed3c",
     "https://bcr.bazel.build/modules/rules_shell/0.3.0/MODULE.bazel": "de4402cd12f4cc8fda2354fce179fdb068c0b9ca1ec2d2b17b3e21b24c1a937b",
     "https://bcr.bazel.build/modules/rules_shell/0.4.1/MODULE.bazel": "00e501db01bbf4e3e1dd1595959092c2fadf2087b2852d3f553b5370f5633592",
@@ -392,7 +393,7 @@
   "moduleExtensions": {
     "@@aspect_rules_js+//npm:extensions.bzl%pnpm": {
       "general": {
-        "bzlTransitiveDigest": "a2EgmrzrK9Z9+vbBRP2ht3yijsTzPvfsbDEF4gpVd2c=",
+        "bzlTransitiveDigest": "eYWaeHEIe8yzFwxpdhorAaUCC3KPLN8qDFZ50KJyjW0=",
         "usagesDigest": "ZYGEy1FrDUNPBzAzD+ujlHkMEsVPMYOvpHm9RhUexUE=",
         "recordedInputs": [
           "REPO_MAPPING:aspect_bazel_lib+,bazel_skylib bazel_skylib+",
@@ -921,7 +922,7 @@
     },
     "@@rules_multitool+//multitool:extension.bzl%multitool": {
       "general": {
-        "bzlTransitiveDigest": "IdhAwh7DVbOQFRnE5UPfiQLCzrlbgkwt+h5k0c7aoNc=",
+        "bzlTransitiveDigest": "/g4fgGG33oHUlGF6Ash5QKjM4Swg7cl4n2e7zTNfStY=",
         "usagesDigest": "SrPW/7S5cPCFU/aBTjncJPBVfspfbKrn+DTtv5DBo1Q=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -2187,7 +2188,6 @@
       "2026-12-19/rustc-nightly-aarch64-apple-darwin.tar.xz": "cb366ad8de922898eb6fda3a5b2a9d28309c0ec6c0680766a5a3db0d67d421ce",
       "2026-12-19/rustc-nightly-aarch64-pc-windows-msvc.tar.xz": "8254de27a454baf4ba0ffc69ccaa71b6c2e8b361addb618cba29e4832b01ef29",
       "2026-12-19/rustc-nightly-aarch64-unknown-linux-gnu.tar.xz": "ec17809113fad3688dbf75d3200c34c4d2fa9523bddcb46ddc1069577b89a67d",
-      "2026-12-19/rustc-nightly-src.tar.xz": "e0bc6470d50745dd2983bd6c7fc5c4114340ea68ec662756d59310954082a533",
       "2026-12-19/rustc-nightly-x86_64-apple-darwin.tar.xz": "69b86fd1f2ef3166bdd6537d1d8a5c3efbf63ed339866d3b5bf0c927de3794a3",
       "2026-12-19/rustc-nightly-x86_64-pc-windows-msvc.tar.xz": "33ddc5d4c9e3038407cca4e6f674855ea92726653ecaedf9e9078a3d5fa5526c",
       "2026-12-19/rustc-nightly-x86_64-unknown-linux-gnu.tar.xz": "00fa2d2c3bdf899c95ec0f2b99d4bb3afba61ab04d2b216b12c713935f0ee2f7",
@@ -2289,7 +2289,6 @@
       "rustc-1.100.1-aarch64-apple-darwin.tar.zst": "61b3d33214c481451b2862bd83733fdd47771f0c408d50dbfe7b797fb157ddf1",
       "rustc-1.100.1-aarch64-pc-windows-msvc.tar.zst": "4d6f5a63ae9dde4968d4cf108f942b5d6ae594604b7bf1330b87a17b50340f90",
       "rustc-1.100.1-aarch64-unknown-linux-gnu.tar.zst": "d08c328026e60eeae0c537e69c3fccc634cb8703dd3963ba181771af982b452e",
-      "rustc-1.100.1-src.tar.zst": "e92851601f4451fea8457de0ee35ddb3ac22064218865e84cf9f45ddffebe833",
       "rustc-1.100.1-x86_64-apple-darwin.tar.zst": "723a73d56dbdbaff24e49735107fa156692f6a712199858cf63a9d75cd82902d",
       "rustc-1.100.1-x86_64-pc-windows-msvc.tar.zst": "e60884a4a6e02ceca58a3789e8163c5b52634a06625894dc92a0cc7968581eca",
       "rustc-1.100.1-x86_64-unknown-linux-gnu.tar.zst": "1d8b3927887b660723895b0bfb67efd2d2a8755a7808970c86ed793f6473f2a3",

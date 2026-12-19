@@ -31,7 +31,7 @@ bazel_dep(name = "rules_cc", version = "0.2.29")
 bazel_dep(name = "rules_perl", version = "2.1.0", dev_dependency = True)
 bazel_dep(name = "rules_qemu", version = "0.4.0", dev_dependency = True)
 
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 
 # with_cfg.bzl applies the BPF target settings to Rust and C BPF targets.
 bazel_dep(name = "with_cfg.bzl", version = "1.1.0")
