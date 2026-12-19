@@ -1,4 +1,4 @@
-use crate::{EbpfContext, cty::c_long, helpers::bpf_get_stackid};
+use crate::{EbpfContext, cty::c_long, errno, helpers::bpf_get_stackid};
 
 pub(crate) mod sealed {
     #[expect(unnameable_types, reason = "this is the sealed trait pattern")]
@@ -23,7 +23,10 @@ pub trait StackIdContext: sealed::StackIdContext {
     /// Obtain an identifier for the current stack trace.
     fn get_stackid<M: StackTraceMap>(&self, map: &M, flags: u64) -> Result<c_long, i32> {
         let ret = unsafe { bpf_get_stackid(self.as_ptr(), map.as_ptr(), flags) };
-        if ret < 0 { Err(ret as i32) } else { Ok(ret) }
+        // Any non-negative ret is a stack id [1].
+        //
+        // [1] https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/bpf.h#L2527-L2529
+        errno(ret.min(0)).map(|()| ret)
     }
 }
 

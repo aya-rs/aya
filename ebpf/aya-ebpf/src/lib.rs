@@ -38,7 +38,7 @@ use core::{
 
 pub use aya_ebpf_cty as cty;
 pub use aya_ebpf_macros as macros;
-use cty::c_void;
+use cty::{c_long, c_void};
 pub use helpers::TASK_COMM_LEN;
 use helpers::{
     bpf_get_current_comm, bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_map_delete_elem,
@@ -162,23 +162,44 @@ pub fn check_bounds_signed<T: Into<i64>>(value: T, lower: T, upper: T) -> bool {
     }
 }
 
+/// Converts a helper's `long` return value, zero or a negative errno, to the
+/// `Result` that aya-ebpf reports, narrowing the errno to `i32`.
+#[inline(always)]
+fn errno(ret: c_long) -> Result<(), i32> {
+    // `c_long` is `i32` on 32-bit kernels, where casting it to `i32` would
+    // trip the lints against trivial casts, and `i64` elsewhere.
+    trait Narrow {
+        fn narrow(self) -> i32;
+    }
+
+    impl Narrow for i32 {
+        #[inline(always)]
+        fn narrow(self) -> i32 {
+            self
+        }
+    }
+
+    impl Narrow for i64 {
+        #[inline(always)]
+        fn narrow(self) -> i32 {
+            self as i32
+        }
+    }
+
+    if ret == 0 { Ok(()) } else { Err(ret.narrow()) }
+}
+
 #[inline]
 fn insert<K, V>(def: *mut c_void, key: &K, value: &V, flags: u64) -> Result<(), i32> {
     let key = ptr::from_ref(key);
     let value = ptr::from_ref(value);
-    match unsafe { bpf_map_update_elem(def, key.cast(), value.cast(), flags) } {
-        0 => Ok(()),
-        ret => Err(ret as i32),
-    }
+    errno(unsafe { bpf_map_update_elem(def, key.cast(), value.cast(), flags) })
 }
 
 #[inline]
 fn remove<K>(def: *mut c_void, key: &K) -> Result<(), i32> {
     let key = ptr::from_ref(key);
-    match unsafe { bpf_map_delete_elem(def, key.cast()) } {
-        0 => Ok(()),
-        ret => Err(ret as i32),
-    }
+    errno(unsafe { bpf_map_delete_elem(def, key.cast()) })
 }
 
 #[inline]

@@ -29,10 +29,8 @@ macro_rules! define_stack_trace_test {
     ($map:ident, $result:ident, $probe:ident $(,)?) => {
         #[uprobe]
         fn $probe(ctx: ProbeContext) -> Result<(), i32> {
-            let result = ctx
-                .get_stackid(&$map, u64::from(BPF_F_USER_STACK))
-                .map_err(i64::from);
-            $result.set(0, &Outcome::new(result), 0)
+            let result = ctx.get_stackid(&$map, u64::from(BPF_F_USER_STACK));
+            $result.set(0, &Outcome::widen(result), 0)
         }
     };
 }

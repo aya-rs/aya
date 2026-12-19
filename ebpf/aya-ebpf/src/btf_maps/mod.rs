@@ -130,10 +130,16 @@ pub(crate) fn try_redirect_map(
     key: u32,
     flags: u64,
 ) -> Result<u32, u32> {
+    use crate::bindings::xdp_action::{XDP_ABORTED, XDP_REDIRECT};
+
+    // The helper returns an XDP action as a long, never an errno [1].
+    //
+    // [1] https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/filter.h#L1757-L1793
     let ret = unsafe { crate::helpers::bpf_redirect_map(ptr.cast(), key.into(), flags) };
-    match ret.unsigned_abs() as u32 {
-        crate::bindings::xdp_action::XDP_REDIRECT => Ok(crate::bindings::xdp_action::XDP_REDIRECT),
-        ret => Err(ret),
+    match u32::try_from(ret) {
+        Ok(XDP_REDIRECT) => Ok(XDP_REDIRECT),
+        Ok(action) => Err(action),
+        Err(core::num::TryFromIntError { .. }) => Err(XDP_ABORTED),
     }
 }
 

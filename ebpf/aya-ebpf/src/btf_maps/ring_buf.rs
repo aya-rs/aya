@@ -2,6 +2,7 @@ use core::ptr;
 
 use crate::{
     btf_maps::btf_map_def,
+    errno,
     helpers::{bpf_ringbuf_output, bpf_ringbuf_reserve},
     maps::ring_buf::{RingBufBytes, RingBufEntry},
 };
@@ -91,6 +92,6 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
                 flags,
             )
         };
-        if ret < 0 { Err(ret as i32) } else { Ok(()) }
+        errno(ret)
     }
 }

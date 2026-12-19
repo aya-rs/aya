@@ -2,9 +2,9 @@ use core::{num::NonZeroU32, ptr::NonNull};
 
 use aya_ebpf_bindings::bindings::bpf_devmap_val;
 
-use super::try_redirect_map;
 use crate::{
     bindings::bpf_map_type::BPF_MAP_TYPE_DEVMAP,
+    btf_maps::try_redirect_map,
     lookup,
     maps::{MapDef, PinningType},
 };

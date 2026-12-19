@@ -1,8 +1,8 @@
 use aya_ebpf_bindings::bindings::bpf_xdp_sock;
 
-use super::try_redirect_map;
 use crate::{
     bindings::bpf_map_type::BPF_MAP_TYPE_XSKMAP,
+    btf_maps::try_redirect_map,
     lookup,
     maps::{MapDef, PinningType},
 };

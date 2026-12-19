@@ -3,6 +3,7 @@ use core::{marker::PhantomData, mem::MaybeUninit, ptr};
 use crate::{
     ENOENT,
     bindings::bpf_map_type::BPF_MAP_TYPE_STACK,
+    errno,
     helpers::{bpf_map_peek_elem, bpf_map_pop_elem, bpf_map_push_elem},
     maps::{MapDef, PinningType},
 };
@@ -25,7 +26,7 @@ impl<T> Stack<T> {
         let ret = unsafe {
             bpf_map_push_elem(self.def.as_ptr().cast(), ptr::from_ref(value).cast(), flags)
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        errno(ret)
     }
 
     /// Removes and returns the top of the stack.
@@ -41,10 +42,13 @@ impl<T> Stack<T> {
     pub fn pop(&self) -> Result<Option<T>, i32> {
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_pop_elem(self.def.as_ptr().cast(), value.as_mut_ptr().cast()) as i32 {
-                0 => Ok(Some(value.assume_init())),
-                err if err == -ENOENT => Ok(None),
-                err => Err(err),
+            match errno(bpf_map_pop_elem(
+                self.def.as_ptr().cast(),
+                value.as_mut_ptr().cast(),
+            )) {
+                Ok(()) => Ok(Some(value.assume_init())),
+                Err(err) if err == -ENOENT => Ok(None),
+                Err(err) => Err(err),
             }
         }
     }
@@ -62,10 +66,13 @@ impl<T> Stack<T> {
     pub fn peek(&self) -> Result<Option<T>, i32> {
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_peek_elem(self.def.as_ptr().cast(), value.as_mut_ptr().cast()) as i32 {
-                0 => Ok(Some(value.assume_init())),
-                err if err == -ENOENT => Ok(None),
-                err => Err(err),
+            match errno(bpf_map_peek_elem(
+                self.def.as_ptr().cast(),
+                value.as_mut_ptr().cast(),
+            )) {
+                Ok(()) => Ok(Some(value.assume_init())),
+                Err(err) if err == -ENOENT => Ok(None),
+                Err(err) => Err(err),
             }
         }
     }
