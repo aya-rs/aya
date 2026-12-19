@@ -13,7 +13,6 @@ actions:
       - run: bash .github/scripts/ci-bazel.sh query --config=remote
   - name: Bazel (Linux)
     triggers: *triggers
-    # A cold repository cache can require unpacking the Rust compiler sources.
     resource_requests: &bazel_test_resources
       disk: 48GB
       memory: 12GB
