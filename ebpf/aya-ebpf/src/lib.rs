@@ -23,6 +23,8 @@ mod args;
 pub mod bindings;
 pub use args::Argument;
 pub mod btf_maps;
+mod error;
+pub use error::Errno;
 #[expect(
     clippy::missing_safety_doc,
     reason = "helpers mirror kernel helpers with implicit safety contracts"

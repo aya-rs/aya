@@ -3278,6 +3278,77 @@ impl core::marker::UnsafeUnpin for aya_ebpf::programs::xdp::XdpContext where *mu
 impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::programs::xdp::XdpContext
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::xdp::XdpContext where *mut aya_ebpf_bindings::x86_64::bindings::xdp_md: core::panic::unwind_safe::UnwindSafe
 pub macro aya_ebpf::bpf_printk!
+#[repr(transparent)] pub struct aya_ebpf::Errno(_)
+impl aya_ebpf::Errno
+pub const aya_ebpf::Errno::E2BIG: Self
+pub const aya_ebpf::Errno::EACCES: Self
+pub const aya_ebpf::Errno::EADV: Self
+pub const aya_ebpf::Errno::EAGAIN: Self
+pub const aya_ebpf::Errno::EBADF: Self
+pub const aya_ebpf::Errno::EBFONT: Self
+pub const aya_ebpf::Errno::EBUSY: Self
+pub const aya_ebpf::Errno::ECHILD: Self
+pub const aya_ebpf::Errno::ECOMM: Self
+pub const aya_ebpf::Errno::EDOM: Self
+pub const aya_ebpf::Errno::EDOTDOT: Self
+pub const aya_ebpf::Errno::EEXIST: Self
+pub const aya_ebpf::Errno::EFAULT: Self
+pub const aya_ebpf::Errno::EFBIG: Self
+pub const aya_ebpf::Errno::EINTR: Self
+pub const aya_ebpf::Errno::EINVAL: Self
+pub const aya_ebpf::Errno::EIO: Self
+pub const aya_ebpf::Errno::EISDIR: Self
+pub const aya_ebpf::Errno::EMFILE: Self
+pub const aya_ebpf::Errno::EMLINK: Self
+pub const aya_ebpf::Errno::ENFILE: Self
+pub const aya_ebpf::Errno::ENODATA: Self
+pub const aya_ebpf::Errno::ENODEV: Self
+pub const aya_ebpf::Errno::ENOENT: Self
+pub const aya_ebpf::Errno::ENOEXEC: Self
+pub const aya_ebpf::Errno::ENOLINK: Self
+pub const aya_ebpf::Errno::ENOMEM: Self
+pub const aya_ebpf::Errno::ENONET: Self
+pub const aya_ebpf::Errno::ENOPKG: Self
+pub const aya_ebpf::Errno::ENOSPC: Self
+pub const aya_ebpf::Errno::ENOSR: Self
+pub const aya_ebpf::Errno::ENOSTR: Self
+pub const aya_ebpf::Errno::ENOTBLK: Self
+pub const aya_ebpf::Errno::ENOTDIR: Self
+pub const aya_ebpf::Errno::ENOTTY: Self
+pub const aya_ebpf::Errno::ENXIO: Self
+pub const aya_ebpf::Errno::EPERM: Self
+pub const aya_ebpf::Errno::EPIPE: Self
+pub const aya_ebpf::Errno::EPROTO: Self
+pub const aya_ebpf::Errno::ERANGE: Self
+pub const aya_ebpf::Errno::EREMOTE: Self
+pub const aya_ebpf::Errno::EROFS: Self
+pub const aya_ebpf::Errno::ESPIPE: Self
+pub const aya_ebpf::Errno::ESRCH: Self
+pub const aya_ebpf::Errno::ESRMNT: Self
+pub const aya_ebpf::Errno::ETIME: Self
+pub const aya_ebpf::Errno::ETXTBSY: Self
+pub const aya_ebpf::Errno::EXDEV: Self
+impl aya_ebpf::Errno
+pub const fn aya_ebpf::Errno::from_raw_code(i32) -> Self
+pub const fn aya_ebpf::Errno::raw_code(self) -> i32
+impl core::clone::Clone for aya_ebpf::Errno
+pub fn aya_ebpf::Errno::clone(&self) -> Self
+impl core::cmp::Eq for aya_ebpf::Errno
+impl core::cmp::PartialEq for aya_ebpf::Errno
+pub fn aya_ebpf::Errno::eq(&self, &Self) -> bool
+impl core::fmt::Debug for aya_ebpf::Errno
+pub fn aya_ebpf::Errno::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_ebpf::Errno
+impl core::marker::StructuralPartialEq for aya_ebpf::Errno
+impl core::marker::Forget for aya_ebpf::Errno
+impl core::marker::Freeze for aya_ebpf::Errno
+impl core::marker::Move for aya_ebpf::Errno
+impl core::marker::Send for aya_ebpf::Errno
+impl core::marker::Sync for aya_ebpf::Errno
+impl core::marker::Unpin for aya_ebpf::Errno
+impl core::marker::UnsafeUnpin for aya_ebpf::Errno
+impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::Errno
+impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::Errno
 #[repr(transparent)] pub struct aya_ebpf::Global<T>
 impl<T> aya_ebpf::Global<T> where T: core::marker::Copy
 pub fn aya_ebpf::Global<T>::load(&self) -> T
