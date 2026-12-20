@@ -1,7 +1,7 @@
 use aya_ebpf_bindings::bindings::BPF_F_NO_PREALLOC;
 
 pub use crate::maps::lpm_trie::Key;
-use crate::{btf_maps::btf_map_def, insert, lookup, remove};
+use crate::{MapError, btf_maps::btf_map_def, insert, lookup, remove};
 
 btf_map_def!(
     /// A BTF-compatible BPF LPM trie map.
@@ -97,15 +97,19 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRI
     }
 
     /// Inserts or updates the value for the exact `(prefix_len, data)` pair.
+    ///
+    /// Returns [`MapError::MapFull`] when the trie has no space for a new prefix.
     #[inline(always)]
-    pub fn insert(&self, key: &Key<K>, value: &V, flags: u64) -> Result<(), i32> {
+    pub fn insert(&self, key: &Key<K>, value: &V, flags: u64) -> Result<(), MapError> {
         let () = Self::CHECK;
-        insert(self.as_ptr(), key, value, flags)
+        insert(self.as_ptr(), key, value, flags).map_err(MapError::trie_update)
     }
 
     /// Removes the entry for the exact `(prefix_len, data)` pair.
+    ///
+    /// Returns [`MapError::KeyNotFound`] if the entry does not exist.
     #[inline(always)]
-    pub fn remove(&self, key: &Key<K>) -> Result<(), i32> {
+    pub fn remove(&self, key: &Key<K>) -> Result<(), MapError> {
         let () = Self::CHECK;
         remove(self.as_ptr(), key)
     }

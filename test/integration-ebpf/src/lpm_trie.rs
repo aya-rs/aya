@@ -5,6 +5,7 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    MapError,
     btf_maps::{Array as BtfArray, LpmTrie as BtfLpmTrie, lpm_trie::Key},
     macros::{btf_map, map, uprobe},
     maps::{Array as LegacyArray, LpmTrie as LegacyLpmTrie},
@@ -32,7 +33,7 @@ static RESULTS_LEGACY: LegacyArray<Outcome> = LegacyArray::with_max_entries(NUM_
 macro_rules! define_lpm_trie_test {
     ($routes_map:ident, $results_map:ident, $probe_name:ident $(,)?) => {
         #[uprobe]
-        fn $probe_name(_ctx: ProbeContext) -> Result<(), i32> {
+        fn $probe_name(_ctx: ProbeContext) -> Result<(), MapError> {
             let lookup = |key: &Key<[u8; 4]>| -> Result<i64, i64> {
                 $routes_map.get(key).map(|val| i64::from(*val)).ok_or(-1)
             };

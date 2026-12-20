@@ -3,6 +3,7 @@ use core::marker::PhantomData;
 use aya_ebpf_bindings::bindings::BPF_F_NO_PREALLOC;
 
 use crate::{
+    MapError,
     bindings::bpf_map_type::BPF_MAP_TYPE_LPM_TRIE,
     insert, lookup,
     maps::{MapDef, PinningType},
@@ -42,13 +43,15 @@ impl<K, V> LpmTrie<K, V> {
         lookup(self.def.as_ptr(), key).map(|p| unsafe { p.as_ref() })
     }
 
+    /// Returns [`MapError::MapFull`] when the trie has no space for a new prefix.
     #[inline]
-    pub fn insert(&self, key: &Key<K>, value: &V, flags: u64) -> Result<(), i32> {
-        insert(self.def.as_ptr(), key, value, flags)
+    pub fn insert(&self, key: &Key<K>, value: &V, flags: u64) -> Result<(), MapError> {
+        insert(self.def.as_ptr(), key, value, flags).map_err(MapError::trie_update)
     }
 
+    /// Returns [`MapError::KeyNotFound`] if the entry does not exist.
     #[inline]
-    pub fn remove(&self, key: &Key<K>) -> Result<(), i32> {
+    pub fn remove(&self, key: &Key<K>) -> Result<(), MapError> {
         remove(self.def.as_ptr(), key)
     }
 }

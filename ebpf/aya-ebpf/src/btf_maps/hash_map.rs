@@ -6,7 +6,7 @@ use core::ptr::NonNull;
 
 use aya_ebpf_bindings::bindings::{BPF_F_NO_COMMON_LRU, BPF_F_NO_PREALLOC};
 
-use crate::{btf_maps::btf_map_def, insert, lookup, remove};
+use crate::{MapError, btf_maps::btf_map_def, insert, lookup, remove};
 
 macro_rules! define_btf_hash_map {
     // Enforces kernel constraints from kernel/bpf/hashtab.c
@@ -95,20 +95,25 @@ macro_rules! define_btf_hash_map {
             ///
             /// `flags` is forwarded to `bpf_map_update_elem`; common choices
             /// are `BPF_ANY`, `BPF_NOEXIST`, and `BPF_EXIST`.
+            ///
+            /// With `BPF_NOEXIST`, an existing key yields [`MapError::KeyAlreadyExists`].
+            /// With `BPF_EXIST`, a missing key yields [`MapError::KeyNotFound`].
             #[inline(always)]
             pub fn insert(
                 &self,
                 key: &K,
                 value: &V,
                 flags: u64,
-            ) -> Result<(), i32> {
+            ) -> Result<(), MapError> {
                 let () = Self::CHECK;
-                insert(self.as_ptr(), key, value, flags)
+                insert(self.as_ptr(), key, value, flags).map_err(MapError::hash_update)
             }
 
             /// Removes the entry for `key`.
+            ///
+            /// Returns [`MapError::KeyNotFound`] if the entry does not exist.
             #[inline(always)]
-            pub fn remove(&self, key: &K) -> Result<(), i32> {
+            pub fn remove(&self, key: &K) -> Result<(), MapError> {
                 let () = Self::CHECK;
                 remove(self.as_ptr(), key)
             }

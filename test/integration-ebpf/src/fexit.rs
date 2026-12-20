@@ -50,7 +50,7 @@ fn expect_ret<T: Argument + PartialEq>(ctx: &FExitContext, expected: T) -> i32 {
                 RETVAL_MISMATCH
             }
         }
-        Err(error) => error,
+        Err(error) => error.raw_code(),
     }
 }
 

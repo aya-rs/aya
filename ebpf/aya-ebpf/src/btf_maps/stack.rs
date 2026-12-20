@@ -3,7 +3,7 @@ use core::{mem::MaybeUninit, ptr};
 use aya_ebpf_bindings::bindings::BPF_F_NO_PREALLOC;
 
 use crate::{
-    ENOENT,
+    Errno, MapError,
     btf_maps::btf_map_def,
     helpers::{bpf_map_peek_elem, bpf_map_pop_elem, bpf_map_push_elem},
 };
@@ -58,11 +58,13 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Stack<T, MAX_ENTRIES, FLAG
     ///
     /// `flags` is forwarded to `bpf_map_push_elem`; setting `BPF_EXIST`
     /// evicts the bottom element when the stack is full.
+    ///
+    /// Returns [`MapError::MapFull`] if the stack is full and `BPF_EXIST` is unset.
     #[inline(always)]
-    pub fn push(&self, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn push(&self, value: &T, flags: u64) -> Result<(), MapError> {
         let () = Self::CHECK;
         let ret = unsafe { bpf_map_push_elem(self.as_ptr(), ptr::from_ref(value).cast(), flags) };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::push)
     }
 
     /// Removes and returns the top of the stack.
@@ -71,20 +73,17 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Stack<T, MAX_ENTRIES, FLAG
     ///
     /// # Errors
     ///
-    /// Propagates any non-zero errno from [`bpf_map_pop_elem`] (e.g.
-    /// `-EBUSY` under lock contention).
+    /// Propagates errors other than [`Errno::ENOENT`] from [`bpf_map_pop_elem`] (e.g.
+    /// [`Errno::EBUSY`] under lock contention).
     ///
     /// [`bpf_map_pop_elem`]: https://docs.ebpf.io/linux/helper-function/bpf_map_pop_elem/
     #[inline(always)]
-    pub fn pop(&self) -> Result<Option<T>, i32> {
+    pub fn pop(&self) -> Result<Option<T>, MapError> {
         let () = Self::CHECK;
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_pop_elem(self.as_ptr(), value.as_mut_ptr().cast()) as i32 {
-                0 => Ok(Some(value.assume_init())),
-                err if err == -ENOENT => Ok(None),
-                err => Err(err),
-            }
+            let ret = bpf_map_pop_elem(self.as_ptr(), value.as_mut_ptr().cast());
+            Ok(MapError::check_presence(ret)?.then(|| value.assume_init()))
         }
     }
 
@@ -94,20 +93,17 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Stack<T, MAX_ENTRIES, FLAG
     ///
     /// # Errors
     ///
-    /// Propagates any non-zero errno from [`bpf_map_peek_elem`] (e.g.
-    /// `-EBUSY` under lock contention).
+    /// Propagates errors other than [`Errno::ENOENT`] from [`bpf_map_peek_elem`] (e.g.
+    /// [`Errno::EBUSY`] under lock contention).
     ///
     /// [`bpf_map_peek_elem`]: https://docs.ebpf.io/linux/helper-function/bpf_map_peek_elem/
     #[inline(always)]
-    pub fn peek(&self) -> Result<Option<T>, i32> {
+    pub fn peek(&self) -> Result<Option<T>, MapError> {
         let () = Self::CHECK;
         unsafe {
             let mut value = MaybeUninit::<T>::uninit();
-            match bpf_map_peek_elem(self.as_ptr(), value.as_mut_ptr().cast()) as i32 {
-                0 => Ok(Some(value.assume_init())),
-                err if err == -ENOENT => Ok(None),
-                err => Err(err),
-            }
+            let ret = bpf_map_peek_elem(self.as_ptr(), value.as_mut_ptr().cast());
+            Ok(MapError::check_presence(ret)?.then(|| value.assume_init()))
         }
     }
 }

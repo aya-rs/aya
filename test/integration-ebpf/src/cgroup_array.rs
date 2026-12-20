@@ -5,6 +5,7 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    MapError,
     btf_maps::{Array as BtfArray, CgroupArray as BtfCgroupArray},
     cty::c_long,
     macros::{btf_map, classifier, map, uprobe},
@@ -25,11 +26,11 @@ static CGROUPS_LEGACY: LegacyCgroupArray = LegacyCgroupArray::with_max_entries(2
 #[map]
 static RESULT_LEGACY: LegacyArray<TestResult> = LegacyArray::with_max_entries(1, 0);
 
-const fn encode(result: Result<bool, c_long>) -> i64 {
+const fn encode(result: Result<bool, MapError>) -> i64 {
     match result {
         Ok(true) => 1,
         Ok(false) => 0,
-        Err(ret) => ret,
+        Err(ret) => ret.raw_code() as i64,
     }
 }
 

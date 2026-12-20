@@ -11,7 +11,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array:
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
-pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>
@@ -30,8 +30,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::
 pub mod aya_ebpf::btf_maps::bloom_filter
 #[repr(C)] pub struct aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
-pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::contains(&self, &T) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::insert(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::contains(&self, &T) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::insert(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
 pub const fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
@@ -50,7 +50,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> c
 pub mod aya_ebpf::btf_maps::cgroup_array
 #[repr(C)] pub struct aya_ebpf::btf_maps::cgroup_array::CgroupArray<const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf::MapError>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>::new() -> Self
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>
@@ -106,7 +106,7 @@ impl<V> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::cgroup_stor
 pub mod aya_ebpf::btf_maps::cgrp_storage
 #[repr(C)] pub struct aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>
 impl<T> aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>
-pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::get_or_insert_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup, core::option::Option<&mut T>) -> *mut T
 pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::get_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup) -> *mut T
 impl<T> aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>
@@ -191,8 +191,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -213,8 +213,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -235,8 +235,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -257,8 +257,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -277,7 +277,7 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_saf
 pub mod aya_ebpf::btf_maps::inode_storage
 #[repr(C)] pub struct aya_ebpf::btf_maps::inode_storage::InodeStorage<T>
 impl<T> aya_ebpf::btf_maps::inode_storage::InodeStorage<T>
-pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::get_or_insert_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode, core::option::Option<&mut T>) -> *mut T
 pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::get_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode) -> *mut T
 impl<T> aya_ebpf::btf_maps::inode_storage::InodeStorage<T>
@@ -313,8 +313,8 @@ impl<K> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::lpm_trie::Key<K
 #[repr(C)] pub struct aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V>
-pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
@@ -380,7 +380,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cp
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
-pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>
@@ -403,7 +403,7 @@ pub const fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, F
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::output<T, C: aya_ebpf::EbpfContext>(&self, &C, &T, u32)
 pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::output_at_index<T, C: aya_ebpf::EbpfContext>(&self, &C, u32, &T, u32)
-pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, i32>
+pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, aya_ebpf::MapError>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>
@@ -461,9 +461,9 @@ pub mod aya_ebpf::btf_maps::queue
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
@@ -484,7 +484,7 @@ pub const fn aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<T,
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<T, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<u32, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<u32, MAX_ENTRIES, FLAGS>::select_reuseport(&self, &aya_ebpf::programs::sk_reuseport::SkReuseportContext, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<u32, MAX_ENTRIES, FLAGS>::select_reuseport(&self, &aya_ebpf::programs::sk_reuseport::SkReuseportContext, u32) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<T, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<T, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::reuseport_sock_array::ReusePortSockArrayImpl<T, MAX_ENTRIES, FLAGS>
@@ -502,8 +502,8 @@ pub mod aya_ebpf::btf_maps::ring_buf
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output(&self, &T, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output_untyped<U: ?core::marker::Sized>(&self, &U, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output_untyped<U: ?core::marker::Sized>(&self, &U, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::reserve(&self, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufEntry<T>> where T: 'static
 pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::reserve_bytes(&self, usize, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufBytes<'_>>
 pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::reserve_untyped<U: 'static>(&self, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufEntry<U>>
@@ -523,7 +523,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::
 pub mod aya_ebpf::btf_maps::sk_storage
 #[repr(C)] pub struct aya_ebpf::btf_maps::sk_storage::SkStorage<T>
 impl<T> aya_ebpf::btf_maps::sk_storage::SkStorage<T>
-pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::get_or_insert_ptr_mut(&self, &aya_ebpf::programs::sock_addr::SockAddrContext, core::option::Option<&mut T>) -> *mut T
 pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::get_ptr_mut(&self, &aya_ebpf::programs::sock_addr::SockAddrContext) -> *mut T
 impl<T> aya_ebpf::btf_maps::sk_storage::SkStorage<T>
@@ -549,9 +549,9 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_h
 pub const fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>
@@ -571,9 +571,9 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_map:
 pub const fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub unsafe fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub unsafe fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::default() -> Self
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>
@@ -590,9 +590,9 @@ pub mod aya_ebpf::btf_maps::stack
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
@@ -648,7 +648,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array:
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
-pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::array::Array<T, MAX_ENTRIES, FLAGS>
@@ -688,8 +688,8 @@ impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::
 impl<V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::ArrayOfMaps<V, MAX_ENTRIES, FLAGS> where *const [i32; 12]: core::panic::unwind_safe::UnwindSafe, *const u32: core::panic::unwind_safe::UnwindSafe, *const [i32; MAX_ENTRIES]: core::panic::unwind_safe::UnwindSafe, *const [i32; FLAGS]: core::panic::unwind_safe::UnwindSafe, *const V: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::BloomFilter<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
-pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::contains(&self, &T) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::insert(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::contains(&self, &T) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::insert(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
 pub const fn aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
@@ -707,7 +707,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> c
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::bloom_filter::BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS> where *const [i32; 30]: core::panic::unwind_safe::UnwindSafe, *const (): core::panic::unwind_safe::UnwindSafe, *const T: core::panic::unwind_safe::UnwindSafe, *const [i32; MAX_ENTRIES]: core::panic::unwind_safe::UnwindSafe, *const [i32; FLAGS]: core::panic::unwind_safe::UnwindSafe, *const [i32; HASH_FUNCS]: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::CgroupArray<const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf::MapError>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>::new() -> Self
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::cgroup_array::CgroupArray<MAX_ENTRIES, FLAGS>
@@ -743,7 +743,7 @@ impl<V> core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::btf_maps::cgroup_s
 impl<V> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::cgroup_storage::CgroupStorage<V> where *const [i32; 19]: core::panic::unwind_safe::UnwindSafe, *const aya_ebpf_bindings::x86_64::bindings::bpf_cgroup_storage_key: core::panic::unwind_safe::UnwindSafe, *const V: core::panic::unwind_safe::UnwindSafe, *const [i32; 0]: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::CgrpStorage<T>
 impl<T> aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>
-pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::get_or_insert_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup, core::option::Option<&mut T>) -> *mut T
 pub fn aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>::get_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::cgroup) -> *mut T
 impl<T> aya_ebpf::btf_maps::cgrp_storage::CgrpStorage<T>
@@ -824,8 +824,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::HashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -864,7 +864,7 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_saf
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::HashOfMaps<K, V, MAX_ENTRIES, FLAGS> where *const [i32; 13]: core::panic::unwind_safe::UnwindSafe, *const K: core::panic::unwind_safe::UnwindSafe, *const u32: core::panic::unwind_safe::UnwindSafe, *const [i32; MAX_ENTRIES]: core::panic::unwind_safe::UnwindSafe, *const [i32; FLAGS]: core::panic::unwind_safe::UnwindSafe, *const V: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::InodeStorage<T>
 impl<T> aya_ebpf::btf_maps::inode_storage::InodeStorage<T>
-pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::get_or_insert_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode, core::option::Option<&mut T>) -> *mut T
 pub fn aya_ebpf::btf_maps::inode_storage::InodeStorage<T>::get_ptr_mut(&self, *mut aya_ebpf_bindings::x86_64::bindings::inode) -> *mut T
 impl<T> aya_ebpf::btf_maps::inode_storage::InodeStorage<T>
@@ -885,8 +885,8 @@ impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::inode_stora
 #[repr(C)] pub struct aya_ebpf::btf_maps::LpmTrie<K, V, const MAX_ENTRIES: usize, const FLAGS: usize>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V>
-pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::lpm_trie::LpmTrie<K, V, MAX_ENTRIES, FLAGS>
@@ -907,8 +907,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruHashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -929,8 +929,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::LruPerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -951,7 +951,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cp
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get(&self, u32) -> core::option::Option<&T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
-pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::per_cpu_array::PerCpuArray<T, MAX_ENTRIES, FLAGS>
@@ -990,8 +990,8 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::has
 pub unsafe fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::hash_map::PerCpuHashMap<K, V, MAX_ENTRIES, FLAGS>
@@ -1013,7 +1013,7 @@ pub const fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, F
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::output<T, C: aya_ebpf::EbpfContext>(&self, &C, &T, u32)
 pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::output_at_index<T, C: aya_ebpf::EbpfContext>(&self, &C, u32, &T, u32)
-pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, i32>
+pub fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, aya_ebpf::MapError>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::perf_event_array::PerfEventArray<MAX_ENTRIES, FLAGS>
@@ -1068,9 +1068,9 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::Unw
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::queue::Queue<T, MAX_ENTRIES, FLAGS>
@@ -1088,8 +1088,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output(&self, &T, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output_untyped<U: ?core::marker::Sized>(&self, &U, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::output_untyped<U: ?core::marker::Sized>(&self, &U, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::reserve(&self, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufEntry<T>> where T: 'static
 pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::reserve_bytes(&self, usize, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufBytes<'_>>
 pub fn aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS>::reserve_untyped<U: 'static>(&self, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufEntry<U>>
@@ -1108,7 +1108,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::UnwindSafe for aya_ebpf::btf_maps::ring_buf::RingBuf<T, MAX_ENTRIES, FLAGS> where *const [i32; 27]: core::panic::unwind_safe::UnwindSafe, *const (): core::panic::unwind_safe::UnwindSafe, *const T: core::panic::unwind_safe::UnwindSafe, *const [i32; MAX_ENTRIES]: core::panic::unwind_safe::UnwindSafe, *const [i32; FLAGS]: core::panic::unwind_safe::UnwindSafe
 #[repr(C)] pub struct aya_ebpf::btf_maps::SkStorage<T>
 impl<T> aya_ebpf::btf_maps::sk_storage::SkStorage<T>
-pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::delete(&self, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::get_or_insert_ptr_mut(&self, &aya_ebpf::programs::sock_addr::SockAddrContext, core::option::Option<&mut T>) -> *mut T
 pub fn aya_ebpf::btf_maps::sk_storage::SkStorage<T>::get_ptr_mut(&self, &aya_ebpf::programs::sock_addr::SockAddrContext) -> *mut T
 impl<T> aya_ebpf::btf_maps::sk_storage::SkStorage<T>
@@ -1133,9 +1133,9 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_h
 pub const fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>::default() -> Self
 impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::sock_hash::SockHash<K, MAX_ENTRIES, FLAGS>
@@ -1154,9 +1154,9 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_map:
 pub const fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub unsafe fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub unsafe fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>
 pub fn aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>::default() -> Self
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::marker::Sync for aya_ebpf::btf_maps::sock_map::SockMap<MAX_ENTRIES, FLAGS>
@@ -1172,9 +1172,9 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> core::panic::unwind_safe::Unw
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::new() -> Self
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
-pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
 pub const fn aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>::pin_by_name(self) -> aya_ebpf::btf_maps::Pinned<Self>
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> core::default::Default for aya_ebpf::btf_maps::stack::Stack<T, MAX_ENTRIES, FLAGS>
@@ -1233,21 +1233,21 @@ pub mod aya_ebpf::helpers
 pub use aya_ebpf::helpers::generated
 pub macro aya_ebpf::helpers::bpf_printk!
 pub const aya_ebpf::helpers::TASK_COMM_LEN: usize
-pub fn aya_ebpf::helpers::bpf_get_current_comm() -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::helpers::bpf_get_current_comm() -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::helpers::bpf_get_current_pid_tgid() -> u64
 pub fn aya_ebpf::helpers::bpf_get_current_uid_gid() -> u64
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read<T>(*const T) -> core::result::Result<T, i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_buf(*const u8, &mut [u8]) -> core::result::Result<(), i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel<T>(*const T) -> core::result::Result<T, i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel_buf(*const u8, &mut [u8]) -> core::result::Result<(), i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel_str(*const u8, &mut [u8]) -> core::result::Result<usize, i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel_str_bytes(*const u8, &mut [u8]) -> core::result::Result<&[u8], i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_str(*const u8, &mut [u8]) -> core::result::Result<usize, i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user<T>(*const T) -> core::result::Result<T, i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user_buf(*const u8, &mut [u8]) -> core::result::Result<(), i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user_str(*const u8, &mut [u8]) -> core::result::Result<usize, i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user_str_bytes(*const u8, &mut [u8]) -> core::result::Result<&[u8], i32>
-pub unsafe fn aya_ebpf::helpers::bpf_probe_write_user<T>(*mut T, *const T) -> core::result::Result<(), i32>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read<T>(*const T) -> core::result::Result<T, aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_buf(*const u8, &mut [u8]) -> core::result::Result<(), aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel<T>(*const T) -> core::result::Result<T, aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel_buf(*const u8, &mut [u8]) -> core::result::Result<(), aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel_str(*const u8, &mut [u8]) -> core::result::Result<usize, aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_kernel_str_bytes(*const u8, &mut [u8]) -> core::result::Result<&[u8], aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_str(*const u8, &mut [u8]) -> core::result::Result<usize, aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user<T>(*const T) -> core::result::Result<T, aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user_buf(*const u8, &mut [u8]) -> core::result::Result<(), aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user_str(*const u8, &mut [u8]) -> core::result::Result<usize, aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_read_user_str_bytes(*const u8, &mut [u8]) -> core::result::Result<&[u8], aya_ebpf::ProbeError>
+pub unsafe fn aya_ebpf::helpers::bpf_probe_write_user<T>(*mut T, *const T) -> core::result::Result<(), aya_ebpf::ProbeError>
 pub fn aya_ebpf::helpers::bpf_strncmp<const N: usize>(&[u8; N], &core::ffi::c_str::CStr) -> core::cmp::Ordering
 pub mod aya_ebpf::maps
 pub mod aya_ebpf::maps::array
@@ -1257,7 +1257,7 @@ pub fn aya_ebpf::maps::array::Array<T>::get(&self, u32) -> core::option::Option<
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::array::Array<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::array::Array<T>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::array::Array<T>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::array::Array<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::array::Array<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::array::Array<T>
@@ -1271,8 +1271,8 @@ impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::array::Array<T>
 pub mod aya_ebpf::maps::bloom_filter
 #[repr(transparent)] pub struct aya_ebpf::maps::bloom_filter::BloomFilter<T>
 impl<T> aya_ebpf::maps::bloom_filter::BloomFilter<T>
-pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::contains(&self, &T) -> core::result::Result<(), i32>
-pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::insert(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::contains(&self, &T) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::insert(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::pinned(u32, u32) -> Self
 pub const fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::bloom_filter::BloomFilter<T>
@@ -1287,7 +1287,7 @@ impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::bloom_filter::B
 pub mod aya_ebpf::maps::cgroup_array
 #[repr(transparent)] pub struct aya_ebpf::maps::cgroup_array::CgroupArray
 impl aya_ebpf::maps::cgroup_array::CgroupArray
-pub fn aya_ebpf::maps::cgroup_array::CgroupArray::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::maps::cgroup_array::CgroupArray::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::cgroup_array::CgroupArray::pinned(u32, u32) -> Self
 pub const fn aya_ebpf::maps::cgroup_array::CgroupArray::with_max_entries(u32, u32) -> Self
 impl core::marker::Forget for aya_ebpf::maps::cgroup_array::CgroupArray
@@ -1338,9 +1338,9 @@ impl<K, V> aya_ebpf::maps::hash_map::HashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::HashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::HashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::HashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::HashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::HashMap<K, V>
@@ -1356,9 +1356,9 @@ impl<K, V> aya_ebpf::maps::hash_map::LruHashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::LruHashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::LruHashMap<K, V>
@@ -1374,9 +1374,9 @@ impl<K, V> aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>
@@ -1392,9 +1392,9 @@ impl<K, V> aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>
@@ -1423,9 +1423,9 @@ impl<K> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::lpm_trie::Key<K
 #[repr(transparent)] pub struct aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
 impl<K, V> aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
 pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V>
-pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
@@ -1443,7 +1443,7 @@ pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get(&self, u32) -> core::o
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
@@ -1461,7 +1461,7 @@ pub const fn aya_ebpf::maps::PerfEventArray<T>::new(u32) -> Self
 pub fn aya_ebpf::maps::PerfEventArray<T>::output<C: aya_ebpf::EbpfContext>(&self, &C, &T, u32)
 pub fn aya_ebpf::maps::PerfEventArray<T>::output_at_index<C: aya_ebpf::EbpfContext>(&self, &C, u32, &T, u32)
 pub const fn aya_ebpf::maps::PerfEventArray<T>::pinned(u32) -> Self
-pub fn aya_ebpf::maps::PerfEventArray<T>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, i32>
+pub fn aya_ebpf::maps::PerfEventArray<T>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, aya_ebpf::MapError>
 impl<T> core::marker::Forget for aya_ebpf::maps::PerfEventArray<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::PerfEventArray<T>
 impl<T> core::marker::Move for aya_ebpf::maps::PerfEventArray<T>
@@ -1526,10 +1526,10 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::program_array::Pro
 pub mod aya_ebpf::maps::queue
 #[repr(transparent)] pub struct aya_ebpf::maps::queue::Queue<T>
 impl<T> aya_ebpf::maps::queue::Queue<T>
-pub fn aya_ebpf::maps::queue::Queue<T>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
+pub fn aya_ebpf::maps::queue::Queue<T>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::queue::Queue<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::queue::Queue<T>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::maps::queue::Queue<T>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::queue::Queue<T>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::maps::queue::Queue<T>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::queue::Queue<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::queue::Queue<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::queue::Queue<T>
@@ -1544,7 +1544,7 @@ pub mod aya_ebpf::maps::reuseport_sock_array
 #[repr(transparent)] pub struct aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
 impl aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
 pub const fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::select_reuseport(&self, &aya_ebpf::programs::sk_reuseport::SkReuseportContext, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::select_reuseport(&self, &aya_ebpf::programs::sk_reuseport::SkReuseportContext, u32) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::with_max_entries(u32, u32) -> Self
 impl core::marker::Forget for aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
 impl !core::marker::Freeze for aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
@@ -1558,7 +1558,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::reuseport_sock_arr
 pub mod aya_ebpf::maps::ring_buf
 #[repr(transparent)] pub struct aya_ebpf::maps::ring_buf::RingBuf
 impl aya_ebpf::maps::ring_buf::RingBuf
-pub fn aya_ebpf::maps::ring_buf::RingBuf::output<T: ?core::marker::Sized>(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::ring_buf::RingBuf::output<T: ?core::marker::Sized>(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::ring_buf::RingBuf::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::ring_buf::RingBuf::query(&self, u64) -> u64
 pub fn aya_ebpf::maps::ring_buf::RingBuf::reserve<T: 'static>(&self, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufEntry<T>>
@@ -1614,9 +1614,9 @@ pub mod aya_ebpf::maps::sock_hash
 impl<K> aya_ebpf::maps::sock_hash::SockHash<K>
 pub const fn aya_ebpf::maps::sock_hash::SockHash<K>::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::maps::sock_hash::SockHash<K>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::sock_hash::SockHash<K>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::sock_hash::SockHash<K>::with_max_entries(u32, u32) -> Self
 impl<K> core::marker::Forget for aya_ebpf::maps::sock_hash::SockHash<K>
 impl<K> !core::marker::Freeze for aya_ebpf::maps::sock_hash::SockHash<K>
@@ -1632,9 +1632,9 @@ pub mod aya_ebpf::maps::sock_map
 impl aya_ebpf::maps::sock_map::SockMap
 pub const fn aya_ebpf::maps::sock_map::SockMap::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::sock_map::SockMap::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::maps::sock_map::SockMap::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::sock_map::SockMap::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::maps::sock_map::SockMap::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub unsafe fn aya_ebpf::maps::sock_map::SockMap::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub unsafe fn aya_ebpf::maps::sock_map::SockMap::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::sock_map::SockMap::with_max_entries(u32, u32) -> Self
 impl core::marker::Forget for aya_ebpf::maps::sock_map::SockMap
 impl !core::marker::Freeze for aya_ebpf::maps::sock_map::SockMap
@@ -1648,10 +1648,10 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::sock_map::SockMap
 pub mod aya_ebpf::maps::stack
 #[repr(transparent)] pub struct aya_ebpf::maps::stack::Stack<T>
 impl<T> aya_ebpf::maps::stack::Stack<T>
-pub fn aya_ebpf::maps::stack::Stack<T>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
+pub fn aya_ebpf::maps::stack::Stack<T>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::stack::Stack<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::stack::Stack<T>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::maps::stack::Stack<T>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::stack::Stack<T>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::maps::stack::Stack<T>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::stack::Stack<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::stack::Stack<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::stack::Stack<T>
@@ -1759,7 +1759,7 @@ pub fn aya_ebpf::maps::array::Array<T>::get(&self, u32) -> core::option::Option<
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::array::Array<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::array::Array<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::array::Array<T>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::array::Array<T>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::array::Array<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::array::Array<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::array::Array<T>
@@ -1772,8 +1772,8 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::array::Arra
 impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::array::Array<T> where T: core::panic::unwind_safe::UnwindSafe
 #[repr(transparent)] pub struct aya_ebpf::maps::BloomFilter<T>
 impl<T> aya_ebpf::maps::bloom_filter::BloomFilter<T>
-pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::contains(&self, &T) -> core::result::Result<(), i32>
-pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::insert(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::contains(&self, &T) -> core::result::Result<(), aya_ebpf::MapError>
+pub fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::insert(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::pinned(u32, u32) -> Self
 pub const fn aya_ebpf::maps::bloom_filter::BloomFilter<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::bloom_filter::BloomFilter<T>
@@ -1787,7 +1787,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::bloom_filte
 impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::bloom_filter::BloomFilter<T> where T: core::panic::unwind_safe::UnwindSafe
 #[repr(transparent)] pub struct aya_ebpf::maps::CgroupArray
 impl aya_ebpf::maps::cgroup_array::CgroupArray
-pub fn aya_ebpf::maps::cgroup_array::CgroupArray::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::maps::cgroup_array::CgroupArray::current_task_under_cgroup(&self, u32) -> core::result::Result<bool, aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::cgroup_array::CgroupArray::pinned(u32, u32) -> Self
 pub const fn aya_ebpf::maps::cgroup_array::CgroupArray::with_max_entries(u32, u32) -> Self
 impl core::marker::Forget for aya_ebpf::maps::cgroup_array::CgroupArray
@@ -1866,9 +1866,9 @@ impl<K, V> aya_ebpf::maps::hash_map::HashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::HashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::HashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::HashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::HashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::HashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::HashMap<K, V>
@@ -1882,9 +1882,9 @@ impl<K, V> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::hash_map::Ha
 #[repr(transparent)] pub struct aya_ebpf::maps::LpmTrie<K, V>
 impl<K, V> aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
 pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::get(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::option::Option<&V>
-pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::insert(&self, &aya_ebpf::maps::lpm_trie::Key<K>, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::remove(&self, &aya_ebpf::maps::lpm_trie::Key<K>) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::lpm_trie::LpmTrie<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::lpm_trie::LpmTrie<K, V>
@@ -1900,9 +1900,9 @@ impl<K, V> aya_ebpf::maps::hash_map::LruHashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruHashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::LruHashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::LruHashMap<K, V>
@@ -1918,9 +1918,9 @@ impl<K, V> aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::LruPerCpuHashMap<K, V>
@@ -1937,7 +1937,7 @@ pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get(&self, u32) -> core::o
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr(&self, u32) -> core::option::Option<*const T>
 pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::get_ptr_mut(&self, u32) -> core::option::Option<*mut T>
 pub const fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::set(&self, u32, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::set(&self, u32, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::per_cpu_array::PerCpuArray<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::per_cpu_array::PerCpuArray<T>
@@ -1969,9 +1969,9 @@ impl<K, V> aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>
 pub unsafe fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::get(&self, &K) -> core::option::Option<&V>
 pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::get_ptr(&self, &K) -> core::option::Option<*const V>
 pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::get_ptr_mut(&self, &K) -> core::option::Option<*mut V>
-pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::insert(&self, &K, &V, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::remove(&self, &K) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>::with_max_entries(u32, u32) -> Self
 impl<K, V> core::marker::Forget for aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>
 impl<K, V> !core::marker::Freeze for aya_ebpf::maps::hash_map::PerCpuHashMap<K, V>
@@ -1988,7 +1988,7 @@ pub const fn aya_ebpf::maps::PerfEventArray<T>::new(u32) -> Self
 pub fn aya_ebpf::maps::PerfEventArray<T>::output<C: aya_ebpf::EbpfContext>(&self, &C, &T, u32)
 pub fn aya_ebpf::maps::PerfEventArray<T>::output_at_index<C: aya_ebpf::EbpfContext>(&self, &C, u32, &T, u32)
 pub const fn aya_ebpf::maps::PerfEventArray<T>::pinned(u32) -> Self
-pub fn aya_ebpf::maps::PerfEventArray<T>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, i32>
+pub fn aya_ebpf::maps::PerfEventArray<T>::read_value(&self, u32) -> core::result::Result<aya_ebpf::maps::perf::PerfEventValue, aya_ebpf::MapError>
 impl<T> core::marker::Forget for aya_ebpf::maps::PerfEventArray<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::PerfEventArray<T>
 impl<T> core::marker::Move for aya_ebpf::maps::PerfEventArray<T>
@@ -2051,10 +2051,10 @@ impl !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::program_array:
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::program_array::ProgramArray
 #[repr(transparent)] pub struct aya_ebpf::maps::Queue<T>
 impl<T> aya_ebpf::maps::queue::Queue<T>
-pub fn aya_ebpf::maps::queue::Queue<T>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
+pub fn aya_ebpf::maps::queue::Queue<T>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::queue::Queue<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::queue::Queue<T>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::maps::queue::Queue<T>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::queue::Queue<T>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::maps::queue::Queue<T>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::queue::Queue<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::queue::Queue<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::queue::Queue<T>
@@ -2068,7 +2068,7 @@ impl<T> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::queue::Queue<T>
 #[repr(transparent)] pub struct aya_ebpf::maps::ReusePortSockArray
 impl aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
 pub const fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::select_reuseport(&self, &aya_ebpf::programs::sk_reuseport::SkReuseportContext, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::select_reuseport(&self, &aya_ebpf::programs::sk_reuseport::SkReuseportContext, u32) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray::with_max_entries(u32, u32) -> Self
 impl core::marker::Forget for aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
 impl !core::marker::Freeze for aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
@@ -2081,7 +2081,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::reuseport_sock
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::reuseport_sock_array::ReusePortSockArray
 #[repr(transparent)] pub struct aya_ebpf::maps::RingBuf
 impl aya_ebpf::maps::ring_buf::RingBuf
-pub fn aya_ebpf::maps::ring_buf::RingBuf::output<T: ?core::marker::Sized>(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::ring_buf::RingBuf::output<T: ?core::marker::Sized>(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::ring_buf::RingBuf::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::ring_buf::RingBuf::query(&self, u64) -> u64
 pub fn aya_ebpf::maps::ring_buf::RingBuf::reserve<T: 'static>(&self, u64) -> core::option::Option<aya_ebpf::maps::ring_buf::RingBufEntry<T>>
@@ -2100,9 +2100,9 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::ring_buf::RingBuf
 impl<K> aya_ebpf::maps::sock_hash::SockHash<K>
 pub const fn aya_ebpf::maps::sock_hash::SockHash<K>::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, &K, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::maps::sock_hash::SockHash<K>::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, &mut K, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::maps::sock_hash::SockHash<K>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::sock_hash::SockHash<K>::update(&self, &mut K, &mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::sock_hash::SockHash<K>::with_max_entries(u32, u32) -> Self
 impl<K> core::marker::Forget for aya_ebpf::maps::sock_hash::SockHash<K>
 impl<K> !core::marker::Freeze for aya_ebpf::maps::sock_hash::SockHash<K>
@@ -2117,9 +2117,9 @@ impl<K> core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::sock_hash::Sock
 impl aya_ebpf::maps::sock_map::SockMap
 pub const fn aya_ebpf::maps::sock_map::SockMap::pinned(u32, u32) -> Self
 pub fn aya_ebpf::maps::sock_map::SockMap::redirect_msg(&self, &aya_ebpf::programs::sk_msg::SkMsgContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub fn aya_ebpf::maps::sock_map::SockMap::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::sock_map::SockMap::redirect_sk_lookup(&self, &aya_ebpf::programs::sk_lookup::SkLookupContext, u32, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub fn aya_ebpf::maps::sock_map::SockMap::redirect_skb(&self, &aya_ebpf::programs::sk_buff::SkBuffContext, u32, u64) -> aya_ebpf_cty::od::c_long
-pub unsafe fn aya_ebpf::maps::sock_map::SockMap::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), i32>
+pub unsafe fn aya_ebpf::maps::sock_map::SockMap::update(&self, u32, *mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_ops, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::sock_map::SockMap::with_max_entries(u32, u32) -> Self
 impl core::marker::Forget for aya_ebpf::maps::sock_map::SockMap
 impl !core::marker::Freeze for aya_ebpf::maps::sock_map::SockMap
@@ -2132,10 +2132,10 @@ impl !core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::maps::sock_map::Sock
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::maps::sock_map::SockMap
 #[repr(transparent)] pub struct aya_ebpf::maps::Stack<T>
 impl<T> aya_ebpf::maps::stack::Stack<T>
-pub fn aya_ebpf::maps::stack::Stack<T>::peek(&self) -> core::result::Result<core::option::Option<T>, i32>
+pub fn aya_ebpf::maps::stack::Stack<T>::peek(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::stack::Stack<T>::pinned(u32, u32) -> Self
-pub fn aya_ebpf::maps::stack::Stack<T>::pop(&self) -> core::result::Result<core::option::Option<T>, i32>
-pub fn aya_ebpf::maps::stack::Stack<T>::push(&self, &T, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::maps::stack::Stack<T>::pop(&self) -> core::result::Result<core::option::Option<T>, aya_ebpf::MapError>
+pub fn aya_ebpf::maps::stack::Stack<T>::push(&self, &T, u64) -> core::result::Result<(), aya_ebpf::MapError>
 pub const fn aya_ebpf::maps::stack::Stack<T>::with_max_entries(u32, u32) -> Self
 impl<T> core::marker::Forget for aya_ebpf::maps::stack::Stack<T>
 impl<T> !core::marker::Freeze for aya_ebpf::maps::stack::Stack<T>
@@ -2184,7 +2184,7 @@ impl aya_ebpf::programs::device::DeviceContext
 pub const fn aya_ebpf::programs::device::DeviceContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_cgroup_dev_ctx) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::device::DeviceContext
 pub fn aya_ebpf::programs::device::DeviceContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::device::DeviceContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::device::DeviceContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::device::DeviceContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::tgid(&self) -> u32
@@ -2205,7 +2205,7 @@ pub fn aya_ebpf::programs::fentry::FEntryContext::arg<T: aya_ebpf::Argument>(&se
 pub const fn aya_ebpf::programs::fentry::FEntryContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::fentry::FEntryContext
 pub fn aya_ebpf::programs::fentry::FEntryContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::fentry::FEntryContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::fentry::FEntryContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::fentry::FEntryContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::tgid(&self) -> u32
@@ -2224,10 +2224,10 @@ pub struct aya_ebpf::programs::fexit::FExitContext
 impl aya_ebpf::programs::fexit::FExitContext
 pub fn aya_ebpf::programs::fexit::FExitContext::arg<T: aya_ebpf::Argument>(&self, usize) -> T
 pub const fn aya_ebpf::programs::fexit::FExitContext::new(*mut core::ffi::c_void) -> Self
-pub fn aya_ebpf::programs::fexit::FExitContext::ret<T: aya_ebpf::Argument>(&self) -> core::result::Result<T, i32>
+pub fn aya_ebpf::programs::fexit::FExitContext::ret<T: aya_ebpf::Argument>(&self) -> core::result::Result<T, aya_ebpf::Errno>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::fexit::FExitContext
 pub fn aya_ebpf::programs::fexit::FExitContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::fexit::FExitContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::fexit::FExitContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::fexit::FExitContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::tgid(&self) -> u32
@@ -2247,11 +2247,11 @@ impl aya_ebpf::programs::flow_dissector::FlowDissectorContext
 pub const fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::data(&self) -> usize
 pub const fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::data_end(&self) -> usize
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::flow_keys(&mut self) -> &mut aya_ebpf_bindings::x86_64::bindings::bpf_flow_keys
-pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::flow_dissector::FlowDissectorContext
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::tgid(&self) -> u32
@@ -2272,7 +2272,7 @@ pub fn aya_ebpf::programs::lsm::LsmContext::arg<T: aya_ebpf::Argument>(&self, us
 pub const fn aya_ebpf::programs::lsm::LsmContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::lsm::LsmContext
 pub fn aya_ebpf::programs::lsm::LsmContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::lsm::LsmContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::lsm::LsmContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::lsm::LsmContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::tgid(&self) -> u32
@@ -2293,7 +2293,7 @@ impl aya_ebpf::programs::perf_event::PerfEventContext
 pub const fn aya_ebpf::programs::perf_event::PerfEventContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_perf_event_data) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::perf_event::PerfEventContext
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::tgid(&self) -> u32
@@ -2315,7 +2315,7 @@ pub fn aya_ebpf::programs::probe::ProbeContext::arg<T: aya_ebpf::Argument>(&self
 pub const fn aya_ebpf::programs::probe::ProbeContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::probe::ProbeContext
 pub fn aya_ebpf::programs::probe::ProbeContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::probe::ProbeContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::probe::ProbeContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::probe::ProbeContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::tgid(&self) -> u32
@@ -2336,7 +2336,7 @@ pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::arg<T: aya_ebpf
 pub const fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::raw_tracepoint::RawTracePointContext
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::tgid(&self) -> u32
@@ -2358,7 +2358,7 @@ pub const fn aya_ebpf::programs::retprobe::RetProbeContext::new(*mut core::ffi::
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::ret<T: aya_ebpf::Argument>(&self) -> T
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::retprobe::RetProbeContext
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::retprobe::RetProbeContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::retprobe::RetProbeContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::tgid(&self) -> u32
@@ -2375,32 +2375,32 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::retprobe::RetP
 pub mod aya_ebpf::programs::sk_buff
 pub struct aya_ebpf::programs::sk_buff::SkBuff
 impl aya_ebpf::programs::sk_buff::SkBuff
-pub fn aya_ebpf::programs::sk_buff::SkBuff::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_buff::SkBuff::cb(&self) -> &[u32]
 pub fn aya_ebpf::programs::sk_buff::SkBuff::cb_mut(&mut self) -> &mut [u32]
-pub fn aya_ebpf::programs::sk_buff::SkBuff::change_head(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuff::change_proto(&self, u16, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuff::change_tail(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuff::change_type(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuff::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::change_head(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::change_proto(&self, u16, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::change_tail(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::change_type(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::family(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuff::get_socket_uid(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuff::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuff::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::len(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuff::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuff::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::local_ipv4(&self) -> u32
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::local_ipv6(&self) -> &[u32; 4]
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::local_port(&self) -> u32
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::protocol(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuff::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::remote_ipv4(&self) -> u32
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::remote_ipv6(&self) -> &[u32; 4]
 pub const fn aya_ebpf::programs::sk_buff::SkBuff::remote_port(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuff::set_mark(&self, u32)
-pub fn aya_ebpf::programs::sk_buff::SkBuff::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuff::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 impl core::marker::Forget for aya_ebpf::programs::sk_buff::SkBuff
 impl core::marker::Freeze for aya_ebpf::programs::sk_buff::SkBuff where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze
 impl core::marker::Move for aya_ebpf::programs::sk_buff::SkBuff
@@ -2413,26 +2413,26 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::sk_buff::SkBuf
 pub struct aya_ebpf::programs::sk_buff::SkBuffContext
 pub aya_ebpf::programs::sk_buff::SkBuffContext::skb: aya_ebpf::programs::sk_buff::SkBuff
 impl aya_ebpf::programs::sk_buff::SkBuffContext
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::cb(&self) -> &[u32; 5]
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::cb_mut(&mut self) -> &mut [u32; 5]
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::data(&self) -> usize
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::data_end(&self) -> usize
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::get_socket_uid(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::len(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::set_mark(&self, u32)
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_buff::SkBuffContext
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::tgid(&self) -> u32
@@ -2453,7 +2453,7 @@ impl aya_ebpf::programs::sk_lookup::SkLookupContext
 pub const fn aya_ebpf::programs::sk_lookup::SkLookupContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sk_lookup) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_lookup::SkLookupContext
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::tgid(&self) -> u32
@@ -2474,12 +2474,12 @@ impl aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::data(&self) -> usize
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::data_end(&self) -> usize
 pub const fn aya_ebpf::programs::sk_msg::SkMsgContext::new(*mut aya_ebpf_bindings::x86_64::bindings::sk_msg_md) -> Self
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pop_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::push_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pop_data(&self, u32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::push_data(&self, u32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::size(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::tgid(&self) -> u32
@@ -2510,7 +2510,7 @@ pub const fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::new(*mut aya_
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::sk(&self) -> aya_ebpf::programs::sock::SockContext
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_reuseport::SkReuseportContext
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::tgid(&self) -> u32
@@ -2531,7 +2531,7 @@ impl aya_ebpf::programs::sock::SockContext
 pub const fn aya_ebpf::programs::sock::SockContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock::SockContext
 pub fn aya_ebpf::programs::sock::SockContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock::SockContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock::SockContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock::SockContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::tgid(&self) -> u32
@@ -2552,7 +2552,7 @@ impl aya_ebpf::programs::sock_addr::SockAddrContext
 pub const fn aya_ebpf::programs::sock_addr::SockAddrContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_addr) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_addr::SockAddrContext
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock_addr::SockAddrContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock_addr::SockAddrContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::tgid(&self) -> u32
@@ -2581,11 +2581,11 @@ pub fn aya_ebpf::programs::sock_ops::SockOpsContext::op(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip4(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip6(&self) -> [u32; 4]
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_port(&self) -> u32
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), aya_ebpf::SocketError>
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_reply(&self, u32)
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::tgid(&self) -> u32
@@ -2606,7 +2606,7 @@ impl aya_ebpf::programs::sockopt::SockoptContext
 pub const fn aya_ebpf::programs::sockopt::SockoptContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sockopt) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sockopt::SockoptContext
 pub fn aya_ebpf::programs::sockopt::SockoptContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sockopt::SockoptContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sockopt::SockoptContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sockopt::SockoptContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::tgid(&self) -> u32
@@ -2627,7 +2627,7 @@ impl aya_ebpf::programs::sysctl::SysctlContext
 pub const fn aya_ebpf::programs::sysctl::SysctlContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sysctl) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sysctl::SysctlContext
 pub fn aya_ebpf::programs::sysctl::SysctlContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sysctl::SysctlContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sysctl::SysctlContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sysctl::SysctlContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::tgid(&self) -> u32
@@ -2645,31 +2645,31 @@ pub mod aya_ebpf::programs::tc
 pub struct aya_ebpf::programs::tc::TcContext
 pub aya_ebpf::programs::tc::TcContext::skb: aya_ebpf::programs::sk_buff::SkBuff
 impl aya_ebpf::programs::tc::TcContext
-pub fn aya_ebpf::programs::tc::TcContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::tc::TcContext::cb(&self) -> &[u32]
 pub fn aya_ebpf::programs::tc::TcContext::cb_mut(&mut self) -> &mut [u32]
-pub fn aya_ebpf::programs::tc::TcContext::change_head(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::change_proto(&self, u16, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::change_tail(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::change_head(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::change_proto(&self, u16, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::change_tail(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::tc::TcContext::data(&self) -> usize
 pub const fn aya_ebpf::programs::tc::TcContext::data_end(&self) -> usize
 pub fn aya_ebpf::programs::tc::TcContext::get_socket_uid(&self) -> u32
-pub fn aya_ebpf::programs::tc::TcContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::tc::TcContext::len(&self) -> u32
-pub fn aya_ebpf::programs::tc::TcContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::tc::TcContext::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
-pub fn aya_ebpf::programs::tc::TcContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::tc::TcContext::set_mark(&self, u32)
 pub fn aya_ebpf::programs::tc::TcContext::set_tc_classid(&self, u16)
-pub fn aya_ebpf::programs::tc::TcContext::skb_under_cgroup<M: aya_ebpf::programs::tc::CgroupArrayMap>(&self, &M, u32) -> core::result::Result<bool, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::skb_under_cgroup<M: aya_ebpf::programs::tc::CgroupArrayMap>(&self, &M, u32) -> core::result::Result<bool, aya_ebpf::MapError>
+pub fn aya_ebpf::programs::tc::TcContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tc::TcContext
 pub fn aya_ebpf::programs::tc::TcContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::tc::TcContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tc::TcContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tc::TcContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::tgid(&self) -> u32
@@ -2692,7 +2692,7 @@ pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::arg<T: aya_ebpf::Argume
 pub const fn aya_ebpf::programs::tp_btf::BtfTracePointContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tp_btf::BtfTracePointContext
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::tgid(&self) -> u32
@@ -2710,10 +2710,10 @@ pub mod aya_ebpf::programs::tracepoint
 pub struct aya_ebpf::programs::tracepoint::TracePointContext
 impl aya_ebpf::programs::tracepoint::TracePointContext
 pub const fn aya_ebpf::programs::tracepoint::TracePointContext::new(*mut core::ffi::c_void) -> Self
-pub unsafe fn aya_ebpf::programs::tracepoint::TracePointContext::read_at<T>(&self, usize) -> core::result::Result<T, i32>
+pub unsafe fn aya_ebpf::programs::tracepoint::TracePointContext::read_at<T>(&self, usize) -> core::result::Result<T, aya_ebpf::ProbeError>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tracepoint::TracePointContext
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::tracepoint::TracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tracepoint::TracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::tgid(&self) -> u32
@@ -2729,9 +2729,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::programs::tracepoint:
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::tracepoint::TracePointContext where *mut core::ffi::c_void: core::panic::unwind_safe::UnwindSafe
 pub mod aya_ebpf::programs::tracing
 pub trait aya_ebpf::programs::tracing::StackIdContext: aya_ebpf::programs::tracing::sealed::StackIdContext
-pub fn aya_ebpf::programs::tracing::StackIdContext::get_stackid<M: aya_ebpf::programs::tracing::StackTraceMap>(&self, &M, u64) -> core::result::Result<aya_ebpf_cty::od::c_long, i32>
+pub fn aya_ebpf::programs::tracing::StackIdContext::get_stackid<M: aya_ebpf::programs::tracing::StackTraceMap>(&self, &M, u64) -> core::result::Result<aya_ebpf_cty::od::c_long, aya_ebpf::MapError>
 impl<T: aya_ebpf::programs::tracing::sealed::StackIdContext> aya_ebpf::programs::tracing::StackIdContext for T
-pub fn T::get_stackid<M: aya_ebpf::programs::tracing::StackTraceMap>(&self, &M, u64) -> core::result::Result<aya_ebpf_cty::od::c_long, i32>
+pub fn T::get_stackid<M: aya_ebpf::programs::tracing::StackTraceMap>(&self, &M, u64) -> core::result::Result<aya_ebpf_cty::od::c_long, aya_ebpf::MapError>
 pub trait aya_ebpf::programs::tracing::StackTraceMap: aya_ebpf::programs::tracing::sealed::StackTraceMap
 impl<T: aya_ebpf::programs::tracing::sealed::StackTraceMap> aya_ebpf::programs::tracing::StackTraceMap for T
 pub mod aya_ebpf::programs::xdp
@@ -2747,7 +2747,7 @@ pub const fn aya_ebpf::programs::xdp::XdpContext::new(*mut aya_ebpf_bindings::x8
 pub fn aya_ebpf::programs::xdp::XdpContext::rx_queue_index(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::xdp::XdpContext
 pub fn aya_ebpf::programs::xdp::XdpContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::xdp::XdpContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::xdp::XdpContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::xdp::XdpContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::xdp::XdpContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::xdp::XdpContext::tgid(&self) -> u32
@@ -2767,7 +2767,7 @@ pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::arg<T: aya_ebpf::Argume
 pub const fn aya_ebpf::programs::tp_btf::BtfTracePointContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tp_btf::BtfTracePointContext
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::tgid(&self) -> u32
@@ -2787,7 +2787,7 @@ impl aya_ebpf::programs::device::DeviceContext
 pub const fn aya_ebpf::programs::device::DeviceContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_cgroup_dev_ctx) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::device::DeviceContext
 pub fn aya_ebpf::programs::device::DeviceContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::device::DeviceContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::device::DeviceContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::device::DeviceContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::tgid(&self) -> u32
@@ -2807,7 +2807,7 @@ pub fn aya_ebpf::programs::fentry::FEntryContext::arg<T: aya_ebpf::Argument>(&se
 pub const fn aya_ebpf::programs::fentry::FEntryContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::fentry::FEntryContext
 pub fn aya_ebpf::programs::fentry::FEntryContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::fentry::FEntryContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::fentry::FEntryContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::fentry::FEntryContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::tgid(&self) -> u32
@@ -2825,10 +2825,10 @@ pub struct aya_ebpf::programs::FExitContext
 impl aya_ebpf::programs::fexit::FExitContext
 pub fn aya_ebpf::programs::fexit::FExitContext::arg<T: aya_ebpf::Argument>(&self, usize) -> T
 pub const fn aya_ebpf::programs::fexit::FExitContext::new(*mut core::ffi::c_void) -> Self
-pub fn aya_ebpf::programs::fexit::FExitContext::ret<T: aya_ebpf::Argument>(&self) -> core::result::Result<T, i32>
+pub fn aya_ebpf::programs::fexit::FExitContext::ret<T: aya_ebpf::Argument>(&self) -> core::result::Result<T, aya_ebpf::Errno>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::fexit::FExitContext
 pub fn aya_ebpf::programs::fexit::FExitContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::fexit::FExitContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::fexit::FExitContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::fexit::FExitContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::tgid(&self) -> u32
@@ -2847,11 +2847,11 @@ impl aya_ebpf::programs::flow_dissector::FlowDissectorContext
 pub const fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::data(&self) -> usize
 pub const fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::data_end(&self) -> usize
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::flow_keys(&mut self) -> &mut aya_ebpf_bindings::x86_64::bindings::bpf_flow_keys
-pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::flow_dissector::FlowDissectorContext
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::tgid(&self) -> u32
@@ -2871,7 +2871,7 @@ pub fn aya_ebpf::programs::lsm::LsmContext::arg<T: aya_ebpf::Argument>(&self, us
 pub const fn aya_ebpf::programs::lsm::LsmContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::lsm::LsmContext
 pub fn aya_ebpf::programs::lsm::LsmContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::lsm::LsmContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::lsm::LsmContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::lsm::LsmContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::tgid(&self) -> u32
@@ -2891,7 +2891,7 @@ impl aya_ebpf::programs::perf_event::PerfEventContext
 pub const fn aya_ebpf::programs::perf_event::PerfEventContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_perf_event_data) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::perf_event::PerfEventContext
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::tgid(&self) -> u32
@@ -2912,7 +2912,7 @@ pub fn aya_ebpf::programs::probe::ProbeContext::arg<T: aya_ebpf::Argument>(&self
 pub const fn aya_ebpf::programs::probe::ProbeContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::probe::ProbeContext
 pub fn aya_ebpf::programs::probe::ProbeContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::probe::ProbeContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::probe::ProbeContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::probe::ProbeContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::tgid(&self) -> u32
@@ -2932,7 +2932,7 @@ pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::arg<T: aya_ebpf
 pub const fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::new(*mut core::ffi::c_void) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::raw_tracepoint::RawTracePointContext
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::tgid(&self) -> u32
@@ -2953,7 +2953,7 @@ pub const fn aya_ebpf::programs::retprobe::RetProbeContext::new(*mut core::ffi::
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::ret<T: aya_ebpf::Argument>(&self) -> T
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::retprobe::RetProbeContext
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::retprobe::RetProbeContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::retprobe::RetProbeContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::tgid(&self) -> u32
@@ -2970,26 +2970,26 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::retprobe::RetP
 pub struct aya_ebpf::programs::SkBuffContext
 pub aya_ebpf::programs::SkBuffContext::skb: aya_ebpf::programs::sk_buff::SkBuff
 impl aya_ebpf::programs::sk_buff::SkBuffContext
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::cb(&self) -> &[u32; 5]
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::cb_mut(&mut self) -> &mut [u32; 5]
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::data(&self) -> usize
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::data_end(&self) -> usize
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::get_socket_uid(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::len(&self) -> u32
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::sk_buff::SkBuffContext::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::set_mark(&self, u32)
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_buff::SkBuffContext
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::tgid(&self) -> u32
@@ -3009,7 +3009,7 @@ impl aya_ebpf::programs::sk_lookup::SkLookupContext
 pub const fn aya_ebpf::programs::sk_lookup::SkLookupContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sk_lookup) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_lookup::SkLookupContext
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::tgid(&self) -> u32
@@ -3029,12 +3029,12 @@ impl aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::data(&self) -> usize
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::data_end(&self) -> usize
 pub const fn aya_ebpf::programs::sk_msg::SkMsgContext::new(*mut aya_ebpf_bindings::x86_64::bindings::sk_msg_md) -> Self
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pop_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::push_data(&self, u32, u32, u64) -> core::result::Result<(), i32>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pop_data(&self, u32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::push_data(&self, u32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::size(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::tgid(&self) -> u32
@@ -3064,7 +3064,7 @@ pub const fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::new(*mut aya_
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::sk(&self) -> aya_ebpf::programs::sock::SockContext
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_reuseport::SkReuseportContext
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::tgid(&self) -> u32
@@ -3084,7 +3084,7 @@ impl aya_ebpf::programs::sock_addr::SockAddrContext
 pub const fn aya_ebpf::programs::sock_addr::SockAddrContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock_addr) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_addr::SockAddrContext
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock_addr::SockAddrContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock_addr::SockAddrContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::tgid(&self) -> u32
@@ -3104,7 +3104,7 @@ impl aya_ebpf::programs::sock::SockContext
 pub const fn aya_ebpf::programs::sock::SockContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sock) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock::SockContext
 pub fn aya_ebpf::programs::sock::SockContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock::SockContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock::SockContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock::SockContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::tgid(&self) -> u32
@@ -3132,11 +3132,11 @@ pub fn aya_ebpf::programs::sock_ops::SockOpsContext::op(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip4(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_ip6(&self) -> [u32; 4]
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::remote_port(&self) -> u32
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_cb_flags(&self, i32) -> core::result::Result<(), aya_ebpf::SocketError>
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::set_reply(&self, u32)
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::tgid(&self) -> u32
@@ -3156,7 +3156,7 @@ impl aya_ebpf::programs::sockopt::SockoptContext
 pub const fn aya_ebpf::programs::sockopt::SockoptContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sockopt) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sockopt::SockoptContext
 pub fn aya_ebpf::programs::sockopt::SockoptContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sockopt::SockoptContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sockopt::SockoptContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sockopt::SockoptContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::tgid(&self) -> u32
@@ -3176,7 +3176,7 @@ impl aya_ebpf::programs::sysctl::SysctlContext
 pub const fn aya_ebpf::programs::sysctl::SysctlContext::new(*mut aya_ebpf_bindings::x86_64::bindings::bpf_sysctl) -> Self
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sysctl::SysctlContext
 pub fn aya_ebpf::programs::sysctl::SysctlContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sysctl::SysctlContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sysctl::SysctlContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sysctl::SysctlContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::tgid(&self) -> u32
@@ -3193,31 +3193,31 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::sysctl::Sysctl
 pub struct aya_ebpf::programs::TcContext
 pub aya_ebpf::programs::TcContext::skb: aya_ebpf::programs::sk_buff::SkBuff
 impl aya_ebpf::programs::tc::TcContext
-pub fn aya_ebpf::programs::tc::TcContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::adjust_room(&self, i32, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::tc::TcContext::cb(&self) -> &[u32]
 pub fn aya_ebpf::programs::tc::TcContext::cb_mut(&mut self) -> &mut [u32]
-pub fn aya_ebpf::programs::tc::TcContext::change_head(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::change_proto(&self, u16, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::change_tail(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::change_head(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::change_proto(&self, u16, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::change_tail(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::change_type(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::clone_redirect(&self, u32, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::tc::TcContext::data(&self) -> usize
 pub const fn aya_ebpf::programs::tc::TcContext::data_end(&self) -> usize
 pub fn aya_ebpf::programs::tc::TcContext::get_socket_uid(&self) -> u32
-pub fn aya_ebpf::programs::tc::TcContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::l3_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::l4_csum_replace(&self, usize, u64, u64, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::tc::TcContext::len(&self) -> u32
-pub fn aya_ebpf::programs::tc::TcContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::load<T>(&self, usize) -> core::result::Result<T, aya_ebpf::PacketError>
+pub fn aya_ebpf::programs::tc::TcContext::load_bytes(&self, usize, &mut [u8]) -> core::result::Result<usize, aya_ebpf::PacketError>
 pub const fn aya_ebpf::programs::tc::TcContext::new(core::ptr::non_null::NonNull<aya_ebpf_bindings::x86_64::bindings::__sk_buff>) -> Self
-pub fn aya_ebpf::programs::tc::TcContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::pull_data(&self, u32) -> core::result::Result<(), aya_ebpf::PacketError>
 pub fn aya_ebpf::programs::tc::TcContext::set_mark(&self, u32)
 pub fn aya_ebpf::programs::tc::TcContext::set_tc_classid(&self, u16)
-pub fn aya_ebpf::programs::tc::TcContext::skb_under_cgroup<M: aya_ebpf::programs::tc::CgroupArrayMap>(&self, &M, u32) -> core::result::Result<bool, aya_ebpf_cty::od::c_long>
-pub fn aya_ebpf::programs::tc::TcContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf_cty::od::c_long>
+pub fn aya_ebpf::programs::tc::TcContext::skb_under_cgroup<M: aya_ebpf::programs::tc::CgroupArrayMap>(&self, &M, u32) -> core::result::Result<bool, aya_ebpf::MapError>
+pub fn aya_ebpf::programs::tc::TcContext::store<T>(&self, usize, &T, u64) -> core::result::Result<(), aya_ebpf::PacketError>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tc::TcContext
 pub fn aya_ebpf::programs::tc::TcContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::tc::TcContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tc::TcContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tc::TcContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::tgid(&self) -> u32
@@ -3234,10 +3234,10 @@ impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::tc::TcContext 
 pub struct aya_ebpf::programs::TracePointContext
 impl aya_ebpf::programs::tracepoint::TracePointContext
 pub const fn aya_ebpf::programs::tracepoint::TracePointContext::new(*mut core::ffi::c_void) -> Self
-pub unsafe fn aya_ebpf::programs::tracepoint::TracePointContext::read_at<T>(&self, usize) -> core::result::Result<T, i32>
+pub unsafe fn aya_ebpf::programs::tracepoint::TracePointContext::read_at<T>(&self, usize) -> core::result::Result<T, aya_ebpf::ProbeError>
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tracepoint::TracePointContext
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::tracepoint::TracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tracepoint::TracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::tgid(&self) -> u32
@@ -3263,7 +3263,7 @@ pub const fn aya_ebpf::programs::xdp::XdpContext::new(*mut aya_ebpf_bindings::x8
 pub fn aya_ebpf::programs::xdp::XdpContext::rx_queue_index(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::xdp::XdpContext
 pub fn aya_ebpf::programs::xdp::XdpContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::xdp::XdpContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::xdp::XdpContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::xdp::XdpContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::xdp::XdpContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::xdp::XdpContext::tgid(&self) -> u32
@@ -3278,6 +3278,173 @@ impl core::marker::UnsafeUnpin for aya_ebpf::programs::xdp::XdpContext where *mu
 impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::programs::xdp::XdpContext
 impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::programs::xdp::XdpContext where *mut aya_ebpf_bindings::x86_64::bindings::xdp_md: core::panic::unwind_safe::UnwindSafe
 pub macro aya_ebpf::bpf_printk!
+#[non_exhaustive] pub enum aya_ebpf::EbpfError
+pub aya_ebpf::EbpfError::Errno(aya_ebpf::Errno)
+pub aya_ebpf::EbpfError::Map(aya_ebpf::MapError)
+pub aya_ebpf::EbpfError::Packet(aya_ebpf::PacketError)
+pub aya_ebpf::EbpfError::Probe(aya_ebpf::ProbeError)
+pub aya_ebpf::EbpfError::Socket(aya_ebpf::SocketError)
+impl aya_ebpf::EbpfError
+pub const fn aya_ebpf::EbpfError::from_raw_code(i32) -> Self
+pub const fn aya_ebpf::EbpfError::raw_code(self) -> i32
+impl core::clone::Clone for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::clone(&self) -> Self
+impl core::cmp::Eq for aya_ebpf::EbpfError
+impl core::cmp::PartialEq for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::eq(&self, &Self) -> bool
+impl core::convert::From<aya_ebpf::EbpfError> for i32
+pub fn i32::from(aya_ebpf::EbpfError) -> Self
+impl core::convert::From<aya_ebpf::EbpfError> for i64
+pub fn i64::from(aya_ebpf::EbpfError) -> Self
+impl core::convert::From<aya_ebpf::Errno> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::Errno) -> Self
+impl core::convert::From<aya_ebpf::MapError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::MapError) -> Self
+impl core::convert::From<aya_ebpf::PacketError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::PacketError) -> Self
+impl core::convert::From<aya_ebpf::ProbeError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::ProbeError) -> Self
+impl core::convert::From<aya_ebpf::SocketError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::SocketError) -> Self
+impl core::fmt::Debug for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_ebpf::EbpfError
+impl core::marker::StructuralPartialEq for aya_ebpf::EbpfError
+impl core::marker::Forget for aya_ebpf::EbpfError
+impl core::marker::Freeze for aya_ebpf::EbpfError
+impl core::marker::Move for aya_ebpf::EbpfError
+impl core::marker::Send for aya_ebpf::EbpfError
+impl core::marker::Sync for aya_ebpf::EbpfError
+impl core::marker::Unpin for aya_ebpf::EbpfError
+impl core::marker::UnsafeUnpin for aya_ebpf::EbpfError
+impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::EbpfError
+impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::EbpfError
+#[non_exhaustive] pub enum aya_ebpf::MapError
+pub aya_ebpf::MapError::CgroupNotSet
+pub aya_ebpf::MapError::ElementNotFound
+pub aya_ebpf::MapError::Errno(aya_ebpf::Errno)
+pub aya_ebpf::MapError::KeyAlreadyExists
+pub aya_ebpf::MapError::KeyNotFound
+pub aya_ebpf::MapError::MapFull(aya_ebpf::Errno)
+pub aya_ebpf::MapError::OutOfBounds
+pub aya_ebpf::MapError::RingBufferReservationFailed
+pub aya_ebpf::MapError::StackIdCollision
+impl aya_ebpf::MapError
+pub const fn aya_ebpf::MapError::raw_code(self) -> i32
+impl core::clone::Clone for aya_ebpf::MapError
+pub fn aya_ebpf::MapError::clone(&self) -> Self
+impl core::cmp::Eq for aya_ebpf::MapError
+impl core::cmp::PartialEq for aya_ebpf::MapError
+pub fn aya_ebpf::MapError::eq(&self, &Self) -> bool
+impl core::convert::From<aya_ebpf::MapError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::MapError) -> Self
+impl core::convert::From<aya_ebpf::MapError> for i32
+pub fn i32::from(aya_ebpf::MapError) -> Self
+impl core::convert::From<aya_ebpf::MapError> for i64
+pub fn i64::from(aya_ebpf::MapError) -> Self
+impl core::fmt::Debug for aya_ebpf::MapError
+pub fn aya_ebpf::MapError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_ebpf::MapError
+impl core::marker::StructuralPartialEq for aya_ebpf::MapError
+impl core::marker::Forget for aya_ebpf::MapError
+impl core::marker::Freeze for aya_ebpf::MapError
+impl core::marker::Move for aya_ebpf::MapError
+impl core::marker::Send for aya_ebpf::MapError
+impl core::marker::Sync for aya_ebpf::MapError
+impl core::marker::Unpin for aya_ebpf::MapError
+impl core::marker::UnsafeUnpin for aya_ebpf::MapError
+impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::MapError
+impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::MapError
+#[non_exhaustive] pub enum aya_ebpf::PacketError
+pub aya_ebpf::PacketError::AccessFault
+pub aya_ebpf::PacketError::Errno(aya_ebpf::Errno)
+pub aya_ebpf::PacketError::OutOfBounds
+pub aya_ebpf::PacketError::RedirectFailed(i32)
+impl aya_ebpf::PacketError
+pub const fn aya_ebpf::PacketError::raw_code(self) -> i32
+impl core::clone::Clone for aya_ebpf::PacketError
+pub fn aya_ebpf::PacketError::clone(&self) -> Self
+impl core::cmp::Eq for aya_ebpf::PacketError
+impl core::cmp::PartialEq for aya_ebpf::PacketError
+pub fn aya_ebpf::PacketError::eq(&self, &Self) -> bool
+impl core::convert::From<aya_ebpf::PacketError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::PacketError) -> Self
+impl core::convert::From<aya_ebpf::PacketError> for i32
+pub fn i32::from(aya_ebpf::PacketError) -> Self
+impl core::convert::From<aya_ebpf::PacketError> for i64
+pub fn i64::from(aya_ebpf::PacketError) -> Self
+impl core::fmt::Debug for aya_ebpf::PacketError
+pub fn aya_ebpf::PacketError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_ebpf::PacketError
+impl core::marker::StructuralPartialEq for aya_ebpf::PacketError
+impl core::marker::Forget for aya_ebpf::PacketError
+impl core::marker::Freeze for aya_ebpf::PacketError
+impl core::marker::Move for aya_ebpf::PacketError
+impl core::marker::Send for aya_ebpf::PacketError
+impl core::marker::Sync for aya_ebpf::PacketError
+impl core::marker::Unpin for aya_ebpf::PacketError
+impl core::marker::UnsafeUnpin for aya_ebpf::PacketError
+impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::PacketError
+impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::PacketError
+#[non_exhaustive] pub enum aya_ebpf::ProbeError
+pub aya_ebpf::ProbeError::BadAddress
+pub aya_ebpf::ProbeError::Errno(aya_ebpf::Errno)
+pub aya_ebpf::ProbeError::OutOfBounds
+impl aya_ebpf::ProbeError
+pub const fn aya_ebpf::ProbeError::raw_code(self) -> i32
+impl core::clone::Clone for aya_ebpf::ProbeError
+pub fn aya_ebpf::ProbeError::clone(&self) -> Self
+impl core::cmp::Eq for aya_ebpf::ProbeError
+impl core::cmp::PartialEq for aya_ebpf::ProbeError
+pub fn aya_ebpf::ProbeError::eq(&self, &Self) -> bool
+impl core::convert::From<aya_ebpf::ProbeError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::ProbeError) -> Self
+impl core::convert::From<aya_ebpf::ProbeError> for i32
+pub fn i32::from(aya_ebpf::ProbeError) -> Self
+impl core::convert::From<aya_ebpf::ProbeError> for i64
+pub fn i64::from(aya_ebpf::ProbeError) -> Self
+impl core::fmt::Debug for aya_ebpf::ProbeError
+pub fn aya_ebpf::ProbeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_ebpf::ProbeError
+impl core::marker::StructuralPartialEq for aya_ebpf::ProbeError
+impl core::marker::Forget for aya_ebpf::ProbeError
+impl core::marker::Freeze for aya_ebpf::ProbeError
+impl core::marker::Move for aya_ebpf::ProbeError
+impl core::marker::Send for aya_ebpf::ProbeError
+impl core::marker::Sync for aya_ebpf::ProbeError
+impl core::marker::Unpin for aya_ebpf::ProbeError
+impl core::marker::UnsafeUnpin for aya_ebpf::ProbeError
+impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::ProbeError
+impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::ProbeError
+#[non_exhaustive] pub enum aya_ebpf::SocketError
+pub aya_ebpf::SocketError::Errno(aya_ebpf::Errno)
+pub aya_ebpf::SocketError::UnsupportedCallbackFlags(u32)
+impl aya_ebpf::SocketError
+pub const fn aya_ebpf::SocketError::raw_code(self) -> i32
+impl core::clone::Clone for aya_ebpf::SocketError
+pub fn aya_ebpf::SocketError::clone(&self) -> Self
+impl core::cmp::Eq for aya_ebpf::SocketError
+impl core::cmp::PartialEq for aya_ebpf::SocketError
+pub fn aya_ebpf::SocketError::eq(&self, &Self) -> bool
+impl core::convert::From<aya_ebpf::SocketError> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::SocketError) -> Self
+impl core::convert::From<aya_ebpf::SocketError> for i32
+pub fn i32::from(aya_ebpf::SocketError) -> Self
+impl core::convert::From<aya_ebpf::SocketError> for i64
+pub fn i64::from(aya_ebpf::SocketError) -> Self
+impl core::fmt::Debug for aya_ebpf::SocketError
+pub fn aya_ebpf::SocketError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for aya_ebpf::SocketError
+impl core::marker::StructuralPartialEq for aya_ebpf::SocketError
+impl core::marker::Forget for aya_ebpf::SocketError
+impl core::marker::Freeze for aya_ebpf::SocketError
+impl core::marker::Move for aya_ebpf::SocketError
+impl core::marker::Send for aya_ebpf::SocketError
+impl core::marker::Sync for aya_ebpf::SocketError
+impl core::marker::Unpin for aya_ebpf::SocketError
+impl core::marker::UnsafeUnpin for aya_ebpf::SocketError
+impl core::panic::unwind_safe::RefUnwindSafe for aya_ebpf::SocketError
+impl core::panic::unwind_safe::UnwindSafe for aya_ebpf::SocketError
 #[repr(transparent)] pub struct aya_ebpf::Errno(_)
 impl aya_ebpf::Errno
 pub const aya_ebpf::Errno::E2BIG: Self
@@ -3336,6 +3503,12 @@ pub fn aya_ebpf::Errno::clone(&self) -> Self
 impl core::cmp::Eq for aya_ebpf::Errno
 impl core::cmp::PartialEq for aya_ebpf::Errno
 pub fn aya_ebpf::Errno::eq(&self, &Self) -> bool
+impl core::convert::From<aya_ebpf::Errno> for aya_ebpf::EbpfError
+pub fn aya_ebpf::EbpfError::from(aya_ebpf::Errno) -> Self
+impl core::convert::From<aya_ebpf::Errno> for i32
+pub fn i32::from(aya_ebpf::Errno) -> Self
+impl core::convert::From<aya_ebpf::Errno> for i64
+pub fn i64::from(aya_ebpf::Errno) -> Self
 impl core::fmt::Debug for aya_ebpf::Errno
 pub fn aya_ebpf::Errno::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for aya_ebpf::Errno
@@ -3370,161 +3543,161 @@ pub trait aya_ebpf::Argument: aya_ebpf::args::sealed::Argument
 impl<T: aya_ebpf::args::sealed::Argument> aya_ebpf::Argument for T
 pub trait aya_ebpf::EbpfContext
 pub fn aya_ebpf::EbpfContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::EbpfContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::EbpfContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::EbpfContext::gid(&self) -> u32
 pub fn aya_ebpf::EbpfContext::pid(&self) -> u32
 pub fn aya_ebpf::EbpfContext::tgid(&self) -> u32
 pub fn aya_ebpf::EbpfContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::device::DeviceContext
 pub fn aya_ebpf::programs::device::DeviceContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::device::DeviceContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::device::DeviceContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::device::DeviceContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::device::DeviceContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::fentry::FEntryContext
 pub fn aya_ebpf::programs::fentry::FEntryContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::fentry::FEntryContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::fentry::FEntryContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::fentry::FEntryContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::fentry::FEntryContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::fexit::FExitContext
 pub fn aya_ebpf::programs::fexit::FExitContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::fexit::FExitContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::fexit::FExitContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::fexit::FExitContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::fexit::FExitContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::flow_dissector::FlowDissectorContext
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::flow_dissector::FlowDissectorContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::lsm::LsmContext
 pub fn aya_ebpf::programs::lsm::LsmContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::lsm::LsmContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::lsm::LsmContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::lsm::LsmContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::lsm::LsmContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::perf_event::PerfEventContext
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::perf_event::PerfEventContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::perf_event::PerfEventContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::probe::ProbeContext
 pub fn aya_ebpf::programs::probe::ProbeContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::probe::ProbeContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::probe::ProbeContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::probe::ProbeContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::probe::ProbeContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::raw_tracepoint::RawTracePointContext
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::raw_tracepoint::RawTracePointContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::retprobe::RetProbeContext
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::retprobe::RetProbeContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::retprobe::RetProbeContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::retprobe::RetProbeContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_buff::SkBuffContext
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_buff::SkBuffContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_buff::SkBuffContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sk_buff::SkBuffContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_lookup::SkLookupContext
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sk_lookup::SkLookupContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_msg::SkMsgContext
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_msg::SkMsgContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sk_msg::SkMsgContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sk_reuseport::SkReuseportContext
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sk_reuseport::SkReuseportContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock::SockContext
 pub fn aya_ebpf::programs::sock::SockContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock::SockContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock::SockContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock::SockContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sock::SockContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_addr::SockAddrContext
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock_addr::SockAddrContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock_addr::SockAddrContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sock_addr::SockAddrContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sock_ops::SockOpsContext
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sock_ops::SockOpsContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sock_ops::SockOpsContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sockopt::SockoptContext
 pub fn aya_ebpf::programs::sockopt::SockoptContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sockopt::SockoptContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sockopt::SockoptContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sockopt::SockoptContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sockopt::SockoptContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::sysctl::SysctlContext
 pub fn aya_ebpf::programs::sysctl::SysctlContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::sysctl::SysctlContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::sysctl::SysctlContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::sysctl::SysctlContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::sysctl::SysctlContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tc::TcContext
 pub fn aya_ebpf::programs::tc::TcContext::as_ptr(&self) -> *mut aya_ebpf_cty::c_void
-pub fn aya_ebpf::programs::tc::TcContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tc::TcContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tc::TcContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::tc::TcContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tp_btf::BtfTracePointContext
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::tp_btf::BtfTracePointContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::tracepoint::TracePointContext
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::tracepoint::TracePointContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::tracepoint::TracePointContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::tgid(&self) -> u32
 pub fn aya_ebpf::programs::tracepoint::TracePointContext::uid(&self) -> u32
 impl aya_ebpf::EbpfContext for aya_ebpf::programs::xdp::XdpContext
 pub fn aya_ebpf::programs::xdp::XdpContext::as_ptr(&self) -> *mut core::ffi::c_void
-pub fn aya_ebpf::programs::xdp::XdpContext::command(&self) -> core::result::Result<[u8; 16], i32>
+pub fn aya_ebpf::programs::xdp::XdpContext::command(&self) -> core::result::Result<[u8; 16], aya_ebpf::Errno>
 pub fn aya_ebpf::programs::xdp::XdpContext::gid(&self) -> u32
 pub fn aya_ebpf::programs::xdp::XdpContext::pid(&self) -> u32
 pub fn aya_ebpf::programs::xdp::XdpContext::tgid(&self) -> u32

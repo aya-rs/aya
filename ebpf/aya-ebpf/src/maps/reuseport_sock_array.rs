@@ -1,6 +1,5 @@
-use aya_ebpf_cty::c_long;
-
 use crate::{
+    MapError,
     bindings::bpf_map_type::BPF_MAP_TYPE_REUSEPORT_SOCKARRAY,
     helpers::sk_select_reuseport,
     maps::{MapDef, PinningType},
@@ -34,7 +33,7 @@ impl ReusePortSockArray {
     /// The map must be populated with sockets from the same `SO_REUSEPORT`
     /// group before calling this helper.
     #[inline]
-    pub fn select_reuseport(&self, ctx: &SkReuseportContext, key: u32) -> Result<(), c_long> {
+    pub fn select_reuseport(&self, ctx: &SkReuseportContext, key: u32) -> Result<(), MapError> {
         sk_select_reuseport(ctx, self, key)
     }
 }

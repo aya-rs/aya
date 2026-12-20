@@ -2,6 +2,7 @@
 #![no_main]
 
 use aya_ebpf::{
+    ProbeError,
     helpers::{bpf_probe_read_kernel_str_bytes, bpf_probe_read_user_str_bytes},
     macros::{map, uprobe},
     maps::Array,
@@ -14,8 +15,10 @@ use integration_common::{
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
+// Resolve the helper function pointer at compile time. BPF forbids indirect calls.
+#[inline(always)]
 fn read_str_bytes(
-    fun: unsafe fn(*const u8, &mut [u8]) -> Result<&[u8], i32>,
+    fun: unsafe fn(*const u8, &mut [u8]) -> Result<&[u8], ProbeError>,
     iptr: Option<*const u8>,
     ilen: Option<usize>,
 ) {
@@ -29,8 +32,9 @@ fn read_str_bytes(
     *result = Outcome::new(try_read_str_bytes(fun, iptr, ilen, buf));
 }
 
+#[inline(always)]
 fn try_read_str_bytes(
-    fun: unsafe fn(*const u8, &mut [u8]) -> Result<&[u8], i32>,
+    fun: unsafe fn(*const u8, &mut [u8]) -> Result<&[u8], ProbeError>,
     iptr: Option<*const u8>,
     ilen: Option<usize>,
     buf: &mut [u8; RESULT_BUF_LEN],

@@ -5,6 +5,7 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    MapError,
     bindings::BPF_F_USER_STACK,
     btf_maps::{Array as BtfArray, StackTrace as BtfStackTrace},
     macros::{btf_map, map, uprobe},
@@ -28,7 +29,7 @@ static RESULT_LEGACY: LegacyArray<Outcome> = LegacyArray::with_max_entries(1, 0)
 macro_rules! define_stack_trace_test {
     ($map:ident, $result:ident, $probe:ident $(,)?) => {
         #[uprobe]
-        fn $probe(ctx: ProbeContext) -> Result<(), i32> {
+        fn $probe(ctx: ProbeContext) -> Result<(), MapError> {
             let result = ctx
                 .get_stackid(&$map, u64::from(BPF_F_USER_STACK))
                 .map_err(i64::from);

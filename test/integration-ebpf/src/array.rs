@@ -5,6 +5,7 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    MapError,
     btf_maps::Array,
     macros::{btf_map, map, uprobe},
     maps::Array as LegacyArray,
@@ -36,18 +37,21 @@ macro_rules! define_array_test {
         $(,)?
     ) => {
         #[uprobe]
-        fn $set_prog(ctx: ProbeContext) -> Result<(), i32> {
+        fn $set_prog(ctx: ProbeContext) -> Result<(), MapError> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
                 let index = ctx.arg(0).ok_or(-1)?;
                 let value = ctx.arg(1).ok_or(-1)?;
-                $array_map.set(index, &value, 0)?;
-                Ok(i64::from(value))
+                match $array_map.set(index, &value, 0) {
+                    Ok(()) => Ok(i64::from(value)),
+                    Err(err @ MapError::OutOfBounds) => Ok(i64::from(err)),
+                    Err(err) => Err(i64::from(err)),
+                }
             }
             $result_map.set(SET_INDEX, &Outcome::new(try_run(&ctx)), 0)
         }
 
         #[uprobe]
-        fn $get_prog(ctx: ProbeContext) -> Result<(), i32> {
+        fn $get_prog(ctx: ProbeContext) -> Result<(), MapError> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
                 let index = ctx.arg(0).ok_or(-1)?;
                 let value = $array_map.get(index).ok_or(-1)?;
@@ -57,7 +61,7 @@ macro_rules! define_array_test {
         }
 
         #[uprobe]
-        fn $get_ptr_prog(ctx: ProbeContext) -> Result<(), i32> {
+        fn $get_ptr_prog(ctx: ProbeContext) -> Result<(), MapError> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
                 let index = ctx.arg(0).ok_or(-1)?;
                 let value = $array_map.get_ptr(index).ok_or(-1)?;
@@ -67,7 +71,7 @@ macro_rules! define_array_test {
         }
 
         #[uprobe]
-        fn $get_ptr_mut_prog(ctx: ProbeContext) -> Result<(), i32> {
+        fn $get_ptr_mut_prog(ctx: ProbeContext) -> Result<(), MapError> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
                 let index = ctx.arg(0).ok_or(-1)?;
                 let ptr = $array_map.get_ptr_mut(index).ok_or(-1)?;

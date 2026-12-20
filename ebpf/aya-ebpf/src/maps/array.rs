@@ -1,6 +1,7 @@
 use core::{marker::PhantomData, ptr::NonNull};
 
 use crate::{
+    MapError,
     bindings::bpf_map_type::BPF_MAP_TYPE_ARRAY,
     insert, lookup,
     maps::{MapDef, PinningType},
@@ -41,8 +42,11 @@ impl<T> Array<T> {
     }
 
     /// Sets the value of the element at the given index.
+    ///
+    /// Returns [`MapError::OutOfBounds`] for an invalid index and
+    /// [`MapError::KeyAlreadyExists`] for `BPF_NOEXIST` at a valid index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
-        insert(self.def.as_ptr(), &index, value, flags)
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), MapError> {
+        insert(self.def.as_ptr(), &index, value, flags).map_err(MapError::array_update)
     }
 }

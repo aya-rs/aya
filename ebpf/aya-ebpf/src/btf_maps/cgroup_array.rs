@@ -1,6 +1,4 @@
-use aya_ebpf_cty::c_long;
-
-use crate::{btf_maps::btf_map_def, helpers::bpf_current_task_under_cgroup};
+use crate::{MapError, btf_maps::btf_map_def, helpers::bpf_current_task_under_cgroup};
 
 btf_map_def!(
     /// A BTF-compatible array of cgroups.
@@ -45,15 +43,12 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> CgroupArray<MAX_ENTRIES, FLAG
     /// Wraps the `bpf_current_task_under_cgroup` helper, which requires kernel
     /// 4.9 or newer. This is only callable from tracing programs, for example
     /// kprobes and tracepoints.
-    pub fn current_task_under_cgroup(&self, index: u32) -> Result<bool, c_long> {
+    #[inline(always)]
+    pub fn current_task_under_cgroup(&self, index: u32) -> Result<bool, MapError> {
         let () = Self::CHECK;
         // SAFETY: `self` is a valid pointer managed by aya.
         let ret = unsafe { bpf_current_task_under_cgroup(self.as_ptr().cast(), index) };
-        match ret {
-            1 => Ok(true),
-            0 => Ok(false),
-            ret => Err(ret),
-        }
+        MapError::cgroup(ret)
     }
 }
 

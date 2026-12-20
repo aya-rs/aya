@@ -3,6 +3,7 @@ use core::ptr;
 use aya_ebpf_bindings::bindings::{BPF_F_NO_PREALLOC, BPF_SK_STORAGE_GET_F_CREATE, bpf_sock};
 
 use crate::{
+    Errno, MapError,
     btf_maps::btf_map_def,
     helpers::generated::{bpf_sk_storage_delete, bpf_sk_storage_get},
     programs::sock_addr::SockAddrContext,
@@ -51,8 +52,8 @@ impl<T> SkStorage<T> {
 
     /// Deletes the value associated with `sk`.
     #[inline(always)]
-    pub fn delete(&self, sk: *mut bpf_sock) -> Result<(), i32> {
+    pub fn delete(&self, sk: *mut bpf_sock) -> Result<(), MapError> {
         let ret = unsafe { bpf_sk_storage_delete(self.as_ptr(), sk.cast()) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(MapError::missing_key)
     }
 }

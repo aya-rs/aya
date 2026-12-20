@@ -5,7 +5,7 @@ use aya::{
     sys::is_map_supported,
 };
 use integration_common::{
-    Outcome, Status,
+    Outcome,
     bloom_filter::{CONTAINS_ABSENT_INDEX, CONTAINS_PRESENT_INDEX, INSERT_INDEX},
 };
 use rstest::rstest;
@@ -22,6 +22,8 @@ extern "C" fn trigger_bloom_insert(result_index: u32, value: u32) {
 #[unsafe(no_mangle)]
 #[inline(never)]
 extern "C" fn trigger_bloom_contains(result_index: u32, value: u32) {
+    // Keep LLVM from merging the two uprobe targets in optimized builds.
+    core::hint::black_box(CONTAINS_PRESENT_INDEX);
     core::hint::black_box(result_index);
     core::hint::black_box(value);
 }
@@ -85,6 +87,14 @@ fn bloom_filter_basic(
     const USER_PRESENT: u32 = 42_4242;
     const USER_ABSENT: u32 = 7_777_777;
 
+    // An empty filter cannot yield a false positive.
+    assert_eq!(
+        run_outcome(&mut array, CONTAINS_ABSENT_INDEX, || {
+            trigger_bloom_contains(CONTAINS_ABSENT_INDEX, ABSENT)
+        }),
+        Ok(0)
+    );
+
     assert_eq!(
         run_outcome(&mut array, INSERT_INDEX, || {
             trigger_bloom_insert(INSERT_INDEX, PRESENT)
@@ -96,16 +106,7 @@ fn bloom_filter_basic(
         run_outcome(&mut array, CONTAINS_PRESENT_INDEX, || {
             trigger_bloom_contains(CONTAINS_PRESENT_INDEX, PRESENT)
         }),
-        Ok(0)
-    );
-
-    let absent_status = run_outcome(&mut array, CONTAINS_ABSENT_INDEX, || {
-        trigger_bloom_contains(CONTAINS_ABSENT_INDEX, ABSENT)
-    });
-    // Bloom filters can yield false positives; treat both a miss (-ENOENT) and a hit (0) as valid.
-    assert!(
-        absent_status == Ok(0) || absent_status == Err((Status::Err, -i64::from(libc::ENOENT))),
-        "unexpected BloomFilter result for absent value: {absent_status:?}"
+        Ok(1)
     );
 
     filter.contains(&PRESENT, 0).unwrap();
@@ -126,6 +127,6 @@ fn bloom_filter_basic(
         run_outcome(&mut array, CONTAINS_PRESENT_INDEX, || {
             trigger_bloom_contains(CONTAINS_PRESENT_INDEX, USER_PRESENT)
         }),
-        Ok(0)
+        Ok(1)
     );
 }

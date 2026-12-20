@@ -1,5 +1,6 @@
 use std::{
     io,
+    net::{Ipv4Addr, TcpListener},
     os::fd::{AsFd as _, AsRawFd as _},
     ptr,
 };
@@ -7,17 +8,45 @@ use std::{
 use assert_matches::assert_matches;
 use aya::{
     Ebpf,
-    maps::{SockMap, sock::SockMapFd},
+    maps::{Array, SockMap, sock::SockMapFd},
     programs::{
-        Program,
+        CgroupAttachMode, Program, SockOps,
         links::{FdLink, LinkError, LinkType, PinnedLink},
     },
+    test_helpers::Cgroup,
     util::KernelVersion,
 };
 use aya_obj::generated::bpf_attach_type::{
     self, BPF_SK_MSG_VERDICT, BPF_SK_SKB_STREAM_PARSER, BPF_SK_SKB_STREAM_VERDICT,
 };
 use rstest::rstest;
+
+#[test_log::test]
+fn callback_flags() {
+    let root = Cgroup::root().unwrap();
+    let child = root.create_child("aya-sock-ops").unwrap();
+    let mut bpf = Ebpf::load(crate::SOCK_MAP).unwrap();
+    let program: &mut SockOps = bpf
+        .program_mut("callback_flags")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    program.load().unwrap();
+    program
+        .attach(child.fd().unwrap(), CgroupAttachMode::Single)
+        .unwrap();
+
+    let child = child.into_cgroup();
+    child.write_pid(std::process::id()).unwrap();
+    let _listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+
+    // Requesting every bit makes the rejected mask look like a negative errno.
+    // Check it against the flags the running kernel actually installed.
+    let flags = Array::<_, [u32; 2]>::try_from(bpf.map("CALLBACK_FLAGS").unwrap()).unwrap();
+    let [installed, rejected] = flags.get(&0, 0).unwrap();
+    assert_ne!(installed, 0);
+    assert_eq!(rejected, !installed);
+}
 
 #[rstest]
 #[case::message("message", BPF_SK_MSG_VERDICT)]

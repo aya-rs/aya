@@ -1,4 +1,4 @@
-use crate::{EbpfContext, cty::c_long, helpers::bpf_get_stackid};
+use crate::{EbpfContext, Errno, MapError, cty::c_long, helpers::bpf_get_stackid};
 
 pub(crate) mod sealed {
     #[expect(unnameable_types, reason = "this is the sealed trait pattern")]
@@ -21,9 +21,15 @@ pub(crate) mod sealed {
 /// [`bpf_get_stackid`]: crate::helpers::bpf_get_stackid
 pub trait StackIdContext: sealed::StackIdContext {
     /// Obtain an identifier for the current stack trace.
-    fn get_stackid<M: StackTraceMap>(&self, map: &M, flags: u64) -> Result<c_long, i32> {
+    fn get_stackid<M: StackTraceMap>(&self, map: &M, flags: u64) -> Result<c_long, MapError> {
         let ret = unsafe { bpf_get_stackid(self.as_ptr(), map.as_ptr(), flags) };
-        if ret < 0 { Err(ret as i32) } else { Ok(ret) }
+        Errno::check(ret.min(0)).map_err(|errno| match errno {
+            // A different trace occupies this ID and BPF_F_REUSE_STACKID is unset.
+            // https://github.com/torvalds/linux/blob/028ef9c96/kernel/bpf/stackmap.c#L291-L305
+            Errno::EEXIST => MapError::StackIdCollision,
+            errno => MapError::Errno(errno),
+        })?;
+        Ok(ret)
     }
 }
 

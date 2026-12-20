@@ -1,6 +1,6 @@
-use aya_ebpf_cty::c_long;
-
-use crate::{btf_maps::btf_map_def, helpers::sk_select_reuseport, programs::SkReuseportContext};
+use crate::{
+    MapError, btf_maps::btf_map_def, helpers::sk_select_reuseport, programs::SkReuseportContext,
+};
 
 btf_map_def!(
     /// A BTF-compatible BPF reuseport socket array.
@@ -40,7 +40,7 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> ReusePortSockArray<MAX_ENTRIE
     /// The map must be populated with sockets from the same `SO_REUSEPORT`
     /// group before calling this helper.
     #[inline]
-    pub fn select_reuseport(&self, ctx: &SkReuseportContext, key: u32) -> Result<(), c_long> {
+    pub fn select_reuseport(&self, ctx: &SkReuseportContext, key: u32) -> Result<(), MapError> {
         sk_select_reuseport(ctx, self, key)
     }
 }

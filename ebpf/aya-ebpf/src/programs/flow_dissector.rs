@@ -1,9 +1,9 @@
 use core::ptr::NonNull;
 
-use aya_ebpf_cty::{c_long, c_void};
+use aya_ebpf_cty::c_void;
 
 use crate::{
-    EbpfContext,
+    EbpfContext, PacketError,
     bindings::{__sk_buff, bpf_flow_keys},
     programs::sk_buff::SkBuff,
 };
@@ -35,7 +35,7 @@ impl FlowDissectorContext {
     }
 
     #[inline(always)]
-    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, c_long> {
+    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, PacketError> {
         self.skb.load_bytes(offset, dst)
     }
 }

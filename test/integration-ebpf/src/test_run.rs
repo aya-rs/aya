@@ -4,6 +4,7 @@
 use core::ptr;
 
 use aya_ebpf::{
+    PacketError,
     bindings::{TC_ACT_OK, TC_ACT_SHOT, sk_action::SK_PASS, xdp_action},
     macros::{classifier, map, raw_tracepoint, socket_filter, xdp},
     maps::Array,
@@ -52,7 +53,11 @@ fn test_sock_filter(ctx: SkBuffContext) -> i64 {
     }
 
     // Offsets past the end of the packet are invalid.
-    if ctx.load_bytes(end + 1, &mut dst) != Err(-1) {
+    if ctx.load_bytes(end + 1, &mut dst) != Err(PacketError::OutOfBounds) {
+        return -1;
+    }
+    // A fixed-size load at the end reaches the helper and returns -EFAULT.
+    if ctx.load::<u8>(end) != Err(PacketError::AccessFault) {
         return -1;
     }
     i64::from(len)

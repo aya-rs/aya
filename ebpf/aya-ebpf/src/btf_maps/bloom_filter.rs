@@ -1,6 +1,7 @@
 use core::ptr;
 
 use crate::{
+    Errno, MapError,
     btf_maps::btf_map_def,
     helpers::{bpf_map_peek_elem, bpf_map_push_elem},
 };
@@ -32,21 +33,20 @@ btf_map_def!(
 impl<T, const MAX_ENTRIES: usize, const FLAGS: usize, const HASH_FUNCS: usize>
     BloomFilter<T, MAX_ENTRIES, FLAGS, HASH_FUNCS>
 {
+    /// Returns `Ok(())` if the value may be present.
+    ///
+    /// Returns [`MapError::ElementNotFound`] if the value is definitely absent.
     #[inline(always)]
-    pub fn contains(&self, value: &T) -> Result<(), i32> {
+    pub fn contains(&self, value: &T) -> Result<(), MapError> {
         let value = ptr::from_ref(value);
-        match unsafe { bpf_map_peek_elem(self.as_ptr(), value.cast_mut().cast()) } {
-            0 => Ok(()),
-            ret => Err(ret as i32),
-        }
+        let ret = unsafe { bpf_map_peek_elem(self.as_ptr(), value.cast_mut().cast()) };
+        Errno::check(ret).map_err(MapError::bloom_filter_contains)
     }
 
     #[inline(always)]
-    pub fn insert(&self, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn insert(&self, value: &T, flags: u64) -> Result<(), MapError> {
         let value = ptr::from_ref(value);
-        match unsafe { bpf_map_push_elem(self.as_ptr(), value.cast(), flags) } {
-            0 => Ok(()),
-            ret => Err(ret as i32),
-        }
+        Errno::check(unsafe { bpf_map_push_elem(self.as_ptr(), value.cast(), flags) })
+            .map_err(MapError::Errno)
     }
 }

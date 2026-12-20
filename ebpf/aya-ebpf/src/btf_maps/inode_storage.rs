@@ -3,6 +3,7 @@ use core::ptr;
 use aya_ebpf_bindings::bindings::{BPF_F_NO_PREALLOC, BPF_LOCAL_STORAGE_GET_F_CREATE, inode};
 
 use crate::{
+    Errno, MapError,
     btf_maps::btf_map_def,
     helpers::generated::{bpf_inode_storage_delete, bpf_inode_storage_get},
 };
@@ -46,8 +47,8 @@ impl<T> InodeStorage<T> {
 
     /// Deletes the value associated with `inode`.
     #[inline(always)]
-    pub fn delete(&self, inode: *mut inode) -> Result<(), i32> {
+    pub fn delete(&self, inode: *mut inode) -> Result<(), MapError> {
         let ret = unsafe { bpf_inode_storage_delete(self.as_ptr(), inode.cast()) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret.into()).map_err(MapError::missing_key)
     }
 }

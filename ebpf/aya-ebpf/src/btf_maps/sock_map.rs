@@ -1,5 +1,5 @@
 use crate::{
-    ENOENT, EbpfContext as _,
+    EbpfContext as _, Errno, MapError,
     bindings::bpf_sock_ops,
     btf_maps::btf_map_def,
     cty::c_long,
@@ -67,7 +67,7 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
         mut index: u32,
         sk_ops: *mut bpf_sock_ops,
         flags: u64,
-    ) -> Result<(), i32> {
+    ) -> Result<(), MapError> {
         let () = Self::CHECK;
         let ret = unsafe {
             bpf_sock_map_update(
@@ -77,7 +77,7 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
                 flags,
             )
         };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(MapError::array_update)
     }
 
     /// Redirects the message in `ctx` to the socket at `index`.
@@ -102,7 +102,7 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
     ///
     /// # Errors
     ///
-    /// Returns `Err(-ENOENT)` if `index` is not present in the map. Otherwise
+    /// Returns `Err(MapError::KeyNotFound)` if `index` is not present in the map. Otherwise
     /// propagates the [`bpf_sk_assign`] errno.
     ///
     /// [`bpf_sk_assign`]: https://docs.ebpf.io/linux/helper-function/bpf_sk_assign/
@@ -111,11 +111,14 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
         ctx: &SkLookupContext,
         index: u32,
         flags: u64,
-    ) -> Result<(), i32> {
+    ) -> Result<(), MapError> {
         let () = Self::CHECK;
-        let sk = lookup(self.as_ptr(), &index).ok_or(-ENOENT)?;
+        // A null lookup means there is no usable socket to assign. Keep
+        // errors from the subsequent assignment separate.
+        // https://github.com/torvalds/linux/blob/028ef9c96/net/core/sock_map.c#L388-L397
+        let sk = lookup(self.as_ptr(), &index).ok_or(MapError::KeyNotFound)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };
         let _: c_long = unsafe { bpf_sk_release(sk.as_ptr()) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(MapError::Errno)
     }
 }

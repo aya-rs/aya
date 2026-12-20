@@ -1,6 +1,7 @@
 use core::{marker::PhantomData, ptr};
 
 use crate::{
+    Errno, MapError,
     bindings::bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER,
     helpers::{bpf_map_peek_elem, bpf_map_push_elem},
     maps::{MapDef, PinningType},
@@ -20,22 +21,25 @@ impl<T> super::private::Map for BloomFilter<T> {
 impl<T> BloomFilter<T> {
     map_constructors!((), T, BPF_MAP_TYPE_BLOOM_FILTER, phantom _t);
 
+    /// Returns `Ok(())` if the value may be present.
+    ///
+    /// Returns [`MapError::ElementNotFound`] if the value is definitely absent.
     #[inline]
-    pub fn contains(&self, value: &T) -> Result<(), i32> {
+    pub fn contains(&self, value: &T) -> Result<(), MapError> {
         let ret = unsafe {
             bpf_map_peek_elem(
                 self.def.as_ptr().cast(),
                 ptr::from_ref(value).cast_mut().cast(),
             )
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::bloom_filter_contains)
     }
 
     #[inline]
-    pub fn insert(&self, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn insert(&self, value: &T, flags: u64) -> Result<(), MapError> {
         let ret = unsafe {
             bpf_map_push_elem(self.def.as_ptr().cast(), ptr::from_ref(value).cast(), flags)
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::Errno)
     }
 }

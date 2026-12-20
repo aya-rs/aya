@@ -5,6 +5,7 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    MapError,
     btf_maps::{Array as BtfArray, Queue as BtfQueue, Stack as BtfStack},
     macros::{btf_map, map, uprobe},
     maps::{Array, Queue, Stack},
@@ -12,26 +13,26 @@ use aya_ebpf::{
 };
 use integration_common::{
     Outcome,
-    linear_data_structures::{NUM_SLOTS, PEEK_INDEX, POP_INDEX, PUSH_INDEX},
+    linear_data_structures::{CAPACITY, NUM_SLOTS, PEEK_INDEX, POP_INDEX, PUSH_INDEX},
 };
 
 #[btf_map]
 static RESULT: BtfArray<Outcome, { NUM_SLOTS as usize }, 0> = BtfArray::new();
 
 #[btf_map]
-static TEST_QUEUE: BtfQueue<u64, 10> = BtfQueue::new();
+static TEST_QUEUE: BtfQueue<u64, { CAPACITY as usize }> = BtfQueue::new();
 
 #[btf_map]
-static TEST_STACK: BtfStack<u64, 10> = BtfStack::new();
+static TEST_STACK: BtfStack<u64, { CAPACITY as usize }> = BtfStack::new();
 
 #[map]
 static RESULT_LEGACY: Array<Outcome> = Array::with_max_entries(NUM_SLOTS, 0);
 
 #[map]
-static TEST_QUEUE_LEGACY: Queue<u64> = Queue::with_max_entries(10, 0);
+static TEST_QUEUE_LEGACY: Queue<u64> = Queue::with_max_entries(CAPACITY, 0);
 
 #[map]
-static TEST_STACK_LEGACY: Stack<u64> = Stack::with_max_entries(10, 0);
+static TEST_STACK_LEGACY: Stack<u64> = Stack::with_max_entries(CAPACITY, 0);
 
 macro_rules! define_linear_ds_test {
     ($map:ident, $result_map:ident,
@@ -41,11 +42,14 @@ macro_rules! define_linear_ds_test {
         $(,)?
     ) => {
         #[uprobe]
-        fn $push_fn(ctx: ProbeContext) -> Result<(), i32> {
+        fn $push_fn(ctx: ProbeContext) -> Result<(), MapError> {
             fn try_run(ctx: &ProbeContext) -> Result<i64, i64> {
                 let value: u64 = ctx.arg(0).ok_or(-1)?;
-                $map.push(&value, 0)?;
-                Ok(value as i64)
+                match $map.push(&value, 0) {
+                    Ok(()) => Ok(value as i64),
+                    Err(MapError::MapFull(errno)) => Ok(i64::from(errno)),
+                    Err(err) => Err(i64::from(err)),
+                }
             }
             $result_map.set(PUSH_INDEX, &Outcome::new(try_run(&ctx)), 0)
         }
@@ -56,10 +60,10 @@ macro_rules! define_linear_ds_test {
 
     (@probe $map:ident, $result_map:ident, $fn:ident, $method:ident, $idx:ident) => {
         #[uprobe]
-        fn $fn(_: ProbeContext) -> Result<(), i32> {
+        fn $fn(_: ProbeContext) -> Result<(), MapError> {
             let result = match $map.$method() {
                 Ok(Some(value)) => Ok(value as i64),
-                Ok(None) => Err(-1),
+                Ok(None) => Ok(-1),
                 Err(err) => Err(i64::from(err)),
             };
             $result_map.set($idx, &Outcome::new(result), 0)

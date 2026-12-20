@@ -119,3 +119,33 @@ fn hash_basic(
         assert_eq!(observed, EXPECTED);
     }
 }
+
+#[unsafe(no_mangle)]
+#[inline(never)]
+extern "C" fn trigger_hash_insert(key: u32) {
+    std::hint::black_box(key);
+}
+
+#[test_log::test]
+fn insert_if_absent() {
+    let mut bpf = EbpfLoader::new().load(crate::HASH_MAP).unwrap();
+    let prog: &mut UProbe = bpf
+        .program_mut("insert_if_absent")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    prog.load().unwrap();
+    prog.attach(
+        ["trigger_hash_insert"],
+        "/proc/self/exe",
+        UProbeScope::CallingProcess,
+    )
+    .unwrap();
+
+    let mut result: Array<_, Outcome> = bpf.map_mut("RESULT").unwrap().try_into().unwrap();
+    let mut insert = |key| run_outcome(&mut result, 0, || trigger_hash_insert(key));
+    assert_eq!(insert(0), Ok(1));
+    // A duplicate reports KeyAlreadyExists even when the only slot is taken.
+    assert_eq!(insert(0), Ok(0));
+    assert_eq!(insert(1), Ok(-i64::from(libc::E2BIG)));
+}
