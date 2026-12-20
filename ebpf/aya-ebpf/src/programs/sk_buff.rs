@@ -16,6 +16,14 @@ pub struct SkBuff {
     skb: NonNull<__sk_buff>,
 }
 
+#[inline(always)]
+fn packet_offset(offset: usize) -> Result<u32, PacketError> {
+    // The helper takes a 32-bit offset. Reject larger values before they
+    // wrap around to a different position in the packet.
+    // https://github.com/torvalds/linux/blob/028ef9c96/net/core/filter.c#L1753-L1754
+    u32::try_from(offset).map_err(|core::num::TryFromIntError { .. }| PacketError::OutOfBounds)
+}
+
 impl SkBuff {
     #[inline]
     pub const fn new(skb: NonNull<__sk_buff>) -> Self {
@@ -83,7 +91,7 @@ impl SkBuff {
             let mut data = MaybeUninit::<T>::uninit();
             let ret = bpf_skb_load_bytes(
                 self.as_raw_ptr().cast(),
-                offset as u32,
+                packet_offset(offset)?,
                 ptr::from_mut(&mut data).cast(),
                 size_of_val(&data) as u32,
             );
@@ -135,7 +143,7 @@ impl SkBuff {
         unsafe {
             let ret = bpf_skb_store_bytes(
                 self.as_raw_ptr(),
-                offset as u32,
+                packet_offset(offset)?,
                 ptr::from_ref(v).cast(),
                 size_of_val(v) as u32,
                 flags,
@@ -153,7 +161,8 @@ impl SkBuff {
         size: u64,
     ) -> Result<(), PacketError> {
         unsafe {
-            let ret = bpf_l3_csum_replace(self.as_raw_ptr(), offset as u32, from, to, size);
+            let ret =
+                bpf_l3_csum_replace(self.as_raw_ptr(), packet_offset(offset)?, from, to, size);
             Errno::check(ret).map_err(PacketError::access)
         }
     }
@@ -167,7 +176,8 @@ impl SkBuff {
         flags: u64,
     ) -> Result<(), PacketError> {
         unsafe {
-            let ret = bpf_l4_csum_replace(self.as_raw_ptr(), offset as u32, from, to, flags);
+            let ret =
+                bpf_l4_csum_replace(self.as_raw_ptr(), packet_offset(offset)?, from, to, flags);
             Errno::check(ret).map_err(PacketError::access)
         }
     }

@@ -56,6 +56,12 @@ fn test_sock_filter(ctx: SkBuffContext) -> i64 {
     if ctx.load_bytes(end + 1, &mut dst) != Err(PacketError::OutOfBounds) {
         return -1;
     }
+    // A large offset must not wrap to the first byte of the packet.
+    if let Some(offset) = 1usize.checked_shl(32)
+        && ctx.load::<u8>(offset) != Err(PacketError::OutOfBounds)
+    {
+        return -1;
+    }
     // A fixed-size load at the end reaches the helper and returns -EFAULT.
     if ctx.load::<u8>(end) != Err(PacketError::AccessFault) {
         return -1;
