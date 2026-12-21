@@ -14,6 +14,11 @@ bazel_dep(name = "linux.bzl", version = "0.0.5", dev_dependency = True)
 # libbpf supplies headers and libraries for the C BPF integration-test objects.
 bazel_dep(name = "libbpf", version = "1.7.0.bcr.2")
 
+# linux.bzl's tools link elfutils. 0.195.bcr.1 links libelf with pthread,
+# which glibc before 2.34 needs now that the LLVM toolchain no longer adds
+# it to every link. This is a floor: newer versions still resolve.
+bazel_dep(name = "elfutils", version = "0.195.bcr.1")
+
 # The LLVM toolchain compiles C BPF objects and the integration VM kernels.
 bazel_dep(name = "llvm", version = "0.8.28")
 multiple_version_override(
@@ -51,13 +56,6 @@ single_version_override(
     module_name = "buildifier_prebuilt",
     patch_strip = 1,
     patches = ["//bazel:buildifier_prebuilt_runfiles.patch"],
-)
-
-# 0.195.bcr.1 links libelf with pthread, which glibc before 2.34 needs now
-# that the LLVM toolchain no longer adds it to every link.
-single_version_override(
-    module_name = "elfutils",
-    version = "0.195.bcr.1",
 )
 
 # Resolve Perl for the execution platform. linux.bzl's generator remains on
