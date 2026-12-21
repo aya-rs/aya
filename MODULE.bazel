@@ -12,7 +12,7 @@ bazel_dep(name = "buildifier_prebuilt", version = "10.3.0.2", dev_dependency = T
 bazel_dep(name = "linux.bzl", version = "0.0.5", dev_dependency = True)
 
 # libbpf supplies headers and libraries for the C BPF integration-test objects.
-bazel_dep(name = "libbpf", version = "1.7.0.bcr.2", dev_dependency = True)
+bazel_dep(name = "libbpf", version = "1.7.0.bcr.3", dev_dependency = True)
 
 # linux.bzl's tools link elfutils. 0.195.bcr.1 links libelf with pthread,
 # which glibc before 2.34 needs now that the LLVM toolchain no longer adds
@@ -31,10 +31,10 @@ multiple_version_override(
 
 bazel_dep(name = "platforms", version = "1.1.0", dev_dependency = True)
 
-bazel_dep(name = "rules_cc", version = "0.2.29")
+bazel_dep(name = "rules_cc", version = "0.2.31")
 
 # Linux kernel assembly generators use the static Perl interpreter.
-bazel_dep(name = "rules_perl", version = "2.1.0", dev_dependency = True)
+bazel_dep(name = "rules_perl", version = "2.2.0", dev_dependency = True)
 bazel_dep(name = "rules_qemu", version = "0.4.0", dev_dependency = True)
 
 bazel_dep(name = "rules_rs", version = "0.2.7")
@@ -43,7 +43,7 @@ bazel_dep(name = "rules_rs", version = "0.2.7")
 bazel_dep(name = "with_cfg.bzl", version = "1.1.0")
 
 # These hermetic targets are used instead of build scripts below.
-bazel_dep(name = "aws-lc", version = "5.1.0.bcr.2", dev_dependency = True)
+bazel_dep(name = "aws-lc", version = "5.12.0", dev_dependency = True)
 bazel_dep(name = "xz", version = "5.4.5.bcr.9", dev_dependency = True)
 bazel_dep(name = "zstd", version = "1.6.0", dev_dependency = True)
 
