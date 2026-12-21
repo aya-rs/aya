@@ -485,17 +485,43 @@ pub(crate) use id_as_key;
 
 macro_rules! define_link_wrapper {
     ($wrapper:ident, $wrapper_id:ident, $base:ident, $base_id:ident, $program:ident $(,)?) => {
-        /// The type returned by
-        #[doc = concat!("[`", stringify!($program), "::attach`]")]
-        /// . Can be passed to
-        #[doc = concat!("[`", stringify!($program), "::detach`]")]
+        $crate::programs::links::define_link_wrapper!(
+            @link $wrapper,
+            $wrapper_id,
+            $base,
+            $base_id,
+            $program::attach,
+        );
+
+        impl $program {
+            /// Detaches the program.
+            ///
+            /// See [`Self::attach`].
+            pub fn detach(&mut self, link_id: $wrapper_id) -> Result<(), ProgramError> {
+                self.data.links.remove(link_id)
+            }
+
+            /// Takes ownership of the link referenced by the provided `link_id`.
+            ///
+            /// The caller takes the responsibility of managing the lifetime of the link. When the
+            /// returned
+            #[doc = concat!("[`", stringify!($wrapper), "`]")]
+            /// is dropped, the link will be detached.
+            pub fn take_link(&mut self, link_id: $wrapper_id) -> Result<$wrapper, ProgramError> {
+                self.data.links.forget(link_id)
+            }
+        }
+    };
+    (@link $wrapper:ident, $wrapper_id:ident, $base:ident, $base_id:ident, $attach:path $(,)?) => {
+        /// The identifier of a link created by
+        #[doc = concat!("[`", stringify!($attach), "`]")]
         /// .
         #[derive(Debug, Hash, Eq, PartialEq)]
         pub struct $wrapper_id($base_id);
 
-        /// The link used by
-        #[doc = concat!("[`", stringify!($program), "`]")]
-        /// programs.
+        /// An owned link created by
+        #[doc = concat!("[`", stringify!($attach), "`]")]
+        /// . Dropping the link detaches it.
         #[derive(Debug)]
         pub struct $wrapper(Option<$base>);
 
@@ -550,25 +576,6 @@ macro_rules! define_link_wrapper {
         impl From<$wrapper> for $base {
             fn from(mut w: $wrapper) -> $base {
                 w.0.take().unwrap()
-            }
-        }
-
-        impl $program {
-            /// Detaches the program.
-            ///
-            /// See [`Self::attach`].
-            pub fn detach(&mut self, link_id: $wrapper_id) -> Result<(), ProgramError> {
-                self.data.links.remove(link_id)
-            }
-
-            /// Takes ownership of the link referenced by the provided `link_id`.
-            ///
-            /// The caller takes the responsibility of managing the lifetime of the link. When the
-            /// returned
-            #[doc = concat!("[`", stringify!($wrapper), "`]")]
-            /// is dropped, the link will be detached.
-            pub fn take_link(&mut self, link_id: $wrapper_id) -> Result<$wrapper, ProgramError> {
-                self.data.links.forget(link_id)
             }
         }
     };
