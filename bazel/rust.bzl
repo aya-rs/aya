@@ -143,7 +143,7 @@ def aya_rust_crate(
             _rust_test(
                 name = name + "-unit-test",
                 crate = lib_target,
-                **test_rule_kwargs
+                **test_rule_kwargs,
             )
 
     for binary in binary_unit_tests:
@@ -157,5 +157,5 @@ def aya_rust_crate(
             crate_name = _crate_name(binary),
             crate_root = binaries[binary],
             srcs = native.glob(["src/**/*.rs"], allow_empty = True),
-            **binary_test_rule_kwargs
+            **binary_test_rule_kwargs,
         )
