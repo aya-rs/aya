@@ -48,7 +48,7 @@ aya_c_bpf_objects(
         "bpf/struct_with_scalars.h",
     ],
     objects = C_BPF_OBJECTS,
-    vmlinux = "@crates//libbpf-sys-vmlinux-h-1.7.0+v1.7.0",
+    vmlinux = "@crates//libbpf-sys-vmlinux-h-2.0.0+v1.8.0",
     deps = ["@libbpf//:bpf_headers"],
 )
 

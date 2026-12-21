@@ -40,7 +40,7 @@ fn libbpf_can_open_btf_maps() {
 
     let mut maps: Vec<_> = obj
         .maps()
-        .map(|map| (map.name(), map.value_size()))
+        .map(|map| (map.name().to_owned(), map.value_size()))
         .collect();
     maps.sort_unstable();
     assert_eq!(
@@ -50,6 +50,6 @@ fn libbpf_can_open_btf_maps() {
             ("BTF_OUTER", size_of::<u32>()),
             ("BTF_RING_BUF", size_of::<u32>()),
         ]
-        .map(|(name, value_size)| (OsStr::new(name), value_size as u32))
+        .map(|(name, value_size)| (OsStr::new(name).to_owned(), value_size as u32))
     );
 }

@@ -661,10 +661,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                             )
                         })?,
                     );
-                    #[expect(
-                        clippy::filetype_is_file,
-                        reason = "we only want to copy regular files"
-                    )]
+                    // Only copy directories and regular files.
                     if metadata.file_type().is_dir() {
                         initrd_archive.append_dir(out_path, executable_mode, mtime)?;
                     } else if metadata.file_type().is_file() {

@@ -41,7 +41,7 @@ fn main() -> anyhow::Result<()> {
     let mut output = BufWriter::new(&f);
     for entry in WalkDir::new(modules_dir) {
         let entry = entry.context("failed to read entry in walkdir")?;
-        #[expect(clippy::filetype_is_file, reason = "only regular files can be modules")]
+        // Only regular files can be modules.
         if !entry.file_type().is_file() {
             continue;
         }
