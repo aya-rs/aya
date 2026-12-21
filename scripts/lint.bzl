@@ -6,7 +6,8 @@ load("@aspect_rules_lint//lint:ruff.bzl", "lint_ruff_aspect")
 load("@aspect_rules_lint//lint:ty.bzl", "lint_ty_aspect")
 
 buildifier = lint_buildifier_aspect(
-    args = ["--mode=check"],
+    # Print the change a file needs, not only that it needs one.
+    args = ["--mode=diff"],
     binary = Label("@buildifier_prebuilt//:buildifier"),
     rule_kinds = ["filegroup"],
     warnings = "default",
