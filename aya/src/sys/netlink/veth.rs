@@ -108,6 +108,65 @@ pub(crate) fn create(
     )
 }
 
+/// `NETKIT_INFO_PEER` from `linux/if_link.h`; not in the generated bindings.
+const NETKIT_INFO_PEER: u16 = 1;
+
+pub(crate) fn create_netkit(
+    sock: &NetlinkSocket,
+    name: &CStr,
+    peer: &CStr,
+) -> Result<(), NetlinkErrorInternal> {
+    let link = ifinfomsg {
+        ifi_family: AF_UNSPEC as u8,
+        __ifi_pad: 0,
+        ifi_type: 0,
+        ifi_index: 0,
+        ifi_flags: 0,
+        ifi_change: 0,
+    };
+    let name = attr(IFLA_IFNAME, Some(name.to_bytes_with_nul()));
+    let kind = attr(IFLA_INFO_KIND, Some(c"netkit".to_bytes_with_nul()));
+    let peer_name = attr(IFLA_IFNAME, Some(peer.to_bytes_with_nul()));
+
+    let kind = attr_bufs(&kind);
+    let peer_name = attr_bufs(&peer_name);
+
+    let peer_children_len = bufs_len(&[peer_name]);
+    // NETKIT_INFO_PEER starts with an ifinfomsg followed by the peer's attributes.
+    let peer_header = nested_header(NETKIT_INFO_PEER, bytes_of(&link), peer_children_len);
+    let peer = attr_bufs(&peer_header);
+    let data_children_len = bufs_len(&[peer]) + peer_children_len;
+    let data_header = nested_header(IFLA_INFO_DATA, &[], data_children_len);
+    let data = attr_bufs(&data_header);
+    let info_header = nested_header(
+        IFLA_LINKINFO,
+        &[],
+        bufs_len(&[kind, data]) + data_children_len,
+    );
+    let attrs = [
+        attr_bufs(&name),
+        attr_bufs(&info_header),
+        kind,
+        data,
+        peer,
+        peer_name,
+    ];
+    let (header, family) = message(libc::RTM_NEWLINK, CREATE_FLAGS, &link, &attrs);
+    let [name, info, kind, data, peer, peer_name] = attrs;
+    send_and_ack(
+        sock,
+        [
+            [bytes_of(&header), family, padding(family.len())],
+            name,
+            info,
+            kind,
+            data,
+            peer,
+            peer_name,
+        ],
+    )
+}
+
 pub(crate) fn assign(
     sock: &NetlinkSocket,
     if_index: u32,

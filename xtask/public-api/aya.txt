@@ -5334,8 +5334,34 @@ impl core::marker::UnsafeUnpin for aya::programs::socket_filter::SocketFilter wh
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::socket_filter::SocketFilter where alloc::string::String: core::panic::unwind_safe::RefUnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, core::sync::atomic::Atomic<usize>: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::socket_filter::SocketFilter where &'static str: core::panic::unwind_safe::UnwindSafe, alloc::string::String: core::panic::unwind_safe::UnwindSafe, &'static core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, core::ptr::non_null::NonNull<u8>: core::panic::unwind_safe::UnwindSafe, alloc::rcs::arc::Arc<MockableFd>: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub mod aya::programs::tc
+pub enum aya::programs::tc::NetkitAttachType
+pub aya::programs::tc::NetkitAttachType::Peer
+pub aya::programs::tc::NetkitAttachType::Primary
+impl core::clone::Clone for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::clone(&self) -> Self
+impl core::cmp::Eq for aya::programs::tc::NetkitAttachType
+impl core::cmp::PartialEq for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for aya::programs::tc::NetkitAttachType
+impl core::marker::StructuralPartialEq for aya::programs::tc::NetkitAttachType
+impl core::marker::Forget for aya::programs::tc::NetkitAttachType
+impl core::marker::Freeze for aya::programs::tc::NetkitAttachType
+impl core::marker::Move for aya::programs::tc::NetkitAttachType
+impl core::marker::Send for aya::programs::tc::NetkitAttachType
+impl core::marker::Sync for aya::programs::tc::NetkitAttachType
+impl core::marker::Unpin for aya::programs::tc::NetkitAttachType
+impl core::marker::UnsafeUnpin for aya::programs::tc::NetkitAttachType
+impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::NetkitAttachType
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::NetkitAttachType
 pub enum aya::programs::tc::TcAttach
 pub aya::programs::tc::TcAttach::Auto(aya::programs::tc::TcAttachType)
+pub aya::programs::tc::TcAttach::Netkit
+pub aya::programs::tc::TcAttach::Netkit::attach_type: aya::programs::tc::NetkitAttachType
+pub aya::programs::tc::TcAttach::Netkit::order: aya::programs::links::LinkOrder
 pub aya::programs::tc::TcAttach::Netlink
 pub aya::programs::tc::TcAttach::Netlink::options: aya::programs::tc::NlOptions
 pub aya::programs::tc::TcAttach::Netlink::parent: aya::programs::tc::TcHandle
@@ -5441,6 +5467,7 @@ pub fn aya::programs::tc::SchedClassifier::attach<'a>(&mut self, impl core::conv
 pub fn aya::programs::tc::SchedClassifier::attach_to_link(&mut self, aya::programs::tc::SchedClassifierLink) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::tc::SchedClassifier::query_netkit<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::NetkitAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 impl aya::programs::tc::SchedClassifier
 pub fn aya::programs::tc::SchedClassifier::detach(&mut self, aya::programs::tc::SchedClassifierLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -6254,6 +6281,29 @@ impl core::marker::Unpin for aya::programs::LsmAttachType
 impl core::marker::UnsafeUnpin for aya::programs::LsmAttachType
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::LsmAttachType
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::LsmAttachType
+pub enum aya::programs::NetkitAttachType
+pub aya::programs::NetkitAttachType::Peer
+pub aya::programs::NetkitAttachType::Primary
+impl core::clone::Clone for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::clone(&self) -> Self
+impl core::cmp::Eq for aya::programs::tc::NetkitAttachType
+impl core::cmp::PartialEq for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for aya::programs::tc::NetkitAttachType
+pub fn aya::programs::tc::NetkitAttachType::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for aya::programs::tc::NetkitAttachType
+impl core::marker::StructuralPartialEq for aya::programs::tc::NetkitAttachType
+impl core::marker::Forget for aya::programs::tc::NetkitAttachType
+impl core::marker::Freeze for aya::programs::tc::NetkitAttachType
+impl core::marker::Move for aya::programs::tc::NetkitAttachType
+impl core::marker::Send for aya::programs::tc::NetkitAttachType
+impl core::marker::Sync for aya::programs::tc::NetkitAttachType
+impl core::marker::Unpin for aya::programs::tc::NetkitAttachType
+impl core::marker::UnsafeUnpin for aya::programs::tc::NetkitAttachType
+impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::NetkitAttachType
+impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::NetkitAttachType
 pub enum aya::programs::NetworkInterface<'a>
 pub aya::programs::NetworkInterface::Index(u32)
 pub aya::programs::NetworkInterface::Name(&'a core::ffi::c_str::CStr)
@@ -6689,6 +6739,9 @@ impl !core::panic::unwind_safe::RefUnwindSafe for aya::programs::socket_filter::
 impl !core::panic::unwind_safe::UnwindSafe for aya::programs::socket_filter::SocketFilterError
 pub enum aya::programs::TcAttach
 pub aya::programs::TcAttach::Auto(aya::programs::tc::TcAttachType)
+pub aya::programs::TcAttach::Netkit
+pub aya::programs::TcAttach::Netkit::attach_type: aya::programs::tc::NetkitAttachType
+pub aya::programs::TcAttach::Netkit::order: aya::programs::links::LinkOrder
 pub aya::programs::TcAttach::Netlink
 pub aya::programs::TcAttach::Netlink::options: aya::programs::tc::NlOptions
 pub aya::programs::TcAttach::Netlink::parent: aya::programs::tc::TcHandle
@@ -7761,6 +7814,7 @@ pub fn aya::programs::tc::SchedClassifier::attach<'a>(&mut self, impl core::conv
 pub fn aya::programs::tc::SchedClassifier::attach_to_link(&mut self, aya::programs::tc::SchedClassifierLink) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::tc::SchedClassifier::query_netkit<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::NetkitAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 impl aya::programs::tc::SchedClassifier
 pub fn aya::programs::tc::SchedClassifier::detach(&mut self, aya::programs::tc::SchedClassifierLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -8609,6 +8663,7 @@ impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::test_helpers::ChildCgr
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya::test_helpers::ChildCgroup<'a> where &'a aya::test_helpers::Cgroup<'a>: core::panic::unwind_safe::UnwindSafe, &'a std::path::Path: core::panic::unwind_safe::UnwindSafe, std::path::PathBuf: core::panic::unwind_safe::UnwindSafe
 pub struct aya::test_helpers::NetNsGuard
 impl aya::test_helpers::NetNsGuard
+pub fn aya::test_helpers::NetNsGuard::create_netkit_pair(&core::ffi::c_str::CStr, &core::ffi::c_str::CStr) -> aya::test_helpers::AyaTestResult<()>
 pub fn aya::test_helpers::NetNsGuard::new() -> core::result::Result<Self, aya::test_helpers::AyaTestError>
 pub fn aya::test_helpers::NetNsGuard::new_with_veth((&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6]), (&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6])) -> aya::test_helpers::AyaTestResult<(Self, std::fs::File)>
 impl core::ops::drop::Drop for aya::test_helpers::NetNsGuard
