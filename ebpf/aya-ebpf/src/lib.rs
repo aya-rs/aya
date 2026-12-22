@@ -23,6 +23,8 @@ mod args;
 pub mod bindings;
 pub use args::Argument;
 pub mod btf_maps;
+mod error;
+pub use error::{EbpfError, Errno, MapError, PacketError, ProbeError, SocketError};
 #[expect(
     clippy::missing_safety_doc,
     reason = "helpers mirror kernel helpers with implicit safety contracts"
@@ -49,7 +51,7 @@ pub trait EbpfContext {
     fn as_ptr(&self) -> *mut c_void;
 
     #[inline]
-    fn command(&self) -> Result<[u8; TASK_COMM_LEN], i32> {
+    fn command(&self) -> Result<[u8; TASK_COMM_LEN], Errno> {
         bpf_get_current_comm()
     }
 
@@ -163,32 +165,29 @@ pub fn check_bounds_signed<T: Into<i64>>(value: T, lower: T, upper: T) -> bool {
 }
 
 #[inline]
-fn insert<K, V>(def: *mut c_void, key: &K, value: &V, flags: u64) -> Result<(), i32> {
+fn insert<K, V>(def: *mut c_void, key: &K, value: &V, flags: u64) -> Result<(), Errno> {
     let key = ptr::from_ref(key);
     let value = ptr::from_ref(value);
-    match unsafe { bpf_map_update_elem(def, key.cast(), value.cast(), flags) } {
-        0 => Ok(()),
-        ret => Err(ret as i32),
-    }
+    // The helper forwards the update flags and returns the map implementation's
+    // status. Let the caller interpret it for its map type.
+    // https://github.com/torvalds/linux/blob/028ef9c96/include/uapi/linux/bpf.h#L1951-L1967
+    // https://github.com/torvalds/linux/blob/028ef9c96/kernel/bpf/helpers.c#L59-L64
+    Errno::check(unsafe { bpf_map_update_elem(def, key.cast(), value.cast(), flags) })
 }
 
 #[inline]
-fn remove<K>(def: *mut c_void, key: &K) -> Result<(), i32> {
+fn remove<K>(def: *mut c_void, key: &K) -> Result<(), MapError> {
     let key = ptr::from_ref(key);
-    match unsafe { bpf_map_delete_elem(def, key.cast()) } {
-        0 => Ok(()),
-        ret => Err(ret as i32),
-    }
+    Errno::check(unsafe { bpf_map_delete_elem(def, key.cast()) }).map_err(MapError::missing_key)
 }
 
 #[inline]
 fn lookup<K, V>(def: *mut c_void, key: &K) -> Option<NonNull<V>> {
     let key = ptr::from_ref(key);
+    // A lookup miss is a null pointer, so callers can handle it with Option.
+    // https://github.com/torvalds/linux/blob/028ef9c96/include/uapi/linux/bpf.h#L1944-L1949
     NonNull::new(unsafe { bpf_map_lookup_elem(def, key.cast()) }.cast())
 }
-
-/// `ENOENT` errno value, returned (negated) when [`lookup`] misses.
-pub(crate) const ENOENT: i32 = 2;
 
 /// A read-only global value that may be initialized by the loader.
 ///

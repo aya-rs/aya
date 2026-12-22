@@ -1,6 +1,6 @@
 use core::ptr::NonNull;
 
-use crate::{btf_maps::btf_map_def, insert, lookup};
+use crate::{MapError, btf_maps::btf_map_def, insert, lookup};
 
 btf_map_def!(
     /// A BTF-compatible BPF per-CPU array map.
@@ -108,9 +108,12 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> PerCpuArray<T, MAX_ENTRIES
     ///
     /// `flags` is forwarded to `bpf_map_update_elem`; `BPF_NOEXIST` is
     /// rejected by the kernel for arrays.
+    ///
+    /// Returns [`MapError::OutOfBounds`] for an invalid index and
+    /// [`MapError::KeyAlreadyExists`] for `BPF_NOEXIST` at a valid index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), MapError> {
         let () = Self::CHECK;
-        insert(self.as_ptr(), &index, value, flags)
+        insert(self.as_ptr(), &index, value, flags).map_err(MapError::array_update)
     }
 }

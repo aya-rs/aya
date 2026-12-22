@@ -1,9 +1,10 @@
 use core::ptr::NonNull;
 
-use aya_ebpf_cty::{c_long, c_void};
+use aya_ebpf_cty::c_void;
 
 use crate::{
-    EbpfContext, bindings::__sk_buff, helpers::bpf_skb_under_cgroup, programs::sk_buff::SkBuff,
+    EbpfContext, MapError, PacketError, bindings::__sk_buff, helpers::bpf_skb_under_cgroup,
+    programs::sk_buff::SkBuff,
 };
 
 pub(crate) mod sealed {
@@ -94,7 +95,7 @@ impl TcContext {
     }
 
     #[inline]
-    pub fn load<T>(&self, offset: usize) -> Result<T, c_long> {
+    pub fn load<T>(&self, offset: usize) -> Result<T, PacketError> {
         self.skb.load(offset)
     }
 
@@ -145,12 +146,12 @@ impl TcContext {
     /// }
     /// ```
     #[inline(always)]
-    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, c_long> {
+    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, PacketError> {
         self.skb.load_bytes(offset, dst)
     }
 
     #[inline]
-    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), c_long> {
+    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), PacketError> {
         self.skb.store(offset, v, flags)
     }
 
@@ -161,7 +162,7 @@ impl TcContext {
         from: u64,
         to: u64,
         size: u64,
-    ) -> Result<(), c_long> {
+    ) -> Result<(), PacketError> {
         self.skb.l3_csum_replace(offset, from, to, size)
     }
 
@@ -172,37 +173,37 @@ impl TcContext {
         from: u64,
         to: u64,
         flags: u64,
-    ) -> Result<(), c_long> {
+    ) -> Result<(), PacketError> {
         self.skb.l4_csum_replace(offset, from, to, flags)
     }
 
     #[inline]
-    pub fn adjust_room(&self, len_diff: i32, mode: u32, flags: u64) -> Result<(), c_long> {
+    pub fn adjust_room(&self, len_diff: i32, mode: u32, flags: u64) -> Result<(), PacketError> {
         self.skb.adjust_room(len_diff, mode, flags)
     }
 
     #[inline]
-    pub fn change_head(&self, len: u32, flags: u64) -> Result<(), c_long> {
+    pub fn change_head(&self, len: u32, flags: u64) -> Result<(), PacketError> {
         self.skb.change_head(len, flags)
     }
 
     #[inline]
-    pub fn change_tail(&self, len: u32, flags: u64) -> Result<(), c_long> {
+    pub fn change_tail(&self, len: u32, flags: u64) -> Result<(), PacketError> {
         self.skb.change_tail(len, flags)
     }
 
     #[inline]
-    pub fn clone_redirect(&self, if_index: u32, flags: u64) -> Result<(), c_long> {
+    pub fn clone_redirect(&self, if_index: u32, flags: u64) -> Result<(), PacketError> {
         self.skb.clone_redirect(if_index, flags)
     }
 
     #[inline]
-    pub fn change_proto(&self, proto: u16, flags: u64) -> Result<(), c_long> {
+    pub fn change_proto(&self, proto: u16, flags: u64) -> Result<(), PacketError> {
         self.skb.change_proto(proto, flags)
     }
 
     #[inline]
-    pub fn change_type(&self, ty: u32) -> Result<(), c_long> {
+    pub fn change_type(&self, ty: u32) -> Result<(), PacketError> {
         self.skb.change_type(ty)
     }
 
@@ -229,14 +230,12 @@ impl TcContext {
     ///
     /// fn try_classifier(ctx: TcContext) -> Result<i32, i32> {
     ///     let len = ETH_HLEN + IP_HLEN + UDP_HLEN;
-    ///     match ctx.pull_data(len as u32) {
-    ///         Ok(()) => Ok(0),
-    ///         Err(ret) => Err(ret as i32),
-    ///     }
+    ///     ctx.pull_data(len as u32)?;
+    ///     Ok(0)
     /// }
     /// ```
     #[inline(always)]
-    pub fn pull_data(&self, len: u32) -> Result<(), c_long> {
+    pub fn pull_data(&self, len: u32) -> Result<(), PacketError> {
         self.skb.pull_data(len)
     }
 
@@ -249,15 +248,15 @@ impl TcContext {
     ///
     /// The minimum kernel version required to use this feature is 4.8.
     #[inline]
-    pub fn skb_under_cgroup<M: CgroupArrayMap>(&self, map: &M, index: u32) -> Result<bool, c_long> {
+    pub fn skb_under_cgroup<M: CgroupArrayMap>(
+        &self,
+        map: &M,
+        index: u32,
+    ) -> Result<bool, MapError> {
         // SAFETY: `self.skb.skb` and `map` are valid pointers managed by aya.
         let ret =
             unsafe { bpf_skb_under_cgroup(self.skb.as_raw_ptr(), map.as_ptr().cast(), index) };
-        match ret {
-            1 => Ok(true),
-            0 => Ok(false),
-            ret => Err(ret),
-        }
+        MapError::cgroup(ret)
     }
 }
 

@@ -1,6 +1,5 @@
-use aya_ebpf_cty::c_long;
-
 use crate::{
+    MapError,
     bindings::bpf_map_type::BPF_MAP_TYPE_CGROUP_ARRAY,
     helpers::bpf_current_task_under_cgroup,
     maps::{MapDef, PinningType},
@@ -25,7 +24,7 @@ use crate::{
 /// #[map]
 /// static CGROUPS: CgroupArray = CgroupArray::with_max_entries(8, 0);
 ///
-/// # fn try_test(_ctx: ProbeContext) -> Result<(), i64> {
+/// # fn try_test(_ctx: ProbeContext) -> Result<(), aya_ebpf::EbpfError> {
 /// if CGROUPS.current_task_under_cgroup(0)? {
 ///     // The current task is under the cgroup at index 0.
 /// }
@@ -45,14 +44,11 @@ impl CgroupArray {
     /// Wraps the `bpf_current_task_under_cgroup` helper, which requires kernel
     /// 4.9 or newer. This is only callable from tracing programs, for example
     /// kprobes and tracepoints.
-    pub fn current_task_under_cgroup(&self, index: u32) -> Result<bool, c_long> {
+    #[inline(always)]
+    pub fn current_task_under_cgroup(&self, index: u32) -> Result<bool, MapError> {
         // SAFETY: `self.def` is a valid pointer managed by aya.
         let ret = unsafe { bpf_current_task_under_cgroup(self.def.as_ptr(), index) };
-        match ret {
-            1 => Ok(true),
-            0 => Ok(false),
-            ret => Err(ret),
-        }
+        MapError::cgroup(ret)
     }
 }
 

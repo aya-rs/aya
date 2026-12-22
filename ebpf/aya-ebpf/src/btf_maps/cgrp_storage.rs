@@ -3,6 +3,7 @@ use core::ptr;
 use aya_ebpf_bindings::bindings::{BPF_F_NO_PREALLOC, BPF_LOCAL_STORAGE_GET_F_CREATE, cgroup};
 
 use crate::{
+    Errno, MapError,
     btf_maps::btf_map_def,
     helpers::generated::{bpf_cgrp_storage_delete, bpf_cgrp_storage_get},
 };
@@ -50,8 +51,8 @@ impl<T> CgrpStorage<T> {
                   this wrapper forwards it to the helper without dereferencing it"
     )]
     #[inline(always)]
-    pub fn delete(&self, cgroup: *mut cgroup) -> Result<(), i32> {
+    pub fn delete(&self, cgroup: *mut cgroup) -> Result<(), MapError> {
         let ret = unsafe { bpf_cgrp_storage_delete(self.as_ptr(), cgroup) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(MapError::missing_key)
     }
 }

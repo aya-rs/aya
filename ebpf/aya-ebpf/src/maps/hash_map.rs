@@ -3,7 +3,7 @@ use core::marker::PhantomData;
 use aya_ebpf_bindings::bindings::bpf_map_type;
 
 use crate::{
-    insert, lookup,
+    MapError, insert, lookup,
     maps::{MapDef, PinningType},
     remove,
 };
@@ -67,13 +67,16 @@ macro_rules! define_hash_map {
                 get_ptr_mut(self.def.as_ptr(), key)
             }
 
+            /// With `BPF_NOEXIST`, an existing key yields [`MapError::KeyAlreadyExists`].
+            /// With `BPF_EXIST`, a missing key yields [`MapError::KeyNotFound`].
             #[inline]
-            pub fn insert(&self, key: &K, value: &V, flags: u64) -> Result<(), i32> {
-                insert(self.def.as_ptr(), key, value, flags)
+            pub fn insert(&self, key: &K, value: &V, flags: u64) -> Result<(), MapError> {
+                insert(self.def.as_ptr(), key, value, flags).map_err(MapError::hash_update)
             }
 
+            /// Returns [`MapError::KeyNotFound`] if the entry does not exist.
             #[inline]
-            pub fn remove(&self, key: &K) -> Result<(), i32> {
+            pub fn remove(&self, key: &K) -> Result<(), MapError> {
                 remove(self.def.as_ptr(), key)
             }
         }

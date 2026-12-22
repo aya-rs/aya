@@ -1,6 +1,6 @@
 use core::ffi::c_void;
 
-use crate::{Argument, EbpfContext, args::btf_arg, helpers::bpf_get_func_ret};
+use crate::{Argument, EbpfContext, Errno, args::btf_arg, helpers::bpf_get_func_ret};
 
 pub struct FExitContext {
     ctx: *mut c_void,
@@ -45,7 +45,7 @@ impl FExitContext {
     ///
     /// ```no_run
     /// # use aya_ebpf::{cty::c_int, programs::FExitContext};
-    /// unsafe fn try_filename_lookup(ctx: FExitContext) -> Result<u32, i32> {
+    /// unsafe fn try_filename_lookup(ctx: FExitContext) -> Result<u32, aya_ebpf::EbpfError> {
     ///     let retval: c_int = ctx.ret()?;
     ///
     ///     // Do something with retval
@@ -55,7 +55,8 @@ impl FExitContext {
     /// ```
     ///
     /// [`bpf_get_func_ret`]: crate::helpers::bpf_get_func_ret
-    pub fn ret<T: Argument>(&self) -> Result<T, i32> {
+    #[inline(always)]
+    pub fn ret<T: Argument>(&self) -> Result<T, Errno> {
         let mut ret_val = 0;
         let err = unsafe { bpf_get_func_ret(self.as_ptr(), &raw mut ret_val) };
 
@@ -72,7 +73,7 @@ impl FExitContext {
         // the verifier can incorrectly conclude that the traced return value is
         // zero and prune the caller's success branch.
         //
-        // Rust makes this easy to trigger because `Result<T, i32>` keeps the
+        // Rust makes this easy to trigger because `Result<T, Errno>` keeps the
         // helper status and the traced return value live across the same match.
         // For integer-like `T`, both arms have similar scalar shapes and LLVM
         // may reuse registers around the merge, followed by a narrowing
@@ -89,11 +90,8 @@ impl FExitContext {
         // is also a prerequisite, because it preserves 32/64-bit bounds
         // across reg_set_min_max().
         let err = core::hint::black_box(err);
-        if err == 0 {
-            Ok(T::from_register(ret_val))
-        } else {
-            Err(err as i32)
-        }
+        Errno::check(err)?;
+        Ok(T::from_register(ret_val))
     }
 }
 

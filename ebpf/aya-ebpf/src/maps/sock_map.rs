@@ -1,5 +1,5 @@
 use crate::{
-    ENOENT, EbpfContext as _,
+    EbpfContext as _, Errno, MapError,
     bindings::{bpf_map_type::BPF_MAP_TYPE_SOCKMAP, bpf_sock_ops},
     cty::c_long,
     helpers::{
@@ -40,7 +40,7 @@ impl SockMap {
         mut index: u32,
         sk_ops: *mut bpf_sock_ops,
         flags: u64,
-    ) -> Result<(), i32> {
+    ) -> Result<(), MapError> {
         let ret = unsafe {
             bpf_sock_map_update(
                 sk_ops,
@@ -49,7 +49,7 @@ impl SockMap {
                 flags,
             )
         };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(MapError::array_update)
     }
 
     /// Redirects the message in `ctx` to the socket at `index`.
@@ -67,10 +67,13 @@ impl SockMap {
         ctx: &SkLookupContext,
         index: u32,
         flags: u64,
-    ) -> Result<(), i32> {
-        let sk = lookup(self.def.as_ptr(), &index).ok_or(-ENOENT)?;
+    ) -> Result<(), MapError> {
+        // A null lookup means there is no usable socket to assign. Keep
+        // errors from the subsequent assignment separate.
+        // https://github.com/torvalds/linux/blob/028ef9c96/net/core/sock_map.c#L388-L397
+        let sk = lookup(self.def.as_ptr(), &index).ok_or(MapError::KeyNotFound)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };
         let _: c_long = unsafe { bpf_sk_release(sk.as_ptr()) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(MapError::Errno)
     }
 }

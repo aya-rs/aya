@@ -1,7 +1,7 @@
 use core::ffi::c_void;
 
 use crate::{
-    EbpfContext,
+    EbpfContext, Errno, PacketError,
     bindings::sk_msg_md,
     helpers::{bpf_msg_pop_data, bpf_msg_push_data},
 };
@@ -27,14 +27,14 @@ impl SkMsgContext {
         unsafe { (*self.msg).__bindgen_anon_2.data_end.expose_provenance() }
     }
 
-    pub fn push_data(&self, start: u32, len: u32, flags: u64) -> Result<(), i32> {
+    pub fn push_data(&self, start: u32, len: u32, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_msg_push_data(self.msg, start, len, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
-    pub fn pop_data(&self, start: u32, len: u32, flags: u64) -> Result<(), i32> {
+    pub fn pop_data(&self, start: u32, len: u32, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_msg_pop_data(self.msg, start, len, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret as i32) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 }
 

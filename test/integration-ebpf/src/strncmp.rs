@@ -2,6 +2,7 @@
 #![no_main]
 
 use aya_ebpf::{
+    MapError,
     helpers::{bpf_probe_read_user_str_bytes, bpf_strncmp},
     macros::{map, uprobe},
     maps::Array,
@@ -15,7 +16,7 @@ extern crate ebpf_panic;
 static RESULT: Array<Outcome> = Array::with_max_entries(1, 0);
 
 #[uprobe]
-fn test_bpf_strncmp(ctx: ProbeContext) -> Result<(), i32> {
+fn test_bpf_strncmp(ctx: ProbeContext) -> Result<(), MapError> {
     RESULT.set(0, &Outcome::new(try_bpf_strncmp(&ctx)), 0)
 }
 

@@ -220,6 +220,7 @@ pub mod ring_buf {
 }
 
 pub mod linear_data_structures {
+    pub const CAPACITY: u32 = 10;
     pub const PEEK_INDEX: u32 = 0;
     pub const POP_INDEX: u32 = 1;
     pub const PUSH_INDEX: u32 = 2;

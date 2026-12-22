@@ -1,7 +1,7 @@
 use core::ptr;
 
 use crate::{
-    ENOENT, EbpfContext as _,
+    EbpfContext as _, Errno, MapError,
     bindings::bpf_sock_ops,
     btf_maps::btf_map_def,
     cty::c_long,
@@ -59,7 +59,12 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     };
 
     /// Inserts the socket from `sk_ops` into the map under `key`.
-    pub fn update(&self, key: &mut K, sk_ops: &mut bpf_sock_ops, flags: u64) -> Result<(), i32> {
+    pub fn update(
+        &self,
+        key: &mut K,
+        sk_ops: &mut bpf_sock_ops,
+        flags: u64,
+    ) -> Result<(), MapError> {
         let () = Self::CHECK;
         let ret = unsafe {
             bpf_sock_hash_update(
@@ -69,7 +74,7 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
                 flags,
             )
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::hash_update)
     }
 
     /// Redirects the message in `ctx` to the socket at `key`.
@@ -108,7 +113,7 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     ///
     /// # Errors
     ///
-    /// Returns `Err(-ENOENT)` if `key` is not present in the map. Otherwise
+    /// Returns `Err(MapError::KeyNotFound)` if `key` is not present in the map. Otherwise
     /// propagates the [`bpf_sk_assign`] errno.
     ///
     /// [`bpf_sk_assign`]: https://docs.ebpf.io/linux/helper-function/bpf_sk_assign/
@@ -117,11 +122,14 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
         ctx: &SkLookupContext,
         key: &K,
         flags: u64,
-    ) -> Result<(), i32> {
+    ) -> Result<(), MapError> {
         let () = Self::CHECK;
-        let sk = lookup(self.as_ptr(), key).ok_or(-ENOENT)?;
+        // A null lookup means there is no usable socket to assign. Keep
+        // errors from the subsequent assignment separate.
+        // https://github.com/torvalds/linux/blob/028ef9c96/net/core/sock_map.c#L1212-L1222
+        let sk = lookup(self.as_ptr(), key).ok_or(MapError::KeyNotFound)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };
         let _: c_long = unsafe { bpf_sk_release(sk.as_ptr()) };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::Errno)
     }
 }

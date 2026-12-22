@@ -77,6 +77,12 @@ fn test_array(
         Array::<_, Outcome>::try_from(ebpf.take_map(result_map).unwrap()).unwrap();
     let array = Array::<_, u32>::try_from(ebpf.map(array_map).unwrap()).unwrap();
 
+    // Only OutOfBounds is handled in the probe. Other errors propagate as Err.
+    assert_eq!(
+        run_outcome(&mut result_array, SET_INDEX, || set(ARRAY_LEN, 0)),
+        Ok(-i64::from(libc::E2BIG))
+    );
+
     let seq = 0..ARRAY_LEN;
     for i in seq.clone() {
         let value = i.pow(2);

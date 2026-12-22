@@ -5,6 +5,7 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    EbpfError, Errno, MapError,
     btf_maps::{Array as BtfArray, BloomFilter as BtfBloomFilter},
     macros::{btf_map, map, uprobe},
     maps::{Array as LegacyArray, BloomFilter as LegacyBloomFilter},
@@ -35,25 +36,28 @@ macro_rules! define_bloom_filter_test {
         $(,)?
     ) => {
         #[uprobe]
-        fn $insert_prog(ctx: ProbeContext) -> Result<(), i32> {
-            let index = ctx.arg(0).ok_or(-1)?;
+        fn $insert_prog(ctx: ProbeContext) -> Result<(), EbpfError> {
+            let index = ctx.arg(0).ok_or(Errno::EINVAL)?;
             let result = ctx
                 .arg(1)
                 .ok_or(-1)
                 .and_then(|value: u32| $filter_map.insert(&value, 0).map_err(i64::from))
                 .map(|()| 0);
-            $result_map.set(index, &Outcome::new(result), 0)
+            $result_map.set(index, &Outcome::new(result), 0)?;
+            Ok(())
         }
 
         #[uprobe]
-        fn $contains_prog(ctx: ProbeContext) -> Result<(), i32> {
-            let index = ctx.arg(0).ok_or(-1)?;
-            let result = ctx
-                .arg(1)
-                .ok_or(-1)
-                .and_then(|value: u32| $filter_map.contains(&value).map_err(i64::from))
-                .map(|()| 0);
-            $result_map.set(index, &Outcome::new(result), 0)
+        fn $contains_prog(ctx: ProbeContext) -> Result<(), EbpfError> {
+            let index = ctx.arg(0).ok_or(Errno::EINVAL)?;
+            let value = ctx.arg(1).ok_or(Errno::EINVAL)?;
+            let result = match $filter_map.contains(&value) {
+                Ok(()) => Ok(1),
+                Err(MapError::ElementNotFound) => Ok(0),
+                Err(err) => Err(i64::from(err)),
+            };
+            $result_map.set(index, &Outcome::new(result), 0)?;
+            Ok(())
         }
     };
 }

@@ -1,6 +1,6 @@
 use core::ptr::NonNull;
 
-use crate::{btf_maps::btf_map_def, insert, lookup};
+use crate::{MapError, btf_maps::btf_map_def, insert, lookup};
 
 btf_map_def!(
     /// A BTF-compatible BPF array map.
@@ -50,8 +50,11 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Array<T, MAX_ENTRIES, FLAG
     }
 
     /// Sets the value of the element at the given index.
+    ///
+    /// Returns [`MapError::OutOfBounds`] for an invalid index and
+    /// [`MapError::KeyAlreadyExists`] for `BPF_NOEXIST` at a valid index.
     #[inline(always)]
-    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), i32> {
-        insert(self.as_ptr(), &index, value, flags)
+    pub fn set(&self, index: u32, value: &T, flags: u64) -> Result<(), MapError> {
+        insert(self.as_ptr(), &index, value, flags).map_err(MapError::array_update)
     }
 }

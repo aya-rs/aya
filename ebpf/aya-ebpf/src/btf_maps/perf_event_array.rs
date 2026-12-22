@@ -1,7 +1,7 @@
 use core::ptr;
 
 use crate::{
-    EbpfContext,
+    EbpfContext, MapError,
     bindings::BPF_F_CURRENT_CPU,
     btf_maps::btf_map_def,
     helpers::bpf_perf_event_output,
@@ -53,19 +53,19 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> PerfEventArray<MAX_ENTRIES, F
     /// The [`PerfEventScope`] used to open the event determines where it can be read from eBPF. For
     /// `PerfEventScope::CallingProcess` and `PerfEventScope::OneProcess`, the eBPF program must
     /// execute in the target task. For `PerfEventScope::AllProcessesOneCpu`, it must execute on the
-    /// target CPU. Otherwise, this method returns `Err(-EINVAL)`.
+    /// target CPU. Otherwise, this method returns `Err(MapError::Errno(Errno::EINVAL))`.
     ///
     /// [`PerfEventScope`]: https://docs.rs/aya/latest/aya/programs/perf_event/enum.PerfEventScope.html
     ///
     /// # Errors
     ///
-    /// Returns a negative error code from `bpf_perf_event_read_value()`.
+    /// Returns the [`MapError`] from `bpf_perf_event_read_value()`.
     ///
     /// # Minimum kernel version
     ///
     /// The minimum kernel version required to use this method is 4.18.
     #[inline(always)]
-    pub fn read_value(&self, index: u32) -> Result<PerfEventValue, i32> {
+    pub fn read_value(&self, index: u32) -> Result<PerfEventValue, MapError> {
         read_value(self.as_ptr(), index)
     }
 

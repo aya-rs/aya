@@ -6,7 +6,7 @@ use aya::{
 };
 use integration_common::{
     Outcome,
-    linear_data_structures::{PEEK_INDEX, POP_INDEX, PUSH_INDEX},
+    linear_data_structures::{CAPACITY, PEEK_INDEX, POP_INDEX, PUSH_INDEX},
 };
 
 use super::run_outcome;
@@ -68,13 +68,19 @@ macro_rules! define_linear_ds_host_test {
             }
             let mut array =
                 Array::<_, Outcome>::try_from(bpf.map_mut($result_map).unwrap()).unwrap();
-            let seq = 0..9;
+            let seq = 0..u64::from(CAPACITY);
             for i in seq.clone() {
                 assert_eq!(
                     run_outcome(&mut array, PUSH_INDEX, || $push_fn(i)),
                     Ok(i as i64)
                 );
             }
+            // Only MapFull is handled by the push probe. The failed push must
+            // leave all elements in their original order.
+            assert_eq!(
+                run_outcome(&mut array, PUSH_INDEX, || $push_fn(seq.end)),
+                Ok(-i64::from(libc::E2BIG))
+            );
             let mut rev = seq.clone().rev();
             let mut seq = seq;
             let iter: &mut dyn Iterator<Item = u64> = match $order {
@@ -95,6 +101,19 @@ macro_rules! define_linear_ds_host_test {
                     Ok(i as i64)
                 );
             }
+            // Empty queues and stacks return Ok(None) for both operations.
+            assert_eq!(
+                run_outcome(&mut array, PEEK_INDEX, || {
+                    $peek_fn(0);
+                }),
+                Ok(-1)
+            );
+            assert_eq!(
+                run_outcome(&mut array, POP_INDEX, || {
+                    $pop_fn(0);
+                }),
+                Ok(-1)
+            );
         }
     };
 }

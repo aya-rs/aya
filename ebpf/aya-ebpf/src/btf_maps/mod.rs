@@ -133,6 +133,8 @@ pub(crate) fn try_redirect_map(
     let ret = unsafe { crate::helpers::bpf_redirect_map(ptr.cast(), key.into(), flags) };
     match ret.unsigned_abs() as u32 {
         crate::bindings::xdp_action::XDP_REDIRECT => Ok(crate::bindings::xdp_action::XDP_REDIRECT),
+        // On a miss the low two flag bits supply the fallback XDP action.
+        // https://github.com/torvalds/linux/blob/028ef9c96/include/uapi/linux/bpf.h#L3045-L3047
         ret => Err(ret),
     }
 }

@@ -6,6 +6,7 @@
 //! Uses BTF map definitions compatible with both aya and libbpf loaders.
 
 use aya_ebpf::{
+    MapError,
     btf_maps::{Array, ArrayOfMaps, HashOfMaps, RingBuf},
     macros::{btf_map, uprobe},
     programs::ProbeContext,
@@ -67,7 +68,7 @@ pub const extern "C" fn trigger_btf_array_of_ring_bufs() {
 
 // Errors: -1 when the outer lookup fails, -2 when the inner lookup fails.
 #[uprobe]
-pub(crate) fn test_btf_array_of_maps(_ctx: ProbeContext) -> Result<(), i32> {
+pub(crate) fn test_btf_array_of_maps(_ctx: ProbeContext) -> Result<(), MapError> {
     let result = ARRAY_OF_MAPS
         .get(0)
         .ok_or(-1)
@@ -77,7 +78,7 @@ pub(crate) fn test_btf_array_of_maps(_ctx: ProbeContext) -> Result<(), i32> {
 }
 
 #[uprobe]
-pub(crate) fn test_btf_hash_of_maps(_ctx: ProbeContext) -> Result<(), i32> {
+pub(crate) fn test_btf_hash_of_maps(_ctx: ProbeContext) -> Result<(), MapError> {
     let result = unsafe { HASH_OF_MAPS.get(&0u32) }
         .ok_or(-1)
         .and_then(|inner| inner.get(0).ok_or(-2))
@@ -86,7 +87,7 @@ pub(crate) fn test_btf_hash_of_maps(_ctx: ProbeContext) -> Result<(), i32> {
 }
 
 #[uprobe]
-pub(crate) fn test_btf_array_of_maps_get_value(_ctx: ProbeContext) -> Result<(), i32> {
+pub(crate) fn test_btf_array_of_maps_get_value(_ctx: ProbeContext) -> Result<(), MapError> {
     let result = ARRAY_OF_MAPS
         .get_value(0, &0u32)
         .ok_or(-1)
@@ -103,7 +104,7 @@ pub(crate) fn test_btf_array_of_maps_get_value(_ctx: ProbeContext) -> Result<(),
 }
 
 #[uprobe]
-pub(crate) fn test_btf_hash_of_maps_get_value(_ctx: ProbeContext) -> Result<(), i32> {
+pub(crate) fn test_btf_hash_of_maps_get_value(_ctx: ProbeContext) -> Result<(), MapError> {
     let result = unsafe { HASH_OF_MAPS.get_value(&0u32, &0u32) }
         .ok_or(-1)
         .map(|val| i64::from(*val));
@@ -119,7 +120,7 @@ pub(crate) fn test_btf_hash_of_maps_get_value(_ctx: ProbeContext) -> Result<(), 
 }
 
 #[uprobe]
-pub(crate) fn test_btf_array_of_ring_bufs(_ctx: ProbeContext) -> Result<(), i32> {
-    let ring_buf = RING_BUFS.get(0).ok_or(-1)?;
+pub(crate) fn test_btf_array_of_ring_bufs(_ctx: ProbeContext) -> Result<(), MapError> {
+    let ring_buf = RING_BUFS.get(0).ok_or(MapError::KeyNotFound)?;
     ring_buf.output(&RING_VALUE, 0)
 }

@@ -1,6 +1,7 @@
 use core::ptr;
 
 use crate::{
+    Errno, MapError,
     btf_maps::btf_map_def,
     helpers::{bpf_ringbuf_output, bpf_ringbuf_reserve},
     maps::ring_buf::{RingBufBytes, RingBufEntry},
@@ -65,7 +66,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
     }
 
     /// Copy `data` to the ring buffer output using the map's `T`.
-    pub fn output(&self, data: &T, flags: u64) -> Result<(), i32> {
+    pub fn output(&self, data: &T, flags: u64) -> Result<(), MapError> {
         self.output_untyped::<T>(data, flags)
     }
 
@@ -82,7 +83,7 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
     ///
     /// [`reserve`]: RingBuf::reserve
     /// [`submit`]: RingBufEntry::submit
-    pub fn output_untyped<U: ?Sized>(&self, data: &U, flags: u64) -> Result<(), i32> {
+    pub fn output_untyped<U: ?Sized>(&self, data: &U, flags: u64) -> Result<(), MapError> {
         let ret = unsafe {
             bpf_ringbuf_output(
                 self.as_ptr(),
@@ -91,6 +92,6 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
                 flags,
             )
         };
-        if ret < 0 { Err(ret as i32) } else { Ok(()) }
+        Errno::check(ret).map_err(MapError::ring_buffer_output)
     }
 }

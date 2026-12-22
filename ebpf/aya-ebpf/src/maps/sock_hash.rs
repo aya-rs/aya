@@ -1,7 +1,7 @@
 use core::{marker::PhantomData, ptr};
 
 use crate::{
-    ENOENT, EbpfContext as _,
+    EbpfContext as _, Errno, MapError,
     bindings::{bpf_map_type::BPF_MAP_TYPE_SOCKHASH, bpf_sock_ops},
     cty::c_long,
     helpers::{
@@ -27,7 +27,12 @@ impl<K> super::private::Map for SockHash<K> {
 impl<K> SockHash<K> {
     map_constructors!(K, u32, BPF_MAP_TYPE_SOCKHASH, phantom _k);
 
-    pub fn update(&self, key: &mut K, sk_ops: &mut bpf_sock_ops, flags: u64) -> Result<(), i32> {
+    pub fn update(
+        &self,
+        key: &mut K,
+        sk_ops: &mut bpf_sock_ops,
+        flags: u64,
+    ) -> Result<(), MapError> {
         let ret = unsafe {
             bpf_sock_hash_update(
                 ptr::from_mut(sk_ops),
@@ -36,7 +41,7 @@ impl<K> SockHash<K> {
                 flags,
             )
         };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::hash_update)
     }
 
     pub fn redirect_msg(&self, ctx: &SkMsgContext, key: &mut K, flags: u64) -> c_long {
@@ -66,10 +71,13 @@ impl<K> SockHash<K> {
         ctx: &SkLookupContext,
         key: &K,
         flags: u64,
-    ) -> Result<(), i32> {
-        let sk = lookup(self.def.as_ptr(), key).ok_or(-ENOENT)?;
+    ) -> Result<(), MapError> {
+        // A null lookup means there is no usable socket to assign. Keep
+        // errors from the subsequent assignment separate.
+        // https://github.com/torvalds/linux/blob/028ef9c96/net/core/sock_map.c#L1212-L1222
+        let sk = lookup(self.def.as_ptr(), key).ok_or(MapError::KeyNotFound)?;
         let ret = unsafe { bpf_sk_assign(ctx.as_ptr().cast(), sk.as_ptr(), flags) };
         let _: c_long = unsafe { bpf_sk_release(sk.as_ptr()) };
-        (ret == 0).then_some(()).ok_or(ret as i32)
+        Errno::check(ret).map_err(MapError::Errno)
     }
 }

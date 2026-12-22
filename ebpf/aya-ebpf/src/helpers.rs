@@ -21,7 +21,7 @@ pub use aya_ebpf_bindings::helpers as generated;
 pub use generated::*;
 
 use crate::{
-    EbpfContext as _,
+    EbpfContext as _, Errno, MapError, ProbeError,
     btf_maps::reuseport_sock_array::ReusePortSockArrayImpl,
     check_bounds_signed,
     cty::{c_char, c_long, c_void},
@@ -72,29 +72,26 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> ReusePortSockArrayMap
 ///
 /// ```no_run
 /// # use aya_ebpf::{cty::c_int , helpers::bpf_probe_read};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const c_int = core::ptr::null();
 /// let my_int: c_int = unsafe { bpf_probe_read(kernel_ptr)? };
 ///
 /// // Do something with my_int
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_read<T>(src: *const T) -> Result<T, i32> {
+pub unsafe fn bpf_probe_read<T>(src: *const T) -> Result<T, ProbeError> {
     let mut v: MaybeUninit<T> = MaybeUninit::uninit();
     let ret = unsafe {
         generated::bpf_probe_read(v.as_mut_ptr().cast(), size_of::<T>() as u32, src.cast())
     };
-    if ret >= 0 {
-        Ok(unsafe { v.assume_init() })
-    } else {
-        Err(ret as i32)
-    }
+    Errno::check(ret).map_err(ProbeError::from_errno)?;
+    Ok(unsafe { v.assume_init() })
 }
 
 /// Read bytes from the pointer `src` into the provided destination buffer.
@@ -106,23 +103,23 @@ pub unsafe fn bpf_probe_read<T>(src: *const T) -> Result<T, i32> {
 ///
 /// ```no_run
 /// # use aya_ebpf::{cty::c_int, helpers::bpf_probe_read_buf};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let ptr: *const u8 = core::ptr::null();
 /// let mut buf = [0u8; 16];
 /// unsafe { bpf_probe_read_buf(ptr, &mut buf)? };
 ///
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_read_buf(src: *const u8, dst: &mut [u8]) -> Result<(), i32> {
+pub unsafe fn bpf_probe_read_buf(src: *const u8, dst: &mut [u8]) -> Result<(), ProbeError> {
     let ret =
         unsafe { generated::bpf_probe_read(dst.as_mut_ptr().cast(), dst.len() as u32, src.cast()) };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    Errno::check(ret).map_err(ProbeError::from_errno)
 }
 
 /// Read bytes stored at the _user space_ pointer `src` and store them as a `T`.
@@ -134,29 +131,26 @@ pub unsafe fn bpf_probe_read_buf(src: *const u8, dst: &mut [u8]) -> Result<(), i
 ///
 /// ```no_run
 /// # use aya_ebpf::{cty::c_int, helpers::bpf_probe_read_user};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let user_ptr: *const c_int = core::ptr::null();
 /// let my_int: c_int = unsafe { bpf_probe_read_user(user_ptr)? };
 ///
 /// // Do something with my_int
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_read_user<T>(src: *const T) -> Result<T, i32> {
+pub unsafe fn bpf_probe_read_user<T>(src: *const T) -> Result<T, ProbeError> {
     let mut v: MaybeUninit<T> = MaybeUninit::uninit();
     let ret = unsafe {
         generated::bpf_probe_read_user(v.as_mut_ptr().cast(), size_of::<T>() as u32, src.cast())
     };
-    if ret == 0 {
-        Ok(unsafe { v.assume_init() })
-    } else {
-        Err(ret as i32)
-    }
+    Errno::check(ret).map_err(ProbeError::from_errno)?;
+    Ok(unsafe { v.assume_init() })
 }
 
 /// Read bytes from the _user space_ pointer `src` into the provided destination
@@ -166,24 +160,24 @@ pub unsafe fn bpf_probe_read_user<T>(src: *const T) -> Result<T, i32> {
 ///
 /// ```no_run
 /// # use aya_ebpf::{cty::c_int, helpers::bpf_probe_read_user_buf};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let user_ptr: *const u8 = core::ptr::null();
 /// let mut buf = [0u8; 16];
 /// unsafe { bpf_probe_read_user_buf(user_ptr, &mut buf)? };
 ///
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_read_user_buf(src: *const u8, dst: &mut [u8]) -> Result<(), i32> {
+pub unsafe fn bpf_probe_read_user_buf(src: *const u8, dst: &mut [u8]) -> Result<(), ProbeError> {
     let ret = unsafe {
         generated::bpf_probe_read_user(dst.as_mut_ptr().cast(), dst.len() as u32, src.cast())
     };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    Errno::check(ret).map_err(ProbeError::from_errno)
 }
 
 /// Read bytes stored at the _kernel space_ pointer `src` and store them as a `T`.
@@ -195,29 +189,26 @@ pub unsafe fn bpf_probe_read_user_buf(src: *const u8, dst: &mut [u8]) -> Result<
 ///
 /// ```no_run
 /// # use aya_ebpf::{cty::c_int, helpers::bpf_probe_read_kernel};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const c_int = core::ptr::null();
 /// let my_int: c_int = unsafe { bpf_probe_read_kernel(kernel_ptr)? };
 ///
 /// // Do something with my_int
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_read_kernel<T>(src: *const T) -> Result<T, i32> {
+pub unsafe fn bpf_probe_read_kernel<T>(src: *const T) -> Result<T, ProbeError> {
     let mut v: MaybeUninit<T> = MaybeUninit::uninit();
     let ret = unsafe {
         generated::bpf_probe_read_kernel(v.as_mut_ptr().cast(), size_of::<T>() as u32, src.cast())
     };
-    if ret == 0 {
-        Ok(unsafe { v.assume_init() })
-    } else {
-        Err(ret as i32)
-    }
+    Errno::check(ret).map_err(ProbeError::from_errno)?;
+    Ok(unsafe { v.assume_init() })
 }
 
 /// Read bytes from the _kernel space_ pointer `src` into the provided destination
@@ -227,24 +218,24 @@ pub unsafe fn bpf_probe_read_kernel<T>(src: *const T) -> Result<T, i32> {
 ///
 /// ```no_run
 /// # use aya_ebpf::{cty::c_int, helpers::bpf_probe_read_kernel_buf};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const u8 = core::ptr::null();
 /// let mut buf = [0u8; 16];
 /// unsafe { bpf_probe_read_kernel_buf(kernel_ptr, &mut buf)? };
 ///
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Result<(), i32> {
+pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Result<(), ProbeError> {
     let ret = unsafe {
         generated::bpf_probe_read_kernel(dst.as_mut_ptr().cast(), dst.len() as u32, src.cast())
     };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    Errno::check(ret).map_err(ProbeError::from_errno)
 }
 
 /// Read a null-terminated string stored at `src` into `dest`.
@@ -260,26 +251,26 @@ pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Resul
 /// ```no_run
 /// # #[expect(deprecated)]
 /// # use aya_ebpf::{helpers::bpf_probe_read_str};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const u8 = core::ptr::null();
 /// let mut my_str = [0u8; 16];
 /// # #[expect(deprecated)]
 /// let num_read = unsafe { bpf_probe_read_str(kernel_ptr, &mut my_str)? };
 ///
 /// // Do something with num_read and my_str
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[deprecated(
     since = "0.1.0",
     note = "Use `bpf_probe_read_user_str_bytes` or `bpf_probe_read_kernel_str_bytes` instead"
 )]
 #[inline]
-pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
+pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usize, ProbeError> {
     let len = unsafe {
         generated::bpf_probe_read_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
@@ -298,23 +289,26 @@ pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usiz
 /// ```no_run
 /// # #[expect(deprecated)]
 /// # use aya_ebpf::{helpers::bpf_probe_read_user_str};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let user_ptr: *const u8 = core::ptr::null();
 /// let mut my_str = [0u8; 16];
 /// # #[expect(deprecated)]
 /// let num_read = unsafe { bpf_probe_read_user_str(user_ptr, &mut my_str)? };
 ///
 /// // Do something with num_read and my_str
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[deprecated(since = "0.1.0", note = "Use `bpf_probe_read_user_str_bytes` instead")]
 #[inline]
-pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
+pub unsafe fn bpf_probe_read_user_str(
+    src: *const u8,
+    dest: &mut [u8],
+) -> Result<usize, ProbeError> {
     let len = unsafe {
         generated::bpf_probe_read_user_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
@@ -337,13 +331,13 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 ///
 /// ```no_run
 /// # use aya_ebpf::{helpers::bpf_probe_read_user_str_bytes};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let user_ptr: *const u8 = core::ptr::null();
 /// let mut buf = [0u8; 16];
 /// let my_str_bytes = unsafe { bpf_probe_read_user_str_bytes(user_ptr, &mut buf)? };
 ///
 /// // Do something with my_str_bytes
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
@@ -361,16 +355,16 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 /// #[map]
 /// pub static BUF: PerCpuArray<Buf> = PerCpuArray::with_max_entries(1, 0);
 ///
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let user_ptr: *const u8 = core::ptr::null();
 /// let buf = unsafe {
-///     let ptr = BUF.get_ptr_mut(0).ok_or(0)?;
+///     let ptr = BUF.get_ptr_mut(0).ok_or(aya_ebpf::Errno::ENOENT)?;
 ///     &mut *ptr
 /// };
 /// let my_str_bytes = unsafe { bpf_probe_read_user_str_bytes(user_ptr, &mut buf.buf)? };
 ///
 /// // Do something with my_str_bytes
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
@@ -386,10 +380,10 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 /// # }
 /// # #[map]
 /// # pub static BUF: PerCpuArray<Buf> = PerCpuArray::with_max_entries(1, 0);
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let user_ptr: *const u8 = core::ptr::null();
 /// # let buf = unsafe {
-/// #     let ptr = BUF.get_ptr_mut(0).ok_or(0)?;
+/// #     let ptr = BUF.get_ptr_mut(0).ok_or(aya_ebpf::Errno::ENOENT)?;
 /// #     &mut *ptr
 /// # };
 /// let my_str = unsafe {
@@ -397,15 +391,19 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 /// };
 ///
 /// // Do something with my_str
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns [`ProbeError::BadAddress`] for an inaccessible
+/// address, or [`ProbeError::OutOfBounds`] if the reported length exceeds `dest`.
 #[inline]
-pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> Result<&[u8], i32> {
+pub unsafe fn bpf_probe_read_user_str_bytes(
+    src: *const u8,
+    dest: &mut [u8],
+) -> Result<&[u8], ProbeError> {
     let len = unsafe {
         generated::bpf_probe_read_user_str(dest.as_mut_ptr().cast(), dest.len() as u32, src.cast())
     };
@@ -413,37 +411,38 @@ pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> 
     read_str_bytes(len, dest)
 }
 
-/// Returns the length a `*_str` helper copied, terminator included, or its
-/// error, such as -EFAULT [1].
+/// Returns the copied length including the NUL terminator, or the helper error.
 ///
 /// The sign of `ret` is reliable on every kernel. eBPF registers are 64 bits
-/// even on 32-bit kernels, and a helper returns a `u64` [2] that each JIT
-/// copies whole into r0, as one register on 64-bit hosts [3] and as a pair on
-/// 32-bit ones [4]. Errors are at least `-MAX_ERRNO` (see above), so the
-/// fallback is unreachable.
+/// even on 32-bit kernels, and a helper returns a `u64` [1] that each JIT
+/// copies whole into r0, as one register on 64-bit hosts [2] and as a pair on
+/// 32-bit ones [3]. Errors are at least `-MAX_ERRNO` (see above), so they fit
+/// in an `i32`.
 ///
-/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214-L217
-/// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/filter.h#L610-L620
-/// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm64/net/bpf_jit_comp.c#L1604-L1611
-/// [4]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/net/bpf_jit_32.c#L150-L152
-fn str_len(ret: c_long) -> Result<usize, i32> {
-    usize::try_from(ret)
-        .map_err(|core::num::TryFromIntError { .. }| i32::try_from(ret).unwrap_or(i32::MIN))
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/filter.h#L610-L620
+/// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm64/net/bpf_jit_comp.c#L1604-L1611
+/// [3]: https://github.com/torvalds/linux/blob/7d0a66e4b/arch/arm/net/bpf_jit_32.c#L150-L152
+#[inline(always)]
+fn str_len(ret: c_long) -> Result<usize, ProbeError> {
+    // Only negative values are errors. Keep the original length for the bounds check.
+    Errno::check(ret.min(0)).map_err(ProbeError::from_errno)?;
+    Ok(ret.cast_unsigned() as usize)
 }
 
-fn read_str_bytes(ret: c_long, dest: &[u8]) -> Result<&[u8], i32> {
+#[inline(always)]
+fn read_str_bytes(ret: c_long, dest: &[u8]) -> Result<&[u8], ProbeError> {
     let len = str_len(ret)?;
     // The upper bound check is not needed since the helper truncates, but the
     // verifier doesn't know that so we show it the upper bound.
     if !check_bounds_signed(ret, 0, dest.len() as c_long) {
-        return Err(-1);
+        return Err(ProbeError::OutOfBounds);
     }
 
     // len includes the NULL terminator but not for b"\0" for which the kernel
     // returns len=0. So we do a saturating sub and for b"\0" we return the
     // empty slice, for all other cases we omit the terminator.
     let len = len.saturating_sub(1);
-    dest.get(..len).ok_or(-1)
+    dest.get(..len).ok_or(ProbeError::OutOfBounds)
 }
 
 /// Read a null-terminated string from _kernel space_ stored at `src` into `dest`.
@@ -456,23 +455,26 @@ fn read_str_bytes(ret: c_long, dest: &[u8]) -> Result<&[u8], i32> {
 /// ```no_run
 /// # #[expect(deprecated)]
 /// # use aya_ebpf::{helpers::bpf_probe_read_kernel_str};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const u8 = core::ptr::null();
 /// let mut my_str = [0u8; 16];
 /// # #[expect(deprecated)]
 /// let num_read = unsafe { bpf_probe_read_kernel_str(kernel_ptr, &mut my_str)? };
 ///
 /// // Do something with num_read and my_str
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[deprecated(since = "0.1.0", note = "Use bpf_probe_read_kernel_str_bytes instead")]
 #[inline]
-pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Result<usize, i32> {
+pub unsafe fn bpf_probe_read_kernel_str(
+    src: *const u8,
+    dest: &mut [u8],
+) -> Result<usize, ProbeError> {
     let len = unsafe {
         generated::bpf_probe_read_kernel_str(
             dest.as_mut_ptr().cast(),
@@ -499,13 +501,13 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 ///
 /// ```no_run
 /// # use aya_ebpf::{helpers::bpf_probe_read_kernel_str_bytes};
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const u8 = core::ptr::null();
 /// let mut buf = [0u8; 16];
 /// let my_str_bytes = unsafe { bpf_probe_read_kernel_str_bytes(kernel_ptr, &mut buf)? };
 ///
 /// // Do something with my_str_bytes
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
@@ -523,16 +525,16 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 /// #[map]
 /// pub static BUF: PerCpuArray<Buf> = PerCpuArray::with_max_entries(1, 0);
 ///
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const u8 = core::ptr::null();
 /// let buf = unsafe {
-///     let ptr = BUF.get_ptr_mut(0).ok_or(0)?;
+///     let ptr = BUF.get_ptr_mut(0).ok_or(aya_ebpf::Errno::ENOENT)?;
 ///     &mut *ptr
 /// };
 /// let my_str_bytes = unsafe { bpf_probe_read_kernel_str_bytes(kernel_ptr, &mut buf.buf)? };
 ///
 /// // Do something with my_str_bytes
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
@@ -548,10 +550,10 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 /// # }
 /// # #[map]
 /// # pub static BUF: PerCpuArray<Buf> = PerCpuArray::with_max_entries(1, 0);
-/// # fn try_test() -> Result<(), i32> {
+/// # fn try_test() -> Result<(), aya_ebpf::EbpfError> {
 /// # let kernel_ptr: *const u8 = core::ptr::null();
 /// # let buf = unsafe {
-/// #     let ptr = BUF.get_ptr_mut(0).ok_or(0)?;
+/// #     let ptr = BUF.get_ptr_mut(0).ok_or(aya_ebpf::Errno::ENOENT)?;
 /// #     &mut *ptr
 /// # };
 /// let my_str = unsafe {
@@ -559,18 +561,19 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 /// };
 ///
 /// // Do something with my_str
-/// # Ok::<(), i32>(())
+/// # Ok(())
 /// # }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns [`ProbeError::BadAddress`] for an inaccessible
+/// address, or [`ProbeError::OutOfBounds`] if the reported length exceeds `dest`.
 #[inline]
 pub unsafe fn bpf_probe_read_kernel_str_bytes(
     src: *const u8,
     dest: &mut [u8],
-) -> Result<&[u8], i32> {
+) -> Result<&[u8], ProbeError> {
     let len = unsafe {
         generated::bpf_probe_read_kernel_str(
             dest.as_mut_ptr().cast(),
@@ -592,24 +595,24 @@ pub unsafe fn bpf_probe_read_kernel_str_bytes(
 /// #     helpers::bpf_probe_write_user,
 /// #     programs::ProbeContext,
 /// # };
-/// fn try_test(ctx: ProbeContext) -> Result<(), i32> {
-///     let retp: *mut c_int = ctx.arg(0).ok_or(1)?;
+/// fn try_test(ctx: ProbeContext) -> Result<(), aya_ebpf::EbpfError> {
+///     let retp: *mut c_int = ctx.arg(0).ok_or(aya_ebpf::Errno::EINVAL)?;
 ///     let val: i32 = 1;
 ///     // Write the value to the userspace pointer.
 ///     unsafe { bpf_probe_write_user(retp, &raw const val)? };
 ///
-///     Ok::<(), i32>(())
+///     Ok(())
 /// }
 /// ```
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`ProbeError`] reported by the helper.
 #[inline]
-pub unsafe fn bpf_probe_write_user<T>(dst: *mut T, src: *const T) -> Result<(), i32> {
+pub unsafe fn bpf_probe_write_user<T>(dst: *mut T, src: *const T) -> Result<(), ProbeError> {
     let ret =
         unsafe { generated::bpf_probe_write_user(dst.cast(), src.cast(), size_of::<T>() as u32) };
-    if ret == 0 { Ok(()) } else { Err(ret as i32) }
+    Errno::check(ret).map_err(ProbeError::from_errno)
 }
 
 pub const TASK_COMM_LEN: usize = 16;
@@ -629,14 +632,15 @@ pub const TASK_COMM_LEN: usize = 16;
 ///
 /// # Errors
 ///
-/// On failure, this function returns a negative value wrapped in an `Err`.
+/// Returns the [`Errno`] reported by the helper.
 #[inline]
-pub fn bpf_get_current_comm() -> Result<[u8; TASK_COMM_LEN], i32> {
+pub fn bpf_get_current_comm() -> Result<[u8; TASK_COMM_LEN], Errno> {
     let mut comm = [0; TASK_COMM_LEN];
     let ret = unsafe {
         generated::bpf_get_current_comm(comm.as_mut_ptr().cast(), size_of_val(&comm) as u32)
     };
-    if ret == 0 { Ok(comm) } else { Err(ret as i32) }
+    Errno::check(ret)?;
+    Ok(comm)
 }
 
 /// Read the process id and thread group id associated with the current task struct as
@@ -872,7 +876,7 @@ pub(crate) fn sk_select_reuseport<T: ReusePortSockArrayMap + ?Sized>(
     ctx: &SkReuseportContext,
     reuseport_sock_array: &T,
     mut key: u32,
-) -> Result<(), c_long> {
+) -> Result<(), MapError> {
     let ret = unsafe {
         bpf_sk_select_reuseport(
             ctx.as_ptr().cast(),
@@ -881,5 +885,5 @@ pub(crate) fn sk_select_reuseport<T: ReusePortSockArrayMap + ?Sized>(
             0,
         )
     };
-    if ret == 0 { Ok(()) } else { Err(ret) }
+    Errno::check(ret).map_err(MapError::missing_key)
 }

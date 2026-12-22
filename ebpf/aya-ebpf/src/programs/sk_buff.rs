@@ -9,12 +9,19 @@ use aya_ebpf_bindings::helpers::{
     bpf_skb_adjust_room, bpf_skb_change_head, bpf_skb_change_proto, bpf_skb_change_tail,
     bpf_skb_change_type, bpf_skb_load_bytes, bpf_skb_pull_data, bpf_skb_store_bytes,
 };
-use aya_ebpf_cty::c_long;
 
-use crate::{EbpfContext, bindings::__sk_buff, check_bounds_signed};
+use crate::{EbpfContext, Errno, PacketError, bindings::__sk_buff, check_bounds_signed};
 
 pub struct SkBuff {
     skb: NonNull<__sk_buff>,
+}
+
+#[inline(always)]
+fn packet_offset(offset: usize) -> Result<u32, PacketError> {
+    // The helper takes a 32-bit offset. Reject larger values before they
+    // wrap around to a different position in the packet.
+    // https://github.com/torvalds/linux/blob/028ef9c96/net/core/filter.c#L1753-L1754
+    u32::try_from(offset).map_err(|core::num::TryFromIntError { .. }| PacketError::OutOfBounds)
 }
 
 impl SkBuff {
@@ -79,20 +86,17 @@ impl SkBuff {
     }
 
     #[inline]
-    pub fn load<T>(&self, offset: usize) -> Result<T, c_long> {
+    pub fn load<T>(&self, offset: usize) -> Result<T, PacketError> {
         unsafe {
             let mut data = MaybeUninit::<T>::uninit();
             let ret = bpf_skb_load_bytes(
                 self.as_raw_ptr().cast(),
-                offset as u32,
+                packet_offset(offset)?,
                 ptr::from_mut(&mut data).cast(),
                 size_of_val(&data) as u32,
             );
-            if ret == 0 {
-                Ok(data.assume_init())
-            } else {
-                Err(ret)
-            }
+            Errno::check(ret).map_err(PacketError::access)?;
+            Ok(data.assume_init())
         }
     }
 
@@ -102,15 +106,16 @@ impl SkBuff {
     /// Starts reading at `offset` and reads at most `dst.len()` or
     /// `self.len() - offset` bytes, depending on which one is smaller.
     /// Returns zero for an empty destination or an offset at the end of the
-    /// packet. An offset past the end of the packet returns an error.
+    /// packet. An offset past the end of the packet returns [`PacketError::OutOfBounds`].
     ///
     /// # Examples
     ///
     /// Read into a `PerCpuArray`.
     #[inline(always)]
-    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, c_long> {
-        let len = usize::try_from(self.len()).map_err(|core::num::TryFromIntError { .. }| -1)?;
-        let len = len.checked_sub(offset).ok_or(-1)?;
+    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, PacketError> {
+        let len = usize::try_from(self.len())
+            .map_err(|core::num::TryFromIntError { .. }| PacketError::OutOfBounds)?;
+        let len = len.checked_sub(offset).ok_or(PacketError::OutOfBounds)?;
         let len = len.min(dst.len());
         // The helper requires a positive length. LLVM can move an ordinary
         // zero check ahead of the subtraction, leaving the verifier unable to
@@ -119,7 +124,8 @@ impl SkBuff {
         if !check_bounds_signed(len as i64, 1, dst.len() as i64) {
             return Ok(0);
         }
-        let len_u32 = u32::try_from(len).map_err(|core::num::TryFromIntError { .. }| -1)?;
+        let len_u32 = u32::try_from(len)
+            .map_err(|core::num::TryFromIntError { .. }| PacketError::OutOfBounds)?;
         let ret = unsafe {
             bpf_skb_load_bytes(
                 self.as_raw_ptr().cast(),
@@ -128,20 +134,21 @@ impl SkBuff {
                 len_u32,
             )
         };
-        if ret == 0 { Ok(len) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::access)?;
+        Ok(len)
     }
 
     #[inline]
-    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), c_long> {
+    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), PacketError> {
         unsafe {
             let ret = bpf_skb_store_bytes(
                 self.as_raw_ptr(),
-                offset as u32,
+                packet_offset(offset)?,
                 ptr::from_ref(v).cast(),
                 size_of_val(v) as u32,
                 flags,
             );
-            if ret == 0 { Ok(()) } else { Err(ret) }
+            Errno::check(ret).map_err(PacketError::access)
         }
     }
 
@@ -152,10 +159,11 @@ impl SkBuff {
         from: u64,
         to: u64,
         size: u64,
-    ) -> Result<(), c_long> {
+    ) -> Result<(), PacketError> {
         unsafe {
-            let ret = bpf_l3_csum_replace(self.as_raw_ptr(), offset as u32, from, to, size);
-            if ret == 0 { Ok(()) } else { Err(ret) }
+            let ret =
+                bpf_l3_csum_replace(self.as_raw_ptr(), packet_offset(offset)?, from, to, size);
+            Errno::check(ret).map_err(PacketError::access)
         }
     }
 
@@ -166,47 +174,57 @@ impl SkBuff {
         from: u64,
         to: u64,
         flags: u64,
-    ) -> Result<(), c_long> {
+    ) -> Result<(), PacketError> {
         unsafe {
-            let ret = bpf_l4_csum_replace(self.as_raw_ptr(), offset as u32, from, to, flags);
-            if ret == 0 { Ok(()) } else { Err(ret) }
+            let ret =
+                bpf_l4_csum_replace(self.as_raw_ptr(), packet_offset(offset)?, from, to, flags);
+            Errno::check(ret).map_err(PacketError::access)
         }
     }
 
     #[inline]
-    pub fn adjust_room(&self, len_diff: i32, mode: u32, flags: u64) -> Result<(), c_long> {
+    pub fn adjust_room(&self, len_diff: i32, mode: u32, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_skb_adjust_room(self.as_raw_ptr(), len_diff, mode, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
     #[inline]
-    pub fn change_head(&self, len: u32, flags: u64) -> Result<(), c_long> {
+    pub fn change_head(&self, len: u32, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_skb_change_head(self.as_raw_ptr(), len, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
     #[inline]
-    pub fn change_tail(&self, len: u32, flags: u64) -> Result<(), c_long> {
+    pub fn change_tail(&self, len: u32, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_skb_change_tail(self.as_raw_ptr(), len, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
     #[inline]
-    pub fn clone_redirect(&self, if_index: u32, flags: u64) -> Result<(), c_long> {
+    pub fn clone_redirect(&self, if_index: u32, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_clone_redirect(self.as_raw_ptr(), if_index, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(|errno| {
+            // A positive status can indicate congestion or a drop. Preserve it
+            // without interpreting it as a Linux errno.
+            // https://github.com/torvalds/linux/blob/028ef9c96/include/uapi/linux/bpf.h#L2206-L2209
+            if ret > 0 {
+                PacketError::RedirectFailed(errno.raw_code())
+            } else {
+                PacketError::Errno(errno)
+            }
+        })
     }
 
     #[inline]
-    pub fn change_proto(&self, proto: u16, flags: u64) -> Result<(), c_long> {
+    pub fn change_proto(&self, proto: u16, flags: u64) -> Result<(), PacketError> {
         let ret = unsafe { bpf_skb_change_proto(self.as_raw_ptr(), proto, flags) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
     #[inline]
-    pub fn change_type(&self, ty: u32) -> Result<(), c_long> {
+    pub fn change_type(&self, ty: u32) -> Result<(), PacketError> {
         let ret = unsafe { bpf_skb_change_type(self.as_raw_ptr(), ty) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
     /// Pulls in non-linear data in case the skb is non-linear.
@@ -215,9 +233,9 @@ impl SkBuff {
     /// `len`, then the whole length of the skb is pulled. This helper is only needed
     /// for reading and writing with direct packet access.
     #[inline(always)]
-    pub fn pull_data(&self, len: u32) -> Result<(), c_long> {
+    pub fn pull_data(&self, len: u32) -> Result<(), PacketError> {
         let ret = unsafe { bpf_skb_pull_data(self.as_raw_ptr(), len) };
-        if ret == 0 { Ok(()) } else { Err(ret) }
+        Errno::check(ret).map_err(PacketError::Errno)
     }
 
     pub(crate) const fn as_ptr(&self) -> *mut c_void {
@@ -315,7 +333,7 @@ impl SkBuffContext {
     }
 
     #[inline]
-    pub fn load<T>(&self, offset: usize) -> Result<T, c_long> {
+    pub fn load<T>(&self, offset: usize) -> Result<T, PacketError> {
         self.skb.load(offset)
     }
 
@@ -366,12 +384,12 @@ impl SkBuffContext {
     /// }
     /// ```
     #[inline(always)]
-    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, c_long> {
+    pub fn load_bytes(&self, offset: usize, dst: &mut [u8]) -> Result<usize, PacketError> {
         self.skb.load_bytes(offset, dst)
     }
 
     #[inline]
-    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), c_long> {
+    pub fn store<T>(&self, offset: usize, v: &T, flags: u64) -> Result<(), PacketError> {
         self.skb.store(offset, v, flags)
     }
 
@@ -382,7 +400,7 @@ impl SkBuffContext {
         from: u64,
         to: u64,
         size: u64,
-    ) -> Result<(), c_long> {
+    ) -> Result<(), PacketError> {
         self.skb.l3_csum_replace(offset, from, to, size)
     }
 
@@ -393,22 +411,22 @@ impl SkBuffContext {
         from: u64,
         to: u64,
         flags: u64,
-    ) -> Result<(), c_long> {
+    ) -> Result<(), PacketError> {
         self.skb.l4_csum_replace(offset, from, to, flags)
     }
 
     #[inline]
-    pub fn adjust_room(&self, len_diff: i32, mode: u32, flags: u64) -> Result<(), c_long> {
+    pub fn adjust_room(&self, len_diff: i32, mode: u32, flags: u64) -> Result<(), PacketError> {
         self.skb.adjust_room(len_diff, mode, flags)
     }
 
     #[inline]
-    pub fn clone_redirect(&self, if_index: u32, flags: u64) -> Result<(), c_long> {
+    pub fn clone_redirect(&self, if_index: u32, flags: u64) -> Result<(), PacketError> {
         self.skb.clone_redirect(if_index, flags)
     }
 
     #[inline]
-    pub fn change_type(&self, ty: u32) -> Result<(), c_long> {
+    pub fn change_type(&self, ty: u32) -> Result<(), PacketError> {
         self.skb.change_type(ty)
     }
 
@@ -435,14 +453,12 @@ impl SkBuffContext {
     ///
     /// fn try_cgroup_skb(ctx: SkBuffContext) -> Result<i32, i32> {
     ///     let len = ETH_HLEN + IP_HLEN + UDP_HLEN;
-    ///     match ctx.pull_data(len as u32) {
-    ///         Ok(()) => Ok(0),
-    ///         Err(ret) => Err(ret as i32),
-    ///     }
+    ///     ctx.pull_data(len as u32)?;
+    ///     Ok(0)
     /// }
     /// ```
     #[inline(always)]
-    pub fn pull_data(&self, len: u32) -> Result<(), c_long> {
+    pub fn pull_data(&self, len: u32) -> Result<(), PacketError> {
         self.skb.pull_data(len)
     }
 }

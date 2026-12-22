@@ -1,6 +1,9 @@
 use core::mem::MaybeUninit;
 
-use crate::{bindings::bpf_perf_event_value, cty::c_void, helpers::bpf_perf_event_read_value};
+use crate::{
+    Errno, MapError, bindings::bpf_perf_event_value, cty::c_void,
+    helpers::bpf_perf_event_read_value,
+};
 
 mod perf_event_array;
 mod perf_event_byte_array;
@@ -21,7 +24,7 @@ pub struct PerfEventValue {
 }
 
 #[inline(always)]
-pub(crate) fn read_value(map: *mut c_void, index: u32) -> Result<PerfEventValue, i32> {
+pub(crate) fn read_value(map: *mut c_void, index: u32) -> Result<PerfEventValue, MapError> {
     let mut value = MaybeUninit::uninit();
     let ret = unsafe {
         bpf_perf_event_read_value(
@@ -31,9 +34,15 @@ pub(crate) fn read_value(map: *mut c_void, index: u32) -> Result<PerfEventValue,
             size_of::<bpf_perf_event_value>() as u32,
         )
     };
-    if ret != 0 {
-        return Err(ret as i32);
-    }
+    Errno::check(ret).map_err(|errno| match errno {
+        // The resolved CPU or explicit index exceeds the array bounds.
+        // https://github.com/torvalds/linux/blob/028ef9c96/kernel/trace/bpf_trace.c#L547-L550
+        Errno::E2BIG => MapError::OutOfBounds,
+        // The slot exists but has no perf event attached.
+        // https://github.com/torvalds/linux/blob/028ef9c96/kernel/trace/bpf_trace.c#L552-L554
+        Errno::ENOENT => MapError::KeyNotFound,
+        _ => MapError::Errno(errno),
+    })?;
 
     // SAFETY: bpf_perf_event_read_value initializes every field on success.
     let bpf_perf_event_value {

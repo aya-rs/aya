@@ -1,5 +1,6 @@
 mod aya;
 mod aya_ebpf_bindings;
+mod errno;
 mod helpers;
 
 use std::path::{Path, PathBuf};
@@ -163,6 +164,8 @@ enum Target {
     Aya,
     #[command(name = "aya-ebpf-bindings")]
     AyaEbpfBindings,
+    /// Generate the portable Linux errno constants for aya-ebpf.
+    Errno,
 }
 
 pub(crate) fn codegen(opts: Options, libbpf_dir: &Path) -> Result<()> {
@@ -173,6 +176,7 @@ pub(crate) fn codegen(opts: Options, libbpf_dir: &Path) -> Result<()> {
 
     if let Some(command) = command {
         match command {
+            Target::Errno => errno::codegen(&sysroot_options).context("errno"),
             Target::Aya => aya::codegen(&sysroot_options, libbpf_dir).context("aya"),
             Target::AyaEbpfBindings => aya_ebpf_bindings::codegen(&sysroot_options, libbpf_dir)
                 .context("aya_ebpf_bindings"),
@@ -180,6 +184,6 @@ pub(crate) fn codegen(opts: Options, libbpf_dir: &Path) -> Result<()> {
     } else {
         aya::codegen(&sysroot_options, libbpf_dir).context("aya")?;
         aya_ebpf_bindings::codegen(&sysroot_options, libbpf_dir).context("aya_ebpf_bindings")?;
-        Ok(())
+        errno::codegen(&sysroot_options).context("errno")
     }
 }

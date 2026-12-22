@@ -5,6 +5,8 @@
 extern crate ebpf_panic;
 
 use aya_ebpf::{
+    EbpfError, Errno, MapError,
+    bindings::BPF_NOEXIST,
     btf_maps::{
         Array as BtfArray, HashMap as BtfHashMap, LruHashMap as BtfLruHashMap,
         LruPerCpuHashMap as BtfLruPerCpuHashMap, PerCpuHashMap as BtfPerCpuHashMap,
@@ -49,7 +51,7 @@ static LRU_PER_CPU_HASH_LEGACY: LruPerCpuHashMap<u32, u64> =
 macro_rules! define_hash_lookup {
     ($map:ident, $result_map:ident, $fn:ident) => {
         #[uprobe]
-        fn $fn(_: ProbeContext) -> Result<(), i32> {
+        fn $fn(_: ProbeContext) -> Result<(), MapError> {
             let result = unsafe { $map.get(&0u32) }
                 .map(|value| *value as i64)
                 .ok_or(-1);
@@ -71,3 +73,16 @@ define_hash_lookup!(
     RESULT_LEGACY,
     test_lru_per_cpu_hash_legacy
 );
+
+#[uprobe]
+fn insert_if_absent(ctx: ProbeContext) -> Result<(), EbpfError> {
+    let key: u32 = ctx.arg(0).ok_or(Errno::EINVAL)?;
+    let inserted = match HASH_BTF.insert(&key, &42, u64::from(BPF_NOEXIST)) {
+        Ok(()) => Ok(1),
+        Err(MapError::KeyAlreadyExists) => Ok(0),
+        Err(MapError::MapFull(errno)) => Ok(i64::from(errno)),
+        Err(err) => Err(i64::from(err)),
+    };
+    RESULT.set(0, &Outcome::new(inserted), 0)?;
+    Ok(())
+}
