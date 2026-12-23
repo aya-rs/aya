@@ -49,6 +49,10 @@ pub enum XdpMode {
     /// Native XDP, executed by the network driver.
     Driver,
     /// Hardware offload, executed by the network device.
+    ///
+    /// Drivers accept only a program that was loaded for offload to the
+    /// device. [`Xdp::load`] cannot load one, so this mode applies only to a
+    /// program loaded by other means.
     Hardware,
 }
 
@@ -104,8 +108,11 @@ impl Xdp {
     /// [`NetworkInterface`], for example `Some(c"eth0".into())`.
     ///
     /// A device-bound program is still executed by the kernel; the binding
-    /// only associates it with the device. To offload the program to the
-    /// device instead, attach with [`XdpMode::Hardware`].
+    /// only associates it with the device. Aya does not support loading a
+    /// program for hardware offload: it loads a device-bound program with
+    /// `BPF_F_XDP_DEV_BOUND_ONLY`, which [the kernel never offloads][offload].
+    ///
+    /// [offload]: https://github.com/torvalds/linux/blob/e8f897f4a/kernel/bpf/offload.c#L259
     ///
     /// # Errors
     ///
