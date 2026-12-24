@@ -122,6 +122,19 @@ pub enum PerfEvent<'a> {
 /// before userspace drains it drops samples, which the kernel reports as
 /// [`PerfEvent::Lost`]. There is no time-based wakeup; a caller that needs
 /// bounded latency at low event rates should also poll with a timeout.
+///
+/// # Example
+///
+/// ```no_run
+/// # use aya::maps::perf::{PerfBufferOptions, PerfEventArrayBuffer};
+/// # fn open(cpu: u32) -> Result<PerfEventArrayBuffer, aya::maps::perf::PerfBufferError> {
+/// // Wake userspace once 64 events are buffered instead of on every event.
+/// PerfEventArrayBuffer::open_with(
+///     cpu,
+///     PerfBufferOptions::new().page_count(8).wake_every(64),
+/// )
+/// # }
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct PerfBufferOptions {
     page_count: usize,
@@ -500,6 +513,9 @@ mod tests {
 
     type MMappedBuf = Box<[u64]>;
 
+    static EXPECTED_EVENTS: atomic::AtomicU32 = atomic::AtomicU32::new(0);
+    static EXPECTED_WATERMARK: atomic::AtomicU32 = atomic::AtomicU32::new(0);
+
     fn mmapped_buf() -> MMappedBuf {
         let page_size = page_size();
         assert!(page_size.is_multiple_of(size_of::<u64>()));
@@ -558,7 +574,9 @@ mod tests {
         assert_matches!(
             PerfEventArrayBuffer::open_with(
                 1,
-                PerfBufferOptions::new().page_count(2).wake_at_bytes(too_large)
+                PerfBufferOptions::new()
+                    .page_count(2)
+                    .wake_at_bytes(too_large)
             ),
             Err(PerfBufferError::InvalidWakeupWatermark { .. })
         );
@@ -610,6 +628,131 @@ mod tests {
             PerfBufferOptions::new().page_count(1).wake_at_bytes(4096),
         )
         .unwrap();
+    }
+
+    #[rstest]
+    #[case::events_one(PerfBufferOptions::new().wake_every(1), 1, 0)]
+    #[case::events_max(PerfBufferOptions::new().wake_every(u32::MAX), u32::MAX, 0)]
+    #[case::last_wins_events(
+        PerfBufferOptions::new().wake_at_bytes(4096).wake_every(7),
+        7,
+        0
+    )]
+    fn test_open_with_wake_every_boundaries(
+        #[case] options: PerfBufferOptions,
+        #[case] expected_events: u32,
+        #[case] expected_watermark: u32,
+    ) {
+        EXPECTED_EVENTS.store(expected_events, Ordering::SeqCst);
+        EXPECTED_WATERMARK.store(expected_watermark, Ordering::SeqCst);
+        let mut mmapped_buf = mmapped_buf();
+        fake_mmap(&mut mmapped_buf);
+        override_syscall(|call| match call {
+            Syscall::PerfEventOpen { attr, .. } => {
+                // SAFETY: the union field was written by `perf_event_open`
+                // for the `Events` policy.
+                assert_eq!(
+                    unsafe { attr.__bindgen_anon_2.wakeup_events },
+                    EXPECTED_EVENTS.load(Ordering::SeqCst)
+                );
+                assert_eq!(
+                    attr.watermark(),
+                    u64::from(EXPECTED_WATERMARK.load(Ordering::SeqCst))
+                );
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            Syscall::PerfEventIoctl { .. } => Ok(0),
+            call @ (Syscall::Ebpf { .. } | Syscall::PerfEventRead { .. }) => {
+                panic!("unexpected syscall: {call:?}")
+            }
+        });
+        let _buf = PerfEventArrayBuffer::open_with(1, options.page_count(1)).unwrap();
+    }
+
+    #[test]
+    fn test_open_with_wake_at_bytes_exact_buffer_and_last_wins() {
+        let exact = u32::try_from(page_size()).unwrap();
+        let mut mmapped_buf = mmapped_buf();
+        fake_mmap(&mut mmapped_buf);
+        override_syscall(|call| match call {
+            Syscall::PerfEventOpen { attr, .. } => {
+                // SAFETY: the union field was written by `perf_event_open`
+                // for the `Watermark` policy.
+                assert_eq!(
+                    unsafe { attr.__bindgen_anon_2.wakeup_watermark },
+                    u32::try_from(page_size()).unwrap()
+                );
+                assert_eq!(attr.watermark(), 1);
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            Syscall::PerfEventIoctl { .. } => Ok(0),
+            call @ (Syscall::Ebpf { .. } | Syscall::PerfEventRead { .. }) => {
+                panic!("unexpected syscall: {call:?}")
+            }
+        });
+        // Watermark equal to the buffer size is accepted, and the last of
+        // `wake_every`/`wake_at_bytes` wins.
+        let _buf = PerfEventArrayBuffer::open_with(
+            1,
+            PerfBufferOptions::new()
+                .page_count(1)
+                .wake_every(7)
+                .wake_at_bytes(exact),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn test_open_defaults_to_wake_every_event() {
+        let mut mmapped_buf = mmapped_buf();
+        fake_mmap(&mut mmapped_buf);
+        override_syscall(|call| match call {
+            Syscall::PerfEventOpen { attr, .. } => {
+                // SAFETY: the union field was written by `perf_event_open`
+                // for the `Events` policy.
+                assert_eq!(unsafe { attr.__bindgen_anon_2.wakeup_events }, 1);
+                assert_eq!(attr.watermark(), 0);
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            Syscall::PerfEventIoctl { .. } => Ok(0),
+            call @ (Syscall::Ebpf { .. } | Syscall::PerfEventRead { .. }) => {
+                panic!("unexpected syscall: {call:?}")
+            }
+        });
+        let _buf = PerfEventArrayBuffer::open(1, 1).unwrap();
+    }
+
+    #[test]
+    fn test_invalid_options_error_precedence_and_messages() {
+        // Page count is validated before the wakeup threshold.
+        assert_matches!(
+            PerfEventArrayBuffer::open_with(
+                1,
+                PerfBufferOptions::new().page_count(3).wake_every(0)
+            ),
+            Err(PerfBufferError::InvalidPageCount { page_count: 3 })
+        );
+        let err =
+            PerfEventArrayBuffer::open_with(1, PerfBufferOptions::new().wake_every(0)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "invalid wakeup threshold 0, the value must be non-zero"
+        );
+        let too_large = u32::try_from(page_size() + 1).unwrap();
+        let err = PerfEventArrayBuffer::open_with(
+            1,
+            PerfBufferOptions::new()
+                .page_count(1)
+                .wake_at_bytes(too_large),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "invalid wakeup watermark {too_large} bytes, the value must not exceed the buffer size of {} bytes",
+                page_size()
+            )
+        );
     }
 
     fn write<T: Debug>(mmapped_buf: &mut MMappedBuf, offset: usize, value: T) -> usize {
