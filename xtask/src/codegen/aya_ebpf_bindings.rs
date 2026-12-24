@@ -1,9 +1,9 @@
 use std::{
-    fs::{File, create_dir_all},
+    fs::{self, create_dir_all},
     path::Path,
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use aya_tool::bindgen;
 use proc_macro2::TokenStream;
 use quote::ToTokens as _;
@@ -84,6 +84,10 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         bindgen
     };
 
+    // Helpers have the BPF target's ABI rather than the kernel's, so they are the
+    // same for every architecture.
+    let mut shared_helpers = None;
+
     for arch in Architecture::supported() {
         let mut bindgen = builder();
 
@@ -103,33 +107,33 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
 
         let (indexes, helpers) = extract_helpers(&tree.items);
-        let helpers = expand_helpers(&helpers);
+        let helpers = expand_helpers(&helpers).to_string();
         for index in indexes {
             tree.items[index] = Item::Verbatim(TokenStream::new())
         }
+
+        let shared_helpers = shared_helpers.get_or_insert_with(|| helpers.clone());
+        ensure!(
+            *shared_helpers == helpers,
+            "{arch}'s helpers differ from the other architectures'"
+        );
 
         let generated = dir.join("src").join(arch.to_string());
         create_dir_all(&generated)?;
 
         // write the bindings, with the original helpers removed
-        //
-        // write the new helpers as expanded by expand_helpers()
-        for (path, code) in [
-            (
-                generated.join("bindings.rs"),
-                &tree.to_token_stream().to_string(),
-            ),
-            (
-                generated.join("helpers.rs"),
-                &format!("use super::bindings::*; {helpers}"),
-            ),
-        ] {
-            use std::io::Write as _;
-
-            let mut file = File::create(path)?;
-            file.write_all(code.as_bytes())?;
-        }
+        fs::write(
+            generated.join("bindings.rs"),
+            tree.to_token_stream().to_string(),
+        )?;
     }
+
+    // write the new helpers as expanded by expand_helpers()
+    let helpers = shared_helpers.context("no supported architectures")?;
+    fs::write(
+        dir.join("src/helpers.rs"),
+        format!("use super::bindings::*; {helpers}"),
+    )?;
 
     Ok(())
 }

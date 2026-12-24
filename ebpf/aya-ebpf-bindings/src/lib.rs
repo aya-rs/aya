@@ -33,47 +33,38 @@
 #[cfg(bpf_target_arch = "aarch64")]
 mod aarch64 {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "arm")]
 mod armv7 {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "loongarch64")]
 mod loongarch64 {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "mips")]
 mod mips {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "mips64")]
 mod mips64 {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "powerpc64")]
 mod powerpc64 {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "riscv64")]
 mod riscv64 {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "s390x")]
 mod s390x {
     pub mod bindings;
-    pub mod helpers;
 }
 #[cfg(bpf_target_arch = "x86_64")]
 mod x86_64 {
     pub mod bindings;
-    pub mod helpers;
 }
 
 mod generated {
@@ -97,7 +88,7 @@ mod generated {
     pub use super::x86_64::*;
 }
 
-pub use generated::helpers;
+pub mod helpers;
 
 pub mod bindings {
     pub use crate::generated::bindings::*;
