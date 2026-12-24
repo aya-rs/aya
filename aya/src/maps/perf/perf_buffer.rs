@@ -43,10 +43,12 @@ pub enum PerfBufferError {
     },
 
     /// The wakeup watermark passed to
-    /// [`PerfEventArrayBuffer::open_with`] exceeds the buffer size, so the
-    /// kernel could fill (and overflow) the buffer before waking userspace.
+    /// [`PerfEventArrayBuffer::open_with`] is at least the buffer size, so
+    /// the kernel could fill (and overflow) the buffer without ever waking
+    /// userspace: a non-overwrite ring cannot cross a watermark equal to
+    /// its capacity before filling.
     #[error(
-        "invalid wakeup watermark {watermark} bytes, the value must not exceed the buffer size of {buffer_size} bytes"
+        "invalid wakeup watermark {watermark} bytes, the value must be less than the buffer size of {buffer_size} bytes"
     )]
     InvalidWakeupWatermark {
         /// the wakeup watermark, in bytes
@@ -176,8 +178,8 @@ impl PerfBufferOptions {
 
     /// Wakes userspace once at least `bytes` bytes are buffered.
     ///
-    /// `bytes` must be non-zero and must not exceed the buffer size; both
-    /// are rejected by [`PerfEventArrayBuffer::open_with`]. The last of
+    /// `bytes` must be non-zero and less than the buffer size; both are
+    /// rejected by [`PerfEventArrayBuffer::open_with`]. The last of
     /// [`Self::wake_every`] and [`Self::wake_at_bytes`] wins.
     #[must_use]
     pub const fn wake_at_bytes(mut self, bytes: u32) -> Self {
@@ -238,7 +240,7 @@ impl PerfEventArrayBuffer {
             WakeupPolicy::Watermark(0) => {
                 return Err(PerfBufferError::InvalidWakeupThreshold { threshold: 0 });
             }
-            WakeupPolicy::Watermark(watermark) if watermark as usize > buffer_size => {
+            WakeupPolicy::Watermark(watermark) if watermark as usize >= buffer_size => {
                 return Err(PerfBufferError::InvalidWakeupWatermark {
                     watermark,
                     buffer_size,
@@ -513,8 +515,13 @@ mod tests {
 
     type MMappedBuf = Box<[u64]>;
 
-    static EXPECTED_EVENTS: atomic::AtomicU32 = atomic::AtomicU32::new(0);
-    static EXPECTED_WATERMARK: atomic::AtomicU32 = atomic::AtomicU32::new(0);
+    // Thread-local like the syscall mocks in `crate::sys::fake`, so the
+    // parameterized cases running in parallel cannot overwrite each
+    // other's expectations.
+    thread_local! {
+        static EXPECTED_EVENTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        static EXPECTED_WATERMARK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
 
     fn mmapped_buf() -> MMappedBuf {
         let page_size = page_size();
@@ -580,6 +587,16 @@ mod tests {
             ),
             Err(PerfBufferError::InvalidWakeupWatermark { .. })
         );
+        // A watermark equal to the buffer size can never wake userspace:
+        // the non-overwrite ring fills before crossing it.
+        let exact = u32::try_from(page_size()).unwrap();
+        assert_matches!(
+            PerfEventArrayBuffer::open_with(
+                1,
+                PerfBufferOptions::new().page_count(1).wake_at_bytes(exact)
+            ),
+            Err(PerfBufferError::InvalidWakeupWatermark { .. })
+        );
     }
 
     #[test]
@@ -625,7 +642,7 @@ mod tests {
         });
         let _buf = PerfEventArrayBuffer::open_with(
             1,
-            PerfBufferOptions::new().page_count(1).wake_at_bytes(4096),
+            PerfBufferOptions::new().page_count(2).wake_at_bytes(4096),
         )
         .unwrap();
     }
@@ -643,8 +660,8 @@ mod tests {
         #[case] expected_events: u32,
         #[case] expected_watermark: u32,
     ) {
-        EXPECTED_EVENTS.store(expected_events, Ordering::SeqCst);
-        EXPECTED_WATERMARK.store(expected_watermark, Ordering::SeqCst);
+        EXPECTED_EVENTS.set(expected_events);
+        EXPECTED_WATERMARK.set(expected_watermark);
         let mut mmapped_buf = mmapped_buf();
         fake_mmap(&mut mmapped_buf);
         override_syscall(|call| match call {
@@ -653,12 +670,9 @@ mod tests {
                 // for the `Events` policy.
                 assert_eq!(
                     unsafe { attr.__bindgen_anon_2.wakeup_events },
-                    EXPECTED_EVENTS.load(Ordering::SeqCst)
+                    EXPECTED_EVENTS.get()
                 );
-                assert_eq!(
-                    attr.watermark(),
-                    u64::from(EXPECTED_WATERMARK.load(Ordering::SeqCst))
-                );
+                assert_eq!(attr.watermark(), u64::from(EXPECTED_WATERMARK.get()));
                 Ok(crate::MockableFd::mock_signed_fd().into())
             }
             Syscall::PerfEventIoctl { .. } => Ok(0),
@@ -670,8 +684,8 @@ mod tests {
     }
 
     #[test]
-    fn test_open_with_wake_at_bytes_exact_buffer_and_last_wins() {
-        let exact = u32::try_from(page_size()).unwrap();
+    fn test_open_with_wake_at_bytes_below_buffer_and_last_wins() {
+        let below = u32::try_from(page_size() - 1).unwrap();
         let mut mmapped_buf = mmapped_buf();
         fake_mmap(&mut mmapped_buf);
         override_syscall(|call| match call {
@@ -680,7 +694,7 @@ mod tests {
                 // for the `Watermark` policy.
                 assert_eq!(
                     unsafe { attr.__bindgen_anon_2.wakeup_watermark },
-                    u32::try_from(page_size()).unwrap()
+                    u32::try_from(page_size() - 1).unwrap()
                 );
                 assert_eq!(attr.watermark(), 1);
                 Ok(crate::MockableFd::mock_signed_fd().into())
@@ -690,14 +704,14 @@ mod tests {
                 panic!("unexpected syscall: {call:?}")
             }
         });
-        // Watermark equal to the buffer size is accepted, and the last of
-        // `wake_every`/`wake_at_bytes` wins.
+        // A watermark just below the buffer size is accepted, and the last
+        // of `wake_every`/`wake_at_bytes` wins.
         let _buf = PerfEventArrayBuffer::open_with(
             1,
             PerfBufferOptions::new()
                 .page_count(1)
                 .wake_every(7)
-                .wake_at_bytes(exact),
+                .wake_at_bytes(below),
         )
         .unwrap();
     }
@@ -749,7 +763,7 @@ mod tests {
         assert_eq!(
             err.to_string(),
             format!(
-                "invalid wakeup watermark {too_large} bytes, the value must not exceed the buffer size of {} bytes",
+                "invalid wakeup watermark {too_large} bytes, the value must be less than the buffer size of {} bytes",
                 page_size()
             )
         );
