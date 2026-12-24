@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, ensure};
 use aya_tool::bindgen;
 use proc_macro2::TokenStream;
 use quote::ToTokens as _;
-use syn::{Item, parse_str};
+use syn::{Item, Type, parse_quote, parse_str};
 use xtask::{exec, install_libbpf_headers_cmd};
 
 use crate::codegen::{
@@ -105,6 +105,35 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let bindings = bindings.to_string();
 
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
+
+        // Pointers are 64 bits wide on the BPF target [1], but 32-bit kernels lay
+        // out these structures with 32-bit pointers, so declare pointer fields as
+        // uintptr_t, which aya-ebpf-cty sizes like the kernel's pointers. Unions
+        // are left alone: the uapi pads the pointers in them to 64 bits with
+        // __bpf_md_ptr [2].
+        //
+        // [1] https://github.com/llvm/llvm-project/blob/51c50a79a/llvm/lib/TargetParser/TargetDataLayout.cpp#L88-L92
+        // [2] https://github.com/libbpf/libbpf/blob/f5dcbae73/include/uapi/linux/bpf.h#L6314-L6318
+        match arch {
+            Architecture::ARMv7 | Architecture::Mips => {
+                for item in &mut tree.items {
+                    if let Item::Struct(item) = item {
+                        for field in &mut item.fields {
+                            if let Type::Ptr(_) = field.ty {
+                                field.ty = parse_quote!(::aya_ebpf_cty::uintptr_t);
+                            }
+                        }
+                    }
+                }
+            }
+            Architecture::AArch64
+            | Architecture::LoongArch64
+            | Architecture::Mips64
+            | Architecture::PowerPC64
+            | Architecture::RISCV64
+            | Architecture::S390X
+            | Architecture::X86_64 => {}
+        }
 
         let (indexes, helpers) = extract_helpers(&tree.items);
         // The kernel reads and writes helpers' arguments and return values as the
