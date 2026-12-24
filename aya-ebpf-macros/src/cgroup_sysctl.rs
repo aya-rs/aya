@@ -28,7 +28,7 @@ impl CgroupSysctl {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/sysctl")]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sysctl) -> i32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sysctl) -> i32 {
                 return #fn_name(::aya_ebpf::programs::SysctlContext::new(ctx));
 
                 #item
@@ -58,7 +58,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/sysctl")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sysctl) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sysctl) -> i32 {
                 return foo(::aya_ebpf::programs::SysctlContext::new(ctx));
 
                 fn foo(ctx: SysctlContext) -> i32 {

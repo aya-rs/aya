@@ -86,7 +86,7 @@ impl KProbe {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section_name)]
-            #vis fn #fn_name(ctx: *mut ::core::ffi::c_void) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::core::ffi::c_void) -> u32 {
                 let _ = #fn_name(::aya_ebpf::programs::#probe_type::new(ctx));
                 return 0;
 
@@ -119,7 +119,7 @@ mod tests {
             quote! {
                 #[unsafe(no_mangle)]
                 #[unsafe(link_section = "kprobe")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
+                unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
                     let _ = foo(::aya_ebpf::programs::ProbeContext::new(ctx));
                     return 0;
 
@@ -151,7 +151,7 @@ mod tests {
             quote! {
                 #[unsafe(no_mangle)]
                 #[unsafe(link_section = "kprobe/fib_lookup")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
+                unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
                     let _ = foo(::aya_ebpf::programs::ProbeContext::new(ctx));
                     return 0;
 
@@ -184,7 +184,7 @@ mod tests {
             quote! {
                 #[unsafe(no_mangle)]
                 #[unsafe(link_section = "kprobe/fib_lookup+10")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
+                unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
                     let _ = foo(::aya_ebpf::programs::ProbeContext::new(ctx));
                     return 0;
 
@@ -214,7 +214,7 @@ mod tests {
             quote! {
                 #[unsafe(no_mangle)]
                 #[unsafe(link_section = "kretprobe")]
-                fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
+                unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> u32 {
                     let _ = foo(::aya_ebpf::programs::RetProbeContext::new(ctx));
                     return 0;
 

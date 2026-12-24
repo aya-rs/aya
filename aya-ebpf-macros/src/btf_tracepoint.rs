@@ -39,7 +39,7 @@ impl BtfTracePoint {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section_name)]
-            #vis fn #fn_name(ctx: *mut ::core::ffi::c_void) -> i32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = #fn_name(::aya_ebpf::programs::BtfTracePointContext::new(ctx));
                 return 0;
 
@@ -70,7 +70,7 @@ mod tests {
         let expected = quote!(
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "tp_btf")]
-            fn foo(ctx: *mut ::core::ffi::c_void) -> i32 {
+            unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = foo(::aya_ebpf::programs::BtfTracePointContext::new(ctx));
                 return 0;
 
@@ -97,7 +97,7 @@ mod tests {
         let expected = quote!(
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "tp_btf/some_func")]
-            fn foo(ctx: *mut ::core::ffi::c_void) -> i32 {
+            unsafe fn foo(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = foo(::aya_ebpf::programs::BtfTracePointContext::new(ctx));
                 return 0;
 

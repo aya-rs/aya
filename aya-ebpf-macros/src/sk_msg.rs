@@ -28,7 +28,7 @@ impl SkMsg {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sk_msg")]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::sk_msg_md) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::sk_msg_md) -> u32 {
                 return #fn_name(::aya_ebpf::programs::SkMsgContext::new(ctx));
 
                 #item
@@ -58,7 +58,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sk_msg")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings:: sk_msg_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings:: sk_msg_md) -> u32 {
                 return prog(::aya_ebpf::programs::SkMsgContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::SkMsgContext) -> u32 {

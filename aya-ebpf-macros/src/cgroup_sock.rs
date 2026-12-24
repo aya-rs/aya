@@ -40,7 +40,7 @@ impl CgroupSock {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section_name)]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
                 return #fn_name(::aya_ebpf::programs::SockContext::new(ctx));
 
                 #item
@@ -70,7 +70,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/post_bind4")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
                 return foo(::aya_ebpf::programs::SockContext::new(ctx));
 
                 fn foo(ctx: SockContext) -> i32 {
@@ -96,7 +96,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/post_bind6")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
                 return foo(::aya_ebpf::programs::SockContext::new(ctx));
 
                 fn foo(ctx: SockContext) -> i32 {
@@ -121,7 +121,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/sock_create")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
                 return foo(::aya_ebpf::programs::SockContext::new(ctx));
 
                 fn foo(ctx: SockContext) -> i32 {
@@ -146,7 +146,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/sock_release")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sock) -> i32 {
                 return foo(::aya_ebpf::programs::SockContext::new(ctx));
 
                 fn foo(ctx: SockContext) -> i32 {

@@ -49,7 +49,7 @@ impl FEntry {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section_name)]
-            #vis fn #fn_name(ctx: *mut ::core::ffi::c_void) -> i32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = #fn_name(::aya_ebpf::programs::FEntryContext::new(ctx));
                 return 0;
 
@@ -80,7 +80,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "fentry")]
-            fn sys_clone(ctx: *mut ::core::ffi::c_void) -> i32 {
+            unsafe fn sys_clone(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = sys_clone(::aya_ebpf::programs::FEntryContext::new(ctx));
                 return 0;
 
@@ -109,7 +109,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "fentry/sys_clone")]
-            fn sys_clone(ctx: *mut ::core::ffi::c_void) -> i32 {
+            unsafe fn sys_clone(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = sys_clone(::aya_ebpf::programs::FEntryContext::new(ctx));
                 return 0;
 
@@ -138,7 +138,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "fentry.s")]
-            fn sys_clone(ctx: *mut ::core::ffi::c_void) -> i32 {
+            unsafe fn sys_clone(ctx: *mut ::core::ffi::c_void) -> i32 {
                 let _ = sys_clone(::aya_ebpf::programs::FEntryContext::new(ctx));
                 return 0;
 

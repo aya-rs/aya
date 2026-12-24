@@ -28,7 +28,7 @@ impl SockOps {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sockops")]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sock_ops) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sock_ops) -> u32 {
                 return #fn_name(::aya_ebpf::programs::SockOpsContext::new(ctx));
 
                 #item
@@ -58,7 +58,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sockops")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::bpf_sock_ops) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::bpf_sock_ops) -> u32 {
                 return prog(::aya_ebpf::programs::SockOpsContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::SockOpsContext) -> u32 {

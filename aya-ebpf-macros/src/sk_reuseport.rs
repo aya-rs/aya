@@ -52,7 +52,7 @@ impl SkReuseport {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section)]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::sk_reuseport_md) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::sk_reuseport_md) -> u32 {
                 return #fn_name(::aya_ebpf::programs::SkReuseportContext::new(ctx));
 
                 #item
@@ -82,7 +82,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sk_reuseport")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::sk_reuseport_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::sk_reuseport_md) -> u32 {
                 return prog(::aya_ebpf::programs::SkReuseportContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::SkReuseportContext) -> u32 {
@@ -108,7 +108,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sk_reuseport/migrate")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::sk_reuseport_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::sk_reuseport_md) -> u32 {
                 return prog(::aya_ebpf::programs::SkReuseportContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::SkReuseportContext) -> u32 {

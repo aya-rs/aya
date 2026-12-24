@@ -59,7 +59,7 @@ impl Xdp {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section_name)]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return #fn_name(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 #item
@@ -89,7 +89,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "xdp")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
@@ -115,7 +115,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "xdp.frags")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
@@ -141,7 +141,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "xdp/cpumap")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
@@ -167,7 +167,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "xdp/devmap")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
@@ -207,7 +207,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "xdp.frags/cpumap")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
@@ -233,7 +233,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "xdp.frags/devmap")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {

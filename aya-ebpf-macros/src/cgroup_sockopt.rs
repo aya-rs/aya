@@ -36,7 +36,7 @@ impl CgroupSockopt {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = #section_name)]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sockopt) -> i32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sockopt) -> i32 {
                 return #fn_name(::aya_ebpf::programs::SockoptContext::new(ctx));
 
                 #item
@@ -66,7 +66,7 @@ mod tests {
         let expected = quote!(
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/getsockopt")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sockopt) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sockopt) -> i32 {
                 return foo(::aya_ebpf::programs::SockoptContext::new(ctx));
 
                 fn foo(ctx: SockoptContext) -> i32 {
@@ -92,7 +92,7 @@ mod tests {
         let expected = quote!(
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "cgroup/setsockopt")]
-            fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sockopt) -> i32 {
+            unsafe fn foo(ctx: *mut ::aya_ebpf::bindings::bpf_sockopt) -> i32 {
                 return foo(::aya_ebpf::programs::SockoptContext::new(ctx));
 
                 fn foo(ctx: SockoptContext) -> i32 {

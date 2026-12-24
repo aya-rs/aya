@@ -28,7 +28,7 @@ impl FlowDissector {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "flow_dissector")]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::__sk_buff) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::__sk_buff) -> u32 {
                 // SAFETY: The `ctx` pointer provided by the kernel should be valid.
                 let ctx = unsafe { ::core::ptr::NonNull::new_unchecked(ctx) };
                 return #fn_name(::aya_ebpf::programs::FlowDissectorContext::new(ctx));
@@ -60,7 +60,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "flow_dissector")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::__sk_buff) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::__sk_buff) -> u32 {
                 // SAFETY: The `ctx` pointer provided by the kernel should be valid.
                 let ctx = unsafe { ::core::ptr::NonNull::new_unchecked(ctx) };
                 return prog(::aya_ebpf::programs::FlowDissectorContext::new(ctx));

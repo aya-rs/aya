@@ -28,7 +28,7 @@ impl SkLookup {
         quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sk_lookup")]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sk_lookup) -> u32 {
+            #vis unsafe fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_sk_lookup) -> u32 {
                 return #fn_name(::aya_ebpf::programs::SkLookupContext::new(ctx));
 
                 #item
@@ -58,7 +58,7 @@ mod tests {
         let expected = quote! {
             #[unsafe(no_mangle)]
             #[unsafe(link_section = "sk_lookup")]
-            fn prog(ctx: *mut ::aya_ebpf::bindings::bpf_sk_lookup) -> u32 {
+            unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::bpf_sk_lookup) -> u32 {
                 return prog(::aya_ebpf::programs::SkLookupContext::new(ctx));
 
                 fn prog(ctx: &mut ::aya_ebpf::programs::SkLookupContext) -> u32 {
