@@ -228,12 +228,6 @@ impl<T> Global<T> {
     }
 }
 
-impl<T: Default> Default for Global<T> {
-    fn default() -> Self {
-        Self::new(T::default())
-    }
-}
-
 impl<T> Global<T>
 where
     T: Copy,
