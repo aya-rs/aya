@@ -15,6 +15,7 @@ mod lsm;
 mod lsm_cgroup;
 mod map;
 mod perf_event;
+mod program;
 mod raw_tracepoint;
 mod sk_lookup;
 mod sk_msg;

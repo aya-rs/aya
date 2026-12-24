@@ -1,44 +1,35 @@
 use proc_macro2::TokenStream;
-use quote::quote;
-use syn::{ItemFn, spanned::Spanned as _};
+use syn::{ItemFn, Result};
+
+use crate::program::{CtxArg, ProgramSpec, RetMode, RetTy, expand_program, parse_no_attr};
 
 pub(crate) struct CgroupDevice {
     item: ItemFn,
 }
 
 impl CgroupDevice {
-    pub(crate) fn parse(attrs: TokenStream, item: TokenStream) -> syn::Result<Self> {
-        if !attrs.is_empty() {
-            return Err(syn::Error::new(attrs.span(), "unexpected attribute"));
-        }
-        let item = syn::parse2(item)?;
+    pub(crate) fn parse(attrs: TokenStream, item: TokenStream) -> Result<Self> {
+        let item = parse_no_attr(attrs, item)?;
         Ok(Self { item })
     }
 
     pub(crate) fn expand(&self) -> TokenStream {
-        let Self { item } = self;
-        let ItemFn {
-            attrs: _,
-            vis,
-            modifiers: _,
-            sig,
-            block: _,
-        } = item;
-        let fn_name = &sig.ident;
-        quote! {
-            #[unsafe(no_mangle)]
-            #[unsafe(link_section = "cgroup/dev")]
-            #vis fn #fn_name(ctx: *mut ::aya_ebpf::bindings::bpf_cgroup_dev_ctx) -> i32 {
-                return #fn_name(::aya_ebpf::programs::DeviceContext::new(ctx));
-
-                #item
-            }
-        }
+        expand_program(
+            &self.item,
+            "cgroup/dev",
+            ProgramSpec {
+                ctx_arg: CtxArg::Binding("bpf_cgroup_dev_ctx"),
+                context_ty: "DeviceContext",
+                ret_ty: RetTy::I32,
+                ret_mode: RetMode::Forward,
+            },
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use quote::quote;
     use syn::parse_quote;
 
     use super::*;
