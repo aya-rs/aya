@@ -3301,8 +3301,6 @@ impl<T> aya_ebpf::Global<T> where T: core::marker::Copy
 pub fn aya_ebpf::Global<T>::load(&self) -> T
 impl<T> aya_ebpf::Global<T>
 pub const fn aya_ebpf::Global<T>::new(T) -> Self
-impl<T: core::default::Default> core::default::Default for aya_ebpf::Global<T>
-pub fn aya_ebpf::Global<T>::default() -> Self
 impl<T> core::marker::Forget for aya_ebpf::Global<T>
 impl<T> core::marker::Freeze for aya_ebpf::Global<T> where T: core::marker::Freeze
 impl<T> core::marker::Move for aya_ebpf::Global<T>
