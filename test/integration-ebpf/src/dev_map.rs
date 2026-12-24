@@ -8,6 +8,7 @@ use aya_ebpf::{
     maps::{DevMap, DevMapHash, xdp::DevMapValue},
     programs::XdpContext,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

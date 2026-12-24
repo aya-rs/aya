@@ -8,6 +8,7 @@ use aya_ebpf::{
     programs::SockAddrContext,
 };
 use integration_common::sk_storage::{Ip, Value};
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

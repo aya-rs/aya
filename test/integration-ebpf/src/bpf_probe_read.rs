@@ -11,6 +11,7 @@ use integration_common::{
     Outcome,
     bpf_probe_read::{RESULT_BUF_LEN, TestResult},
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
