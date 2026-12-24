@@ -6,8 +6,8 @@ use std::{
 use anyhow::{Context as _, Result, ensure};
 use aya_tool::bindgen;
 use proc_macro2::TokenStream;
-use quote::ToTokens as _;
-use syn::{Item, Type, parse_quote, parse_str};
+use quote::{ToTokens as _, quote};
+use syn::{Fields, Item, Type, parse_quote, parse_str};
 use xtask::{exec, install_libbpf_headers_cmd};
 
 use crate::codegen::{
@@ -133,6 +133,39 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
             | Architecture::RISCV64
             | Architecture::S390X
             | Architecture::X86_64 => {}
+        }
+
+        // The kernel hands kprobe and perf event programs its internal pt_regs [1],
+        // which on MIPS isn't the uapi one that ptrace exposes. The header that
+        // defines it only compiles in a configured kernel tree, so spell it out.
+        //
+        // Kernels with CONFIG_CPU_HAS_SMARTMIPS have another field after lo, and
+        // ones with CONFIG_CPU_CAVIUM_OCTEON have more at the end, so what follows
+        // isn't at these offsets there.
+        //
+        // [1] https://github.com/torvalds/linux/blob/7d0a66e4b/arch/mips/include/asm/ptrace.h#L28-L52
+        if let Architecture::Mips | Architecture::Mips64 = arch {
+            // Only 32-bit kernels save the syscall arguments.
+            let args = matches!(arch, Architecture::Mips)
+                .then(|| quote!(pub args: [::aya_ebpf_cty::c_ulong; 8usize],));
+            let pt_regs = tree
+                .items
+                .iter_mut()
+                .find_map(|item| match item {
+                    Item::Struct(item) if item.ident == "pt_regs" => Some(item),
+                    _ => None,
+                })
+                .context("no pt_regs")?;
+            pt_regs.fields = Fields::Named(parse_quote!({
+                #args
+                pub regs: [::aya_ebpf_cty::c_ulong; 32usize],
+                pub cp0_status: ::aya_ebpf_cty::c_ulong,
+                pub hi: ::aya_ebpf_cty::c_ulong,
+                pub lo: ::aya_ebpf_cty::c_ulong,
+                pub cp0_badvaddr: ::aya_ebpf_cty::c_ulong,
+                pub cp0_cause: ::aya_ebpf_cty::c_ulong,
+                pub cp0_epc: ::aya_ebpf_cty::c_ulong,
+            }));
         }
 
         let (indexes, helpers) = extract_helpers(&tree.items);
