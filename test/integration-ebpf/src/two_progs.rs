@@ -2,6 +2,7 @@
 #![no_main]
 
 use aya_ebpf::{macros::tracepoint, programs::TracePointContext};
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

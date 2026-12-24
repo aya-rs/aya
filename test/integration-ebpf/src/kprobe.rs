@@ -10,6 +10,7 @@ use aya_ebpf::{
     maps::Array,
     programs::ProbeContext,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

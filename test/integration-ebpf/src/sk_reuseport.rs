@@ -12,6 +12,7 @@ use integration_common::sk_reuseport::{
     CLEAR_FALLBACK_HITS_INDEX, MIGRATE_HITS_INDEX, MIGRATE_SOCKET_INDEX, PATH_HITS_MAX_ENTRIES,
     SELECT_HITS_INDEX, SELECT_SOCKET_INDEX,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

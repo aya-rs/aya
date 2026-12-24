@@ -14,6 +14,7 @@ use integration_common::fexit::{
     TEST3_INDEX, TEST4_INDEX, TEST5_INDEX, TEST6_INDEX, TEST7_INDEX, TEST8_INDEX, TEST9_INDEX,
     TEST10_INDEX, TestResult,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

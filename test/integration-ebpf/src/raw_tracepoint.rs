@@ -7,9 +7,10 @@ use aya_ebpf::{
     maps::Array,
     programs::RawTracePointContext,
 };
+use integration_common::raw_tracepoint::{SysEnterEvent, TaskRenameEvent};
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
-use integration_common::raw_tracepoint::{SysEnterEvent, TaskRenameEvent};
 
 #[map]
 static RESULT: Array<SysEnterEvent> = Array::with_max_entries(1, 0);

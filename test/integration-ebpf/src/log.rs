@@ -14,6 +14,7 @@ use aya_ebpf::{
 };
 use aya_log_ebpf::{debug, error, info, trace, warn};
 use integration_common::log::Buffer;
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

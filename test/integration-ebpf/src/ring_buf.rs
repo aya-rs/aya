@@ -12,6 +12,7 @@ use aya_ebpf::{
     programs::ProbeContext,
 };
 use integration_common::ring_buf::{AlignedEvent, Registers};
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
