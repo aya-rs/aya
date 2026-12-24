@@ -107,7 +107,14 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
 
         let (indexes, helpers) = extract_helpers(&tree.items);
-        let helpers = expand_helpers(&helpers).to_string();
+        // The kernel reads and writes helpers' arguments and return values as the
+        // BPF target defines their types [1], which core::ffi's match.
+        // aya-ebpf-cty's types are the kernel's.
+        //
+        // [1] https://github.com/torvalds/linux/commit/cfe69c50b
+        let helpers = expand_helpers(&helpers)
+            .to_string()
+            .replace(":: aya_ebpf_cty ::", ":: core :: ffi ::");
         for index in indexes {
             tree.items[index] = Item::Verbatim(TokenStream::new())
         }

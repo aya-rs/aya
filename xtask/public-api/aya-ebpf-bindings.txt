@@ -4519,213 +4519,213 @@ pub type aya_ebpf_bindings::bindings::_bindgen_ty_9 = aya_ebpf_cty::c_uint
 pub type aya_ebpf_bindings::bindings::bpf_user_pt_regs_t = aya_ebpf_bindings::bindings::pt_regs
 pub type aya_ebpf_bindings::bindings::sa_family_t = aya_ebpf_cty::c_ushort
 pub mod aya_ebpf_bindings::helpers
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_bind(*mut aya_ebpf_bindings::bindings::bpf_sock_addr, *mut aya_ebpf_bindings::bindings::sockaddr, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_bprm_opts_set(*mut aya_ebpf_bindings::bindings::linux_binprm, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_btf_find_by_name_kind(*mut aya_ebpf_cty::c_char, aya_ebpf_cty::c_int, aya_ebpf_bindings::bindings::__u32, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_cgrp_storage_delete(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::cgroup) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_cgrp_storage_get(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::cgroup, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_check_mtu(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__s32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_clone_redirect(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_copy_from_user(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_copy_from_user_task(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::task_struct, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_bind(*mut aya_ebpf_bindings::bindings::bpf_sock_addr, *mut aya_ebpf_bindings::bindings::sockaddr, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_bprm_opts_set(*mut aya_ebpf_bindings::bindings::linux_binprm, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_btf_find_by_name_kind(*mut core::ffi::primitives::c_char, core::ffi::primitives::c_int, aya_ebpf_bindings::bindings::__u32, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_cgrp_storage_delete(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::cgroup) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_cgrp_storage_get(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::cgroup, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_check_mtu(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__s32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_clone_redirect(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_copy_from_user(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_copy_from_user_task(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void, *mut aya_ebpf_bindings::bindings::task_struct, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_csum_diff(*mut aya_ebpf_bindings::bindings::__be32, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::__be32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__wsum) -> aya_ebpf_bindings::bindings::__s64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_csum_level(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_csum_level(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_csum_update(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__wsum) -> aya_ebpf_bindings::bindings::__s64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_current_task_under_cgroup(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_d_path(*const aya_ebpf_bindings::bindings::path, *mut aya_ebpf_cty::c_char, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_data(*const aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_from_mem(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_dynptr) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_read(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, *const aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_write(*const aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_fib_lookup(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::bpf_fib_lookup, aya_ebpf_cty::c_int, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_find_vma(*mut aya_ebpf_bindings::bindings::task_struct, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_for_each_map_elem(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_attach_cookie(*mut aya_ebpf_cty::c_void) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_branch_snapshot(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_current_task_under_cgroup(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_d_path(*const aya_ebpf_bindings::bindings::path, *mut core::ffi::primitives::c_char, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_data(*const aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_from_mem(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_dynptr) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_read(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, *const aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_dynptr_write(*const aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_fib_lookup(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::bpf_fib_lookup, core::ffi::primitives::c_int, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_find_vma(*mut aya_ebpf_bindings::bindings::task_struct, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_for_each_map_elem(*mut core::ffi::c_void, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_attach_cookie(*mut core::ffi::c_void) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_branch_snapshot(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_cgroup_classid(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_bindings::bindings::__u32
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_ancestor_cgroup_id(aya_ebpf_cty::c_int) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_ancestor_cgroup_id(core::ffi::primitives::c_int) -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_cgroup_id() -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_comm(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_comm(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_pid_tgid() -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_task() -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_task_btf() -> *mut aya_ebpf_bindings::bindings::task_struct
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_current_uid_gid() -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_arg(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_arg_cnt(*mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_ip(*mut aya_ebpf_cty::c_void) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_ret(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_arg(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_arg_cnt(*mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_ip(*mut core::ffi::c_void) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_func_ret(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_hash_recalc(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_bindings::bindings::__u32
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_listener_sock(*mut aya_ebpf_bindings::bindings::bpf_sock) -> *mut aya_ebpf_bindings::bindings::bpf_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_local_storage(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_netns_cookie(*mut aya_ebpf_cty::c_void) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_ns_current_pid_tgid(aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_pidns_info, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_numa_node_id() -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_local_storage(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_netns_cookie(*mut core::ffi::c_void) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_ns_current_pid_tgid(aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_pidns_info, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_numa_node_id() -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_prandom_u32() -> aya_ebpf_bindings::bindings::__u32
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_retval() -> aya_ebpf_cty::c_int
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_retval() -> core::ffi::primitives::c_int
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_route_realm(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_bindings::bindings::__u32
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_smp_processor_id() -> aya_ebpf_bindings::bindings::__u32
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_socket_cookie(*mut aya_ebpf_cty::c_void) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_socket_cookie(*mut core::ffi::c_void) -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_socket_uid(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_bindings::bindings::__u32
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_stack(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_stackid(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_task_stack(*mut aya_ebpf_bindings::bindings::task_struct, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_getsockopt(*mut aya_ebpf_cty::c_void, aya_ebpf_cty::c_int, aya_ebpf_cty::c_int, *mut aya_ebpf_cty::c_void, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ima_file_hash(*mut aya_ebpf_bindings::bindings::file, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ima_inode_hash(*mut aya_ebpf_bindings::bindings::inode, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_inode_storage_delete(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_int
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_inode_storage_get(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_stack(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_stackid(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_get_task_stack(*mut aya_ebpf_bindings::bindings::task_struct, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_getsockopt(*mut core::ffi::c_void, core::ffi::primitives::c_int, core::ffi::primitives::c_int, *mut core::ffi::c_void, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ima_file_hash(*mut aya_ebpf_bindings::bindings::file, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ima_inode_hash(*mut aya_ebpf_bindings::bindings::inode, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_inode_storage_delete(*mut core::ffi::c_void, *mut core::ffi::c_void) -> core::ffi::primitives::c_int
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_inode_storage_get(*mut core::ffi::c_void, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_jiffies64() -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_kallsyms_lookup_name(*const aya_ebpf_cty::c_char, aya_ebpf_cty::c_int, aya_ebpf_cty::c_int, *mut aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_kptr_xchg(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_cty::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_kallsyms_lookup_name(*const core::ffi::primitives::c_char, core::ffi::primitives::c_int, core::ffi::primitives::c_int, *mut aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_kptr_xchg(*mut core::ffi::c_void, *mut core::ffi::c_void) -> *mut core::ffi::c_void
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_ktime_get_boot_ns() -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_ktime_get_coarse_ns() -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_ktime_get_ns() -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_ktime_get_tai_ns() -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_l3_csum_replace(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_l4_csum_replace(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_load_hdr_opt(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_loop(aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_push_encap(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_seg6_action(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_seg6_adjust_srh(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__s32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_seg6_store_bytes(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_delete_elem(*mut aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_lookup_elem(*mut aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_lookup_percpu_elem(*mut aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_peek_elem(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_pop_elem(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_push_elem(*mut aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_update_elem(*mut aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_apply_bytes(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_cork_bytes(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_pop_data(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_pull_data(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_push_data(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_redirect_hash(*mut aya_ebpf_bindings::bindings::sk_msg_md, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_redirect_map(*mut aya_ebpf_bindings::bindings::sk_msg_md, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_override_return(*mut aya_ebpf_bindings::bindings::pt_regs, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_per_cpu_ptr(*const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_event_output(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_event_read(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_event_read_value(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_perf_event_value, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_prog_read_value(*mut aya_ebpf_bindings::bindings::bpf_perf_event_data, *mut aya_ebpf_bindings::bindings::bpf_perf_event_value, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_kernel(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_kernel_str(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_str(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_user(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_user_str(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_write_user(*mut aya_ebpf_cty::c_void, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_rc_keydown(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_rc_pointer_rel(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__s32, aya_ebpf_bindings::bindings::__s32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_rc_repeat(*mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_read_branch_records(*mut aya_ebpf_bindings::bindings::bpf_perf_event_data, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect(aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect_map(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect_neigh(aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::bpf_redir_neigh, aya_ebpf_cty::c_int, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect_peer(aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_reserve_hdr_opt(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_discard(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64)
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_l3_csum_replace(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_l4_csum_replace(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_load_hdr_opt(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_loop(aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_push_encap(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_seg6_action(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_seg6_adjust_srh(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__s32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_lwt_seg6_store_bytes(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_delete_elem(*mut core::ffi::c_void, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_lookup_elem(*mut core::ffi::c_void, *const core::ffi::c_void) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_lookup_percpu_elem(*mut core::ffi::c_void, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_peek_elem(*mut core::ffi::c_void, *mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_pop_elem(*mut core::ffi::c_void, *mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_push_elem(*mut core::ffi::c_void, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_map_update_elem(*mut core::ffi::c_void, *const core::ffi::c_void, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_apply_bytes(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_cork_bytes(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_pop_data(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_pull_data(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_push_data(*mut aya_ebpf_bindings::bindings::sk_msg_md, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_redirect_hash(*mut aya_ebpf_bindings::bindings::sk_msg_md, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_msg_redirect_map(*mut aya_ebpf_bindings::bindings::sk_msg_md, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_override_return(*mut aya_ebpf_bindings::bindings::pt_regs, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_per_cpu_ptr(*const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_event_output(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_event_read(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_event_read_value(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_perf_event_value, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_perf_prog_read_value(*mut aya_ebpf_bindings::bindings::bpf_perf_event_data, *mut aya_ebpf_bindings::bindings::bpf_perf_event_value, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_kernel(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_kernel_str(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_str(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_user(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_read_user_str(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_probe_write_user(*mut core::ffi::c_void, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_rc_keydown(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_rc_pointer_rel(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__s32, aya_ebpf_bindings::bindings::__s32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_rc_repeat(*mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_read_branch_records(*mut aya_ebpf_bindings::bindings::bpf_perf_event_data, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect(aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect_map(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect_neigh(aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::bpf_redir_neigh, core::ffi::primitives::c_int, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_redirect_peer(aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_reserve_hdr_opt(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_discard(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64)
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_discard_dynptr(*mut aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64)
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_output(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_query(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_reserve(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_reserve_dynptr(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_dynptr) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_submit(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64)
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_output(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_query(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_reserve(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_reserve_dynptr(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_bindings::bindings::bpf_dynptr) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_submit(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64)
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_ringbuf_submit_dynptr(*mut aya_ebpf_bindings::bindings::bpf_dynptr, aya_ebpf_bindings::bindings::__u64)
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_send_signal(aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_send_signal_thread(aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_seq_printf(*mut aya_ebpf_bindings::bindings::seq_file, *const aya_ebpf_cty::c_char, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_seq_printf_btf(*mut aya_ebpf_bindings::bindings::seq_file, *mut aya_ebpf_bindings::bindings::btf_ptr, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_seq_write(*mut aya_ebpf_bindings::bindings::seq_file, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_set_hash(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_send_signal(aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_send_signal_thread(aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_seq_printf(*mut aya_ebpf_bindings::bindings::seq_file, *const core::ffi::primitives::c_char, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_seq_printf_btf(*mut aya_ebpf_bindings::bindings::seq_file, *mut aya_ebpf_bindings::bindings::btf_ptr, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_seq_write(*mut aya_ebpf_bindings::bindings::seq_file, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_set_hash(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_set_hash_invalid(*mut aya_ebpf_bindings::bindings::__sk_buff)
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_set_retval(aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_int
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_setsockopt(*mut aya_ebpf_cty::c_void, aya_ebpf_cty::c_int, aya_ebpf_cty::c_int, *mut aya_ebpf_cty::c_void, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_ancestor_cgroup_id(*mut aya_ebpf_cty::c_void, aya_ebpf_cty::c_int) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_assign(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_cgroup_id(*mut aya_ebpf_cty::c_void) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_set_retval(core::ffi::primitives::c_int) -> core::ffi::primitives::c_int
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_setsockopt(*mut core::ffi::c_void, core::ffi::primitives::c_int, core::ffi::primitives::c_int, *mut core::ffi::c_void, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_ancestor_cgroup_id(*mut core::ffi::c_void, core::ffi::primitives::c_int) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_assign(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_cgroup_id(*mut core::ffi::c_void) -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_fullsock(*mut aya_ebpf_bindings::bindings::bpf_sock) -> *mut aya_ebpf_bindings::bindings::bpf_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_lookup_tcp(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::bpf_sock_tuple, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_bindings::bindings::bpf_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_lookup_udp(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::bpf_sock_tuple, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_bindings::bindings::bpf_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_redirect_hash(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_redirect_map(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_release(*mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_select_reuseport(*mut aya_ebpf_bindings::bindings::sk_reuseport_md, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_storage_delete(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_storage_get(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_adjust_room(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__s32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_ancestor_cgroup_id(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_cty::c_int) -> aya_ebpf_bindings::bindings::__u64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_lookup_tcp(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::bpf_sock_tuple, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_bindings::bindings::bpf_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_lookup_udp(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::bpf_sock_tuple, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_bindings::bindings::bpf_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_redirect_hash(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_redirect_map(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_release(*mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_select_reuseport(*mut aya_ebpf_bindings::bindings::sk_reuseport_md, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_storage_delete(*mut core::ffi::c_void, *mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sk_storage_get(*mut core::ffi::c_void, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_adjust_room(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__s32, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_ancestor_cgroup_id(*mut aya_ebpf_bindings::bindings::__sk_buff, core::ffi::primitives::c_int) -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_cgroup_classid(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_bindings::bindings::__u64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_cgroup_id(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_head(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_proto(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__be16, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_tail(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_type(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_ecn_set_ce(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_get_tunnel_key(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_bindings::bindings::bpf_tunnel_key, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_get_tunnel_opt(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_get_xfrm_state(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::bpf_xfrm_state, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_load_bytes(*const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_load_bytes_relative(*const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_output(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_pull_data(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_set_tstamp(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_set_tunnel_key(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_bindings::bindings::bpf_tunnel_key, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_set_tunnel_opt(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_store_bytes(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_under_cgroup(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_vlan_pop(*mut aya_ebpf_bindings::bindings::__sk_buff) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_vlan_push(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__be16, aya_ebpf_bindings::bindings::__u16) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_lookup_tcp(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::bpf_sock_tuple, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_bindings::bindings::bpf_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_mptcp_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::mptcp_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp6_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::tcp6_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp_request_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::tcp_request_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::tcp_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp_timewait_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::tcp_timewait_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_udp6_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::udp6_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_unix_sock(*mut aya_ebpf_cty::c_void) -> *mut aya_ebpf_bindings::bindings::unix_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_snprintf(*mut aya_ebpf_cty::c_char, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_char, *mut aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_snprintf_btf(*mut aya_ebpf_cty::c_char, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::btf_ptr, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_head(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_proto(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__be16, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_tail(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_change_type(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_ecn_set_ce(*mut aya_ebpf_bindings::bindings::__sk_buff) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_get_tunnel_key(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_bindings::bindings::bpf_tunnel_key, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_get_tunnel_opt(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_get_xfrm_state(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::bpf_xfrm_state, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_load_bytes(*const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_load_bytes_relative(*const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_output(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_pull_data(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_set_tstamp(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_set_tunnel_key(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut aya_ebpf_bindings::bindings::bpf_tunnel_key, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_set_tunnel_opt(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_store_bytes(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_under_cgroup(*mut aya_ebpf_bindings::bindings::__sk_buff, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_vlan_pop(*mut aya_ebpf_bindings::bindings::__sk_buff) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skb_vlan_push(*mut aya_ebpf_bindings::bindings::__sk_buff, aya_ebpf_bindings::bindings::__be16, aya_ebpf_bindings::bindings::__u16) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_lookup_tcp(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::bpf_sock_tuple, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_bindings::bindings::bpf_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_mptcp_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::mptcp_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp6_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::tcp6_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp_request_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::tcp_request_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::tcp_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_tcp_timewait_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::tcp_timewait_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_udp6_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::udp6_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_skc_to_unix_sock(*mut core::ffi::c_void) -> *mut aya_ebpf_bindings::bindings::unix_sock
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_snprintf(*mut core::ffi::primitives::c_char, aya_ebpf_bindings::bindings::__u32, *const core::ffi::primitives::c_char, *mut aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_snprintf_btf(*mut core::ffi::primitives::c_char, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::btf_ptr, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_from_file(*mut aya_ebpf_bindings::bindings::file) -> *mut aya_ebpf_bindings::bindings::socket
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_hash_update(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_map_update(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_ops_cb_flags_set(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_spin_lock(*mut aya_ebpf_bindings::bindings::bpf_spin_lock) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_spin_unlock(*mut aya_ebpf_bindings::bindings::bpf_spin_lock) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_store_hdr_opt(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_strncmp(*const aya_ebpf_cty::c_char, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_char) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_strtol(*const aya_ebpf_cty::c_char, aya_ebpf_cty::c_ulong, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_long) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_strtoul(*const aya_ebpf_cty::c_char, aya_ebpf_cty::c_ulong, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_ulong) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sys_bpf(aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sys_close(aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_get_current_value(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *mut aya_ebpf_cty::c_char, aya_ebpf_cty::c_ulong) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_get_name(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *mut aya_ebpf_cty::c_char, aya_ebpf_cty::c_ulong, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_get_new_value(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *mut aya_ebpf_cty::c_char, aya_ebpf_cty::c_ulong) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_set_new_value(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *const aya_ebpf_cty::c_char, aya_ebpf_cty::c_ulong) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_tail_call(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_task_pt_regs(*mut aya_ebpf_bindings::bindings::task_struct) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_task_storage_delete(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::task_struct) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_task_storage_get(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_bindings::bindings::task_struct, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_check_syncookie(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::tcphdr, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_gen_syncookie(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::tcphdr, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_bindings::bindings::__s64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_raw_check_syncookie_ipv4(*mut aya_ebpf_bindings::bindings::iphdr, *mut aya_ebpf_bindings::bindings::tcphdr) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_raw_check_syncookie_ipv6(*mut aya_ebpf_bindings::bindings::ipv6hdr, *mut aya_ebpf_bindings::bindings::tcphdr) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_hash_update(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_map_update(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sock_ops_cb_flags_set(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_spin_lock(*mut aya_ebpf_bindings::bindings::bpf_spin_lock) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_spin_unlock(*mut aya_ebpf_bindings::bindings::bpf_spin_lock) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_store_hdr_opt(*mut aya_ebpf_bindings::bindings::bpf_sock_ops, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_strncmp(*const core::ffi::primitives::c_char, aya_ebpf_bindings::bindings::__u32, *const core::ffi::primitives::c_char) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_strtol(*const core::ffi::primitives::c_char, core::ffi::primitives::c_ulong, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::primitives::c_long) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_strtoul(*const core::ffi::primitives::c_char, core::ffi::primitives::c_ulong, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::primitives::c_ulong) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sys_bpf(aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sys_close(aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_get_current_value(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *mut core::ffi::primitives::c_char, core::ffi::primitives::c_ulong) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_get_name(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *mut core::ffi::primitives::c_char, core::ffi::primitives::c_ulong, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_get_new_value(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *mut core::ffi::primitives::c_char, core::ffi::primitives::c_ulong) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_sysctl_set_new_value(*mut aya_ebpf_bindings::bindings::bpf_sysctl, *const core::ffi::primitives::c_char, core::ffi::primitives::c_ulong) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_tail_call(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_task_pt_regs(*mut aya_ebpf_bindings::bindings::task_struct) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_task_storage_delete(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::task_struct) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_task_storage_get(*mut core::ffi::c_void, *mut aya_ebpf_bindings::bindings::task_struct, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_check_syncookie(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::tcphdr, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_gen_syncookie(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_bindings::bindings::tcphdr, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_bindings::bindings::__s64
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_raw_check_syncookie_ipv4(*mut aya_ebpf_bindings::bindings::iphdr, *mut aya_ebpf_bindings::bindings::tcphdr) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_raw_check_syncookie_ipv6(*mut aya_ebpf_bindings::bindings::ipv6hdr, *mut aya_ebpf_bindings::bindings::tcphdr) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_raw_gen_syncookie_ipv4(*mut aya_ebpf_bindings::bindings::iphdr, *mut aya_ebpf_bindings::bindings::tcphdr, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_bindings::bindings::__s64
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_raw_gen_syncookie_ipv6(*mut aya_ebpf_bindings::bindings::ipv6hdr, *mut aya_ebpf_bindings::bindings::tcphdr, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_bindings::bindings::__s64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_send_ack(*mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_send_ack(*mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_tcp_sock(*mut aya_ebpf_bindings::bindings::bpf_sock) -> *mut aya_ebpf_bindings::bindings::bpf_tcp_sock
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_this_cpu_ptr(*const aya_ebpf_cty::c_void) -> *mut aya_ebpf_cty::c_void
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_cancel(*mut aya_ebpf_bindings::bindings::bpf_timer) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_init(*mut aya_ebpf_bindings::bindings::bpf_timer, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_set_callback(*mut aya_ebpf_bindings::bindings::bpf_timer, *mut aya_ebpf_cty::c_void) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_start(*mut aya_ebpf_bindings::bindings::bpf_timer, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_trace_vprintk(*const aya_ebpf_cty::c_char, aya_ebpf_bindings::bindings::__u32, *const aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_user_ringbuf_drain(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_adjust_head(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_adjust_meta(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_adjust_tail(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_cty::c_int) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_this_cpu_ptr(*const core::ffi::c_void) -> *mut core::ffi::c_void
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_cancel(*mut aya_ebpf_bindings::bindings::bpf_timer) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_init(*mut aya_ebpf_bindings::bindings::bpf_timer, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_set_callback(*mut aya_ebpf_bindings::bindings::bpf_timer, *mut core::ffi::c_void) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_timer_start(*mut aya_ebpf_bindings::bindings::bpf_timer, aya_ebpf_bindings::bindings::__u64, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_trace_vprintk(*const core::ffi::primitives::c_char, aya_ebpf_bindings::bindings::__u32, *const core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_user_ringbuf_drain(*mut core::ffi::c_void, *mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_adjust_head(*mut aya_ebpf_bindings::bindings::xdp_md, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_adjust_meta(*mut aya_ebpf_bindings::bindings::xdp_md, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_adjust_tail(*mut aya_ebpf_bindings::bindings::xdp_md, core::ffi::primitives::c_int) -> core::ffi::primitives::c_long
 pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_get_buff_len(*mut aya_ebpf_bindings::bindings::xdp_md) -> aya_ebpf_bindings::bindings::__u64
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_load_bytes(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_output(*mut aya_ebpf_cty::c_void, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u64) -> aya_ebpf_cty::c_long
-pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_store_bytes(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_bindings::bindings::__u32, *mut aya_ebpf_cty::c_void, aya_ebpf_bindings::bindings::__u32) -> aya_ebpf_cty::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_load_bytes(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_output(*mut core::ffi::c_void, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u64) -> core::ffi::primitives::c_long
+pub unsafe fn aya_ebpf_bindings::helpers::bpf_xdp_store_bytes(*mut aya_ebpf_bindings::bindings::xdp_md, aya_ebpf_bindings::bindings::__u32, *mut core::ffi::c_void, aya_ebpf_bindings::bindings::__u32) -> core::ffi::primitives::c_long

@@ -1,9 +1,8 @@
-use core::{marker::PhantomData, ptr};
+use core::{ffi::c_long, marker::PhantomData, ptr};
 
 use crate::{
     ENOENT, EbpfContext as _,
     bindings::{bpf_map_type::BPF_MAP_TYPE_SOCKHASH, bpf_sock_ops},
-    cty::c_long,
     helpers::{
         bpf_msg_redirect_hash, bpf_sk_assign, bpf_sk_redirect_hash, bpf_sk_release,
         bpf_sock_hash_update,

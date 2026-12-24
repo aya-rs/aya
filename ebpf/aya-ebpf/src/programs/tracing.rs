@@ -1,4 +1,6 @@
-use crate::{EbpfContext, cty::c_long, helpers::bpf_get_stackid};
+use core::ffi::c_long;
+
+use crate::{EbpfContext, helpers::bpf_get_stackid};
 
 pub(crate) mod sealed {
     #[expect(unnameable_types, reason = "this is the sealed trait pattern")]
