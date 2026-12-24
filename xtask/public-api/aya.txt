@@ -492,7 +492,7 @@ pub aya::maps::perf::PerfBufferError::InvalidWakeupThreshold
 pub aya::maps::perf::PerfBufferError::InvalidWakeupThreshold::threshold: u32
 pub aya::maps::perf::PerfBufferError::InvalidWakeupWatermark
 pub aya::maps::perf::PerfBufferError::InvalidWakeupWatermark::buffer_size: usize
-pub aya::maps::perf::PerfBufferError::InvalidWakeupWatermark::watermark: u32
+pub aya::maps::perf::PerfBufferError::InvalidWakeupWatermark::bytes: u32
 pub aya::maps::perf::PerfBufferError::MMapError
 pub aya::maps::perf::PerfBufferError::MMapError::io_error: core::io::error::Error
 pub aya::maps::perf::PerfBufferError::OpenError

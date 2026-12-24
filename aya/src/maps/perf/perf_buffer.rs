@@ -42,19 +42,18 @@ pub enum PerfBufferError {
         threshold: u32,
     },
 
-    /// The wakeup watermark passed to
-    /// [`PerfEventArrayBuffer::open_with`] is at least the usable capacity
+    /// The wakeup byte threshold passed to
+    /// [`PerfEventArrayBuffer::open_with`] exceeds the usable capacity
     /// of the buffer, so the kernel could fill (and overflow) the buffer
     /// without ever waking userspace: records are 8-byte aligned, the
-    /// non-overwrite ring reserves the last 8 bytes, and notification
-    /// requires the buffered byte count to exceed the watermark, so a
-    /// watermark of `buffer_size - 8` or more can never be crossed.
+    /// non-overwrite ring reserves the last 8 bytes, and the buffered
+    /// byte count cannot pass `buffer_size - 8`.
     #[error(
-        "invalid wakeup watermark {watermark} bytes, the value must be less than the usable capacity of the {buffer_size} byte buffer"
+        "invalid wakeup watermark {bytes} bytes, the value must not exceed the usable capacity of the {buffer_size} byte buffer"
     )]
     InvalidWakeupWatermark {
-        /// the wakeup watermark, in bytes
-        watermark: u32,
+        /// the wakeup threshold, in bytes
+        bytes: u32,
         /// the buffer size, in bytes
         buffer_size: usize,
     },
@@ -180,11 +179,11 @@ impl PerfBufferOptions {
 
     /// Wakes userspace once at least `bytes` bytes are buffered.
     ///
-    /// `bytes` must be non-zero and below the usable capacity of the
-    /// buffer (`buffer_size - 8`); both are rejected by
+    /// `bytes` must be non-zero and must not exceed the usable capacity
+    /// of the buffer (`buffer_size - 8`); both are rejected by
     /// [`PerfEventArrayBuffer::open_with`]. Leave additional headroom for
-    /// the largest record the producer emits: a watermark the ring cannot
-    /// exceed before filling never wakes a readiness-only reader. The
+    /// the largest record the producer emits: a threshold the ring cannot
+    /// reach before filling never wakes a readiness-only reader. The
     /// last of [`Self::wake_every`] and [`Self::wake_at_bytes`] wins.
     #[must_use]
     pub const fn wake_at_bytes(mut self, bytes: u32) -> Self {
@@ -238,23 +237,22 @@ impl PerfEventArrayBuffer {
         }
         let page_size = page_size();
         let buffer_size = page_size * page_count;
-        match wakeup_policy {
-            WakeupPolicy::Events(0) => {
+        // `wake_at_bytes` stores an inclusive byte threshold, but perf
+        // only notifies once the buffered byte count *exceeds* the
+        // watermark, so translate before handing it to the kernel. A
+        // threshold of one byte means any buffered data; a watermark of
+        // zero never notifies, so wake on every event instead.
+        let wakeup_policy = match wakeup_policy {
+            WakeupPolicy::Events(0) | WakeupPolicy::Watermark(0) => {
                 return Err(PerfBufferError::InvalidWakeupThreshold { threshold: 0 });
             }
-            WakeupPolicy::Watermark(0) => {
-                return Err(PerfBufferError::InvalidWakeupThreshold { threshold: 0 });
+            WakeupPolicy::Watermark(bytes) if bytes as usize > buffer_size.saturating_sub(8) => {
+                return Err(PerfBufferError::InvalidWakeupWatermark { bytes, buffer_size });
             }
-            WakeupPolicy::Watermark(watermark)
-                if watermark as usize >= buffer_size.saturating_sub(8) =>
-            {
-                return Err(PerfBufferError::InvalidWakeupWatermark {
-                    watermark,
-                    buffer_size,
-                });
-            }
-            WakeupPolicy::Events(_) | WakeupPolicy::Watermark(_) => {}
-        }
+            WakeupPolicy::Watermark(1) => WakeupPolicy::Events(1),
+            WakeupPolicy::Watermark(bytes) => WakeupPolicy::Watermark(bytes - 1),
+            WakeupPolicy::Events(_) => wakeup_policy,
+        };
 
         let fd = perf_event_open(
             PerfEventConfig::Software(SoftwareEvent::BpfOutput),
@@ -594,18 +592,16 @@ mod tests {
             ),
             Err(PerfBufferError::InvalidWakeupWatermark { .. })
         );
-        // A watermark at or above the usable capacity (buffer size minus
+        // A byte threshold above the usable capacity (buffer size minus
         // the 8 bytes the non-overwrite ring reserves) can never wake
-        // userspace: notification requires exceeding the watermark, and
-        // the buffered byte count cannot pass the usable capacity.
-        for at_or_above_usable in [page_size() - 8, page_size() - 1, page_size()] {
-            let watermark = u32::try_from(at_or_above_usable).unwrap();
+        // userspace: the buffered byte count cannot pass the usable
+        // capacity.
+        for above_usable in [page_size() - 7, page_size() - 1, page_size()] {
+            let bytes = u32::try_from(above_usable).unwrap();
             assert_matches!(
                 PerfEventArrayBuffer::open_with(
                     1,
-                    PerfBufferOptions::new()
-                        .page_count(1)
-                        .wake_at_bytes(watermark)
+                    PerfBufferOptions::new().page_count(1).wake_at_bytes(bytes)
                 ),
                 Err(PerfBufferError::InvalidWakeupWatermark { .. })
             );
@@ -644,7 +640,9 @@ mod tests {
             Syscall::PerfEventOpen { attr, .. } => {
                 // SAFETY: the union field was written by `perf_event_open`
                 // for the `Watermark` policy.
-                assert_eq!(unsafe { attr.__bindgen_anon_2.wakeup_watermark }, 4096);
+                // The inclusive threshold is translated to the strict
+                // watermark perf expects.
+                assert_eq!(unsafe { attr.__bindgen_anon_2.wakeup_watermark }, 4095);
                 assert_eq!(attr.watermark(), 1);
                 Ok(crate::MockableFd::mock_signed_fd().into())
             }
@@ -662,6 +660,9 @@ mod tests {
 
     #[rstest]
     #[case::events_one(PerfBufferOptions::new().wake_every(1), 1, 0)]
+    // One byte means any buffered data; a zero watermark never
+    // notifies, so this wakes on every event instead.
+    #[case::bytes_one(PerfBufferOptions::new().wake_at_bytes(1), 1, 0)]
     #[case::events_max(PerfBufferOptions::new().wake_every(u32::MAX), u32::MAX, 0)]
     #[case::last_wins_events(
         PerfBufferOptions::new().wake_at_bytes(4096).wake_every(7),
@@ -697,8 +698,8 @@ mod tests {
     }
 
     #[test]
-    fn test_open_with_wake_at_bytes_below_buffer_and_last_wins() {
-        let below = u32::try_from(page_size() - 9).unwrap();
+    fn test_open_with_wake_at_bytes_at_usable_capacity_and_last_wins() {
+        let at_usable = u32::try_from(page_size() - 8).unwrap();
         let mut mmapped_buf = mmapped_buf();
         fake_mmap(&mut mmapped_buf);
         override_syscall(|call| match call {
@@ -717,14 +718,15 @@ mod tests {
                 panic!("unexpected syscall: {call:?}")
             }
         });
-        // A watermark just below the usable capacity is accepted, and the last
-        // of `wake_every`/`wake_at_bytes` wins.
+        // A threshold at the usable capacity is accepted and translated
+        // to a watermark one byte below it, and the last of
+        // `wake_every`/`wake_at_bytes` wins.
         let _buf = PerfEventArrayBuffer::open_with(
             1,
             PerfBufferOptions::new()
                 .page_count(1)
                 .wake_every(7)
-                .wake_at_bytes(below),
+                .wake_at_bytes(at_usable),
         )
         .unwrap();
     }
@@ -776,7 +778,7 @@ mod tests {
         assert_eq!(
             err.to_string(),
             format!(
-                "invalid wakeup watermark {too_large} bytes, the value must be less than the usable capacity of the {} byte buffer",
+                "invalid wakeup watermark {too_large} bytes, the value must not exceed the usable capacity of the {} byte buffer",
                 page_size()
             )
         );
