@@ -11,6 +11,7 @@ use integration_common::socket_filter::{
     REUSEPORT_SECOND_LISTENER_INDEX, REUSEPORT_SELECT_FIRST_HITS_INDEX,
     REUSEPORT_SELECT_SECOND_HITS_INDEX, TRIM_DELTA_BYTES, TRIM_HITS_INDEX,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

@@ -14,6 +14,7 @@ use aya_ebpf::{
         TracePointContext, XdpContext,
     },
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

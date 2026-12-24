@@ -13,6 +13,7 @@ use integration_common::test_run::{
     CHANGE_HEAD_LEN, CHANGE_HEAD_VAL, CHANGE_TAIL_GROW_LEN, CHANGE_TAIL_SHRINK_LEN, IF_INDEX,
     SKB_LOAD_BYTES, XDP_MODIFY_LEN, XDP_MODIFY_VAL,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

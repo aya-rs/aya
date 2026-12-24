@@ -6,6 +6,7 @@ use aya_ebpf::{
     maps::{Array, HashMap},
     programs::{ProbeContext, SkBuffContext},
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

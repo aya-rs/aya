@@ -8,6 +8,7 @@ use integration_common::printk::{
     C_MARKER, TEST_CHAR, TEST_I8, TEST_I16, TEST_I32, TEST_I64, TEST_ISIZE, TEST_U8, TEST_U16,
     TEST_U32, TEST_U64, TEST_USIZE,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

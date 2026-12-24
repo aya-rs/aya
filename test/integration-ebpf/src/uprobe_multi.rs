@@ -7,6 +7,7 @@ use aya_ebpf::{
     maps::RingBuf,
     programs::ProbeContext,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

@@ -6,6 +6,7 @@ use aya_ebpf::{
     macros::map,
     maps::{DevMap, DevMapHash, LruHashMap, LruPerCpuHashMap},
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
