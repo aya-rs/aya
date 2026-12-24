@@ -8,6 +8,7 @@ use aya_ebpf::{
     maps::SockMap as LegacySockMap,
     programs::{SkBuffContext, SkLookupContext, SkMsgContext},
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

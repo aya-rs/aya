@@ -8,6 +8,7 @@ use aya_ebpf::{
     maps::{Array, CpuMap},
     programs::XdpContext,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

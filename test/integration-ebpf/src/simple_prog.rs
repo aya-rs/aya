@@ -2,6 +2,7 @@
 #![no_main]
 
 use aya_ebpf::{macros::socket_filter, programs::SkBuffContext};
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
