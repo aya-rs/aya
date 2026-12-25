@@ -139,8 +139,9 @@ pub fn sk_msg(attrs: TokenStream, item: TokenStream) -> TokenStream {
 /// On some NIC drivers, XDP probes are compatible with jumbo frames through the use of
 /// multi-buffer packets. Programs can opt-in this support by passing the `frags` argument.
 ///
-/// XDP programs can also be chained through the use of CPU maps and dev maps, but must opt-in
-/// with the `map = "cpumap"` or `map = "devmap"` arguments.
+/// Use `#[xdp(cpumap)]` for a program chained through a CPU map or `#[xdp(devmap)]` for one chained
+/// through a device map. These flags are mutually exclusive. Either can be combined with `frags`,
+/// for example `#[xdp(frags, cpumap)]`.
 ///
 /// # Minimum kernel version
 ///

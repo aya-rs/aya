@@ -121,8 +121,7 @@ impl<T: BorrowMut<MapData>> CpuMap<T> {
     /// possibly heavier ones in other, less busy CPUs.
     ///
     /// The chained program must be loaded with the `BPF_XDP_CPUMAP` attach type. When using
-    /// `aya-ebpf`, that means XDP programs that specify the `map = "cpumap"` argument. See the
-    /// kernel-space `aya_ebpf::xdp` for more information.
+    /// `aya-ebpf`, annotate the chained program with `#[xdp(cpumap)]`.
     ///
     /// # Errors
     ///
