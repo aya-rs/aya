@@ -48,7 +48,7 @@ fn redirect_cpu_btf(_ctx: XdpContext) -> u32 {
     CPUS_BTF.redirect(0, 0).unwrap_or(xdp_action::XDP_ABORTED)
 }
 
-#[xdp(map = "cpumap")]
+#[xdp(cpumap)]
 fn redirect_cpu_chain(_ctx: XdpContext) -> u32 {
     inc_hit(1);
     xdp_action::XDP_PASS

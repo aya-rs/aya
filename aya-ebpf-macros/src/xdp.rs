@@ -23,16 +23,16 @@ impl Xdp {
         let mut args: Args = syn::parse2(attrs)?;
 
         let frags = args.pop_bool("frags");
-        let map = match args.pop_string("map").as_deref() {
-            Some("cpumap") => Some(XdpMap::CpuMap),
-            Some("devmap") => Some(XdpMap::DevMap),
-            Some(name) => {
+        let map = match (args.pop_bool("cpumap"), args.pop_bool("devmap")) {
+            (false, false) => None,
+            (true, false) => Some(XdpMap::CpuMap),
+            (false, true) => Some(XdpMap::DevMap),
+            (true, true) => {
                 return Err(syn::Error::new(
                     span,
-                    format!("Invalid value. Expected 'cpumap' or 'devmap', found '{name}'"),
+                    "`cpumap` and `devmap` are mutually exclusive",
                 ));
             }
-            None => None,
         };
 
         args.into_error()?;
@@ -70,6 +70,7 @@ impl Xdp {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
     use syn::parse_quote;
 
     use super::*;
@@ -79,7 +80,7 @@ mod tests {
         let prog = Xdp::parse(
             parse_quote! {},
             parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             },
@@ -92,7 +93,7 @@ mod tests {
             unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             }
@@ -105,7 +106,7 @@ mod tests {
         let prog = Xdp::parse(
             parse_quote! { frags },
             parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             },
@@ -118,7 +119,7 @@ mod tests {
             unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             }
@@ -129,9 +130,9 @@ mod tests {
     #[test]
     fn test_xdp_cpumap() {
         let prog = Xdp::parse(
-            parse_quote! { map = "cpumap" },
+            parse_quote! { cpumap },
             parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             },
@@ -144,7 +145,7 @@ mod tests {
             unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             }
@@ -155,9 +156,9 @@ mod tests {
     #[test]
     fn test_xdp_devmap() {
         let prog = Xdp::parse(
-            parse_quote! { map = "devmap" },
+            parse_quote! { devmap },
             parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             },
@@ -170,7 +171,7 @@ mod tests {
             unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             }
@@ -178,26 +179,24 @@ mod tests {
         assert_eq!(expected.to_string(), expanded.to_string());
     }
 
-    #[test]
-    #[should_panic(expected = "Invalid value. Expected 'cpumap' or 'devmap', found 'badmap'")]
-    fn test_xdp_bad_map() {
-        Xdp::parse(
-            parse_quote! { map = "badmap" },
-            parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
-                    0
-                }
-            },
-        )
-        .unwrap();
+    #[rstest]
+    #[case::conflicting_maps("cpumap, devmap", "`cpumap` and `devmap` are mutually exclusive")]
+    #[case::duplicate_map("cpumap, cpumap", "invalid argument")]
+    #[case::unknown_map("badmap", "invalid argument")]
+    #[case::legacy_map(r#"map = "cpumap""#, "invalid argument")]
+    fn rejects_invalid_map(#[case] attrs: &str, #[case] message: &str) {
+        let Err(err) = Xdp::parse(attrs.parse().unwrap(), quote! { fn prog() {} }) else {
+            panic!("expected {attrs} to be rejected");
+        };
+        assert_eq!(err.to_string(), message);
     }
 
     #[test]
     fn test_xdp_frags_cpumap() {
         let prog = Xdp::parse(
-            parse_quote! { frags, map = "cpumap" },
+            parse_quote! { frags, cpumap },
             parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             },
@@ -210,7 +209,7 @@ mod tests {
             unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             }
@@ -221,9 +220,9 @@ mod tests {
     #[test]
     fn test_xdp_frags_devmap() {
         let prog = Xdp::parse(
-            parse_quote! { frags, map = "devmap" },
+            parse_quote! { frags, devmap },
             parse_quote! {
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             },
@@ -236,7 +235,7 @@ mod tests {
             unsafe fn prog(ctx: *mut ::aya_ebpf::bindings::xdp_md) -> u32 {
                 return prog(::aya_ebpf::programs::XdpContext::new(ctx));
 
-                fn prog(ctx: &mut ::aya_ebpf::programs::XdpContext) -> i32 {
+                fn prog(_ctx: ::aya_ebpf::programs::XdpContext) -> u32 {
                     0
                 }
             }
