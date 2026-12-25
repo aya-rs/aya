@@ -86,9 +86,8 @@ impl<T: BorrowMut<MapData>> DevMapHash<T> {
     /// actual transmission. It can be used to modify the packet before transmission with NIC
     /// specific data (MAC address update, checksum computations, etc) or other purposes.
     ///
-    /// The chained program must be loaded with the `BPF_XDP_DEVMAP` attach type. When using
-    /// `aya-ebpf`, that means XDP programs that specify the `map = "devmap"` argument. See the
-    /// kernel-space `aya_ebpf::xdp` for more information.
+    /// The chained program must be loaded with the `BPF_XDP_DEVMAP` attach type.
+    /// With `aya-ebpf`, use `#[xdp(devmap)]` on the chained program.
     ///
     /// # Errors
     ///
