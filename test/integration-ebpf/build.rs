@@ -14,7 +14,7 @@ use xtask::AYA_BUILD_INTEGRATION_BPF;
 /// which would likely mean far too much cache invalidation.
 ///
 /// [bindeps]: https://doc.rust-lang.org/nightly/cargo/reference/unstable.html?highlight=feature#artifact-dependencies
-fn main() {
+fn main() -> aya_build::Result<()> {
     println!("cargo::rerun-if-env-changed={AYA_BUILD_INTEGRATION_BPF}");
 
     let build_integration_bpf = env::var(AYA_BUILD_INTEGRATION_BPF)
@@ -26,4 +26,6 @@ fn main() {
         let bpf_linker = which("bpf-linker").unwrap();
         println!("cargo::rerun-if-changed={}", bpf_linker.to_str().unwrap());
     }
+
+    aya_build::emit_bpf_target_arch_cfg()
 }
