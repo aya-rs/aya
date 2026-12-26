@@ -490,10 +490,31 @@ impl Btf {
                 .expect("non-empty externs must have datasec_id");
             self.fixup_ksyms_datasec(datasec_id, self.externs.ksym_func_placeholder_id)?;
         }
+        // Restore the types on errors too, so that they are not lost.
+        let mut types = mem::take(&mut self.types);
+        let result = self.fixup_and_sanitize_types(
+            &mut types,
+            section_infos,
+            symbol_offsets,
+            BtfFeatureResolver::new(feature_supported),
+        );
+        self.types = types;
+        result
+    }
+
+    // The types are separate from `self`, to add strings while changing them.
+    fn fixup_and_sanitize_types<F>(
+        &mut self,
+        types: &mut BtfTypes,
+        section_infos: &HashMap<String, (SectionIndex, u64)>,
+        symbol_offsets: &HashMap<String, u64>,
+        mut features: BtfFeatureResolver<F>,
+    ) -> Result<(), BtfError>
+    where
+        F: FnMut(BtfFeature) -> bool,
+    {
         let enum64_placeholder_id = OnceCell::new();
         let filler_var_id = OnceCell::new();
-        let mut features = BtfFeatureResolver::new(feature_supported);
-        let mut types = mem::take(&mut self.types);
         for i in 0..types.types.len() {
             let t = &mut types.types[i];
             let kind = t.kind();
@@ -597,7 +618,7 @@ impl Btf {
                                 let filler_type_name = self.add_string("__aya_datasec_filler_type");
                                 let filler_type_id = add_type(
                                     &mut self.header,
-                                    &mut types,
+                                    types,
                                     BtfType::Int(Int::new(
                                         filler_type_name,
                                         1,
@@ -609,7 +630,7 @@ impl Btf {
                                 let filler_var_name = self.add_string("__aya_datasec_filler");
                                 add_type(
                                     &mut self.header,
-                                    &mut types,
+                                    types,
                                     BtfType::Var(Var::new(
                                         filler_var_name,
                                         filler_type_id,
@@ -773,7 +794,7 @@ impl Btf {
                         let placeholder_name = self.add_string("enum64_placeholder");
                         add_type(
                             &mut self.header,
-                            &mut types,
+                            types,
                             BtfType::Int(Int::new(placeholder_name, 1, IntEncoding::None, 0)),
                         )
                     });
@@ -794,7 +815,6 @@ impl Btf {
                 _ => {}
             }
         }
-        self.types = types;
         Ok(())
     }
 
@@ -1599,6 +1619,19 @@ mod tests {
         .unwrap();
 
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn fixup_and_sanitize_keeps_types_on_error() {
+        let mut btf = Btf::new();
+        let offset = btf.strings.len() as u32;
+        let func = btf.add_type(BtfType::Func(Func::new(offset, 0, FuncLinkage::Static)));
+
+        assert_matches!(
+            btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_: BtfFeature| true),
+            Err(BtfError::InvalidStringOffset { .. })
+        );
+        assert_matches!(btf.type_by_id(func).unwrap(), BtfType::Func(_));
     }
 
     #[test]
