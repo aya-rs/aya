@@ -11,7 +11,7 @@
 
 use core::{
     cmp::Ordering,
-    ffi::CStr,
+    ffi::{CStr, c_char, c_long, c_void},
     mem::{self, MaybeUninit},
     ptr,
 };
@@ -21,12 +21,8 @@ pub use aya_ebpf_bindings::helpers as generated;
 pub use generated::*;
 
 use crate::{
-    EbpfContext as _,
-    btf_maps::reuseport_sock_array::ReusePortSockArrayImpl,
-    check_bounds_signed,
-    cty::{c_char, c_long, c_void},
-    maps::reuseport_sock_array::ReusePortSockArray,
-    programs::SkReuseportContext,
+    EbpfContext as _, btf_maps::reuseport_sock_array::ReusePortSockArrayImpl, check_bounds_signed,
+    maps::reuseport_sock_array::ReusePortSockArray, programs::SkReuseportContext,
 };
 
 // Internal marker trait for the map types accepted by `sk_select_reuseport()`.

@@ -1,6 +1,7 @@
-use core::ptr::NonNull;
-
-use aya_ebpf_cty::{c_long, c_void};
+use core::{
+    ffi::{c_long, c_void},
+    ptr::NonNull,
+};
 
 use crate::{
     EbpfContext,

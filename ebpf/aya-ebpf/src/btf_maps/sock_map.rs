@@ -1,8 +1,9 @@
+use core::ffi::c_long;
+
 use crate::{
     ENOENT, EbpfContext as _,
     bindings::bpf_sock_ops,
     btf_maps::btf_map_def,
-    cty::c_long,
     helpers::{
         bpf_msg_redirect_map, bpf_sk_assign, bpf_sk_redirect_map, bpf_sk_release,
         bpf_sock_map_update,

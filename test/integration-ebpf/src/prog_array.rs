@@ -4,9 +4,10 @@
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
+use core::ffi::c_long;
+
 use aya_ebpf::{
     btf_maps::{Array as BtfArray, ProgramArray as BtfProgramArray},
-    cty::c_long,
     macros::{btf_map, map, uprobe},
     maps::{Array as LegacyArray, ProgramArray as LegacyProgramArray},
     programs::ProbeContext,

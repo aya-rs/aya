@@ -1,4 +1,4 @@
-use aya_ebpf_cty::c_long;
+use core::ffi::c_long;
 
 use crate::{btf_maps::btf_map_def, helpers::bpf_current_task_under_cgroup};
 

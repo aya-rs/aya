@@ -1,4 +1,4 @@
-use aya_ebpf_cty::c_long;
+use core::ffi::c_long;
 
 use crate::{
     bindings::bpf_map_type::BPF_MAP_TYPE_REUSEPORT_SOCKARRAY,

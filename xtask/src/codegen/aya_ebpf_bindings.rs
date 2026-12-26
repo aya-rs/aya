@@ -29,13 +29,13 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
             .clang_args(["-I", libbpf_dir.join("include/uapi").to_str().unwrap()])
             .clang_args(["-I", libbpf_dir.join("include").to_str().unwrap()])
             .clang_args(["-I", libbpf_headers_dir.to_str().unwrap()])
-            // aya-tool uses aya_ebpf::cty. We can't use that here since aya-bpf
-            // depends on aya-ebpf-bindings so it would create a circular dep.
-            .ctypes_prefix("::aya_ebpf_cty")
     };
 
     let bindings_builder = || {
         let mut bindgen = builder("bindings.h")
+            // aya-tool uses aya_ebpf::cty. We can't use that here since aya-bpf
+            // depends on aya-ebpf-bindings so it would create a circular dep.
+            .ctypes_prefix("::aya_ebpf_cty")
             // we define our own version which is compatible with both libbpf
             // and iproute2.
             .blocklist_type("bpf_map_def")
@@ -94,6 +94,12 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
     // bindings.
     {
         let bindings = builder("helpers.h")
+            // The kernel reads and writes helpers' arguments and return values as
+            // the BPF target defines their types [1], which core::ffi's match.
+            // aya-ebpf-cty's types are the kernel's.
+            //
+            // [1] https://github.com/torvalds/linux/commit/cfe69c50b
+            .ctypes_prefix("::core::ffi")
             .allowlist_var("bpf_.*")
             // BPF has no C library, and glibc's headers reject its target.
             .clang_args(["-target", "bpf", "-ffreestanding"])
