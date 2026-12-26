@@ -26,4 +26,6 @@ fn main() {
         let bpf_linker = which("bpf-linker").unwrap();
         println!("cargo::rerun-if-changed={}", bpf_linker.to_str().unwrap());
     }
+
+    aya_build::emit_bpf_target_arch_cfg().unwrap();
 }

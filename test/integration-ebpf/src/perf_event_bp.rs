@@ -24,7 +24,15 @@ fn perf_event_bp(ctx: PerfEventContext) -> u32 {
     if TARGET_TGID.get(0) != Some(&tgid) {
         return 0;
     }
-    let addr = unsafe { (*ctx.ctx).addr };
-    let _unused: Result<_, _> = READERS.insert(&tgid, &addr, 0);
+    // On MIPS, the offset of addr depends on the kernel's configuration, so
+    // the bindings leave it out.
+    //
+    // TODO(https://github.com/aya-rs/aya/issues/349): read it with a CO-RE
+    // relocation there.
+    #[cfg(not(any(bpf_target_arch = "mips", bpf_target_arch = "mips64")))]
+    {
+        let addr = unsafe { (*ctx.ctx).addr };
+        let _unused: Result<_, _> = READERS.insert(&tgid, &addr, 0);
+    }
     0
 }
