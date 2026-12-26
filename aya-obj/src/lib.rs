@@ -94,6 +94,7 @@ mod extern_types;
 pub mod generated;
 pub mod links;
 pub mod maps;
+mod name;
 pub mod obj;
 pub mod programs;
 pub mod relocation;
@@ -101,6 +102,7 @@ mod util;
 
 pub use extern_types::KsymsError;
 pub use maps::Map;
+pub use name::Name;
 pub use obj::*;
 
 /// An error returned from the verifier.

@@ -584,7 +584,7 @@ impl<'a> EbpfLoader<'a> {
             )
         }
 
-        let mut maps: HashMap<String, MapData> = HashMap::new();
+        let mut maps: HashMap<aya_obj::Name, MapData> = HashMap::new();
 
         for (name, mut map_obj) in obj.maps.drain() {
             if matches!(
@@ -617,7 +617,7 @@ impl<'a> EbpfLoader<'a> {
             let mut inner_map = if is_map_of_maps(map_type) {
                 let map_obj = map_obj.inner().ok_or_else(|| {
                     EbpfError::MapError(MapError::MissingInnerMapDefinition {
-                        outer_name: name.clone(),
+                        outer_name: name.as_str().to_owned(),
                     })
                 })?;
                 let map_type = map_obj.map_type().try_into().map_err(MapError::from)?;
@@ -644,24 +644,30 @@ impl<'a> EbpfLoader<'a> {
                         let path = default_map_pin_directory
                             .as_deref()
                             .unwrap_or_else(|| Path::new("/sys/fs/bpf"));
-                        let name_path = Path::new(&name);
+                        let name_path = Path::new(name.as_str());
                         let Some(Component::Normal(component)) = name_path.components().next()
                         else {
-                            return Err(MapError::InvalidName { name }.into());
+                            return Err(MapError::InvalidName { name: name.into() }.into());
                         };
                         // Components normalizes some separators. Require the
                         // component to account for the entire original name.
                         if component != name_path.as_os_str() {
-                            return Err(MapError::InvalidName { name }.into());
+                            return Err(MapError::InvalidName { name: name.into() }.into());
                         }
                         Some(Cow::Owned(path.join(component)))
                     }
                 }
             };
             let mut map = if let Some(pin_path) = pin_path {
-                MapData::create_pinned_by_name(pin_path, map_obj, &name, btf_fd, inner_map_obj)?
+                MapData::create_pinned_by_name(
+                    pin_path,
+                    map_obj,
+                    name.as_str(),
+                    btf_fd,
+                    inner_map_obj,
+                )?
             } else {
-                MapData::create_with_inner_map(map_obj, &name, btf_fd, inner_map_obj)?
+                MapData::create_with_inner_map(map_obj, name.as_str(), btf_fd, inner_map_obj)?
             };
             map.finalize()?;
             maps.insert(name, map);
@@ -706,7 +712,7 @@ impl<'a> EbpfLoader<'a> {
 
                 let prog_name = FEATURES
                     .is_supported(Feature::BpfName)
-                    .then(|| name.clone().into());
+                    .then(|| name.as_str().to_owned().into());
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
@@ -891,16 +897,16 @@ impl<'a> EbpfLoader<'a> {
         let maps = maps
             .drain()
             .map(|data| parse_map(data, *allow_unsupported_maps))
-            .collect::<Result<HashMap<String, Map>, EbpfError>>()?;
+            .collect::<Result<HashMap<aya_obj::Name, Map>, EbpfError>>()?;
 
         Ok(Ebpf { maps, programs })
     }
 }
 
 fn parse_map(
-    data: (String, MapData),
+    data: (aya_obj::Name, MapData),
     allow_unsupported_maps: bool,
-) -> Result<(String, Map), EbpfError> {
+) -> Result<(aya_obj::Name, Map), EbpfError> {
     let (name, map) = data;
     let map_type = bpf_map_type::try_from(map.obj().map_type()).map_err(MapError::from)?;
     let map = match map_type {
@@ -940,7 +946,7 @@ fn parse_map(
                 Map::Unsupported(map)
             } else {
                 return Err(EbpfError::MapError(MapError::Unsupported {
-                    name,
+                    name: name.into(),
                     map_type: m_type,
                 }));
             }
@@ -1127,8 +1133,8 @@ impl Default for EbpfLoader<'_> {
 /// The main entry point into the library, used to work with eBPF programs and maps.
 #[derive(Debug)]
 pub struct Ebpf {
-    maps: HashMap<String, Map>,
-    programs: HashMap<String, Program>,
+    maps: HashMap<aya_obj::Name, Map>,
+    programs: HashMap<aya_obj::Name, Program>,
 }
 
 /// The main entry point into the library, used to work with eBPF programs and maps.
