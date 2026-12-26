@@ -20,7 +20,7 @@ use crate::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_K, BPF_LD, BPF_LDX,
         BPF_ST, BPF_STX, BPF_W, BTF_INT_SIGNED, bpf_core_relo, bpf_core_relo_kind, bpf_insn,
     },
-    util::HashMap,
+    util::{HashMap, HashSet},
 };
 
 /// The error type returned by [`Object::relocate_btf`].
@@ -169,6 +169,36 @@ enum RelocationError {
         bit_size: u64,
     },
 
+    /// Bitfield that moved out of reach of the compiled shifts
+    #[error(
+        "relocation #{relocation_number} can't move the access to `{field}` from {local} to {target}, use `BPF_CORE_READ_BITFIELD`"
+    )]
+    FixedShifts {
+        /// The relocation number
+        relocation_number: usize,
+        /// The path to the field
+        field: String,
+        /// The bitfield in the local type
+        local: Bitfield,
+        /// The bitfield in the target type
+        target: Bitfield,
+    },
+
+    /// Access to a bitfield whose shifts may or may not be relocated
+    #[error(
+        "relocation #{relocation_number} accesses the bitfield `{field}`, {local} locally and {target} in the target, but the program also relocates its size or shifts, so the right offset is unclear; only use `BPF_CORE_READ_BITFIELD` for this field"
+    )]
+    UnclearShifts {
+        /// The relocation number
+        relocation_number: usize,
+        /// The path to the field
+        field: String,
+        /// The bitfield in the local type
+        local: Bitfield,
+        /// The bitfield in the target type
+        target: Bitfield,
+    },
+
     /// BTF error
     #[error("invalid BTF")]
     BtfError(#[from] BtfError),
@@ -252,8 +282,14 @@ impl Object<'_> {
             return Ok(());
         };
 
-        let mut kind_indexes = HashMap::new();
-        let mut candidates_cache = HashMap::<u32, Vec<Candidate<'_>>>::new();
+        let mut candidates = TargetCandidates::default();
+        // A function in one section can extract what a function in another one loaded.
+        let relocated_shifts = relocated_shifts(
+            btf_ext
+                .relocations()
+                .iter()
+                .flat_map(|(_sec_name_off, relos)| relos),
+        );
         for (sec_name_off, relos) in btf_ext.relocations() {
             let section_name =
                 local_btf
@@ -275,10 +311,10 @@ impl Object<'_> {
                 *section_index,
                 &mut self.functions,
                 relos,
+                &relocated_shifts,
                 local_btf,
                 target_btf,
-                &mut kind_indexes,
-                &mut candidates_cache,
+                &mut candidates,
             ) {
                 Ok(()) => {}
                 Err(error) => {
@@ -324,15 +360,40 @@ fn function_by_relocation<'a>(
         .find(|func| is_relocation_inside_function(section_index, func, rel))
 }
 
+// The fields that some code extracts with a relocated size or shifts.
+fn relocated_shifts<'a>(relos: impl Iterator<Item = &'a Relocation>) -> HashSet<(u32, u32)> {
+    relos
+        .filter(|rel| {
+            matches!(
+                rel.kind,
+                RelocationKind::FieldByteSize
+                    | RelocationKind::FieldLShift64
+                    | RelocationKind::FieldRShift64
+            )
+        })
+        .map(|rel| (rel.type_id, rel.access_str_offset))
+        .collect()
+}
+
+#[derive(Default)]
+struct TargetCandidates<'target> {
+    kind_indexes: CandidateIndexes<'target>,
+    by_local_type: HashMap<u32, Vec<Candidate<'target>>>,
+}
+
 fn relocate_btf_functions<'target>(
     section_index: SectionIndex,
     functions: &mut BTreeMap<(usize, u64), Function>,
     relos: &[Relocation],
+    relocated_shifts: &HashSet<(u32, u32)>,
     local_btf: &Btf,
     target_btf: &'target Btf,
-    kind_indexes: &mut CandidateIndexes<'target>,
-    candidates_cache: &mut HashMap<u32, Vec<Candidate<'target>>>,
+    candidates: &mut TargetCandidates<'target>,
 ) -> Result<(), RelocationError> {
+    let TargetCandidates {
+        kind_indexes,
+        by_local_type,
+    } = candidates;
     let mut last_function_opt: Option<&mut Function> = None;
 
     for rel in relos {
@@ -370,7 +431,7 @@ fn relocate_btf_functions<'target>(
             // we don't need to look at target types to relocate this value
             Vec::new()
         } else {
-            let candidates = match candidates_cache.entry(type_id) {
+            let candidates = match by_local_type.entry(type_id) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => {
                     let candidates =
@@ -436,7 +497,8 @@ fn relocate_btf_functions<'target>(
             target_comp_rel
         };
 
-        comp_rel.apply(function, rel, &local_spec, target_btf)?;
+        let relocated_shifts = relocated_shifts.contains(&(type_id, access_str_offset));
+        comp_rel.apply(function, rel, &local_spec, target_btf, relocated_shifts)?;
 
         last_function_opt = Some(function);
     }
@@ -1074,7 +1136,40 @@ struct ComputedRelocationValue {
 enum Access {
     None,
     Field { size: u32, type_id: u32 },
-    Bitfield,
+    Bitfield(Bitfield),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Bitfield {
+    bit_offset: u64,
+    bit_size: u64,
+}
+
+impl std::fmt::Display for Bitfield {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            bit_offset,
+            bit_size,
+        } = self;
+        write!(f, "{bit_size} bits at bit {bit_offset}")
+    }
+}
+
+impl Bitfield {
+    // Moves the offset of an access to this field, so that the same shifts extract `target`. This
+    // works if the field has the same size and moved by whole bytes, and if the access still doesn't
+    // start before the record.
+    fn move_access(self, target: Self, offset: i16) -> Option<i64> {
+        if self.bit_size != target.bit_size {
+            return None;
+        }
+        let bits = target.bit_offset.checked_signed_diff(self.bit_offset)?;
+        if bits % 8 != 0 {
+            return None;
+        }
+        let offset = i64::from(offset).checked_add(bits / 8)?;
+        (offset >= 0).then_some(offset)
+    }
 }
 
 impl Access {
@@ -1088,7 +1183,17 @@ impl Access {
                     type_id: _,
                 },
             ) => size == other_size,
-            (Self::None, Self::None) | (Self::Bitfield, Self::Bitfield) => true,
+            (
+                Self::Bitfield(Bitfield {
+                    bit_offset,
+                    bit_size,
+                }),
+                Self::Bitfield(Bitfield {
+                    bit_offset: other_bit_offset,
+                    bit_size: other_bit_size,
+                }),
+            ) => bit_offset == other_bit_offset && bit_size == other_bit_size,
+            (Self::None, Self::None) => true,
             _ => false,
         }
     }
@@ -1157,6 +1262,7 @@ impl ComputedRelocation {
         rel: &Relocation,
         local_spec: &AccessSpec<'_>,
         target_btf: &Btf,
+        relocated_shifts: bool,
     ) -> Result<(), RelocationError> {
         let instructions = &mut function.instructions;
         let num_instructions = instructions.len();
@@ -1192,8 +1298,6 @@ impl ComputedRelocation {
 
         let class = u32::from(ins.code & 0x07);
 
-        let target_value = target.value;
-
         match class {
             BPF_ALU | BPF_ALU64 => {
                 let src_reg = ins.src_reg();
@@ -1205,21 +1309,23 @@ impl ComputedRelocation {
                     });
                 }
 
-                ins.imm = target_value as i32;
+                // For a bitfield, this is right for `BPF_CORE_READ_BITFIELD`, which relocates the
+                // shifts too, and for a query of the offset. Clang can also compute the address of
+                // an ordinary access like this, for example before a loop. Its relocation looks the
+                // same but its shifts are fixed, so if the field moved, it reads the wrong bits, as
+                // with libbpf. Detecting that requires finding the loads that use the address.
+                ins.imm = target.value as i32;
             }
             BPF_LDX | BPF_ST | BPF_STX => {
-                if target_value > i16::MAX as u64 {
-                    return Err(RelocationError::InvalidInstruction {
+                let overflow =
+                    |value: &dyn std::fmt::Display| RelocationError::InvalidInstruction {
                         relocation_number: rel.number,
                         index: ins_index,
-                        error: format!("value `{target_value}` overflows 16 bits offset field")
-                            .into(),
-                    });
-                }
-
-                ins.off = target_value as i16;
-
-                let resized = match (self.local.access, target.access) {
+                        error: format!("value `{value}` overflows 16 bits offset field").into(),
+                    };
+                let target_offset = i64::try_from(target.value)
+                    .map_err(|std::num::TryFromIntError { .. }| overflow(&target.value))?;
+                let (offset, resized) = match (self.local.access, target.access) {
                     (
                         Access::Field {
                             size: local_size,
@@ -1229,14 +1335,17 @@ impl ComputedRelocation {
                             size: target_size,
                             type_id: target_type_id,
                         },
-                    ) => (local_size != target_size).then_some((
-                        local_size,
-                        local_type_id,
-                        target_size,
-                        target_type_id,
-                    )),
-                    (Access::Field { .. }, Access::Bitfield)
-                    | (Access::Bitfield, Access::Field { .. }) => {
+                    ) => {
+                        let resized = (local_size != target_size).then_some((
+                            local_size,
+                            local_type_id,
+                            target_size,
+                            target_type_id,
+                        ));
+                        (target_offset, resized)
+                    }
+                    (Access::Field { .. }, Access::Bitfield(_))
+                    | (Access::Bitfield(_), Access::Field { .. }) => {
                         return Err(RelocationError::InvalidInstruction {
                             relocation_number: rel.number,
                             index: ins_index,
@@ -1247,10 +1356,36 @@ impl ComputedRelocation {
                             .into(),
                         });
                     }
-                    (Access::Bitfield, Access::Bitfield)
-                    | (Access::None, _)
-                    | (_, Access::None) => None,
+                    // In an ordinary access, the compiler fixed the shifts that extract the field, so
+                    // libbpf's choice of the bytes to load doesn't apply. `self.local.value` may
+                    // also differ from the offset in the instruction, because Clang picks the bytes
+                    // by an alignment that BTF doesn't record.
+                    //
+                    // Code that relocates the shifts needs libbpf's choice, but its load looks the
+                    // same if it doesn't have the barrier of `BPF_CORE_READ_BITFIELD`. If there may
+                    // be such code, only accept an offset that is right for both.
+                    (Access::Bitfield(local), Access::Bitfield(bitfield)) => {
+                        let moved = local.move_access(bitfield, ins.off);
+                        if relocated_shifts && moved != Some(target_offset) {
+                            return Err(RelocationError::UnclearShifts {
+                                relocation_number: rel.number,
+                                field: local_spec.path(),
+                                local,
+                                target: bitfield,
+                            });
+                        }
+                        let moved = moved.ok_or_else(|| RelocationError::FixedShifts {
+                            relocation_number: rel.number,
+                            field: local_spec.path(),
+                            local,
+                            target: bitfield,
+                        })?;
+                        (moved, None)
+                    }
+                    (Access::None, _) | (_, Access::None) => (target_offset, None),
                 };
+                ins.off = i16::try_from(offset)
+                    .map_err(|std::num::TryFromIntError { .. }| overflow(&offset))?;
                 if let Some((local_size, local_type_id, target_size, target_type_id)) = resized {
                     let local_ty = local_spec.btf.type_by_id(local_type_id)?;
                     let target_ty = target_btf.type_by_id(target_type_id)?;
@@ -1292,7 +1427,7 @@ impl ComputedRelocation {
                 }
             }
             BPF_LD => {
-                ins.imm = target_value as i32;
+                ins.imm = target.value as i32;
                 let next_ins = instructions.get_mut(ins_index + 1).ok_or(
                     RelocationError::InvalidInstructionIndex {
                         index: ins_index + 1,
@@ -1301,7 +1436,7 @@ impl ComputedRelocation {
                     },
                 )?;
 
-                next_ins.imm = (target_value >> 32) as i32;
+                next_ins.imm = (target.value >> 32) as i32;
             }
             class => {
                 return Err(RelocationError::InvalidInstruction {
@@ -1495,8 +1630,12 @@ impl ComputedRelocation {
         let value = match kind {
             RelocationKind::FieldByteOffset => {
                 let (byte_size, shift) = load()?;
+                let bit_size = bit_size()?;
                 access = if is_bitfield {
-                    Access::Bitfield
+                    Access::Bitfield(Bitfield {
+                        bit_offset: *bit_offset,
+                        bit_size,
+                    })
                 } else {
                     Access::Field {
                         size: byte_size,
@@ -1830,10 +1969,10 @@ mod tests {
             SectionIndex(0),
             &mut functions,
             &relos,
+            &relocated_shifts(relos.iter()),
             &local_btf,
             target_btf,
-            &mut CandidateIndexes::new(),
-            &mut HashMap::new(),
+            &mut TargetCandidates::default(),
         )?;
         let function = functions.remove(&(0, 0)).unwrap();
         Ok(function.instructions.try_into().unwrap())
@@ -1877,5 +2016,111 @@ mod tests {
         let relocations = [(RelocationKind::FieldByteOffset, BPF_LDX | BPF_W)];
         let [ins] = relocate_field(local_btf, type_id, &target_btf, relocations).unwrap();
         assert_eq!((u32::from(ins.code), ins.off), (BPF_LDX | BPF_DW, 4));
+    }
+
+    // Relocates uses of a 4-bit field that moved from bit 0 to `target`. The 4-byte type of the
+    // target field makes libbpf's rule pick offset 0 for all of these.
+    fn relocate_bitfield<const N: usize>(
+        (bit_offset, bit_width): (u32, u32),
+        relocations: [(RelocationKind, u32); N],
+    ) -> Result<[bpf_insn; N], RelocationError> {
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 16, 1, 0, 4);
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 16, 4, bit_offset, bit_width);
+        relocate_field(local_btf, type_id, &target_btf, relocations)
+    }
+
+    #[test]
+    fn moved_bitfield_load() {
+        let relocations = [(RelocationKind::FieldByteOffset, BPF_LDX | BPF_B)];
+        let [load] = relocate_bitfield((8, 4), relocations).unwrap();
+        assert_eq!((load.off, load.imm), (1, 0));
+    }
+
+    // Clang can load more bytes than the field needs, here from offset 0 for a field at bit 8.
+    #[test]
+    fn moved_bitfield_before_record() {
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 16, 4, 8, 4);
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 16, 4, 0, 4);
+        let relocations = [(RelocationKind::FieldByteOffset, BPF_LDX | BPF_W)];
+        let error = relocate_field(local_btf, type_id, &target_btf, relocations).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "relocation #7 can't move the access to `record.field` from 4 bits at bit 8 to 4 bits at bit 0, use `BPF_CORE_READ_BITFIELD`"
+        );
+    }
+
+    // The relocations of `BPF_CORE_READ_BITFIELD`.
+    #[test]
+    fn moved_bitfield_relocated_shifts() {
+        let [offset, size, left_shift, right_shift] = relocate_bitfield(
+            (8, 4),
+            [
+                RelocationKind::FieldByteOffset,
+                RelocationKind::FieldByteSize,
+                RelocationKind::FieldLShift64,
+                RelocationKind::FieldRShift64,
+            ]
+            .map(|kind| (kind, BPF_ALU64)),
+        )
+        .unwrap();
+        assert_eq!((offset.off, offset.imm), (0, 0));
+        assert_eq!(size.imm, 4);
+        let expected = cfg_select! {
+            target_endian = "little" => 64 - 12,
+            target_endian = "big" => 32 + 8,
+        };
+        assert_eq!(left_shift.imm, expected);
+        assert_eq!(right_shift.imm, 60);
+    }
+
+    #[rstest]
+    fn unclear_shifts(
+        #[values(
+            RelocationKind::FieldByteSize,
+            RelocationKind::FieldLShift64,
+            RelocationKind::FieldRShift64
+        )]
+        kind: RelocationKind,
+    ) {
+        let relocations = [
+            (RelocationKind::FieldByteOffset, BPF_LDX | BPF_B),
+            (kind, BPF_ALU64),
+        ];
+        let error = relocate_bitfield((8, 4), relocations).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "relocation #7 accesses the bitfield `record.field`, 4 bits at bit 0 locally and 4 bits at bit 8 in the target, but the program also relocates its size or shifts, so the right offset is unclear; only use `BPF_CORE_READ_BITFIELD` for this field"
+        );
+
+        // After a move by four bytes, both uses need the same offset.
+        let [load, _] = relocate_bitfield((32, 4), relocations).unwrap();
+        assert_eq!(load.off, 4);
+    }
+
+    #[rstest]
+    #[case::partial_byte(
+        (4, 4),
+        "relocation #7 can't move the access to `record.field` from 4 bits at bit 0 to 4 bits at bit 4, use `BPF_CORE_READ_BITFIELD`"
+    )]
+    #[case::resized(
+        (8, 5),
+        "relocation #7 can't move the access to `record.field` from 4 bits at bit 0 to 5 bits at bit 8, use `BPF_CORE_READ_BITFIELD`"
+    )]
+    #[case::out_of_range(
+        (40_000 * 8, 4),
+        "instruction #0 referenced by relocation #7 is invalid: value `40000` overflows 16 bits offset field"
+    )]
+    #[case::ordinary_target(
+        (0, 0),
+        "instruction #0 referenced by relocation #7 is invalid: `record.field` is a bitfield in only one of the local and target types"
+    )]
+    fn moved_bitfield_error(#[case] target: (u32, u32), #[case] expected: &str) {
+        let relocations = [(RelocationKind::FieldByteOffset, BPF_LDX | BPF_B)];
+        let error = relocate_bitfield(target, relocations).unwrap_err();
+        assert_eq!(error.to_string(), expected);
     }
 }
