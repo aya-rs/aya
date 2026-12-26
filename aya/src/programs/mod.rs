@@ -721,7 +721,7 @@ impl<T: Link> ProgramData<T> {
     }
 
     pub(crate) fn from_bpf_prog_info(
-        fd: crate::MockableFd,
+        fd: ProgramFd,
         path: Option<CString>,
         info: ProgramInfo,
         verifier_log_level: VerifierLogLevel,
@@ -736,7 +736,7 @@ impl<T: Link> ProgramData<T> {
         Ok(Self {
             name,
             obj: None,
-            fd: Some(ProgramFd(fd)),
+            fd: Some(fd),
             links: Links::new(),
             attach_btf_obj_fd,
             attach_btf_id,
@@ -755,7 +755,12 @@ impl<T: Link> ProgramData<T> {
         let fd = bpf_get_object(path)?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
-        Self::from_bpf_prog_info(fd, Some(path.to_owned()), info, verifier_log_level)
+        Self::from_bpf_prog_info(
+            ProgramFd(fd),
+            Some(path.to_owned()),
+            info,
+            verifier_log_level,
+        )
     }
 }
 
@@ -1384,7 +1389,7 @@ macro_rules! impl_from_prog_info {
             ///
             /// - If the program type reported by the kernel does not match
             ///   [`Self::PROGRAM_TYPE`].
-            /// - If the file descriptor of the program cannot be cloned.
+            /// - If the program cannot be opened by its ID.
             $(#[$safety_doc])*
             pub $($safety)?
             fn from_program_info(
@@ -1395,11 +1400,10 @@ macro_rules! impl_from_prog_info {
                     return Err(ProgramError::UnexpectedProgramType {});
                 }
                 let fd = info.fd()?;
-                let fd = fd.as_fd().try_clone_to_owned()?;
 
                 Ok(Self {
                     data: ProgramData::from_bpf_prog_info(
-                        crate::MockableFd::from_fd(fd),
+                        fd,
                         None,
                         info,
                         VerifierLogLevel::default(),
