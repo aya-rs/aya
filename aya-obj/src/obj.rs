@@ -953,7 +953,7 @@ impl<'a> Object<'a> {
             return Err(ParseError::NoBTF);
         }
         let btf = self.btf.as_ref().unwrap();
-        let maps: HashMap<&String, usize> = self
+        let maps: HashMap<&str, usize> = self
             .symbols_by_section
             .get(&section.index)
             .ok_or_else(|| ParseError::NoSymbolsForSection {
@@ -962,7 +962,7 @@ impl<'a> Object<'a> {
             .iter()
             .filter_map(|s| {
                 let symbol = &self.symbol_table[s];
-                symbol.name.as_ref().map(|name| (name, symbol.index))
+                symbol.name.as_deref().map(|name| (name, symbol.index))
             })
             .collect();
 
@@ -974,12 +974,12 @@ impl<'a> Object<'a> {
                     for info in &datasec.entries {
                         let (map_name, def, inner_def) = parse_btf_map_def(btf, info)?;
                         let symbol_index =
-                            maps.get(&map_name)
+                            maps.get(map_name)
                                 .ok_or_else(|| ParseError::SymbolNotFound {
-                                    name: map_name.clone(),
+                                    name: map_name.to_owned(),
                                 })?;
                         self.maps.insert(
-                            map_name,
+                            map_name.to_owned(),
                             Map::Btf(BtfMap {
                                 def,
                                 inner_def,
@@ -1634,10 +1634,10 @@ fn parse_map_def(
     })
 }
 
-fn parse_btf_map_def(
-    btf: &Btf,
+fn parse_btf_map_def<'a>(
+    btf: &'a Btf,
     info: &DataSecEntry,
-) -> Result<(String, BtfMapDef, Option<BtfMapDef>), BtfError> {
+) -> Result<(&'a str, BtfMapDef, Option<BtfMapDef>), BtfError> {
     let ty = match btf.type_by_id(info.btf_type)? {
         BtfType::Var(var) => var,
         other => {
@@ -1646,7 +1646,13 @@ fn parse_btf_map_def(
             });
         }
     };
-    let map_name = btf.string_at(ty.name_offset)?;
+    let map_name = btf.c_str_at(ty.name_offset)?;
+    let map_name = map_name
+        .to_str()
+        .map_err(|source| BtfError::InvalidMapName {
+            name: map_name.to_owned(),
+            source,
+        })?;
 
     let root_type = btf.resolve_type(ty.btf_type)?;
     let s = match btf.type_by_id(root_type)? {
@@ -1658,8 +1664,8 @@ fn parse_btf_map_def(
         }
     };
 
-    let (map_def, inner_def) = parse_btf_map_struct(btf, s, &map_name, false)?;
-    Ok((map_name.to_string(), map_def, inner_def))
+    let (map_def, inner_def) = parse_btf_map_struct(btf, s, map_name, false)?;
+    Ok((map_name, map_def, inner_def))
 }
 
 /// Parses BTF struct members into a map definition.
@@ -3224,6 +3230,38 @@ mod tests {
         .unwrap();
 
         assert_eq!(obj.maps[".rodata"].data(), b"[new]");
+    }
+
+    #[test]
+    fn test_btf_map_name_invalid_utf8() {
+        use crate::btf::{DataSec, Var, VarLinkage};
+
+        let mut btf = Btf::new();
+        let name = btf.add_string("map_?");
+        let var = btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Global)));
+        let section = btf.add_string(".maps");
+        let entries = vec![DataSecEntry {
+            btf_type: var,
+            offset: 0,
+            size: 0,
+        }];
+        btf.add_type(BtfType::DataSec(DataSec::new(section, entries, 0)));
+        // `add_string` only accepts UTF-8.
+        let mut data = btf.to_bytes();
+        let position = data.windows(5).position(|bytes| bytes == b"map_?").unwrap();
+        data[position + 4] = 0xff;
+
+        let mut obj = fake_obj();
+        // A lossy conversion of the BTF name matches this symbol.
+        fake_sym(&mut obj, 0, 0, "map_\u{fffd}", 0);
+        obj.parse_section(fake_section(EbpfSectionKind::Btf, ".BTF", &data, None))
+            .unwrap();
+        assert_matches!(
+            obj.parse_section(fake_section(EbpfSectionKind::BtfMaps, ".maps", &[], None)),
+            Err(ParseError::BtfError(BtfError::InvalidMapName { name, source: _ })) => {
+                assert_eq!(name.to_bytes(), b"map_\xff");
+            }
+        );
     }
 
     #[test]

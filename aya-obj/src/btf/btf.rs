@@ -1,8 +1,9 @@
 use std::{
     borrow::{Cow, ToOwned as _},
     cell::OnceCell,
-    ffi::{CStr, FromBytesUntilNulError},
+    ffi::{CStr, CString, FromBytesUntilNulError},
     format, mem, ptr,
+    str::Utf8Error,
 };
 
 use bytes::BufMut as _;
@@ -70,6 +71,15 @@ pub enum BtfError {
     InvalidStringOffset {
         /// offset
         offset: usize,
+    },
+
+    /// The name of a map is not valid UTF-8.
+    #[error("invalid map name `{}`", .name.to_bytes().escape_ascii())]
+    InvalidMapName {
+        /// The name of the map.
+        name: CString,
+        /// The error decoding the name.
+        source: Utf8Error,
     },
 
     /// invalid BTF info
@@ -373,7 +383,8 @@ impl Btf {
         Ok(types)
     }
 
-    pub(crate) fn string_at(&self, offset: u32) -> Result<Cow<'_, str>, BtfError> {
+    /// Returns the string at `offset`, which may not be valid UTF-8.
+    pub(crate) fn c_str_at(&self, offset: u32) -> Result<&CStr, BtfError> {
         let Self {
             header: _,
             strings,
@@ -385,9 +396,12 @@ impl Btf {
         let offset = offset as usize;
         let err = || BtfError::InvalidStringOffset { offset };
         let s = strings.get(offset..).ok_or_else(err)?;
-        let s = CStr::from_bytes_until_nul(s).map_err(|FromBytesUntilNulError { .. }| err())?;
+        CStr::from_bytes_until_nul(s).map_err(|FromBytesUntilNulError { .. }| err())
+    }
 
-        Ok(s.to_string_lossy())
+    /// Like [`Self::c_str_at`], but replaces invalid UTF-8.
+    pub(crate) fn string_at(&self, offset: u32) -> Result<Cow<'_, str>, BtfError> {
+        self.c_str_at(offset).map(CStr::to_string_lossy)
     }
 
     pub(crate) fn type_by_id(&self, type_id: u32) -> Result<&BtfType, BtfError> {
