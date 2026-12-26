@@ -1,5 +1,7 @@
 //! Pinning BPF objects to the BPF filesystem.
 
+use std::ffi::CString;
+
 use thiserror::Error;
 
 use crate::sys::SyscallError;
@@ -8,10 +10,10 @@ use crate::sys::SyscallError;
 #[derive(Error, Debug)]
 pub enum PinError {
     /// The object FD is not known by Aya.
-    #[error("the BPF object `{name}`'s FD is not known")]
+    #[error("the BPF object `{}`'s FD is not known", name.to_bytes().escape_ascii())]
     NoFd {
         /// Object name.
-        name: String,
+        name: CString,
     },
     /// The path for the BPF object is not valid.
     #[error("invalid pin path `{}`", path.display())]

@@ -74,9 +74,8 @@ pub mod uprobe;
 pub mod xdp;
 
 use std::{
-    borrow::Cow,
     convert::Infallible,
-    ffi::{CStr, CString, NulError},
+    ffi::{CStr, CString},
     io,
     num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
@@ -293,13 +292,6 @@ pub enum ProgramError {
     /// An error occurred while working with BTF.
     #[error(transparent)]
     Btf(#[from] BtfError),
-
-    /// The program is not attached.
-    #[error("the program name `{name}` is invalid")]
-    InvalidName {
-        /// program name
-        name: String,
-    },
 
     /// An error occurred while working with IO.
     #[error(transparent)]
@@ -645,7 +637,7 @@ impl Program {
 
 #[derive(Debug)]
 pub(crate) struct ProgramData<T: Link> {
-    pub(crate) name: Option<Cow<'static, str>>,
+    pub(crate) name: Option<CString>,
     pub(crate) obj: Option<(aya_obj::Program<'static>, aya_obj::Function)>,
     pub(crate) fd: Option<ProgramFd>,
     pub(crate) links: Links<T>,
@@ -676,7 +668,9 @@ impl<T: Link> ProgramData<T> {
         use std::os::unix::ffi::OsStrExt as _;
 
         let fd = fd.as_ref().ok_or_else(|| PinError::NoFd {
-            name: name.as_deref().unwrap_or("<unknown program>").to_string(),
+            name: name
+                .clone()
+                .unwrap_or_else(|| c"<unknown program>".to_owned()),
         })?;
         let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
             PinError::InvalidPinPath {
@@ -714,7 +708,7 @@ impl<T: Link> ProgramData<T> {
     }
 
     pub(crate) fn new(
-        name: Option<Cow<'static, str>>,
+        name: Option<CString>,
         obj: (aya_obj::Program<'static>, aya_obj::Function),
         btf_fd: Option<Arc<crate::MockableFd>>,
         verifier_log_level: VerifierLogLevel,
@@ -746,7 +740,7 @@ impl<T: Link> ProgramData<T> {
         info: ProgramInfo,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
-        let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
+        let name = CString::new(info.name()).ok();
         let ProgramInfo(info) = info;
         let attach_btf_id = (info.attach_btf_id > 0).then_some(info.attach_btf_id);
         let attach_btf_obj_fd = (info.attach_btf_obj_id != 0)
@@ -882,24 +876,13 @@ fn load_program<T: Link>(
     let target_kernel_version =
         kernel_version.unwrap_or_else(|| KernelVersion::current().map_or(0, KernelVersion::code));
 
-    let prog_name = if let Some(name) = name.as_deref() {
-        let prog_name = CString::new(name).map_err(|err @ NulError { .. }| {
-            let name = err.into_vec();
-            let name = unsafe { String::from_utf8_unchecked(name) };
-            ProgramError::InvalidName { name }
-        })?;
-        Some(prog_name)
-    } else {
-        None
-    };
-
     let attr = EbpfLoadProgramAttrs {
         ty: prog_type,
         insns: instructions,
         license,
         kernel_version: target_kernel_version,
         flags: *flags,
-        name: prog_name,
+        name: name.as_deref(),
         prog_ifindex,
         expected_attach_type,
         prog_btf_fd: btf_fd.as_ref().map(|f| f.as_fd()),

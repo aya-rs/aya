@@ -1,12 +1,5 @@
 //! Network traffic control programs.
-use std::{
-    borrow::Cow,
-    ffi::{CStr, CString},
-    io,
-    num::NonZeroU32,
-    os::fd::AsFd as _,
-    path::Path,
-};
+use std::{borrow::Cow, ffi::CStr, io, num::NonZeroU32, os::fd::AsFd as _, path::Path};
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
@@ -419,14 +412,15 @@ impl SchedClassifier {
             classid,
             name,
         } = options;
-        let program_name = self.data.name.as_deref().unwrap_or_default();
-        // TODO: avoid this unwrap by adding a new error variant.
-        let program_name = CString::new(program_name).unwrap();
+        let name_or_default = name
+            .as_deref()
+            .or(self.data.name.as_deref())
+            .unwrap_or_default();
         let (priority, handle) = netlink_qdisc_attach(
             if_index,
             parent,
             prog_fd,
-            name.as_deref().unwrap_or(&program_name),
+            name_or_default,
             priority,
             handle,
             classid,
