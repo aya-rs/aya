@@ -87,7 +87,7 @@ use std::{
 use aya_obj::{
     VerifierLog,
     btf::BtfError,
-    generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_info, bpf_prog_type},
+    generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_type},
     programs::XdpAttachType,
 };
 pub use info::{LsmAttachType, ProgramInfo, ProgramType, loaded_programs};
@@ -741,12 +741,13 @@ impl<T: Link> ProgramData<T> {
     }
 
     pub(crate) fn from_bpf_prog_info(
-        name: Option<Cow<'static, str>>,
         fd: crate::MockableFd,
         path: &Path,
-        info: bpf_prog_info,
+        info: ProgramInfo,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
+        let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
+        let ProgramInfo(info) = info;
         let attach_btf_id = (info.attach_btf_id > 0).then_some(info.attach_btf_id);
         let attach_btf_obj_fd = (info.attach_btf_obj_id != 0)
             .then(|| bpf_btf_get_fd_by_id(info.attach_btf_obj_id))
@@ -778,8 +779,7 @@ impl<T: Link> ProgramData<T> {
         let fd = bpf_get_object(&path_string)?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
-        let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
-        Self::from_bpf_prog_info(name, fd, path.as_ref(), info.0, verifier_log_level)
+        Self::from_bpf_prog_info(fd, path.as_ref(), info, verifier_log_level)
     }
 }
 
@@ -1424,22 +1424,19 @@ macro_rules! impl_from_prog_info {
             pub $($safety)?
             fn from_program_info(
                 info: ProgramInfo,
-                name: Cow<'static, str>,
                 $($var: $var_ty,)?
             ) -> Result<Self, ProgramError> {
                 if info.program_type() != Self::PROGRAM_TYPE.into() {
                     return Err(ProgramError::UnexpectedProgramType {});
                 }
-                let ProgramInfo(bpf_program_info) = info;
                 let fd = info.fd()?;
                 let fd = fd.as_fd().try_clone_to_owned()?;
 
                 Ok(Self {
                     data: ProgramData::from_bpf_prog_info(
-                        Some(name),
                         crate::MockableFd::from_fd(fd),
                         Path::new(""),
-                        bpf_program_info,
+                        info,
                         VerifierLogLevel::default(),
                     )?,
                     $($var,)?
