@@ -127,3 +127,5 @@ pub mod bindings {
 const _: () = assert!(size_of::<bindings::btf_ptr>() == 12);
 #[cfg(all(target_arch = "bpf", bpf_target_arch = "arm"))]
 const _: () = assert!(size_of::<bindings::pt_regs>() == 18 * 4);
+#[cfg(all(target_arch = "bpf", bpf_target_arch = "mips"))]
+const _: () = assert!(core::mem::offset_of!(bindings::pt_regs, regs) == 8 * 4);
