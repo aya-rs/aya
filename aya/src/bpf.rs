@@ -278,7 +278,10 @@ impl<'a> EbpfLoader<'a> {
     ///
     /// If the `must_exist` argument is `true`, [`EbpfLoader::load`] will fail with [`ParseError::SymbolNotFound`] if the loaded object code does not contain the variable.
     ///
-    /// From Rust eBPF, a global variable can be defined using `Global` - please refer to the `aya-ebpf` documentation.
+    /// In Rust eBPF programs, apply [`#[global]`][global] to a `static` for read-only
+    /// configuration or a `static mut` for state that can change at runtime.
+    ///
+    /// [global]: https://docs.rs/aya-ebpf-macros/latest/aya_ebpf_macros/attr.global.html
     ///
     /// The type of a global variable must be `Pod` (plain old data), for instance `u8`, `u32` and
     /// all other primitive types. You may use custom types as well, but you must ensure that those

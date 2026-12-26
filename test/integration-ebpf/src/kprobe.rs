@@ -5,18 +5,19 @@
 #![feature(core_intrinsics)]
 
 use aya_ebpf::{
-    EbpfContext as _, Global,
-    macros::{kprobe, map},
+    EbpfContext as _,
+    macros::{global, kprobe, map},
     maps::Array,
     programs::ProbeContext,
 };
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
 const INDEX: u32 = 0;
 
-#[unsafe(no_mangle)]
-static TARGET_TGID: Global<u32> = Global::new(0);
+#[global]
+static TARGET_TGID: u32 = 0;
 
 #[map]
 static HITS: Array<u64> = Array::with_max_entries(1, 0);

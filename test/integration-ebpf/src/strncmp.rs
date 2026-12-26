@@ -8,6 +8,7 @@ use aya_ebpf::{
     programs::ProbeContext,
 };
 use integration_common::Outcome;
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 

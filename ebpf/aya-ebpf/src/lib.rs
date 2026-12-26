@@ -32,6 +32,7 @@ pub mod maps;
 pub mod programs;
 
 use core::{
+    cell::UnsafeCell,
     mem::MaybeUninit,
     ptr::{self, NonNull},
 };
@@ -192,18 +193,32 @@ pub(crate) const ENOENT: i32 = 2;
 
 /// A read-only global value that may be initialized by the loader.
 ///
-/// Prefer using this to a plain `static` variable to avoid compiler optimizations eliding reads.
+/// Use [`#[global]`](macros::global) on a `static` for configuration that
+/// stays fixed after loading, such as a log level or a target process ID.
+/// Use it on a `static mut` to declare a [`GlobalMut`] instead.
 ///
-/// Use `EbpfLoader::override_global` to override the value at load time from userspace.
+/// Userspace can set the value at load time with `EbpfLoader::override_global`.
+/// [`Global::load`] uses a volatile read to prevent the compiler from
+/// optimizing away the access as it might for a plain `static`.
+///
+/// By default, the compiler places the global in `.rodata`. The loader freezes
+/// the corresponding map before loading the program. The verifier can then
+/// treat the value as a constant and eliminate unreachable branches. In the
+/// example below, setting `DEBUG_LOGGING` to zero lets the verifier skip the
+/// logging branch.
+///
 /// # Example
-/// ```
-/// # use aya_ebpf::Global;
-/// #[unsafe(no_mangle)]
-/// static VERSION: Global<i32> = Global::new(0);
 ///
-/// # fn loadit() {
-/// let version = VERSION.load();
-/// # }
+/// ```
+/// use aya_ebpf::macros::global;
+///
+/// #[global]
+/// static DEBUG_LOGGING: u8 = 0;
+///
+/// # fn log_packet() {}
+/// if DEBUG_LOGGING.load() != 0 {
+///     log_packet();
+/// }
 /// ```
 #[repr(transparent)]
 pub struct Global<T> {
@@ -222,12 +237,6 @@ impl<T> Global<T> {
     }
 }
 
-impl<T: Default> Default for Global<T> {
-    fn default() -> Self {
-        Self::new(T::default())
-    }
-}
-
 impl<T> Global<T>
 where
     T: Copy,
@@ -237,5 +246,155 @@ where
     #[inline]
     pub fn load(&self) -> T {
         unsafe { ptr::read_volatile(self.value.as_ptr()) }
+    }
+}
+
+/// A writable global value shared across eBPF program invocations.
+///
+/// Use `GlobalMut` for state that changes at runtime, such as a packet
+/// counter. All eBPF programs in the same loaded object that reference
+/// this global share its value.
+///
+/// [`#[global]`](macros::global) turns `static mut` into an ordinary `static`
+/// of type `GlobalMut<T>`. By default, it goes in `.data` or `.bss` even if
+/// [`store`](Self::store) is never called. Use [`Global`] for fixed configuration
+/// so the verifier can eliminate unreachable branches based on its value.
+///
+/// # Synchronization
+///
+/// [`load`](Self::load) and [`store`](Self::store) are volatile, non-atomic
+/// operations. Synchronize conflicting accesses, including those from userspace.
+///
+/// ## eBPF programs
+///
+/// To increment a shared counter, use an atomic operation on the pointer
+/// returned by [`as_ptr`](Self::as_ptr).
+///
+/// ```
+/// # #![expect(internal_features, reason = "atomic_xadd is unstable")]
+/// #![feature(core_intrinsics)]
+/// use core::intrinsics::{AtomicOrdering, atomic_xadd};
+/// use aya_ebpf::macros::global;
+///
+/// #[global]
+/// static mut PACKETS: u64 = 0;
+///
+/// // SAFETY: All invocations update PACKETS atomically. Userspace reads
+/// // the counter only after all invocations have finished.
+/// unsafe {
+///     atomic_xadd::<u64, u64, { AtomicOrdering::Relaxed }>(PACKETS.as_ptr(), 1);
+/// }
+/// ```
+///
+/// Where supported, you can guard all accesses with the same
+/// [`bpf_spin_lock`](bindings::bpf_spin_lock). For a read-modify-write
+/// operation, acquire the lock before calling [`load`](Self::load) and
+/// hold it until [`store`](Self::store) returns.
+///
+/// The [Linux 6.12 verifier] rejects socket filter, kprobe, tracepoint,
+/// perf event, and raw tracepoint programs that use a map whose values
+/// contain a `bpf_spin_lock`. In these programs, use an atomic add for
+/// shared counters as shown above.
+///
+/// [Linux 6.12 verifier]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/verifier.c#L18824-L18863
+///
+/// ## Userspace
+///
+/// Before loading, `EbpfLoader::override_global` sets one global by name.
+/// After loading, userspace looks up the map by section name. Its single
+/// array element contains the entire section, so `Array::set` replaces
+/// all globals in that section.
+///
+/// Give a global its own section so userspace can access it directly
+/// through an `Array<_, T>`, where `T` implements `aya::Pod`.
+///
+/// ```
+/// use aya_ebpf::{bindings::xdp_action::XDP_PASS, macros::global};
+///
+/// #[global(section = ".data.action")]
+/// static mut ACTION: u32 = XDP_PASS;
+/// ```
+///
+/// Userspace can then look up `.data.action` with `Ebpf::map_mut`, convert
+/// the map to an `Array<_, u32>`, and read or write `ACTION` at index zero
+/// between program runs. Wait for all invocations to finish before accessing
+/// a global that they may be writing.
+///
+/// [`BPF_F_LOCK`](bindings::BPF_F_LOCK) cannot acquire a lock in a separate
+/// map. To use this flag, store the counter and the lock together in the
+/// same BTF map value.
+#[repr(transparent)]
+pub struct GlobalMut<T> {
+    // `UnsafeCell` makes `GlobalMut<T>` `!Freeze`, so its storage must be
+    // writable even if `store` is never called. By default, the compiler
+    // places a `GlobalMut` static in `.bss` if its initial bytes are all
+    // zero and in `.data` otherwise.
+    //
+    // Keeping the types separate lets `Global<T>` implement `Freeze` when
+    // `T: Freeze`, so it can stay in `.rodata` and the verifier can prune
+    // branches based on its value.
+    value: UnsafeCell<T>,
+}
+
+// Shared statics require `Sync`, which `UnsafeCell<T>` does not implement.
+//
+// SAFETY: Accessing the underlying value through a shared reference
+// requires unsafe code. The caller must prevent data races. `T: Send`
+// allows a value written on one CPU to be read on another.
+unsafe impl<T: Send> Sync for GlobalMut<T> {}
+
+impl<T> GlobalMut<T> {
+    /// Creates a writable global with the given initial value.
+    pub const fn new(value: T) -> Self {
+        Self {
+            value: UnsafeCell::new(value),
+        }
+    }
+
+    /// Returns a raw pointer to the global for operations such as atomic adds.
+    ///
+    /// Do not mix atomic operations with concurrent, conflicting calls to
+    /// [`load`](Self::load) or [`store`](Self::store).
+    #[inline(always)]
+    pub const fn as_ptr(&self) -> *mut T {
+        self.value.get()
+    }
+}
+
+impl<T: Copy> GlobalMut<T> {
+    // Inline `load` and `store` because the Linux 6.1 verifier rejects
+    // BPF-to-BPF calls while a spin lock is held.
+    // https://github.com/torvalds/linux/blob/830b3c68c/kernel/bpf/verifier.c#L12386-L12391
+
+    /// Reads the current value with [`ptr::read_volatile`].
+    ///
+    /// # Safety
+    ///
+    /// The global must contain a valid `T`. The caller must ensure that no
+    /// other program invocation or userspace thread writes to it concurrently.
+    ///
+    /// Concurrent reads are allowed.
+    ///
+    /// See [Synchronization](GlobalMut#synchronization).
+    #[inline(always)]
+    pub unsafe fn load(&self) -> T {
+        // The loader can override the initial value after compilation.
+        // A volatile read prevents the compiler from substituting the initializer.
+        unsafe { ptr::read_volatile(self.as_ptr()) }
+    }
+
+    /// Writes a new value with [`ptr::write_volatile`].
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that no other program invocation or userspace
+    /// thread reads or writes the global concurrently.
+    ///
+    /// See [Synchronization](GlobalMut#synchronization).
+    #[inline(always)]
+    pub unsafe fn store(&self, value: T) {
+        // Userspace can observe writes through the backing map.
+        // A volatile write prevents the compiler from eliding the store.
+        unsafe { ptr::write_volatile(self.as_ptr(), value) }
     }
 }

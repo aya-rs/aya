@@ -3,6 +3,7 @@
 
 use aya_ebpf::{EbpfContext as _, bindings::__sk_buff, macros::classifier, programs::TcContext};
 use integration_common::tc_classid::EXPECTED_CLASSID;
+
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
