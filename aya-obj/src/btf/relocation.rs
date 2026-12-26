@@ -359,6 +359,8 @@ fn relocate_btf_functions<'target>(
             });
         }
 
+        let is_memory = is_memory_access(instructions[ins_index]);
+
         let local_ty = local_btf.type_by_id(type_id)?;
         let local_name = &*local_btf.type_name(local_ty)?;
         let access_str = &*local_btf.string_at(access_str_offset)?;
@@ -403,8 +405,9 @@ fn relocate_btf_functions<'target>(
             let mut matches = matches.into_iter();
             let (_, target_spec, target_comp_rel) = matches.next().unwrap();
 
-            // if there's more than one candidate, make sure that they all resolve to the
-            // same value, else the relocation is ambiguous and can't be applied
+            // if there's more than one candidate, make sure that they all resolve to the same value
+            // and, for a load or store, the same bytes, else the relocation is ambiguous and can't
+            // be applied
             let conflicts = matches
                 .filter_map(|(cand_name, cand_spec, cand_comp_rel)| {
                     if cand_spec.bit_offset != target_spec.bit_offset {
@@ -412,7 +415,11 @@ fn relocate_btf_functions<'target>(
                     } else if let (Some(cand_comp_rel_target), Some(target_comp_rel_target)) = (
                         cand_comp_rel.target.as_ref(),
                         target_comp_rel.target.as_ref(),
-                    ) && cand_comp_rel_target.value != target_comp_rel_target.value
+                    ) && (cand_comp_rel_target.value != target_comp_rel_target.value
+                        || is_memory
+                            && !cand_comp_rel_target
+                                .access
+                                .same_bytes(target_comp_rel_target.access))
                     {
                         return Some(cand_name.to_string());
                     }
@@ -1068,6 +1075,27 @@ enum Access {
     None,
     Field { size: u32, type_id: u32 },
     Bitfield,
+}
+
+impl Access {
+    // Whether two accesses at the same offset cover the same bytes.
+    const fn same_bytes(self, other: Self) -> bool {
+        match (self, other) {
+            (
+                Self::Field { size, type_id: _ },
+                Self::Field {
+                    size: other_size,
+                    type_id: _,
+                },
+            ) => size == other_size,
+            (Self::None, Self::None) | (Self::Bitfield, Self::Bitfield) => true,
+            _ => false,
+        }
+    }
+}
+
+fn is_memory_access(ins: bpf_insn) -> bool {
+    matches!(u32::from(ins.code & 0x07), BPF_LDX | BPF_ST | BPF_STX)
 }
 
 fn poison_insn(ins: &mut bpf_insn) {
@@ -1760,5 +1788,94 @@ mod tests {
             error.to_string(),
             "maximum nesting level reached evaluating candidate type `record`"
         );
+    }
+
+    // Applies relocations of the first field of the record, one per instruction.
+    fn relocate_field<const N: usize>(
+        mut local_btf: Btf,
+        type_id: u32,
+        target_btf: &Btf,
+        relocations: [(RelocationKind, u32); N],
+    ) -> Result<[bpf_insn; N], RelocationError> {
+        let access_str_offset = local_btf.add_string("0:0");
+        let instructions = relocations.map(|(_, code)| bpf_insn {
+            code: code as u8,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm: 0,
+        });
+        let mut ins_offset = 0;
+        let relos = relocations.map(|(kind, _)| {
+            let rel = Relocation {
+                ins_offset,
+                access_str_offset,
+                ..relocation(kind, type_id)
+            };
+            ins_offset += size_of::<bpf_insn>();
+            rel
+        });
+        let function = Function {
+            address: 0,
+            name: "program".to_owned(),
+            section_index: SectionIndex(0),
+            section_offset: 0,
+            instructions: instructions.to_vec(),
+            func_info: Default::default(),
+            line_info: Default::default(),
+            func_info_rec_size: 0,
+            line_info_rec_size: 0,
+        };
+        let mut functions = BTreeMap::from([((0, 0), function)]);
+        relocate_btf_functions(
+            SectionIndex(0),
+            &mut functions,
+            &relos,
+            &local_btf,
+            target_btf,
+            &mut CandidateIndexes::new(),
+            &mut HashMap::new(),
+        )?;
+        let function = functions.remove(&(0, 0)).unwrap();
+        Ok(function.instructions.try_into().unwrap())
+    }
+
+    // Two target types whose fields are at the same offset.
+    #[rstest]
+    #[case::narrow_first([4, 8])]
+    #[case::wide_first([8, 4])]
+    fn ambiguous_width(#[case] sizes: [u32; 2]) {
+        let mut target_btf = Btf::new();
+        for size in sizes {
+            let _type_id = add_record(&mut target_btf, 16, size, 0, 0);
+        }
+        let relocate = |code| {
+            let mut local_btf = Btf::new();
+            let type_id = add_record(&mut local_btf, 16, 4, 0, 0);
+            let relocations = [(RelocationKind::FieldByteOffset, code)];
+            relocate_field(local_btf, type_id, &target_btf, relocations)
+        };
+
+        let error = relocate(BPF_LDX | BPF_W).unwrap_err();
+        assert!(
+            matches!(error, RelocationError::ConflictingCandidates { .. }),
+            "{error:?}"
+        );
+
+        // The offset alone is the same for both.
+        let [ins] = relocate(BPF_ALU64).unwrap();
+        assert_eq!(ins.imm, 0);
+    }
+
+    #[test]
+    fn equivalent_candidates() {
+        let mut target_btf = Btf::new();
+        for _ in 0..2 {
+            let _type_id = add_record(&mut target_btf, 16, 8, 32, 0);
+        }
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 16, 4, 0, 0);
+        let relocations = [(RelocationKind::FieldByteOffset, BPF_LDX | BPF_W)];
+        let [ins] = relocate_field(local_btf, type_id, &target_btf, relocations).unwrap();
+        assert_eq!((u32::from(ins.code), ins.off), (BPF_LDX | BPF_DW, 4));
     }
 }
