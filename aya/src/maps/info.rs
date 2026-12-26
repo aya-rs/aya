@@ -12,7 +12,7 @@ use super::{MapError, MapFd};
 use crate::{
     kernel_features::{FEATURES, Feature},
     sys::{bpf_get_object, bpf_map_get_fd_by_id, bpf_map_get_info_by_fd, iter_map_ids},
-    util::bytes_of_bpf_name,
+    util::c_str_of_bpf_name,
 };
 
 /// Provides Provides metadata information about a loaded eBPF map.
@@ -84,7 +84,8 @@ impl MapInfo {
     ///
     /// Introduced in kernel v4.15.
     pub fn name(&self) -> &[u8] {
-        bytes_of_bpf_name(&self.0.name)
+        let Self(bpf_map_info { name, .. }) = self;
+        c_str_of_bpf_name(name).to_bytes()
     }
 
     /// The name of the map as a &str.
