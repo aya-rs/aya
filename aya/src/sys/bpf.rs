@@ -33,6 +33,7 @@ use log::warn;
 
 use crate::{
     Btf, Pod, TestRunAttrs, VerifierLogLevel,
+    kernel_features::{FEATURES, Feature},
     maps::{MapData, PerCpuValues},
     programs::{
         LsmAttachType, ProgramType, RawTracePointRunOptions, RawTracePointTestRunResult,
@@ -201,7 +202,9 @@ pub(crate) fn bpf_load_program(
 
     let u = unsafe { &mut attr.__bindgen_anon_3 };
 
-    if let Some(name) = name {
+    if let Some(name) = name
+        && FEATURES.is_supported(Feature::BpfName)
+    {
         copy_object_name(name, &mut u.prog_name);
     }
 
