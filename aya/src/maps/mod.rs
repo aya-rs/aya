@@ -877,15 +877,16 @@ impl MapData {
         name: &str,
         btf_fd: Option<BorrowedFd<'_>>,
     ) -> Result<Self, MapError> {
-        Self::create_with_inner_map_fd(obj, name, btf_fd, None)
+        Self::create_with_inner_map(obj, name, btf_fd, None)
     }
 
-    /// Creates a new map with the provided `name` and optional `inner_map_fd` for map-of-maps types.
-    pub(crate) fn create_with_inner_map_fd(
+    /// Creates a new map with the provided `name`. Map-of-maps types need an
+    /// `inner` map, whose definition the kernel uses as a template.
+    pub(crate) fn create_with_inner_map(
         mut obj: aya_obj::Map,
         name: &str,
         btf_fd: Option<BorrowedFd<'_>>,
-        inner_map_fd: Option<BorrowedFd<'_>>,
+        inner: Option<aya_obj::Map>,
     ) -> Result<Self, MapError> {
         let c_name = CString::new(name)
             .map_err(|std::ffi::NulError { .. }| MapError::InvalidName { name: name.into() })?;
@@ -902,6 +903,10 @@ impl MapData {
             obj.set_max_entries(nr_cpus.get());
         }
 
+        let inner = inner
+            .map(|inner| Self::create(inner, &format!("{name}.inner"), btf_fd))
+            .transpose()?;
+        let inner_map_fd = inner.as_ref().map(|inner| inner.fd().as_fd());
         let fd = bpf_create_map(&c_name, &obj, btf_fd, inner_map_fd).map_err(|io_error| {
             MapError::CreateError {
                 name: name.into(),
@@ -920,7 +925,7 @@ impl MapData {
         obj: aya_obj::Map,
         name: &str,
         btf_fd: Option<BorrowedFd<'_>>,
-        inner_map_obj: Option<aya_obj::Map>,
+        inner: Option<aya_obj::Map>,
     ) -> Result<Self, MapError> {
         use std::os::unix::ffi::OsStrExt as _;
 
@@ -943,14 +948,7 @@ impl MapData {
             Err(SyscallError { call: _, io_error })
                 if io_error.raw_os_error() == Some(libc::ENOENT) =>
             {
-                let inner_map;
-                let inner_map_fd = if let Some(inner) = inner_map_obj {
-                    inner_map = Self::create(inner, &format!("{name}.inner"), btf_fd)?;
-                    Some(inner_map.fd().as_fd())
-                } else {
-                    None
-                };
-                let map = Self::create_with_inner_map_fd(obj, name, btf_fd, inner_map_fd)?;
+                let map = Self::create_with_inner_map(obj, name, btf_fd, inner)?;
                 map.pin(path).map_err(|error| MapError::PinError {
                     name: Some(name.into()),
                     error,
