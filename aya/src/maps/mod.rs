@@ -938,74 +938,78 @@ impl MapData {
                 });
             }
         };
-        if let Ok(fd) = bpf_get_object(&path_string) {
-            let MapInfo(info) = MapInfo::new_from_fd(fd.as_fd())?;
-            let map_type = obj.map_type();
-            let mut max_entries = obj.max_entries();
-            // Descriptor access modes describe the original FD, not the reopened map.
-            // Older kernels retained them in map info.
-            // https://github.com/torvalds/linux/blob/84df9525b/kernel/bpf/syscall.c#L162-L169
-            let mut map_flags = obj.map_flags() & !(BPF_F_RDONLY | BPF_F_WRONLY);
-            let kernel_map_flags = info.map_flags & !(BPF_F_RDONLY | BPF_F_WRONLY);
-            match bpf_map_type::try_from(map_type)? {
-                bpf_map_type::BPF_MAP_TYPE_LRU_HASH
-                | bpf_map_type::BPF_MAP_TYPE_LRU_PERCPU_HASH
-                    if map_type == info.type_ && map_flags & BPF_F_NO_COMMON_LRU != 0 =>
-                {
-                    // Only reuse needs the kernel's normalized capacity. Creation lets
-                    // the kernel round it without requiring access to CPU sysfs.
-                    max_entries = lru_max_entries(max_entries, info.max_entries, nr_cpus)?;
-                }
-                bpf_map_type::BPF_MAP_TYPE_DEVMAP | bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH => {
-                    // Newer kernels add this flag when creating a device map.
-                    // https://github.com/torvalds/linux/blob/e8f897f4a/kernel/bpf/devmap.c#L127
-                    map_flags |= info.map_flags & BPF_F_RDONLY_PROG;
-                }
-                _ => {}
-            }
-            // Typed map operations and initialization use the object's buffer sizes,
-            // while the kernel copies according to the actual map's layout.
-            macro_rules! property {
-                ($name:ident, $expected:expr, $actual:expr) => {
-                    (stringify!($name), u64::from($expected), u64::from($actual))
+        let fd = match bpf_get_object(&path_string) {
+            Ok(fd) => fd,
+            Err(SyscallError { call: _, io_error })
+                if io_error.raw_os_error() == Some(libc::ENOENT) =>
+            {
+                let inner_map;
+                let inner_map_fd = if let Some(inner) = inner_map_obj {
+                    inner_map = Self::create(inner, &format!("{name}.inner"), btf_fd)?;
+                    Some(inner_map.fd().as_fd())
+                } else {
+                    None
                 };
+                let map = Self::create_with_inner_map_fd(obj, name, btf_fd, inner_map_fd)?;
+                map.pin(path).map_err(|error| MapError::PinError {
+                    name: Some(name.into()),
+                    error,
+                })?;
+                return Ok(map);
             }
-            for (property, expected, actual) in [
-                property!(map_type, map_type, info.type_),
-                property!(key_size, obj.key_size(), info.key_size),
-                property!(value_size, obj.value_size(), info.value_size),
-                property!(max_entries, max_entries, info.max_entries),
-                property!(map_flags, map_flags, kernel_map_flags),
-                property!(map_extra, obj.map_extra(), info.map_extra),
-            ] {
-                if expected != actual {
-                    return Err(MapError::IncompatiblePinnedMap {
-                        name: name.into(),
-                        property,
-                        expected,
-                        actual,
-                    });
-                }
+            Err(error) => return Err(error.into()),
+        };
+        let MapInfo(info) = MapInfo::new_from_fd(fd.as_fd())?;
+        let map_type = obj.map_type();
+        let mut max_entries = obj.max_entries();
+        // Descriptor access modes describe the original FD, not the reopened map.
+        // Older kernels retained them in map info.
+        // https://github.com/torvalds/linux/blob/84df9525b/kernel/bpf/syscall.c#L162-L169
+        let mut map_flags = obj.map_flags() & !(BPF_F_RDONLY | BPF_F_WRONLY);
+        let kernel_map_flags = info.map_flags & !(BPF_F_RDONLY | BPF_F_WRONLY);
+        match bpf_map_type::try_from(map_type)? {
+            bpf_map_type::BPF_MAP_TYPE_LRU_HASH | bpf_map_type::BPF_MAP_TYPE_LRU_PERCPU_HASH
+                if map_type == info.type_ && map_flags & BPF_F_NO_COMMON_LRU != 0 =>
+            {
+                // Only reuse needs the kernel's normalized capacity. Creation lets
+                // the kernel round it without requiring access to CPU sysfs.
+                max_entries = lru_max_entries(max_entries, info.max_entries, nr_cpus)?;
             }
-            Ok(Self {
-                obj,
-                fd: MapFd::from_fd(fd),
-            })
-        } else {
-            let inner_map;
-            let inner_map_fd = if let Some(inner) = inner_map_obj {
-                inner_map = Self::create(inner, &format!("{name}.inner"), btf_fd)?;
-                Some(inner_map.fd().as_fd())
-            } else {
-                None
-            };
-            let map = Self::create_with_inner_map_fd(obj, name, btf_fd, inner_map_fd)?;
-            map.pin(path).map_err(|error| MapError::PinError {
-                name: Some(name.into()),
-                error,
-            })?;
-            Ok(map)
+            bpf_map_type::BPF_MAP_TYPE_DEVMAP | bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH => {
+                // Newer kernels add this flag when creating a device map.
+                // https://github.com/torvalds/linux/blob/e8f897f4a/kernel/bpf/devmap.c#L127
+                map_flags |= info.map_flags & BPF_F_RDONLY_PROG;
+            }
+            _ => {}
         }
+        // Typed map operations and initialization use the object's buffer sizes,
+        // while the kernel copies according to the actual map's layout.
+        macro_rules! property {
+            ($name:ident, $expected:expr, $actual:expr) => {
+                (stringify!($name), u64::from($expected), u64::from($actual))
+            };
+        }
+        for (property, expected, actual) in [
+            property!(map_type, map_type, info.type_),
+            property!(key_size, obj.key_size(), info.key_size),
+            property!(value_size, obj.value_size(), info.value_size),
+            property!(max_entries, max_entries, info.max_entries),
+            property!(map_flags, map_flags, kernel_map_flags),
+            property!(map_extra, obj.map_extra(), info.map_extra),
+        ] {
+            if expected != actual {
+                return Err(MapError::IncompatiblePinnedMap {
+                    name: name.into(),
+                    property,
+                    expected,
+                    actual,
+                });
+            }
+        }
+        Ok(Self {
+            obj,
+            fd: MapFd::from_fd(fd),
+        })
     }
 
     pub(crate) fn finalize(&mut self) -> Result<(), MapError> {
@@ -1043,10 +1047,7 @@ impl MapData {
                 },
             })?;
 
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_GET",
-            io_error,
-        })?;
+        let fd = bpf_get_object(&path_string)?;
 
         Self::from_fd_inner(fd)
     }
@@ -1644,6 +1645,23 @@ mod tests {
                 crate::MockableFd::mock_signed_fd()
             );
         }
+    }
+
+    #[test]
+    fn test_pinned_map_lookup_error() {
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_OBJ_GET,
+                attr: _,
+            } => Err((-1, io::Error::from_raw_os_error(libc::EACCES))),
+            call => panic!("unexpected syscall {call:?}"),
+        });
+        assert_matches!(
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            Err(MapError::SyscallError(SyscallError { call: "bpf_obj_get", io_error })) => {
+                assert_eq!(io_error.raw_os_error(), Some(libc::EACCES));
+            }
+        );
     }
 
     #[test]
