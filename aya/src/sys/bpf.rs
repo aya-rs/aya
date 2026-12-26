@@ -1,6 +1,6 @@
 use std::{
     cmp,
-    ffi::{CStr, CString, c_char},
+    ffi::{CStr, c_char},
     fmt, io, iter,
     mem::{self, MaybeUninit},
     num::NonZeroU32,
@@ -162,7 +162,7 @@ pub(crate) struct EbpfLoadProgramAttrs<'a> {
     pub(crate) license: &'a CStr,
     pub(crate) kernel_version: u32,
     pub(crate) flags: u32,
-    pub(crate) name: Option<CString>,
+    pub(crate) name: &'a CStr,
     pub(crate) prog_ifindex: Option<NonZeroU32>,
     pub(crate) expected_attach_type: Option<bpf_attach_type>,
     pub(crate) prog_btf_fd: Option<BorrowedFd<'a>>,
@@ -202,9 +202,7 @@ pub(crate) fn bpf_load_program(
 
     let u = unsafe { &mut attr.__bindgen_anon_3 };
 
-    if let Some(name) = name
-        && FEATURES.is_supported(Feature::BpfName)
-    {
+    if FEATURES.is_supported(Feature::BpfName) {
         copy_object_name(name, &mut u.prog_name);
     }
 
