@@ -5,13 +5,41 @@ use aya::{
     Ebpf,
     maps::Array,
     programs::{
-        LinkOrder, ProgramError, ProgramId, SchedClassifier, TcAttach, TcAttachType,
-        tc::{NlOptions, qdisc_add_clsact},
+        LinkOrder, Program, ProgramError, ProgramId, SchedClassifier, TcAttach, TcAttachType,
+        tc::{NlOptions, SchedClassifierLinkId, qdisc_add_clsact},
     },
+    sys::SyscallError,
     test_helpers::NetNsGuard,
     util::KernelVersion,
 };
 use rstest::rstest;
+
+/// Attaches `prog` to the ingress of `lo` through TCX, or returns `None` after
+/// asserting that the kernel predates TCX: 6.6 added its attach types, which
+/// older kernels reject as unknown [1].
+///
+/// [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/bpf/syscall.c#L4553-L4558
+pub(super) fn attach_tcx_ingress(
+    prog: &mut SchedClassifier,
+    order: LinkOrder,
+) -> Option<SchedClassifierLinkId> {
+    super::ok_or_expect_before(
+        prog.attach(
+            c"lo",
+            TcAttach::Tcx {
+                attach_type: TcAttachType::Ingress,
+                order,
+            },
+        ),
+        KernelVersion::new(6, 6, 0),
+        |error| {
+            assert_matches!(error, ProgramError::SyscallError(SyscallError { call, io_error }) => {
+                assert_eq!(call, "bpf_mprog_attach");
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{io_error}");
+            });
+        },
+    )
+}
 
 #[rstest]
 #[case::auto_ingress(TcAttach::Auto(TcAttachType::Ingress), Some(TcAttachType::Ingress))]
@@ -84,21 +112,14 @@ fn tcx_attach_does_not_fall_back_to_netlink() {
     let prog: &mut SchedClassifier = ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
-    if KernelVersion::current().unwrap() >= KernelVersion::new(6, 6, 0) {
-        // TCX rejects duplicate program IDs on the same interface and hook.
-        // `prog` retains the link even though we discard the returned ID, so
-        // the second attach below exercises that rejection.
-        prog.attach(
-            c"lo",
-            TcAttach::Tcx {
-                attach_type: TcAttachType::Ingress,
-                order: LinkOrder::default(),
-            },
-        )
-        .unwrap();
-    }
-    // Older kernels reject TCX itself. Both cases must return the TCX
-    // syscall error for this explicit request.
+    // Kernels without TCX must return its error too.
+    let Some(_link_id) = attach_tcx_ingress(prog, LinkOrder::default()) else {
+        return;
+    };
+    // TCX rejects duplicate program IDs on the same interface and hook [1].
+    // `prog` retains the link even though we discard the returned ID.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/ffc253263/kernel/bpf/mprog.c#L240-L243
     assert_matches!(
         prog.attach(
             c"lo",
@@ -107,95 +128,66 @@ fn tcx_attach_does_not_fall_back_to_netlink() {
                 order: LinkOrder::default(),
             },
         ),
-        Err(ProgramError::SyscallError(_))
+        Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
+            assert_eq!(call, "bpf_mprog_attach");
+            assert_eq!(io_error.raw_os_error(), Some(libc::EEXIST), "{io_error}");
+        }
     );
 }
 
 #[test_log::test]
 fn tcx_link_order() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(6, 6, 0) {
-        eprintln!("skipping tcx_link_order test on kernel {kernel_version:?}");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
 
-    // We need a dedicated `Ebpf` instance for each program that we load
-    // since TCX does not allow the same program ID to be attached multiple
-    // times to the same interface/direction.
-    //
-    // Variables declared within this macro are within a closure scope to avoid
-    // variable name conflicts.
-    //
-    // Yields a tuple of the `Ebpf` which must remain in scope for the duration
-    // of the test, and the link ID of the attached program.
-    macro_rules! attach_program_with_link_order_inner {
-        ($program_name:ident, $link_order:expr) => {
-            let mut ebpf = Ebpf::load(crate::TCX).unwrap();
-            let $program_name: &mut SchedClassifier =
-                ebpf.program_mut("tcx_next").unwrap().try_into().unwrap();
-            $program_name.load().unwrap();
-        };
-    }
-    macro_rules! attach_program_with_link_order {
-        ($program_name:ident, $link_order:expr) => {
-            attach_program_with_link_order_inner!($program_name, $link_order);
-            $program_name
-                .attach(
-                    c"lo",
-                    TcAttach::Tcx {
-                        attach_type: TcAttachType::Ingress,
-                        order: $link_order,
-                    },
-                )
-                .unwrap();
-        };
-        ($program_name:ident, $link_id_name:ident, $link_order:expr) => {
-            attach_program_with_link_order_inner!($program_name, $link_order);
-            let $link_id_name = $program_name
-                .attach(
-                    c"lo",
-                    TcAttach::Tcx {
-                        attach_type: TcAttachType::Ingress,
-                        order: $link_order,
-                    },
-                )
-                .unwrap();
-        };
-    }
+    // TCX doesn't allow the same program ID to be attached multiple times to the
+    // same interface and direction, so each link needs its own program.
+    let load = || {
+        let mut ebpf = Ebpf::load(crate::TCX).unwrap();
+        let mut prog = assert_matches!(
+            ebpf.take_program("tcx_next"),
+            Some(Program::SchedClassifier(prog)) => prog
+        );
+        prog.load().unwrap();
+        prog
+    };
+    let attach = |order| {
+        let mut prog = load();
+        let link_id = attach_tcx_ingress(&mut prog, order).unwrap();
+        (prog, link_id)
+    };
 
-    attach_program_with_link_order!(default, LinkOrder::default());
-    attach_program_with_link_order!(first, LinkOrder::first());
-    attach_program_with_link_order!(last, last_link_id, LinkOrder::last());
+    // The programs own their links, so only `last`, whose link is used below,
+    // needs its ID.
+    let mut default = load();
+    let Some(_link_id) = attach_tcx_ingress(&mut default, LinkOrder::default()) else {
+        return;
+    };
+
+    let (first, _) = attach(LinkOrder::first());
+    let (mut last, last_link_id) = attach(LinkOrder::last());
 
     let last_link = last.take_link(last_link_id).unwrap();
 
-    attach_program_with_link_order!(before_last, LinkOrder::before_link(&last_link).unwrap());
-    attach_program_with_link_order!(after_last, LinkOrder::after_link(&last_link).unwrap());
+    let (before_last, _) = attach(LinkOrder::before_link(&last_link).unwrap());
+    let (after_last, _) = attach(LinkOrder::after_link(&last_link).unwrap());
 
-    attach_program_with_link_order!(before_default, LinkOrder::before_program(default).unwrap());
-    attach_program_with_link_order!(after_default, LinkOrder::after_program(default).unwrap());
+    let (before_default, _) = attach(LinkOrder::before_program(&default).unwrap());
+    let (after_default, _) = attach(LinkOrder::after_program(&default).unwrap());
 
-    attach_program_with_link_order!(
-        before_first,
-        LinkOrder::before_program_id(unsafe { ProgramId::new(first.info().unwrap().id()) })
-    );
-    attach_program_with_link_order!(
-        after_first,
-        LinkOrder::after_program_id(unsafe { ProgramId::new(first.info().unwrap().id()) })
-    );
+    let first_id = || unsafe { ProgramId::new(first.info().unwrap().id()) };
+    let (before_first, _) = attach(LinkOrder::before_program_id(first_id()));
+    let (after_first, _) = attach(LinkOrder::after_program_id(first_id()));
 
     let expected_order = [
-        before_first,
-        first,
-        after_first,
-        before_default,
-        default,
-        after_default,
-        before_last,
-        last,
-        after_last,
+        &before_first,
+        &first,
+        &after_first,
+        &before_default,
+        &default,
+        &after_default,
+        &before_last,
+        &last,
+        &after_last,
     ]
     .iter()
     .map(|program| program.info().unwrap().id())
