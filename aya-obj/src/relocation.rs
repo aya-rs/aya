@@ -223,7 +223,7 @@ impl Object<'_> {
                 self.functions
                     .get(&program.function_key())
                     .ok_or_else(|| EbpfRelocationError {
-                        function: name.clone(),
+                        function: name.as_str().to_owned(),
                         error: RelocationError::UnknownProgram {
                             section_index: program.section_index,
                             address: program.address,
@@ -233,7 +233,7 @@ impl Object<'_> {
             let func = linker
                 .link(func_orig)
                 .map_err(|error| EbpfRelocationError {
-                    function: name.to_owned(),
+                    function: name.as_str().to_owned(),
                     error,
                 })?;
 
