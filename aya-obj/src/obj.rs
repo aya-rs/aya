@@ -26,6 +26,7 @@ use crate::{
         bpf_map_type::BPF_MAP_TYPE_ARRAY,
     },
     maps::{BtfMap, BtfMapDef, LegacyMap, Map, PinningType, bpf_map_def},
+    name::Name,
     programs::{
         CgroupSkbAttachType, CgroupSockAddrAttachType, CgroupSockAttachType,
         CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, XdpAttachType,
@@ -51,10 +52,10 @@ pub struct Object<'a> {
     /// Program BTF.ext
     pub btf_ext: Option<BtfExt>,
     /// Referenced maps
-    pub maps: HashMap<String, Map>,
+    pub maps: HashMap<Name, Map>,
     /// A hash map of programs, using the program names parsed
     /// in [`ProgramSection`]s as keys.
-    pub programs: HashMap<String, Program<'a>>,
+    pub programs: HashMap<Name, Program<'a>>,
     /// Functions
     pub functions: BTreeMap<(usize, u64), Function>,
     pub(crate) relocations: HashMap<SectionIndex, HashMap<u64, Relocation>>,
@@ -758,7 +759,8 @@ impl<'a> Object<'a> {
             let (p, f) =
                 self.parse_program(section, program_section.clone(), name.clone(), symbol)?;
             let key = p.function_key();
-            self.programs.insert(f.name.clone(), p);
+            self.programs
+                .insert(Name::from_string_table(f.name.as_str()), p);
             self.functions.insert(key, f);
         }
         Ok(())
@@ -979,7 +981,7 @@ impl<'a> Object<'a> {
                                     name: map_name.to_owned(),
                                 })?;
                         self.maps.insert(
-                            map_name.to_owned(),
+                            Name::from_string_table(map_name),
                             Map::Btf(BtfMap {
                                 def,
                                 inner_def,
@@ -1000,7 +1002,7 @@ impl<'a> Object<'a> {
     // based on the symbol table.
     fn parse_maps_section<'symbols, I: Iterator<Item = &'symbols usize>>(
         &self,
-        maps: &mut HashMap<String, Map>,
+        maps: &mut HashMap<Name, Map>,
         section: &Section<'_, '_>,
         symbols: I,
     ) -> Result<(), ParseError> {
@@ -1039,7 +1041,7 @@ impl<'a> Object<'a> {
                 .ok_or_else(|| ParseError::InvalidMapDefinition { name: name.clone() })?;
             let def = parse_map_def(name, &data[range], self.endianness)?;
             maps.insert(
-                name.clone(),
+                Name::from_string_table(name.as_str()),
                 Map::Legacy(LegacyMap {
                     section_index: *section_index,
                     section_kind: *kind,
@@ -1075,7 +1077,7 @@ impl<'a> Object<'a> {
         match kind {
             EbpfSectionKind::Data | EbpfSectionKind::Rodata | EbpfSectionKind::Bss => {
                 let map = parse_data_map_section(&section)?;
-                self.maps.insert((*name).to_owned(), map);
+                self.maps.insert(Name::from_string_table(name), map);
             }
             EbpfSectionKind::Text => self.parse_text_section(section)?,
             EbpfSectionKind::Btf => self.parse_btf(&section)?,
