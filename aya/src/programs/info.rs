@@ -1,7 +1,7 @@
 //! Metadata information about an eBPF program.
 
 use std::{
-    ffi::CString,
+    ffi::{CStr, CString},
     os::fd::{AsFd as _, BorrowedFd},
     path::Path,
     sync::OnceLock,
@@ -21,7 +21,7 @@ use crate::{
         feature_probe::{is_prog_info_license_supported, is_prog_info_map_ids_supported},
         iter_prog_ids,
     },
-    util::bytes_of_bpf_name,
+    util::c_str_of_bpf_name,
 };
 
 /// Provides metadata information about a loaded eBPF program.
@@ -130,7 +130,11 @@ impl ProgramInfo {
     ///
     /// Introduced in kernel v4.15.
     pub fn name(&self) -> &[u8] {
-        bytes_of_bpf_name(&self.0.name)
+        self.name_as_c_str().to_bytes()
+    }
+
+    pub(crate) fn name_as_c_str(&self) -> &CStr {
+        c_str_of_bpf_name(&self.0.name)
     }
 
     /// The name of the program as a &str.
