@@ -544,7 +544,6 @@ fn match_candidate<'target>(
         root_type_id: *type_id,
         root,
         relocation: local_spec.relocation,
-        parts: Vec::new(),
         accessors: Vec::new(),
         bit_offset: 0,
     };
@@ -571,7 +570,6 @@ fn match_candidate<'target>(
                     let target_variant_name = btf.string_at(name_offset)?;
                     if flavorless_name(local_variant_name) == flavorless_name(&target_variant_name)
                     {
-                        target_spec.parts.push(index);
                         target_spec.accessors.push(Accessor {
                             index,
                             type_id: target_id,
@@ -608,22 +606,24 @@ fn match_candidate<'target>(
         | RelocationKind::FieldLShift64
         | RelocationKind::FieldRShift64 => {
             let mut target_id = *type_id;
+            let mut depth = 0;
             for accessor in &local_spec.accessors {
                 target_id = btf.resolve_type(target_id)?;
 
                 if accessor.name.is_some() {
-                    if let Some(next_id) = match_member(
+                    let matched = match_member(
                         local_spec.btf,
                         local_spec,
                         accessor,
                         btf,
                         target_id,
+                        depth,
                         &mut target_spec,
-                    )? {
-                        target_id = next_id;
-                    } else {
+                    )?;
+                    let Some(matched) = matched else {
                         return Ok(None);
-                    }
+                    };
+                    (target_id, depth) = matched;
                 } else {
                     // The root has no parent; subsequent unnamed accessors index arrays.
                     if let Some(parent) = target_spec.accessors.last() {
@@ -639,13 +639,13 @@ fn match_candidate<'target>(
                         target_id = btf.resolve_type(array.element_type)?;
                     }
 
-                    if target_spec.parts.len() == MAX_SPEC_LEN {
+                    if depth == MAX_SPEC_LEN {
                         return Err(RelocationError::MaximumNestingLevelReached {
                             type_name: Some(name.to_string()),
                         });
                     }
 
-                    target_spec.parts.push(accessor.index);
+                    depth += 1;
                     target_spec.accessors.push(Accessor {
                         index: accessor.index,
                         type_id: target_id,
@@ -665,14 +665,16 @@ fn match_candidate<'target>(
     }
 }
 
+// Returns the type of the matching member, and `depth` plus the number of levels down to it.
 fn match_member<'target>(
     local_btf: &Btf,
     local_spec: &AccessSpec<'_>,
     local_accessor: &Accessor,
     target_btf: &'target Btf,
     target_id: u32,
+    depth: usize,
     target_spec: &mut AccessSpec<'target>,
-) -> Result<Option<u32>, RelocationError> {
+) -> Result<Option<(u32, usize)>, RelocationError> {
     let local_ty = local_btf.type_by_id(local_accessor.type_id)?;
     let local_member = match local_ty {
         // this won't panic, bounds are checked when local_spec is built in AccessSpec::new
@@ -686,65 +688,59 @@ fn match_member<'target>(
     let target_id = target_btf.resolve_type(target_id)?;
     let target_ty = target_btf.type_by_id(target_id)?;
 
-    let target_members: Vec<&BtfMember> = match target_ty.members() {
-        Some(members) => members.collect(),
+    let Some(target_members) = target_ty.members() else {
         // not a fields type, no match
-        None => return Ok(None),
+        return Ok(None);
     };
+    // Check this on the way down, because a malformed type can contain itself.
+    if depth == MAX_SPEC_LEN {
+        return Err(RelocationError::MaximumNestingLevelReached {
+            type_name: target_btf.err_type_name(target_spec.root),
+        });
+    }
+    let depth = depth + 1;
 
-    for (index, target_member) in target_members.iter().enumerate() {
-        if target_spec.parts.len() == MAX_SPEC_LEN {
-            let root_ty = target_spec.btf.type_by_id(target_spec.root_type_id)?;
-            return Err(RelocationError::MaximumNestingLevelReached {
-                type_name: target_spec.btf.err_type_name(root_ty),
-            });
-        }
-
-        // this will not panic as we've already established these are fields types
-        let bit_offset = target_ty.member_bit_offset(target_member).unwrap();
+    for (index, target_member) in target_members.enumerate() {
         let target_name = &*target_btf.string_at(target_member.name_offset)?;
-
-        if target_name.is_empty() {
-            let ret = match_member(
+        let matched = if target_name.is_empty() {
+            match_member(
                 local_btf,
                 local_spec,
                 local_accessor,
                 target_btf,
                 target_member.btf_type,
+                depth,
                 target_spec,
-            )?;
-            if ret.is_some() {
-                target_spec.bit_offset = advance(
-                    target_spec.bit_offset,
-                    1,
-                    bit_offset as u64,
-                    local_spec.relocation.number,
-                )?;
-                target_spec.parts.push(index);
-                return Ok(ret);
-            }
+            )?
         } else if local_name == target_name {
-            if fields_are_compatible(
+            let compatible = fields_are_compatible(
                 local_spec.btf,
                 local_member.btf_type,
                 target_btf,
                 target_member.btf_type,
-            )? {
-                target_spec.bit_offset = advance(
-                    target_spec.bit_offset,
-                    1,
-                    bit_offset as u64,
-                    local_spec.relocation.number,
-                )?;
-                target_spec.parts.push(index);
-                target_spec.accessors.push(Accessor {
-                    type_id: target_id,
-                    index,
-                    name: Some(target_name.to_owned()),
-                });
-                return Ok(Some(target_member.btf_type));
+            )?;
+            if !compatible {
+                return Ok(None);
             }
-            return Ok(None);
+            target_spec.accessors.push(Accessor {
+                type_id: target_id,
+                index,
+                name: Some(target_name.to_owned()),
+            });
+            Some((target_member.btf_type, depth))
+        } else {
+            None
+        };
+        if matched.is_some() {
+            // this will not panic as we've already established these are fields types
+            let bit_offset = target_ty.member_bit_offset(target_member).unwrap();
+            target_spec.bit_offset = advance(
+                target_spec.bit_offset,
+                1,
+                bit_offset as u64,
+                local_spec.relocation.number,
+            )?;
+            return Ok(matched);
         }
     }
 
@@ -756,7 +752,6 @@ struct AccessSpec<'a> {
     btf: &'a Btf,
     root_type_id: u32,
     root: &'a BtfType,
-    parts: Vec<usize>,
     accessors: Vec<Accessor>,
     relocation: Relocation,
     bit_offset: u64,
@@ -811,7 +806,6 @@ impl<'a> AccessSpec<'a> {
                     root_type_id,
                     root: ty,
                     relocation,
-                    parts,
                     accessors: Vec::new(),
                     bit_offset: 0,
                 }
@@ -881,7 +875,6 @@ impl<'a> AccessSpec<'a> {
                     root_type_id,
                     root: ty,
                     relocation,
-                    parts,
                     accessors,
                     bit_offset: 0,
                 }
@@ -988,7 +981,6 @@ impl<'a> AccessSpec<'a> {
                     btf,
                     root_type_id,
                     root: ty,
-                    parts,
                     accessors,
                     relocation,
                     bit_offset,
@@ -1004,7 +996,6 @@ impl<'a> AccessSpec<'a> {
             btf,
             root_type_id,
             root,
-            parts: _,
             accessors,
             relocation: _,
             bit_offset: _,
@@ -1372,7 +1363,6 @@ impl ComputedRelocation {
             btf,
             root_type_id: _,
             root: _,
-            parts: _,
             accessors,
             relocation: _,
             bit_offset,
@@ -1739,6 +1729,36 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "relocation #7 refers to the bitfield `record.field`, whose type `Int` has no size"
+        );
+    }
+
+    #[test]
+    fn recursive_target_type() {
+        let mut btf = Btf::new();
+        let local_id = add_record(&mut btf, 16, 4, 0, 0);
+        let rel = relocation(RelocationKind::FieldByteOffset, local_id);
+        let local = AccessSpec::new(&btf, local_id, "0:0", rel).unwrap();
+
+        // An anonymous member with the type of its parent.
+        let mut target_btf = Btf::new();
+        let name = target_btf.add_string("record");
+        let type_id = add_record(&mut target_btf, 16, 4, 0, 0) + 1;
+        let member = BtfMember {
+            name_offset: 0,
+            btf_type: type_id,
+            offset: 0,
+        };
+        let added = target_btf.add_type(BtfType::Struct(Struct::new(name, vec![member], 16)));
+        assert_eq!(added, type_id);
+        let candidate = Candidate {
+            name: "record".into(),
+            btf: &target_btf,
+            type_id,
+        };
+        let error = match_candidate(&local, &candidate).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "maximum nesting level reached evaluating candidate type `record`"
         );
     }
 }
