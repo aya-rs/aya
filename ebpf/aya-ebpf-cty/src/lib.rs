@@ -13,7 +13,6 @@ cfg_select! {
             any(
                 bpf_target_arch = "aarch64",
                 bpf_target_arch = "arm",
-                bpf_target_arch = "mips",
                 bpf_target_arch = "powerpc64",
                 bpf_target_arch = "riscv64",
                 bpf_target_arch = "s390x",
@@ -22,6 +21,7 @@ cfg_select! {
             }
             any(
                 bpf_target_arch = "loongarch64",
+                bpf_target_arch = "mips",
                 bpf_target_arch = "mips64",
                 bpf_target_arch = "x86_64",
             ) => {
