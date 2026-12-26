@@ -85,11 +85,12 @@ impl PtRegsLayout for pt_regs {
     type Reg = crate::cty::c_long;
 
     fn arg_reg(&self, index: usize) -> Option<&Self::Reg> {
-        // ARM arguments follow libbpf's __PT_PARM{1..7}_REG mapping (uregs[0..6]).
+        // ARM passes the first four arguments in registers and the rest on the
+        // stack. They follow libbpf's __PT_PARM{1..4}_REG mapping (uregs[0..3]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/arm/include/uapi/asm/ptrace.h#L124-L152
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L198-L210
         match index {
-            0..=6 => Some(&self.uregs[index]),
+            0..=3 => Some(&self.uregs[index]),
             _ => None,
         }
     }
