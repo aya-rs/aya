@@ -235,13 +235,13 @@ impl Object<'_> {
                         error: RelocationError::BtfError(e),
                     })?;
 
-            let (section_index, _) = self
-                .section_infos
-                .get(&section_name.to_string())
-                .ok_or_else(|| BtfRelocationError {
-                    section: section_name.to_string(),
-                    error: RelocationError::SectionNotFound,
-                })?;
+            let (section_index, _) =
+                self.section_infos
+                    .get(section_name)
+                    .ok_or_else(|| BtfRelocationError {
+                        section: section_name.to_string(),
+                        error: RelocationError::SectionNotFound,
+                    })?;
 
             match relocate_btf_functions(
                 *section_index,
@@ -332,8 +332,8 @@ fn relocate_btf_functions<'target>(
         }
 
         let local_ty = local_btf.type_by_id(type_id)?;
-        let local_name = &*local_btf.type_name(local_ty)?;
-        let access_str = &*local_btf.string_at(access_str_offset)?;
+        let local_name = local_btf.type_name(local_ty)?;
+        let access_str = local_btf.string_at(access_str_offset)?;
         let local_spec = AccessSpec::new(local_btf, type_id, access_str, *rel)?;
 
         let matches = if matches!(kind, RelocationKind::TypeIdLocal) {
@@ -359,7 +359,7 @@ fn relocate_btf_functions<'target>(
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
                     let comp_rel =
                         ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
-                    matches.push((name.as_ref(), candidate_spec, comp_rel));
+                    matches.push((*name, candidate_spec, comp_rel));
                 }
             }
 
@@ -432,7 +432,7 @@ fn is_flex_array(btf: &Btf, array_len: u32, parent: &Accessor) -> Result<bool, B
     })
 }
 
-type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Candidate<'a>>>;
+type CandidatesByName<'a> = HashMap<&'a str, Vec<Candidate<'a>>>;
 type CandidateIndexes<'a> = HashMap<u32, CandidatesByName<'a>>;
 
 fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
@@ -442,15 +442,14 @@ fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<
             continue;
         }
         let name = target_btf.type_name(ty)?;
-        let key = match &name {
-            Cow::Borrowed(name) => Cow::Borrowed(flavorless_name(name)),
-            Cow::Owned(name) => Cow::Owned(flavorless_name(name).to_owned()),
-        };
-        names.entry(key).or_default().push(Candidate {
-            name,
-            btf: target_btf,
-            type_id: type_id as u32,
-        });
+        names
+            .entry(flavorless_name(name))
+            .or_default()
+            .push(Candidate {
+                name,
+                btf: target_btf,
+                type_id: type_id as u32,
+            });
     }
     Ok(names)
 }
@@ -539,8 +538,7 @@ fn match_candidate<'target>(
 
                 for (index, name_offset) in iterator.enumerate() {
                     let target_variant_name = btf.string_at(name_offset)?;
-                    if flavorless_name(local_variant_name) == flavorless_name(&target_variant_name)
-                    {
+                    if flavorless_name(local_variant_name) == flavorless_name(target_variant_name) {
                         target_spec.parts.push(index);
                         target_spec.accessors.push(Accessor {
                             index,
@@ -646,7 +644,7 @@ fn match_member<'target>(
         local_ty => unreachable!("unexpected type {:?}", local_ty),
     };
 
-    let local_name = &*local_btf.string_at(local_member.name_offset)?;
+    let local_name = local_btf.string_at(local_member.name_offset)?;
     let target_id = target_btf.resolve_type(target_id)?;
     let target_ty = target_btf.type_by_id(target_id)?;
 
@@ -666,7 +664,7 @@ fn match_member<'target>(
 
         // this will not panic as we've already established these are fields types
         let bit_offset = target_ty.member_bit_offset(target_member).unwrap();
-        let target_name = &*target_btf.string_at(target_member.name_offset)?;
+        let target_name = target_btf.string_at(target_member.name_offset)?;
 
         if target_name.is_empty() {
             let ret = match_member(
@@ -975,7 +973,7 @@ fn access_path<'a>(
 
 #[derive(Clone, Debug)]
 struct Candidate<'a> {
-    name: Cow<'a, str>,
+    name: &'a str,
     btf: &'a Btf,
     type_id: u32,
 }
