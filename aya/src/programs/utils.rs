@@ -67,7 +67,14 @@ pub(crate) fn boot_time() -> SystemTime {
             0,
             "clock_gettime({clock_id}, _)"
         );
-        let libc::timespec { tv_sec, tv_nsec } = time;
+        #[expect(clippy::allow_attributes, reason = "target specific")]
+        #[allow(
+            clippy::rest_pat_in_fully_bound_structs,
+            reason = "private fields with some libc crate configurations"
+        )]
+        let libc::timespec {
+            tv_sec, tv_nsec, ..
+        } = time;
 
         Duration::new(tv_sec as u64, tv_nsec as u32)
     };
