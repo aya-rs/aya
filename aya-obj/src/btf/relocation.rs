@@ -1072,30 +1072,38 @@ impl ComputedRelocation {
         local_spec: &AccessSpec<'_>,
         target_spec: Option<&AccessSpec<'_>>,
     ) -> Result<Self, RelocationError> {
-        let ret = match rel.kind {
+        let (local, target) = match rel.kind {
             RelocationKind::FieldByteOffset
             | RelocationKind::FieldByteSize
             | RelocationKind::FieldExists
             | RelocationKind::FieldSigned
             | RelocationKind::FieldLShift64
-            | RelocationKind::FieldRShift64 => Self {
-                local: Self::compute_field_relocation(rel, Some(local_spec))?,
-                target: Self::compute_field_relocation(rel, target_spec).ok(),
-            },
+            | RelocationKind::FieldRShift64 => (
+                Self::compute_field_relocation(rel, Some(local_spec)),
+                Self::compute_field_relocation(rel, target_spec),
+            ),
             RelocationKind::TypeIdLocal
             | RelocationKind::TypeIdTarget
             | RelocationKind::TypeExists
-            | RelocationKind::TypeSize => Self {
-                local: Self::compute_type_relocation(rel, local_spec, Some(local_spec))?,
-                target: Self::compute_type_relocation(rel, local_spec, target_spec).ok(),
-            },
-            RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => Self {
-                local: Self::compute_enum_relocation(rel, Some(local_spec))?,
-                target: Self::compute_enum_relocation(rel, target_spec).ok(),
-            },
+            | RelocationKind::TypeSize => (
+                Self::compute_type_relocation(rel, local_spec, Some(local_spec)),
+                Self::compute_type_relocation(rel, local_spec, target_spec),
+            ),
+            RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => (
+                Self::compute_enum_relocation(rel, Some(local_spec)),
+                Self::compute_enum_relocation(rel, target_spec),
+            ),
+        };
+        let local = local?;
+        // The program can check whether the target has a type or field, so a missing one only
+        // poisons the instruction. Every other error means that the relocation can't be computed.
+        let target = match target {
+            Ok(target) => Some(target),
+            Err(RelocationError::MissingTargetDefinition { .. }) => None,
+            Err(error) => return Err(error),
         };
 
-        Ok(ret)
+        Ok(Self { local, target })
     }
 
     fn apply(
@@ -1663,5 +1671,25 @@ mod tests {
         let ComputedRelocation { local: _, target } =
             ComputedRelocation::new(&rel, &local, None).unwrap();
         assert!(target.is_none(), "{target:?}");
+    }
+
+    #[test]
+    fn target_field_error() {
+        let mut btf = Btf::new();
+        let local_id = add_record(&mut btf, 16, 4, 0, 8);
+        let target_id = add_record(&mut btf, 16, 0, 0, 8);
+        let rel = relocation(RelocationKind::FieldByteOffset, local_id);
+        let local = AccessSpec::new(&btf, local_id, "0:0", rel).unwrap();
+        let target = AccessSpec::new(&btf, target_id, "0:0", rel).unwrap();
+        let ComputedRelocation {
+            local: _,
+            target: missing,
+        } = ComputedRelocation::new(&rel, &local, None).unwrap();
+        assert!(missing.is_none(), "{missing:?}");
+        let error = ComputedRelocation::new(&rel, &local, Some(&target)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "relocation #7 refers to a bitfield whose type `Int` has no size"
+        );
     }
 }
