@@ -1,8 +1,9 @@
 use std::{
-    borrow::{Cow, ToOwned as _},
+    borrow::ToOwned as _,
     cell::OnceCell,
-    ffi::{CStr, FromBytesUntilNulError},
+    ffi::{CStr, CString, FromBytesUntilNulError},
     format, mem, ptr,
+    str::Utf8Error,
 };
 
 use bytes::BufMut as _;
@@ -70,6 +71,15 @@ pub enum BtfError {
     InvalidStringOffset {
         /// offset
         offset: usize,
+    },
+
+    /// BTF string is not valid UTF-8
+    #[error("invalid BTF string `{}`", .string.to_bytes().escape_ascii())]
+    InvalidString {
+        /// string
+        string: CString,
+        /// source of the error
+        source: Utf8Error,
     },
 
     /// invalid BTF info
@@ -373,7 +383,7 @@ impl Btf {
         Ok(types)
     }
 
-    pub(crate) fn string_at(&self, offset: u32) -> Result<Cow<'_, str>, BtfError> {
+    pub(crate) fn c_str_at(&self, offset: u32) -> Result<&CStr, BtfError> {
         let Self {
             header: _,
             strings,
@@ -385,9 +395,19 @@ impl Btf {
         let offset = offset as usize;
         let err = || BtfError::InvalidStringOffset { offset };
         let s = strings.get(offset..).ok_or_else(err)?;
-        let s = CStr::from_bytes_until_nul(s).map_err(|FromBytesUntilNulError { .. }| err())?;
+        CStr::from_bytes_until_nul(s).map_err(|FromBytesUntilNulError { .. }| err())
+    }
 
-        Ok(s.to_string_lossy())
+    /// Returns a string as UTF-8.
+    ///
+    /// BTF does not require UTF-8. Code that looks for a name must compare the
+    /// bytes from [`Self::c_str_at`], or it fails on names it does not look for.
+    pub(crate) fn string_at(&self, offset: u32) -> Result<&str, BtfError> {
+        let s = self.c_str_at(offset)?;
+        s.to_str().map_err(|source| BtfError::InvalidString {
+            string: s.to_owned(),
+            source,
+        })
     }
 
     pub(crate) fn type_by_id(&self, type_id: u32) -> Result<&BtfType, BtfError> {
@@ -398,7 +418,7 @@ impl Btf {
         self.types.resolve_type(root_type_id)
     }
 
-    pub(crate) fn type_name(&self, ty: &BtfType) -> Result<Cow<'_, str>, BtfError> {
+    pub(crate) fn type_name(&self, ty: &BtfType) -> Result<&str, BtfError> {
         self.string_at(ty.name_offset())
     }
 
@@ -412,7 +432,7 @@ impl Btf {
             if ty.kind() != kind {
                 continue;
             }
-            if self.type_name(ty)? == name {
+            if self.c_str_at(ty.name_offset())?.to_bytes() == name.as_bytes() {
                 return Ok(type_id as u32);
             }
         }
@@ -490,10 +510,31 @@ impl Btf {
                 .expect("non-empty externs must have datasec_id");
             self.fixup_ksyms_datasec(datasec_id, self.externs.ksym_func_placeholder_id)?;
         }
+        // Restore the types on errors too, so that they are not lost.
+        let mut types = mem::take(&mut self.types);
+        let result = self.fixup_and_sanitize_types(
+            &mut types,
+            section_infos,
+            symbol_offsets,
+            BtfFeatureResolver::new(feature_supported),
+        );
+        self.types = types;
+        result
+    }
+
+    // The types are separate from `self`, to add strings while changing them.
+    fn fixup_and_sanitize_types<F>(
+        &mut self,
+        types: &mut BtfTypes,
+        section_infos: &HashMap<String, (SectionIndex, u64)>,
+        symbol_offsets: &HashMap<String, u64>,
+        mut features: BtfFeatureResolver<F>,
+    ) -> Result<(), BtfError>
+    where
+        F: FnMut(BtfFeature) -> bool,
+    {
         let enum64_placeholder_id = OnceCell::new();
         let filler_var_id = OnceCell::new();
-        let mut features = BtfFeatureResolver::new(feature_supported);
-        let mut types = mem::take(&mut self.types);
         for i in 0..types.types.len() {
             let t = &mut types.types[i];
             let kind = t.kind();
@@ -550,7 +591,7 @@ impl Btf {
                 BtfType::DataSec(d) if features.is_supported(BtfFeature::DataSec) => {
                     // Start DataSec Fixups
                     let name = self.string_at(d.name_offset)?;
-                    let name = name.into_owned();
+                    let name = name.to_owned();
 
                     // Handle any "/" characters in section names.
                     // Example: "maps/hashmap"
@@ -597,7 +638,7 @@ impl Btf {
                                 let filler_type_name = self.add_string("__aya_datasec_filler_type");
                                 let filler_type_id = add_type(
                                     &mut self.header,
-                                    &mut types,
+                                    types,
                                     BtfType::Int(Int::new(
                                         filler_type_name,
                                         1,
@@ -609,7 +650,7 @@ impl Btf {
                                 let filler_var_name = self.add_string("__aya_datasec_filler");
                                 add_type(
                                     &mut self.header,
-                                    &mut types,
+                                    types,
                                     BtfType::Var(Var::new(
                                         filler_var_name,
                                         filler_type_id,
@@ -639,9 +680,9 @@ impl Btf {
                                     continue;
                                 }
 
-                                let Some(offset) = symbol_offsets.get(var_name.as_ref()) else {
+                                let Some(offset) = symbol_offsets.get(var_name) else {
                                     return Err(BtfError::SymbolOffsetNotFound {
-                                        symbol_name: var_name.into_owned(),
+                                        symbol_name: var_name.to_owned(),
                                     });
                                 };
                                 e.offset = *offset as u32;
@@ -698,7 +739,7 @@ impl Btf {
                         // and verified separately from their callers, while instead we
                         // want tracking info (eg bound checks) to be propagated to the
                         // memory builtins.
-                        if matches!(name.as_ref(), "memset" | "memcpy" | "memmove" | "memcmp") {
+                        if matches!(name, "memset" | "memcpy" | "memmove" | "memcmp") {
                             debug!("changing FUNC {name} linkage to BTF_FUNC_STATIC");
                             ty.set_linkage(FuncLinkage::Static);
                         } else if !features.is_supported(BtfFeature::FuncGlobal) {
@@ -773,7 +814,7 @@ impl Btf {
                         let placeholder_name = self.add_string("enum64_placeholder");
                         add_type(
                             &mut self.header,
-                            &mut types,
+                            types,
                             BtfType::Int(Int::new(placeholder_name, 1, IntEncoding::None, 0)),
                         )
                     });
@@ -794,7 +835,6 @@ impl Btf {
                 _ => {}
             }
         }
-        self.types = types;
         Ok(())
     }
 
@@ -851,7 +891,8 @@ impl Btf {
             let BtfType::DataSec(d) = datasec else {
                 return Err(BtfError::InvalidDatasec);
             };
-            self.string_at(d.name_offset)?.into_owned()
+            let name = self.string_at(d.name_offset)?;
+            name.to_owned()
         };
 
         debug!("DATASEC {datasec_name}: fixing up extern ksyms");
@@ -869,8 +910,9 @@ impl Btf {
         for (i, &type_id) in entry_type_ids.iter().enumerate() {
             match &self.types.types[type_id as usize] {
                 BtfType::Func(f) => {
-                    let (func_name, proto_id) =
-                        { (self.string_at(f.name_offset)?.into_owned(), f.btf_type) };
+                    let func_name = self.string_at(f.name_offset)?;
+                    let func_name = func_name.to_owned();
+                    let proto_id = f.btf_type;
 
                     if let BtfType::Func(f) = &mut self.types.types[type_id as usize] {
                         f.set_linkage(FuncLinkage::Global);
@@ -897,7 +939,8 @@ impl Btf {
                     debug!("DATASEC {datasec_name}: FUNC {func_name}: fixup offset {offset}");
                 }
                 BtfType::Var(v) => {
-                    let var_name = { self.string_at(v.name_offset)?.into_owned() };
+                    let var_name = self.string_at(v.name_offset)?;
+                    let var_name = var_name.to_owned();
 
                     if let BtfType::Var(v) = &mut self.types.types[type_id as usize] {
                         v.linkage = VarLinkage::Global;
@@ -1099,7 +1142,7 @@ impl BtfExt {
                         data,
                     } = sec?;
                     let name = btf.string_at(name_offset)?;
-                    let name = name.into_owned();
+                    let name = name.to_owned();
                     let info = FuncSecInfo::parse(
                         name_offset,
                         num_info,
@@ -1122,7 +1165,7 @@ impl BtfExt {
                         data,
                     } = sec?;
                     let name = btf.string_at(name_offset)?;
-                    let name = name.into_owned();
+                    let name = name.to_owned();
                     let info = LineSecInfo::parse(
                         name_offset,
                         num_info,
@@ -1366,6 +1409,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_string_invalid_utf8() {
+        let mut btf = Btf::new();
+        let name = btf.add_string("foo");
+        btf.strings[name as usize] = 0xff;
+        assert_matches!(
+            btf.string_at(name),
+            Err(BtfError::InvalidString { string, source: _ }) => {
+                assert_eq!(string.as_c_str(), c"\xffoo");
+            }
+        );
+    }
+
+    #[test]
+    fn test_lookup_skips_invalid_utf8() {
+        let mut btf = Btf::new();
+        let invalid = btf.add_string("foo");
+        btf.strings[invalid as usize] = 0xff;
+        let wanted = btf.add_string("wanted");
+        for name in [invalid, wanted] {
+            btf.add_type(BtfType::Func(Func::new(name, 0, FuncLinkage::Static)));
+        }
+        assert_matches!(btf.id_by_type_name_kind("wanted", BtfKind::Func), Ok(2));
+    }
+
     fn btf_ext_with_sections(sections: [&[u8]; 3]) -> Vec<u8> {
         let [func, line, core] = sections;
         let func_info_len = func.len() as u32;
@@ -1599,6 +1667,19 @@ mod tests {
         .unwrap();
 
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn fixup_and_sanitize_keeps_types_on_error() {
+        let mut btf = Btf::new();
+        let offset = btf.strings.len() as u32;
+        let func = btf.add_type(BtfType::Func(Func::new(offset, 0, FuncLinkage::Static)));
+
+        assert_matches!(
+            btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_: BtfFeature| true),
+            Err(BtfError::InvalidStringOffset { .. })
+        );
+        assert_matches!(btf.type_by_id(func).unwrap(), BtfType::Func(_));
     }
 
     #[test]

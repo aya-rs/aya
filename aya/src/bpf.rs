@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    ffi::CStr,
     fmt, fs, io, iter,
     num::NonZeroU32,
     os::fd::{AsFd as _, AsRawFd as _},
@@ -28,7 +29,7 @@ use crate::{
         UProbe, Xdp, uprobe::AttachMode,
     },
     sys::{BtfFeature, bpf_load_btf, retry_with_verifier_logs},
-    util::{bytes_of, bytes_of_slice, nr_cpus, page_size},
+    util::{bytes_of, bytes_of_slice, concat_c_strs, nr_cpus, page_size},
 };
 
 /// Marker trait for types that can safely be converted to and from byte slices.
@@ -68,7 +69,7 @@ pub use aya_obj::maps::{PinningType, bpf_map_def};
 ///
 /// let bpf = EbpfLoader::new()
 ///     // load pinned maps from /sys/fs/bpf/my-program
-///     .default_map_pin_directory("/sys/fs/bpf/my-program")
+///     .default_map_pin_directory(c"/sys/fs/bpf/my-program")
 ///     // finally load the code
 ///     .load_file("file.o")?;
 /// # Ok::<(), aya::EbpfError>(())
@@ -76,14 +77,14 @@ pub use aya_obj::maps::{PinningType, bpf_map_def};
 #[derive(Debug)]
 pub struct EbpfLoader<'a> {
     btf: TargetBtf<'a>,
-    default_map_pin_directory: Option<PathBuf>,
+    default_map_pin_directory: Option<Cow<'a, CStr>>,
     globals: HashMap<&'a str, (&'a [u8], bool)>,
     // Max entries overrides the max_entries field of the map that matches the provided name
     // before the map is created.
     max_entries: HashMap<&'a str, u32>,
     // Map pin path overrides the pin path of the map that matches the provided name before
     // it is created.
-    map_pin_path_by_name: HashMap<&'a str, Cow<'a, Path>>,
+    map_pin_path_by_name: HashMap<&'a str, Cow<'a, CStr>>,
 
     extensions: HashSet<&'a str>,
     verifier_log_level: VerifierLogLevel,
@@ -264,13 +265,13 @@ impl<'a> EbpfLoader<'a> {
     /// use aya::EbpfLoader;
     ///
     /// let bpf = EbpfLoader::new()
-    ///     .default_map_pin_directory("/sys/fs/bpf/my-program")
+    ///     .default_map_pin_directory(c"/sys/fs/bpf/my-program")
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
     ///
-    pub fn default_map_pin_directory<P: AsRef<Path>>(&mut self, path: P) -> &mut Self {
-        self.default_map_pin_directory = Some(path.as_ref().to_owned());
+    pub fn default_map_pin_directory<P: Into<Cow<'a, CStr>>>(&mut self, path: P) -> &mut Self {
+        self.default_map_pin_directory = Some(path.into());
         self
     }
 
@@ -360,17 +361,14 @@ impl<'a> EbpfLoader<'a> {
     /// # Example
     ///
     /// ```no_run
-    /// # use std::path::Path;
-    ///
     /// # let mut loader = aya::EbpfLoader::new();
-    /// # let pin_path = Path::new("/sys/fs/bpf/my-pinned-map");
     /// let bpf = loader
-    ///     .map_pin_path("map", pin_path)
+    ///     .map_pin_path("map", c"/sys/fs/bpf/my-pinned-map")
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
     ///
-    pub fn map_pin_path<P: Into<Cow<'a, Path>>>(&mut self, name: &'a str, path: P) -> &mut Self {
+    pub fn map_pin_path<P: Into<Cow<'a, CStr>>>(&mut self, name: &'a str, path: P) -> &mut Self {
         self.map_pin_path_by_name.insert(name, path.into());
         self
     }
@@ -584,11 +582,8 @@ impl<'a> EbpfLoader<'a> {
             )
         }
 
-        // The kernel requires inner_map_fd when creating map-of-maps, so inner
-        // maps must be created first. Partition into regular maps and map-of-maps.
-        let mut regular_maps: Vec<(String, aya_obj::Map, bpf_map_type)> = Vec::new();
-        let mut maps_of_maps: Vec<(String, aya_obj::Map, bpf_map_type)> = Vec::new();
-
+        // Check the types before creating any map. A pinned map would outlive the error.
+        let mut map_objs = Vec::new();
         for (name, map_obj) in obj.maps.drain() {
             if matches!(
                 map_obj.section_kind(),
@@ -598,18 +593,12 @@ impl<'a> EbpfLoader<'a> {
                 continue;
             }
             let map_type = map_obj.map_type().try_into().map_err(MapError::from)?;
-            if is_map_of_maps(map_type) {
-                &mut maps_of_maps
-            } else {
-                &mut regular_maps
-            }
-            .push((name, map_obj, map_type));
+            map_objs.push((name, map_obj, map_type));
         }
 
-        let mut maps: HashMap<String, MapData> = HashMap::new();
+        let mut maps: HashMap<aya_obj::Name, MapData> = HashMap::new();
 
-        // Regular maps first, so they're available as inner maps below.
-        for (name, mut map_obj, map_type) in regular_maps.into_iter().chain(maps_of_maps) {
+        for (name, mut map_obj, map_type) in map_objs {
             let num_cpus = || {
                 nr_cpus().map_err(|(path, error)| EbpfError::FileError {
                     path: PathBuf::from(path),
@@ -632,7 +621,7 @@ impl<'a> EbpfLoader<'a> {
             let mut inner_map = if is_map_of_maps(map_type) {
                 let map_obj = map_obj.inner().ok_or_else(|| {
                     EbpfError::MapError(MapError::MissingInnerMapDefinition {
-                        outer_name: name.clone(),
+                        outer_name: name.as_str().to_owned(),
                     })
                 })?;
                 let map_type = map_obj.map_type().try_into().map_err(MapError::from)?;
@@ -648,42 +637,50 @@ impl<'a> EbpfLoader<'a> {
                 }
             }
             let inner_map_obj = inner_map.map(|(m, _)| m);
-            let mut map = if let Some(pin_path) = map_pin_path_by_name.get(name.as_str()) {
-                MapData::create_pinned_by_name(pin_path, map_obj, &name, btf_fd, inner_map_obj)?
+            let pin_path = if let Some(pin_path) = map_pin_path_by_name.get(name.as_str()) {
+                Some(Cow::Borrowed(pin_path.as_ref()))
             } else {
                 match map_obj.pinning() {
-                    PinningType::None => {
-                        let btf_inner_map;
-                        let inner_map_fd = if let Some(inner_map_obj) = inner_map_obj {
-                            btf_inner_map =
-                                MapData::create(inner_map_obj, &format!("{name}.inner"), btf_fd)?;
-                            Some(btf_inner_map.fd().as_fd())
-                        } else {
-                            None
-                        };
-                        MapData::create_with_inner_map_fd(map_obj, &name, btf_fd, inner_map_fd)?
-                    }
+                    PinningType::None => None,
                     PinningType::ByName => {
                         // pin maps in /sys/fs/bpf by default to align with libbpf
                         // behavior https://github.com/libbpf/libbpf/blob/1728e3e4b/src/libbpf.c#L2161.
-                        let path = default_map_pin_directory
+                        let directory = default_map_pin_directory
                             .as_deref()
-                            .unwrap_or_else(|| Path::new("/sys/fs/bpf"));
-                        let name_path = Path::new(&name);
+                            .unwrap_or(c"/sys/fs/bpf");
+                        let name_path = Path::new(name.as_str());
                         let Some(Component::Normal(component)) = name_path.components().next()
                         else {
-                            return Err(MapError::InvalidName { name }.into());
+                            return Err(MapError::InvalidName { name: name.into() }.into());
                         };
                         // Components normalizes some separators. Require the
                         // component to account for the entire original name.
                         if component != name_path.as_os_str() {
-                            return Err(MapError::InvalidName { name }.into());
+                            return Err(MapError::InvalidName { name: name.into() }.into());
                         }
-                        let path = path.join(component);
-
-                        MapData::create_pinned_by_name(path, map_obj, &name, btf_fd, inner_map_obj)?
+                        let separator = if matches!(directory.to_bytes(), [] | [.., b'/']) {
+                            c""
+                        } else {
+                            c"/"
+                        };
+                        Some(Cow::Owned(concat_c_strs(&[
+                            directory,
+                            separator,
+                            name.as_c_str(),
+                        ])))
                     }
                 }
+            };
+            let mut map = if let Some(pin_path) = pin_path {
+                MapData::create_pinned_by_name(
+                    &pin_path,
+                    map_obj,
+                    name.as_c_str(),
+                    btf_fd,
+                    inner_map_obj,
+                )?
+            } else {
+                MapData::create_with_inner_map(map_obj, name.as_c_str(), btf_fd, inner_map_obj)?
             };
             map.finalize()?;
             maps.insert(name, map);
@@ -726,9 +723,7 @@ impl<'a> EbpfLoader<'a> {
             .map(|(name, prog_obj)| {
                 let function_obj = obj.functions[&prog_obj.function_key()].clone();
 
-                let prog_name = FEATURES
-                    .is_supported(Feature::BpfName)
-                    .then(|| name.clone().into());
+                let prog_name = name.as_c_str().to_owned();
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
@@ -913,16 +908,16 @@ impl<'a> EbpfLoader<'a> {
         let maps = maps
             .drain()
             .map(|data| parse_map(data, *allow_unsupported_maps))
-            .collect::<Result<HashMap<String, Map>, EbpfError>>()?;
+            .collect::<Result<HashMap<aya_obj::Name, Map>, EbpfError>>()?;
 
         Ok(Ebpf { maps, programs })
     }
 }
 
 fn parse_map(
-    data: (String, MapData),
+    data: (aya_obj::Name, MapData),
     allow_unsupported_maps: bool,
-) -> Result<(String, Map), EbpfError> {
+) -> Result<(aya_obj::Name, Map), EbpfError> {
     let (name, map) = data;
     let map_type = bpf_map_type::try_from(map.obj().map_type()).map_err(MapError::from)?;
     let map = match map_type {
@@ -962,7 +957,7 @@ fn parse_map(
                 Map::Unsupported(map)
             } else {
                 return Err(EbpfError::MapError(MapError::Unsupported {
-                    name,
+                    name: name.into(),
                     map_type: m_type,
                 }));
             }
@@ -1149,8 +1144,8 @@ impl Default for EbpfLoader<'_> {
 /// The main entry point into the library, used to work with eBPF programs and maps.
 #[derive(Debug)]
 pub struct Ebpf {
-    maps: HashMap<String, Map>,
-    programs: HashMap<String, Program>,
+    maps: HashMap<aya_obj::Name, Map>,
+    programs: HashMap<aya_obj::Name, Program>,
 }
 
 /// The main entry point into the library, used to work with eBPF programs and maps.
@@ -1264,7 +1259,6 @@ impl Ebpf {
     ///
     /// # Examples
     /// ```no_run
-    /// # use std::path::Path;
     /// # #[derive(thiserror::Error, Debug)]
     /// # enum Error {
     /// #     #[error(transparent)]
@@ -1273,7 +1267,7 @@ impl Ebpf {
     /// #     Pin(#[from] aya::pin::PinError)
     /// # }
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let pin_path = Path::new("/tmp/pin_path");
+    /// # let pin_path = c"/tmp/pin_path";
     /// for (_, map) in bpf.maps_mut() {
     ///     map.pin(pin_path)?;
     /// }
@@ -1383,7 +1377,6 @@ impl Ebpf {
     ///
     /// # Examples
     /// ```no_run
-    /// # use std::path::Path;
     /// # #[derive(thiserror::Error, Debug)]
     /// # enum Error {
     /// #     #[error(transparent)]
@@ -1392,7 +1385,7 @@ impl Ebpf {
     /// #     Pin(#[from] aya::pin::PinError)
     /// # }
     /// # let mut bpf = aya::Ebpf::load(&[])?;
-    /// # let pin_path = Path::new("/tmp/pin_path");
+    /// # let pin_path = c"/tmp/pin_path";
     /// for (_, program) in bpf.programs_mut() {
     ///     program.pin(pin_path)?;
     /// }

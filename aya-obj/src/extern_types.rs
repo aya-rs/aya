@@ -1,5 +1,4 @@
 //! Extern type resolution and relocation.
-use std::borrow::Cow;
 
 use crate::{
     Object,
@@ -57,8 +56,8 @@ impl Object<'_> {
                 .iter()
                 .flat_map(|(name, desc)| {
                     [
-                        name.as_str(),
-                        desc.essential_name.as_deref().unwrap_or(name),
+                        name.as_bytes(),
+                        desc.essential_name.as_deref().unwrap_or(name).as_bytes(),
                     ]
                 })
                 .collect();
@@ -66,16 +65,16 @@ impl Object<'_> {
                 return Ok(());
             }
 
-            let mut functions = HashMap::<Cow<'_, str>, u32>::new();
-            let mut variables = HashMap::<Cow<'_, str>, u32>::new();
+            let mut functions = HashMap::<&[u8], u32>::new();
+            let mut variables = HashMap::<&[u8], u32>::new();
             for (id, ty) in kernel_btf.types().enumerate() {
                 let index = match ty.kind() {
                     BtfKind::Func => &mut functions,
                     BtfKind::Var => &mut variables,
                     _ => continue,
                 };
-                let name = kernel_btf.type_name(ty)?;
-                if requested.contains(name.as_ref()) {
+                let name = kernel_btf.c_str_at(ty.name_offset())?.to_bytes();
+                if requested.contains(name) {
                     index.entry(name).or_insert(id as u32);
                 }
             }
@@ -85,11 +84,11 @@ impl Object<'_> {
                 let kernel_btf_id = match btf_type {
                     BtfType::Func(_) => {
                         let lookup_name = extern_desc.essential_name.as_deref().unwrap_or(name);
-                        let id = functions.get(lookup_name).copied();
+                        let id = functions.get(lookup_name.as_bytes()).copied();
                         self.resolve_extern_function(lookup_name, extern_desc, kernel_btf, id)?
                     }
                     BtfType::Var(_) => {
-                        let id = variables.get(name.as_str()).copied();
+                        let id = variables.get(name.as_bytes()).copied();
                         self.resolve_extern_variable(name, extern_desc, kernel_btf, id)?
                     }
                     _ => {

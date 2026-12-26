@@ -1,11 +1,11 @@
 #![expect(clippy::unused_self, reason = "these APIs are horrible")]
 #![expect(missing_docs, reason = "TODO")]
 
-use std::{fmt::Display, ptr, string::ToString as _};
+use std::{fmt::Display, ptr};
 
 use object::{Endian as _, Endianness};
 
-use crate::btf::{Btf, BtfError, MAX_RESOLVE_DEPTH};
+use crate::btf::{Btf, BtfError, MAX_RESOLVE_DEPTH, relocation::flavorless_name};
 
 #[derive(Clone, Debug)]
 pub enum BtfType {
@@ -1559,13 +1559,11 @@ pub(crate) fn fields_are_compatible(
 
         match local_ty {
             BtfType::Fwd(_) | BtfType::Enum(_) | BtfType::Enum64(_) => {
-                let flavorless_name =
-                    |name: &str| name.split_once("___").map_or(name, |x| x.0).to_string();
+                let local_name = local_btf.c_str_at(local_ty.name_offset())?;
+                let target_name = target_btf.c_str_at(target_ty.name_offset())?;
 
-                let local_name = flavorless_name(&local_btf.type_name(local_ty)?);
-                let target_name = flavorless_name(&target_btf.type_name(target_ty)?);
-
-                return Ok(local_name == target_name);
+                return Ok(flavorless_name(local_name.to_bytes())
+                    == flavorless_name(target_name.to_bytes()));
             }
             BtfType::Int(local) => {
                 if let BtfType::Int(target) = target_ty {

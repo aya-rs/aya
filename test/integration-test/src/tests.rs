@@ -11,8 +11,10 @@
 use std::{
     borrow::BorrowMut,
     collections::HashSet,
+    ffi::CString,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
+    os::unix::ffi::OsStrExt as _,
     path::{Path, PathBuf},
     ptr,
 };
@@ -26,6 +28,11 @@ use aya::{
     util::KernelVersion,
 };
 use integration_common::{Outcome, Status};
+
+/// Converts `path` for Aya's pinning APIs, which take C strings.
+fn c_path(path: impl AsRef<Path>) -> CString {
+    CString::new(path.as_ref().as_os_str().as_bytes()).unwrap()
+}
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
 /// program that reads them with `bpf_probe_read_user_str`.
@@ -76,9 +83,9 @@ fn map_load_or_expect_unsupported(
             assert_matches!(error, EbpfError::MapError(MapError::CreateError { name, map_type, io_error }) => {
                 assert!(
                     missing.iter().any(|&missing| missing as u32 == map_type),
-                    "creating {name} of type {map_type} failed: {io_error}; missing {missing:?}",
+                    "creating {name:?} of type {map_type} failed: {io_error}; missing {missing:?}",
                 );
-                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name}: {io_error}");
+                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{name:?}: {io_error}");
             });
             None
         }

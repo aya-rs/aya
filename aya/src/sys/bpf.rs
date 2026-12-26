@@ -1,6 +1,6 @@
 use std::{
     cmp,
-    ffi::{CStr, CString, c_char},
+    ffi::{CStr, c_char},
     fmt, io, iter,
     mem::{self, MaybeUninit},
     num::NonZeroU32,
@@ -33,6 +33,7 @@ use log::warn;
 
 use crate::{
     Btf, Pod, TestRunAttrs, VerifierLogLevel,
+    kernel_features::{FEATURES, Feature},
     maps::{MapData, PerCpuValues},
     programs::{
         LsmAttachType, ProgramType, RawTracePointRunOptions, RawTracePointTestRunResult,
@@ -120,30 +121,42 @@ pub(crate) fn bpf_create_map(
     // The map name was added as a parameter in kernel 4.15+ so we skip adding it on
     // older kernels for compatibility
     if KernelVersion::at_least(4, 15, 0) {
-        let name_bytes = name.to_bytes();
-        let len = cmp::min(name_bytes.len(), u.map_name.len() - 1); // Ensure NULL termination.
-        u.map_name[..len]
-            .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
+        copy_object_name(name, &mut u.map_name);
     }
 
     bpf_map_create(&mut attr)
 }
 
-pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> io::Result<()> {
+// The BPF syscall takes a zero-initialized, fixed-size name field.
+fn copy_object_name(name: &CStr, field: &mut [c_char]) {
+    let name = name.to_bytes();
+    let len = cmp::min(name.len(), field.len() - 1);
+    for (dst, &src) in field[..len].iter_mut().zip(&name[..len]) {
+        *dst = c_char::from_ne_bytes([src]);
+    }
+}
+
+pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> Result<(), SyscallError> {
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
     let u = unsafe { &mut attr.__bindgen_anon_4 };
     u.bpf_fd = fd.as_raw_fd() as u32;
     u.pathname = path.as_ptr().expose_provenance() as u64;
-    unit_sys_bpf(bpf_cmd::BPF_OBJ_PIN, &mut attr)
+    unit_sys_bpf(bpf_cmd::BPF_OBJ_PIN, &mut attr).map_err(|io_error| SyscallError {
+        call: "BPF_OBJ_PIN",
+        io_error,
+    })
 }
 
 /// Introduced in kernel v4.4.
-pub(crate) fn bpf_get_object(path: &CStr) -> io::Result<crate::MockableFd> {
+pub(crate) fn bpf_get_object(path: &CStr) -> Result<crate::MockableFd, SyscallError> {
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
     let u = unsafe { &mut attr.__bindgen_anon_4 };
     u.pathname = path.as_ptr().expose_provenance() as u64;
     // SAFETY: BPF_OBJ_GET returns a new file descriptor.
-    unsafe { fd_sys_bpf(bpf_cmd::BPF_OBJ_GET, &mut attr) }
+    unsafe { fd_sys_bpf(bpf_cmd::BPF_OBJ_GET, &mut attr) }.map_err(|io_error| SyscallError {
+        call: "bpf_obj_get",
+        io_error,
+    })
 }
 
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
@@ -152,7 +165,7 @@ pub(crate) struct EbpfLoadProgramAttrs<'a> {
     pub(crate) license: &'a CStr,
     pub(crate) kernel_version: u32,
     pub(crate) flags: u32,
-    pub(crate) name: Option<CString>,
+    pub(crate) name: &'a CStr,
     pub(crate) prog_ifindex: Option<NonZeroU32>,
     pub(crate) expected_attach_type: Option<bpf_attach_type>,
     pub(crate) prog_btf_fd: Option<BorrowedFd<'a>>,
@@ -192,11 +205,8 @@ pub(crate) fn bpf_load_program(
 
     let u = unsafe { &mut attr.__bindgen_anon_3 };
 
-    if let Some(name) = name {
-        let name_bytes = name.to_bytes();
-        let len = cmp::min(name_bytes.len(), u.prog_name.len() - 1); // Ensure NULL termination.
-        u.prog_name[..len]
-            .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
+    if FEATURES.is_supported(Feature::BpfName) {
+        copy_object_name(name, &mut u.prog_name);
     }
 
     u.prog_flags = *flags;
@@ -1069,11 +1079,7 @@ pub(crate) fn probe_bpf_name() -> io::Result<bool> {
     // https://github.com/libbpf/libbpf/blob/20ea95b45/src/features.c#L23-L45
     with_trivial_prog(ProgramType::SocketFilter, |attr| {
         let u = unsafe { &mut attr.__bindgen_anon_3 };
-        let name = c"aya_name_check";
-        let name_bytes = name.to_bytes();
-        let len = cmp::min(name_bytes.len(), u.prog_name.len() - 1); // Ensure NULL termination.
-        u.prog_name[..len]
-            .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
+        copy_object_name(c"aya_name_check", &mut u.prog_name);
         feature_probe_result(bpf_prog_load(attr), &[EINVAL, E2BIG])
     })
 }
@@ -1300,7 +1306,7 @@ pub(crate) fn probe_bpf_global_data() -> io::Result<bool> {
             symbol_index: None,
             data: Vec::new(),
         }),
-        "aya_global",
+        c"aya_global",
         None,
     )
     .map_err(io::Error::other)?;

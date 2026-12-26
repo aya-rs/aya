@@ -27,7 +27,7 @@ use tokio::{
 };
 use xdpilone::{BufIdx, IfInfo, Socket, SocketConfig, Umem, UmemConfig};
 
-use super::veth::VethPair;
+use super::{c_path, veth::VethPair};
 
 #[test_log::test]
 fn netlink_attach_to_link_replaces_program() {
@@ -533,13 +533,14 @@ fn pinned_map_layout_mismatch_rejected() {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let pin_path = pin_dir.path().join("DEVS_4B");
-    devs.pin(&pin_path).unwrap();
+    let c_pin = c_path(&pin_path);
+    devs.pin(&c_pin).unwrap();
 
     // Attempt to load DEV_MAP with map_pin_path set to pin_dir.
     // DEVS_4B expects a 4-byte map, but the pinned map has 8 bytes.
     // This must be rejected before any typed lookup can occur.
     let result = EbpfLoader::new()
-        .map_pin_path("DEVS_4B", &pin_path)
+        .map_pin_path("DEVS_4B", c_pin)
         .load(crate::DEV_MAP);
     assert_matches!(
         result,
@@ -548,6 +549,6 @@ fn pinned_map_layout_mismatch_rejected() {
             property: "value_size",
             expected: 4,
             actual: 8,
-        })) if name == "DEVS_4B"
+        })) if name.as_c_str() == c"DEVS_4B"
     );
 }

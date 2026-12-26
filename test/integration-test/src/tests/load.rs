@@ -1,5 +1,11 @@
 use std::{
-    convert::TryInto as _, fs::remove_file, num::NonZeroU32, path::Path, thread, time::Duration,
+    convert::TryInto as _,
+    ffi::{CStr, OsStr},
+    fs::remove_file,
+    num::NonZeroU32,
+    os::unix::ffi::OsStrExt as _,
+    thread,
+    time::Duration,
 };
 
 use assert_matches::assert_matches;
@@ -24,6 +30,8 @@ use aya::{
 };
 use aya_obj::programs::XdpAttachType;
 use rstest::rstest;
+
+use super::c_path;
 
 const MAX_RETRIES: usize = 100;
 pub(crate) const RETRY_DURATION: Duration = Duration::from_millis(10);
@@ -86,7 +94,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
     let mut loader = EbpfLoader::new();
-    loader.default_map_pin_directory(directory.path());
+    loader.default_map_pin_directory(c_path(directory.path()));
     let map_pin_by_name_path = directory.path().join(pinned_name);
 
     // Only the pin should keep the map alive between loads.
@@ -106,7 +114,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
     for name in map_names {
         let map = bpf.map(name).unwrap();
         let path = directory.path().join(name);
-        map.pin(&path).unwrap();
+        map.pin(&c_path(&path)).unwrap();
         assert!(path.exists());
         remove_file(path).unwrap();
     }
@@ -126,7 +134,7 @@ fn pin_lifecycle_multiple_maps(#[case] map_names: [&str; 3]) {
         let map: Array<_, u64> = bpf.map(name).unwrap().try_into().unwrap();
         assert_eq!(map.get(&0, 0).unwrap(), expected, "{name}");
         let path = directory.path().join(name);
-        map.pin(&path).unwrap();
+        map.pin(&c_path(&path)).unwrap();
         assert!(path.exists());
         remove_file(path).unwrap();
     }
@@ -291,7 +299,7 @@ fn unload_kprobe() {
     type P = KProbe;
 
     let program_name = "test_kprobe";
-    let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
+    let attach = |prog: &mut P| prog.attach(c"try_to_wake_up", 0).unwrap();
     run_unload_program_test(
         crate::TEST,
         program_name,
@@ -372,7 +380,7 @@ fn pin_link() {
     assert_loaded(id);
 
     let fd_link: FdLink = link.try_into().unwrap();
-    let pinned = fd_link.pin("/sys/fs/bpf/aya-xdp-pinned-link").unwrap();
+    let pinned = fd_link.pin(c"/sys/fs/bpf/aya-xdp-pinned-link").unwrap();
 
     // because of the pin, the program is still attached
     prog.unload().unwrap();
@@ -399,7 +407,7 @@ fn pin_tcx_link() {
     let _netns = NetNsGuard::new().unwrap();
 
     let program_name = "tcx_next";
-    let pin_path = "/sys/fs/bpf/aya-tcx-test-lo";
+    let pin_path = c"/sys/fs/bpf/aya-tcx-test-lo";
     let mut bpf = Ebpf::load(crate::TCX).unwrap();
     let prog: &mut SchedClassifier = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
@@ -438,7 +446,7 @@ fn pin_tcx_link() {
     assert_loaded(replacement_id);
 
     // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and link)
-    remove_file(pin_path).unwrap();
+    remove_file(OsStr::from_bytes(pin_path.to_bytes())).unwrap();
     drop(bpf);
     assert_unloaded(replacement_id);
 }
@@ -462,7 +470,7 @@ fn pin_cgroup_link() {
     let cgroup_fd = cgroup.fd().unwrap();
 
     let program_name = "cgroup_connect";
-    let pin_path = "/sys/fs/bpf/aya-cgroup-test-connect4";
+    let pin_path = c"/sys/fs/bpf/aya-cgroup-test-connect4";
     let mut bpf = Ebpf::load(crate::CGROUP_CONNECT).unwrap();
     let prog: &mut CgroupSockAddr = bpf.program_mut(program_name).unwrap().try_into().unwrap();
     prog.load().unwrap();
@@ -493,20 +501,20 @@ fn pin_cgroup_link() {
     assert_loaded(replacement_id);
 
     // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and link)
-    remove_file(pin_path).unwrap();
+    remove_file(OsStr::from_bytes(pin_path.to_bytes())).unwrap();
     drop(bpf);
     assert_unloaded(replacement_id);
 }
 
 trait PinProgramOps {
-    fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError>;
+    fn pin(&mut self, path: &CStr) -> Result<(), PinError>;
     fn unpin(&mut self) -> Result<(), std::io::Error>;
 }
 
 macro_rules! impl_pin_program_ops {
     ($program:ty) => {
         impl PinProgramOps for $program {
-            fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
+            fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
                 <$program>::pin(self, path)
             }
 
@@ -529,9 +537,9 @@ fn pin_lifecycle() {
 
     let program_name = "pass";
     let attach = |prog: &mut P| prog.attach(c"lo", XdpMode::default()).unwrap();
-    let program_pin = "/sys/fs/bpf/aya-xdp-test-prog";
-    let link_pin = "/sys/fs/bpf/aya-xdp-test-lo";
-    let from_pin = |program_pin: &str| {
+    let program_pin = c"/sys/fs/bpf/aya-xdp-test-prog";
+    let link_pin = c"/sys/fs/bpf/aya-xdp-test-lo";
+    let from_pin = |program_pin: &CStr| {
         let prog = P::from_pin(program_pin, XdpAttachType::Interface).unwrap();
         assert_eq!(prog.section_name(), None);
         prog
@@ -563,9 +571,9 @@ fn pin_lifecycle() {
 fn run_pin_program_lifecycle_test<P>(
     bpf_image: &[u8],
     program_name: &str,
-    program_pin: &str,
-    link_pin: &str,
-    from_pin: fn(&str) -> P,
+    program_pin: &CStr,
+    link_pin: &CStr,
+    from_pin: fn(&CStr) -> P,
     attach: fn(&mut P) -> P::LinkId,
     attach_to_link: Option<fn(&mut P, FdLink) -> P::LinkId>,
     expect_fd_link: bool,
@@ -651,9 +659,9 @@ fn pin_lifecycle_tracepoint() {
 
     let program_name = "test_tracepoint";
     let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
-    let program_pin = "/sys/fs/bpf/aya-tracepoint-test-prog";
-    let link_pin = "/sys/fs/bpf/aya-tracepoint-test-sys-enter-kill";
-    let from_pin = |program_pin: &str| P::from_pin(program_pin).unwrap();
+    let program_pin = c"/sys/fs/bpf/aya-tracepoint-test-prog";
+    let link_pin = c"/sys/fs/bpf/aya-tracepoint-test-sys-enter-kill";
+    let from_pin = |program_pin: &CStr| P::from_pin(program_pin).unwrap();
     run_pin_program_lifecycle_test(
         crate::TEST,
         program_name,
@@ -671,10 +679,10 @@ fn pin_lifecycle_kprobe() {
     type P = KProbe;
 
     let program_name = "test_kprobe";
-    let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
-    let program_pin = "/sys/fs/bpf/aya-kprobe-test-prog";
-    let link_pin = "/sys/fs/bpf/aya-kprobe-test-try-to-wake-up";
-    let from_pin = |program_pin: &str| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
+    let attach = |prog: &mut P| prog.attach(c"try_to_wake_up", 0).unwrap();
+    let program_pin = c"/sys/fs/bpf/aya-kprobe-test-prog";
+    let link_pin = c"/sys/fs/bpf/aya-kprobe-test-try-to-wake-up";
+    let from_pin = |program_pin: &CStr| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
     run_pin_program_lifecycle_test(
         crate::TEST,
         program_name,
@@ -706,9 +714,9 @@ fn pin_lifecycle_uprobe() {
         )
         .unwrap()
     };
-    let program_pin = "/sys/fs/bpf/aya-uprobe-test-prog";
-    let link_pin = "/sys/fs/bpf/aya-uprobe-test-uprobe-function";
-    let from_pin = |program_pin: &str| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
+    let program_pin = c"/sys/fs/bpf/aya-uprobe-test-prog";
+    let link_pin = c"/sys/fs/bpf/aya-uprobe-test-uprobe-function";
+    let from_pin = |program_pin: &CStr| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
     run_pin_program_lifecycle_test(
         crate::TEST,
         program_name,

@@ -22,7 +22,7 @@
 //! program.load()?;
 //! // intercept_wakeups will be called every time try_to_wake_up() is called
 //! // inside the kernel
-//! program.attach("try_to_wake_up", 0)?;
+//! program.attach(c"try_to_wake_up", 0)?;
 //! # Ok::<(), aya::EbpfError>(())
 //! ```
 //!
@@ -74,20 +74,18 @@ pub mod uprobe;
 pub mod xdp;
 
 use std::{
-    borrow::Cow,
     convert::Infallible,
-    ffi::{CStr, CString, NulError},
+    ffi::{CStr, CString},
     io,
     num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
-    path::{Path, PathBuf},
     sync::Arc,
 };
 
 use aya_obj::{
     VerifierLog,
     btf::BtfError,
-    generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_info, bpf_prog_type},
+    generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_type},
     programs::XdpAttachType,
 };
 pub use info::{LsmAttachType, ProgramInfo, ProgramType, loaded_programs};
@@ -294,13 +292,6 @@ pub enum ProgramError {
     #[error(transparent)]
     Btf(#[from] BtfError),
 
-    /// The program is not attached.
-    #[error("the program name `{name}` is invalid")]
-    InvalidName {
-        /// program name
-        name: String,
-    },
-
     /// An error occurred while working with IO.
     #[error(transparent)]
     IOError(#[from] io::Error),
@@ -461,7 +452,7 @@ impl Program {
     }
 
     /// Pin the program to the provided path
-    pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
+    pub fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
         match self {
             Self::KProbe(p) => p.pin(path),
             Self::UProbe(p) => p.pin(path),
@@ -645,7 +636,7 @@ impl Program {
 
 #[derive(Debug)]
 pub(crate) struct ProgramData<T: Link> {
-    pub(crate) name: Option<Cow<'static, str>>,
+    pub(crate) name: CString,
     pub(crate) obj: Option<(aya_obj::Program<'static>, aya_obj::Function)>,
     pub(crate) fd: Option<ProgramFd>,
     pub(crate) links: Links<T>,
@@ -654,12 +645,12 @@ pub(crate) struct ProgramData<T: Link> {
     pub(crate) attach_prog_fd: Option<ProgramFd>,
     pub(crate) btf_fd: Option<Arc<crate::MockableFd>>,
     pub(crate) verifier_log_level: VerifierLogLevel,
-    pub(crate) path: Option<PathBuf>,
+    pub(crate) path: Option<CString>,
     pub(crate) flags: u32,
 }
 
 impl<T: Link> ProgramData<T> {
-    fn pin(&mut self, path: &Path) -> Result<(), PinError> {
+    fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
         let Self {
             name,
             obj: _,
@@ -673,22 +664,11 @@ impl<T: Link> ProgramData<T> {
             path: pinned_path,
             flags: _,
         } = self;
-        use std::os::unix::ffi::OsStrExt as _;
-
-        let fd = fd.as_ref().ok_or_else(|| PinError::NoFd {
-            name: name.as_deref().unwrap_or("<unknown program>").to_string(),
-        })?;
-        let path_string = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
-            PinError::InvalidPinPath {
-                path: path.into(),
-                error,
-            }
-        })?;
-        bpf_pin_object(fd.as_fd(), &path_string).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_PIN",
-            io_error,
-        })?;
-        *pinned_path = Some(path.to_path_buf());
+        let fd = fd
+            .as_ref()
+            .ok_or_else(|| PinError::NoFd { name: name.clone() })?;
+        bpf_pin_object(fd.as_fd(), path)?;
+        *pinned_path = Some(path.to_owned());
         Ok(())
     }
 
@@ -707,14 +687,14 @@ impl<T: Link> ProgramData<T> {
             flags: _,
         } = self;
         if let Some(path) = pinned_path.as_deref() {
-            std::fs::remove_file(path)?;
+            crate::pin::unpin(path)?;
             *pinned_path = None;
         }
         Ok(())
     }
 
     pub(crate) fn new(
-        name: Option<Cow<'static, str>>,
+        name: CString,
         obj: (aya_obj::Program<'static>, aya_obj::Function),
         btf_fd: Option<Arc<crate::MockableFd>>,
         verifier_log_level: VerifierLogLevel,
@@ -741,12 +721,13 @@ impl<T: Link> ProgramData<T> {
     }
 
     pub(crate) fn from_bpf_prog_info(
-        name: Option<Cow<'static, str>>,
         fd: crate::MockableFd,
-        path: &Path,
-        info: bpf_prog_info,
+        path: Option<CString>,
+        info: ProgramInfo,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
+        let name = info.name_as_c_str().to_owned();
+        let ProgramInfo(info) = info;
         let attach_btf_id = (info.attach_btf_id > 0).then_some(info.attach_btf_id);
         let attach_btf_obj_fd = (info.attach_btf_obj_id != 0)
             .then(|| bpf_btf_get_fd_by_id(info.attach_btf_obj_id))
@@ -762,27 +743,19 @@ impl<T: Link> ProgramData<T> {
             attach_prog_fd: None,
             btf_fd: None,
             verifier_log_level,
-            path: Some(path.to_path_buf()),
+            path,
             flags: 0,
         })
     }
 
-    pub(crate) fn from_pinned_path<P: AsRef<Path>>(
-        path: P,
+    pub(crate) fn from_pinned_path(
+        path: &CStr,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // TODO: avoid this unwrap by adding a new error variant.
-        let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
-            call: "bpf_obj_get",
-            io_error,
-        })?;
+        let fd = bpf_get_object(path)?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
-        let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
-        Self::from_bpf_prog_info(name, fd, path.as_ref(), info.0, verifier_log_level)
+        Self::from_bpf_prog_info(fd, Some(path.to_owned()), info, verifier_log_level)
     }
 }
 
@@ -882,24 +855,13 @@ fn load_program<T: Link>(
     let target_kernel_version =
         kernel_version.unwrap_or_else(|| KernelVersion::current().map_or(0, KernelVersion::code));
 
-    let prog_name = if let Some(name) = name.as_deref() {
-        let prog_name = CString::new(name).map_err(|err @ NulError { .. }| {
-            let name = err.into_vec();
-            let name = unsafe { String::from_utf8_unchecked(name) };
-            ProgramError::InvalidName { name }
-        })?;
-        Some(prog_name)
-    } else {
-        None
-    };
-
     let attr = EbpfLoadProgramAttrs {
         ty: prog_type,
         insns: instructions,
         license,
         kernel_version: target_kernel_version,
         flags: *flags,
-        name: prog_name,
+        name,
         prog_ifindex,
         expected_attach_type,
         prog_btf_fd: btf_fd.as_ref().map(|f| f.as_fd()),
@@ -1000,8 +962,8 @@ macro_rules! impl_program_methods {
                 /// Aya has unloaded the program.
                 /// To remove the program, the file on the BPF filesystem must be removed.
                 /// Any directories in the the path provided should have been created by the caller.
-                pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
-                    self.data.pin(path.as_ref())
+                pub fn pin(&mut self, path: &CStr) -> Result<(), PinError> {
+                    self.data.pin(path)
                 }
 
                 /// Removes the pinned link from the filesystem.
@@ -1367,7 +1329,7 @@ macro_rules! impl_from_pin {
                 ///
                 /// On drop, any managed links are detached and the program is unloaded. This will not result in
                 /// the program being unloaded from the kernel if it is still pinned.
-                pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
+                pub fn from_pin(path: &CStr) -> Result<Self, ProgramError> {
                     let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
                     Ok(Self { data })
                 }
@@ -1422,27 +1384,23 @@ macro_rules! impl_from_prog_info {
             ///
             /// - If the program type reported by the kernel does not match
             ///   [`Self::PROGRAM_TYPE`].
-            /// - If the file descriptor of the program cannot be cloned.
+            /// - If the program cannot be opened by its ID.
             $(#[$safety_doc])*
             pub $($safety)?
             fn from_program_info(
                 info: ProgramInfo,
-                name: Cow<'static, str>,
                 $($var: $var_ty,)?
             ) -> Result<Self, ProgramError> {
                 if info.program_type() != Self::PROGRAM_TYPE.into() {
                     return Err(ProgramError::UnexpectedProgramType {});
                 }
-                let ProgramInfo(bpf_program_info) = info;
-                let fd = info.fd()?;
-                let fd = fd.as_fd().try_clone_to_owned()?;
+                let ProgramFd(fd) = info.fd()?;
 
                 Ok(Self {
                     data: ProgramData::from_bpf_prog_info(
-                        Some(name),
-                        crate::MockableFd::from_fd(fd),
-                        Path::new(""),
-                        bpf_program_info,
+                        fd,
+                        None,
+                        info,
                         VerifierLogLevel::default(),
                     )?,
                     $($var,)?
