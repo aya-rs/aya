@@ -141,6 +141,39 @@ enum RelocationError {
         ins_index: usize,
     },
 
+    /// Field offset doesn't fit in 64 bits
+    #[error("the bit offset of the field in relocation #{relocation_number} overflows 64 bits")]
+    FieldOffsetOverflow {
+        /// The relocation number
+        relocation_number: usize,
+    },
+
+    /// Bitfield whose type has no size
+    #[error(
+        "relocation #{relocation_number} refers to a bitfield whose type `{type_kind}` has no size"
+    )]
+    UnsizedBitfield {
+        /// The relocation number
+        relocation_number: usize,
+        /// The type kind
+        type_kind: String,
+    },
+
+    /// Field that can't be extracted from a 64-bit register
+    #[error(
+        "relocation #{relocation_number} of kind `{kind:?}` can't extract {bit_size} bits at bit {bit_offset} with a 64-bit load"
+    )]
+    FieldTooWide {
+        /// The relocation number
+        relocation_number: usize,
+        /// The relocation kind
+        kind: RelocationKind,
+        /// The offset of the field in bits
+        bit_offset: u64,
+        /// The size of the field in bits
+        bit_size: u64,
+    },
+
     /// BTF error
     #[error("invalid BTF")]
     BtfError(#[from] BtfError),
@@ -621,7 +654,13 @@ fn match_candidate<'target>(
                         type_id: target_id,
                         name: None,
                     });
-                    target_spec.bit_offset += accessor.index * btf.type_size(target_id)? * 8;
+                    let size = btf.type_size(target_id)?;
+                    target_spec.bit_offset = advance(
+                        target_spec.bit_offset,
+                        accessor.index,
+                        size as u64 * 8,
+                        local_spec.relocation.number,
+                    )?;
                 }
             }
             Ok(Some(target_spec))
@@ -678,7 +717,12 @@ fn match_member<'target>(
                 target_spec,
             )?;
             if ret.is_some() {
-                target_spec.bit_offset += bit_offset;
+                target_spec.bit_offset = advance(
+                    target_spec.bit_offset,
+                    1,
+                    bit_offset as u64,
+                    local_spec.relocation.number,
+                )?;
                 target_spec.parts.push(index);
                 return Ok(ret);
             }
@@ -689,7 +733,12 @@ fn match_member<'target>(
                 target_btf,
                 target_member.btf_type,
             )? {
-                target_spec.bit_offset += bit_offset;
+                target_spec.bit_offset = advance(
+                    target_spec.bit_offset,
+                    1,
+                    bit_offset as u64,
+                    local_spec.relocation.number,
+                )?;
                 target_spec.parts.push(index);
                 target_spec.accessors.push(Accessor {
                     type_id: target_id,
@@ -712,7 +761,20 @@ struct AccessSpec<'a> {
     parts: Vec<usize>,
     accessors: Vec<Accessor>,
     relocation: Relocation,
-    bit_offset: usize,
+    bit_offset: u64,
+}
+
+// Moves `bit_offset` past `count` elements of `element_bits` bits.
+fn advance(
+    bit_offset: u64,
+    count: usize,
+    element_bits: u64,
+    relocation_number: usize,
+) -> Result<u64, RelocationError> {
+    (count as u64)
+        .checked_mul(element_bits)
+        .and_then(|bits| bit_offset.checked_add(bits))
+        .ok_or(RelocationError::FieldOffsetOverflow { relocation_number })
 }
 
 impl<'a> AccessSpec<'a> {
@@ -839,7 +901,8 @@ impl<'a> AccessSpec<'a> {
                 };
                 let mut accessors = Vec::new();
                 let size = btf.type_size(type_id)?;
-                let mut bit_offset = accessor.index * size * 8;
+                let mut bit_offset =
+                    advance(0, accessor.index, size as u64 * 8, relocation.number)?;
                 for index in parts.iter().skip(1).copied() {
                     type_id = btf.resolve_type(type_id)?;
                     let ty = btf.type_by_id(type_id)?;
@@ -862,7 +925,8 @@ impl<'a> AccessSpec<'a> {
                             }
 
                             let member = &members[index];
-                            bit_offset += ty.member_bit_offset(member).unwrap();
+                            let offset = ty.member_bit_offset(member).unwrap();
+                            bit_offset = advance(bit_offset, 1, offset as u64, relocation.number)?;
 
                             let next_accessor = if member.name_offset != 0 {
                                 let name = btf.string_at(member.name_offset)?;
@@ -896,7 +960,8 @@ impl<'a> AccessSpec<'a> {
                                 });
                             }
                             let size = btf.type_size(type_id)?;
-                            bit_offset += index * size * 8;
+                            bit_offset =
+                                advance(bit_offset, index, size as u64 * 8, relocation.number)?;
                             Some(Accessor {
                                 type_id,
                                 index,
@@ -1102,8 +1167,20 @@ impl ComputedRelocation {
                 ins.off = target_value as i16;
 
                 if self.local.size != target.size {
-                    let local_ty = local_btf.type_by_id(self.local.type_id.unwrap())?;
-                    let target_ty = target_btf.type_by_id(target.type_id.unwrap())?;
+                    // Bitfields have no type here, because their loads can't be resized.
+                    let (Some(local_type_id), Some(target_type_id)) =
+                        (self.local.type_id, target.type_id)
+                    else {
+                        return Err(RelocationError::InvalidInstruction {
+                            relocation_number: rel.number,
+                            index: ins_index,
+                            error:
+                                "the field is a bitfield in only one of the local and target types"
+                                    .into(),
+                        });
+                    };
+                    let local_ty = local_btf.type_by_id(local_type_id)?;
+                    let target_ty = target_btf.type_by_id(target_type_id)?;
                     let unsigned = |info: u32| ((info >> 24) & 0x0F) & BTF_INT_SIGNED == 0;
                     match (local_ty, target_ty) {
                         (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
@@ -1265,7 +1342,7 @@ impl ComputedRelocation {
             // the last accessor is unnamed, meaning that this is an array access
             return match kind {
                 RelocationKind::FieldByteOffset => Ok(ComputedRelocationValue {
-                    value: (*bit_offset / 8) as u64,
+                    value: *bit_offset / 8,
                     size: btf.type_size(type_id)? as u32,
                     type_id: Some(type_id),
                 }),
@@ -1300,7 +1377,6 @@ impl ComputedRelocation {
             }
         };
 
-        let bit_off = *bit_offset as u32;
         let BtfMember {
             name_offset: _,
             btf_type,
@@ -1309,27 +1385,39 @@ impl ComputedRelocation {
         let member_type_id = btf.resolve_type(*btf_type)?;
         let member_ty = btf.type_by_id(member_type_id)?;
 
-        let mut byte_size;
-        let mut byte_off;
-        let mut bit_size = ll_ty.member_bit_field_size(member).unwrap() as u32;
+        let bit_size = ll_ty.member_bit_field_size(member).unwrap() as u64;
         let is_bitfield = bit_size > 0;
-        if is_bitfield {
+        let too_wide = |bit_size| RelocationError::FieldTooWide {
+            relocation_number: number,
+            kind,
+            bit_offset: *bit_offset,
+            bit_size,
+        };
+        // `shift` is the position of the field in the `byte_size` bytes to load, in bits.
+        let (byte_size, bit_size, shift) = if is_bitfield {
             // find out the smallest int size to load the bitfield
-            byte_size = member_ty.size().unwrap();
-            byte_off = bit_off / 8 / byte_size * byte_size;
-            while bit_off + bit_size - byte_off * 8 > byte_size * 8 {
+            let mut byte_size = member_ty.size().filter(|size| *size != 0).ok_or_else(|| {
+                RelocationError::UnsizedBitfield {
+                    relocation_number: number,
+                    type_kind: format!("{:?}", member_ty.kind()),
+                }
+            })?;
+            loop {
+                let load_bits = u64::from(byte_size) * 8;
+                let shift = bit_offset % load_bits;
+                if shift + bit_size <= load_bits {
+                    break (byte_size, bit_size, shift);
+                }
                 if byte_size >= 8 {
-                    // the bitfield is larger than 8 bytes!?
-                    return Err(BtfError::InvalidTypeInfo.into());
+                    return Err(too_wide(bit_size));
                 }
                 byte_size *= 2;
-                byte_off = bit_off / 8 / byte_size * byte_size;
             }
         } else {
-            byte_size = btf.type_size(member_type_id)? as u32;
-            bit_size = byte_size * 8;
-            byte_off = *bit_offset as u32 / 8;
-        }
+            let byte_size = btf.type_size(member_type_id)? as u32;
+            (byte_size, u64::from(byte_size) * 8, bit_offset % 8)
+        };
+        let byte_off = (bit_offset - shift) / 8;
 
         let mut value = ComputedRelocationValue {
             value: 0,
@@ -1339,7 +1427,7 @@ impl ComputedRelocation {
 
         match kind {
             RelocationKind::FieldByteOffset => {
-                value.value = u64::from(byte_off);
+                value.value = byte_off;
                 if !is_bitfield {
                     value.size = byte_size;
                     value.type_id = Some(member_type_id);
@@ -1355,15 +1443,18 @@ impl ComputedRelocation {
                 _ => (),
             },
             RelocationKind::FieldLShift64 => {
-                value.value = cfg_select! {
-                    target_endian = "little" => 64 - u64::from(bit_off + bit_size - byte_off * 8),
-                    target_endian = "big" => {
-                        u64::from((8 - byte_size) * 8 + (bit_off - byte_off * 8))
-                    }
-                }
+                let padding = cfg_select! {
+                    target_endian = "little" => 64u64.checked_sub(shift + bit_size),
+                    target_endian = "big" => 64u64
+                        .checked_sub(u64::from(byte_size) * 8)
+                        .map(|unused| unused + shift),
+                };
+                value.value = padding.ok_or_else(|| too_wide(bit_size))?;
             }
             RelocationKind::FieldRShift64 => {
-                value.value = 64 - u64::from(bit_size);
+                value.value = 64u64
+                    .checked_sub(bit_size)
+                    .ok_or_else(|| too_wide(bit_size))?;
             }
             kind @ (RelocationKind::FieldExists
             | RelocationKind::TypeIdLocal
@@ -1418,6 +1509,7 @@ impl ComputedRelocation {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
 
     use super::*;
     use crate::btf::Int;
@@ -1474,5 +1566,89 @@ mod tests {
             } = ComputedRelocation::compute_field_relocation(&rel, Some(spec)).unwrap();
             assert_eq!(value, 2 * 16 + 4);
         }
+    }
+
+    #[rstest]
+    // A bitfield can use part of a type that is wider than a register.
+    #[case::wide_type_offset(RelocationKind::FieldByteOffset, 16, 60, 8, 0)]
+    #[case::wide_type_size(RelocationKind::FieldByteSize, 16, 60, 8, 16)]
+    // The load grows until it contains the bitfield.
+    #[case::straddling_offset(RelocationKind::FieldByteOffset, 1, 20, 8, 2)]
+    #[case::straddling_size(RelocationKind::FieldByteSize, 1, 20, 8, 2)]
+    #[case::straddling_right_shift(RelocationKind::FieldRShift64, 1, 20, 8, 56)]
+    #[case::full_width(RelocationKind::FieldRShift64, 8, 64, 64, 0)]
+    fn field_value(
+        #[case] kind: RelocationKind,
+        #[case] base_size: u32,
+        #[case] bit_offset: u32,
+        #[case] bit_width: u32,
+        #[case] expected: u64,
+    ) {
+        let mut btf = Btf::new();
+        let type_id = add_record(&mut btf, 16, base_size, bit_offset, bit_width);
+        let rel = relocation(kind, type_id);
+        let spec = AccessSpec::new(&btf, type_id, "0:0", rel).unwrap();
+        let ComputedRelocationValue {
+            value,
+            size: _,
+            type_id: _,
+        } = ComputedRelocation::compute_field_relocation(&rel, Some(&spec)).unwrap();
+        assert_eq!(value, expected);
+    }
+
+    #[rstest]
+    #[case::zero_sized_type(
+        RelocationKind::FieldByteOffset,
+        0,
+        0,
+        8,
+        "relocation #7 refers to a bitfield whose type `Int` has no size"
+    )]
+    #[case::unaligned_64_bits(
+        RelocationKind::FieldByteOffset,
+        8,
+        4,
+        64,
+        "relocation #7 of kind `FieldByteOffset` can't extract 64 bits at bit 4 with a 64-bit load"
+    )]
+    #[case::wide_left_shift(
+        RelocationKind::FieldLShift64,
+        16,
+        0,
+        65,
+        "relocation #7 of kind `FieldLShift64` can't extract 65 bits at bit 0 with a 64-bit load"
+    )]
+    #[case::wide_right_shift(
+        RelocationKind::FieldRShift64,
+        16,
+        0,
+        0,
+        "relocation #7 of kind `FieldRShift64` can't extract 128 bits at bit 0 with a 64-bit load"
+    )]
+    fn field_error(
+        #[case] kind: RelocationKind,
+        #[case] base_size: u32,
+        #[case] bit_offset: u32,
+        #[case] bit_width: u32,
+        #[case] expected: &str,
+    ) {
+        let mut btf = Btf::new();
+        let type_id = add_record(&mut btf, 16, base_size, bit_offset, bit_width);
+        let rel = relocation(kind, type_id);
+        let spec = AccessSpec::new(&btf, type_id, "0:0", rel).unwrap();
+        let error = ComputedRelocation::compute_field_relocation(&rel, Some(&spec)).unwrap_err();
+        assert_eq!(error.to_string(), expected);
+    }
+
+    #[test]
+    fn offset_overflow() {
+        let mut btf = Btf::new();
+        let type_id = add_record(&mut btf, 16, 4, 0, 0);
+        let rel = relocation(RelocationKind::FieldByteOffset, type_id);
+        let error = AccessSpec::new(&btf, type_id, &format!("{}:0", usize::MAX), rel).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "the bit offset of the field in relocation #7 overflows 64 bits"
+        );
     }
 }
