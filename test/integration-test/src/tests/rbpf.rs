@@ -84,7 +84,7 @@ fn use_map_with_rbpf() {
         .collect();
     object
         .relocate_maps(
-            maps.iter().map(|(s, (fd, map))| (s.as_ref(), *fd, map)),
+            maps.iter().map(|(s, (fd, map))| (s.as_str(), *fd, map)),
             &text_sections,
         )
         .expect("Relocation failed");
