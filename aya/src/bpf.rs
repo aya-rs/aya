@@ -739,7 +739,7 @@ impl<'a> EbpfLoader<'a> {
             .map(|(name, prog_obj)| {
                 let function_obj = obj.functions[&prog_obj.function_key()].clone();
 
-                let prog_name = Some(name.to_string().into());
+                let prog_name = name.as_c_str().to_owned();
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
