@@ -4,6 +4,7 @@ cfg_select! {
         bpf_target_arch = "mips",
         bpf_target_arch = "mips64",
         bpf_target_arch = "powerpc64",
+        bpf_target_arch = "x86",
         bpf_target_arch = "x86_64",
     ) => {
         pub use aya_ebpf_bindings::bindings::pt_regs;
