@@ -29,7 +29,7 @@ fn loader_reuses_only_compatible_pinned_maps() {
         }
         Err(error) => {
             assert_matches!(error, EbpfError::MapError(error) => {
-                assert_matches!(error, MapError::CreateError { name, io_error } => {
+                assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
                     match name.as_str() {
                         "BAR" => assert!(!hash_supported),
                         "FOO" => assert!(!array_supported),
@@ -112,7 +112,7 @@ fn pin_and_reopen_hashmap() {
             map
         }
         Err(error) => {
-            assert_matches!(error, MapError::CreateError { name, io_error } => {
+            assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
                 assert_eq!(name, "standalone_hash");
                 assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 assert!(!supported);
@@ -174,7 +174,7 @@ fn loader_reuses_kernel_normalized_maps(
         }
         Err(error) => {
             assert_matches!(error, EbpfError::MapError(error) => {
-                assert_matches!(error, MapError::CreateError { name, io_error } => {
+                assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
                     let map_type = match name.as_str() {
                         "DEVMAP" => MapType::DevMap,
                         "DEVMAP_HASH" => MapType::DevMapHash,

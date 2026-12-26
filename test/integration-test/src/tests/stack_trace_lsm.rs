@@ -21,7 +21,7 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
             panic!("stack trace maps loaded despite a negative capability probe");
         };
         assert_matches!(error, EbpfError::MapError(error) => {
-            assert_matches!(error, MapError::CreateError { name, io_error } => {
+            assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
                 // The object contains both maps, and their creation order is unspecified.
                 assert!(matches!(name.as_str(), "STACKS" | "STACKS_LEGACY"));
                 assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));

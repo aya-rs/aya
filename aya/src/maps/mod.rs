@@ -178,6 +178,8 @@ pub enum MapError {
     CreateError {
         /// Map name
         name: String,
+        /// Map type, one of the kernel's `BPF_MAP_TYPE_*` values
+        map_type: u32,
         #[source]
         /// Original [`io::Error`]
         io_error: io::Error,
@@ -903,6 +905,7 @@ impl MapData {
         let fd = bpf_create_map(&c_name, &obj, btf_fd, inner_map_fd).map_err(|io_error| {
             MapError::CreateError {
                 name: name.into(),
+                map_type: obj.map_type(),
                 io_error,
             }
         })?;
@@ -1885,8 +1888,9 @@ mod tests {
 
         assert_matches!(
             MapData::create(new_obj_map(), "foo", None),
-            Err(MapError::CreateError { name, io_error }) => {
+            Err(MapError::CreateError { name, map_type, io_error }) => {
                 assert_eq!(name, "foo");
+                assert_eq!(map_type, bpf_map_type::BPF_MAP_TYPE_HASH as u32);
                 assert_eq!(io_error.raw_os_error(), Some(EFAULT));
             }
         );

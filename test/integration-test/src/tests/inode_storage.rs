@@ -42,7 +42,7 @@ fn inode_storage() {
             panic!("inode storage loaded despite a negative capability probe");
         };
         assert_matches!(error, EbpfError::MapError(error) => {
-            assert_matches!(error, MapError::CreateError { name, io_error } => {
+            assert_matches!(error, MapError::CreateError { name, io_error, .. } => {
                 assert_eq!(name, "INODE_STORAGE");
                 let errno = if available { libc::EOPNOTSUPP } else { libc::EINVAL };
                 assert_eq!(io_error.raw_os_error(), Some(errno));
