@@ -179,11 +179,11 @@ impl<T: Log> EbpfLogger<T> {
     }
 }
 
-pub trait Formatter<T> {
+trait Formatter<T> {
     fn format(v: T) -> String;
 }
 
-pub struct DefaultFormatter;
+struct DefaultFormatter;
 impl<T> Formatter<T> for DefaultFormatter
 where
     T: ToString,
@@ -193,7 +193,7 @@ where
     }
 }
 
-pub struct LowerHexFormatter;
+struct LowerHexFormatter;
 impl<T> Formatter<T> for LowerHexFormatter
 where
     T: LowerHex,
@@ -203,7 +203,7 @@ where
     }
 }
 
-pub struct LowerHexBytesFormatter;
+struct LowerHexBytesFormatter;
 impl Formatter<&[u8]> for LowerHexBytesFormatter {
     fn format(v: &[u8]) -> String {
         let mut s = String::new();
@@ -214,7 +214,7 @@ impl Formatter<&[u8]> for LowerHexBytesFormatter {
     }
 }
 
-pub struct UpperHexFormatter;
+struct UpperHexFormatter;
 impl<T> Formatter<T> for UpperHexFormatter
 where
     T: UpperHex,
@@ -224,7 +224,7 @@ where
     }
 }
 
-pub struct UpperHexBytesFormatter;
+struct UpperHexBytesFormatter;
 impl Formatter<&[u8]> for UpperHexBytesFormatter {
     fn format(v: &[u8]) -> String {
         let mut s = String::new();
@@ -235,7 +235,7 @@ impl Formatter<&[u8]> for UpperHexBytesFormatter {
     }
 }
 
-pub struct Ipv4Formatter;
+struct Ipv4Formatter;
 impl<T> Formatter<T> for Ipv4Formatter
 where
     T: Into<Ipv4Addr>,
@@ -245,7 +245,7 @@ where
     }
 }
 
-pub struct Ipv6Formatter;
+struct Ipv6Formatter;
 impl<T> Formatter<T> for Ipv6Formatter
 where
     T: Into<Ipv6Addr>,
@@ -255,7 +255,7 @@ where
     }
 }
 
-pub struct LowerMacFormatter;
+struct LowerMacFormatter;
 impl Formatter<[u8; 6]> for LowerMacFormatter {
     fn format(v: [u8; 6]) -> String {
         format!(
@@ -265,7 +265,7 @@ impl Formatter<[u8; 6]> for LowerMacFormatter {
     }
 }
 
-pub struct UpperMacFormatter;
+struct UpperMacFormatter;
 impl Formatter<[u8; 6]> for UpperMacFormatter {
     fn format(v: [u8; 6]) -> String {
         format!(
@@ -275,7 +275,7 @@ impl Formatter<[u8; 6]> for UpperMacFormatter {
     }
 }
 
-pub struct PointerFormatter;
+struct PointerFormatter;
 
 impl<T> Formatter<*const T> for PointerFormatter {
     #[expect(clippy::pointer_format, reason = "that's the point")]
