@@ -42,8 +42,9 @@ actions:
       # A reused runner's Bazel server remembers files that the remote cache has
       # since evicted: https://github.com/bazelbuild/bazel/issues/34044.
       recycle-runner: false
-    resource_requests:
-      disk: 48GB
+    # With little memory, Bazel cancels repository fetches. If other fetches wait
+    # for the same cached repository, they can fail with "build interrupted".
+    resource_requests: *bazel_test_resources
     steps:
       - run: bb detect nondeterminism --bazel_command='build --config=remote_amd64 //...'
   - name: Shuffled integration tests (Linux)
