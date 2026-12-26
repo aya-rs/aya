@@ -747,7 +747,7 @@ impl<T: Link> ProgramData<T> {
 
     pub(crate) fn from_bpf_prog_info(
         name: Option<Cow<'static, str>>,
-        fd: crate::MockableFd,
+        fd: ProgramFd,
         path: Option<&Path>,
         info: bpf_prog_info,
         verifier_log_level: VerifierLogLevel,
@@ -760,7 +760,7 @@ impl<T: Link> ProgramData<T> {
         Ok(Self {
             name,
             obj: None,
-            fd: Some(ProgramFd(fd)),
+            fd: Some(fd),
             links: Links::new(),
             attach_btf_obj_fd,
             attach_btf_id,
@@ -785,7 +785,13 @@ impl<T: Link> ProgramData<T> {
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
         let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
-        Self::from_bpf_prog_info(name, fd, Some(path.as_ref()), info.0, verifier_log_level)
+        Self::from_bpf_prog_info(
+            name,
+            ProgramFd(fd),
+            Some(path.as_ref()),
+            info.0,
+            verifier_log_level,
+        )
     }
 }
 
@@ -1427,7 +1433,7 @@ macro_rules! impl_from_prog_info {
             ///
             /// - If the program type reported by the kernel does not match
             ///   [`Self::PROGRAM_TYPE`].
-            /// - If the file descriptor of the program cannot be cloned.
+            /// - If the program cannot be opened by its ID.
             $(#[$safety_doc])*
             pub $($safety)?
             fn from_program_info(
@@ -1440,12 +1446,11 @@ macro_rules! impl_from_prog_info {
                 }
                 let ProgramInfo(bpf_program_info) = info;
                 let fd = info.fd()?;
-                let fd = fd.as_fd().try_clone_to_owned()?;
 
                 Ok(Self {
                     data: ProgramData::from_bpf_prog_info(
                         Some(name),
-                        crate::MockableFd::from_fd(fd),
+                        fd,
                         None,
                         bpf_program_info,
                         VerifierLogLevel::default(),
