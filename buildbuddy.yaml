@@ -45,8 +45,9 @@ actions:
         crons:
           - "00 4 * * *"
     platform_properties: *fresh_runner
-    resource_requests:
-      disk: 48GB
+    # With little memory, Bazel cancels repository fetches, which can end the
+    # build: https://github.com/bazelbuild/bazel/pull/34057.
+    resource_requests: *bazel_test_resources
     steps:
       - run: bb detect nondeterminism --bazel_command='build --config=remote_amd64 //...'
   - name: Shuffled integration tests (Linux)
