@@ -1,5 +1,12 @@
 //! Network traffic control programs.
-use std::{ffi::CString, io, num::NonZeroU32, os::fd::AsFd as _, path::Path};
+use std::{
+    borrow::Cow,
+    ffi::{CStr, CString},
+    io,
+    num::NonZeroU32,
+    os::fd::AsFd as _,
+    path::Path,
+};
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
@@ -85,9 +92,6 @@ pub enum TcError {
     /// a netlink error occurred.
     #[error(transparent)]
     NetlinkError(#[from] NetlinkError),
-    /// the provided string contains a nul byte.
-    #[error(transparent)]
-    NulError(#[from] std::ffi::NulError),
     /// an IO error occurred.
     #[error(transparent)]
     IoError(#[from] io::Error),
@@ -210,6 +214,13 @@ pub struct NlOptions {
     /// [`3a461da1d`]: https://github.com/torvalds/linux/commit/3a461da1d
     #[doc(alias = "TCA_BPF_CLASSID")]
     pub classid: Option<TcHandle>,
+    /// Name of the filter, as shown by `tc(8)` and matched by
+    /// [`qdisc_detach_program`].
+    ///
+    /// When [`None`], the filter is named after the program. Replacing the
+    /// program does not change the name.
+    #[doc(alias = "TCA_BPF_NAME")]
+    pub name: Option<Cow<'static, CStr>>,
 }
 
 impl SchedClassifier {
@@ -375,19 +386,8 @@ impl SchedClassifier {
             TcLinkInner::NlLink(NlLink {
                 if_index,
                 parent,
-                priority,
-                handle,
-                classid,
-            }) => self.attach_netlink(
-                if_index,
-                parent,
-                NlOptions {
-                    priority,
-                    handle,
-                    classid,
-                },
-                false,
-            ),
+                options,
+            }) => self.attach_netlink(if_index, parent, options, false),
         }
     }
 
@@ -401,18 +401,19 @@ impl SchedClassifier {
         let prog_fd = self.fd()?;
         let prog_fd = prog_fd.as_fd();
 
-        let name = self.data.name.as_deref().unwrap_or_default();
-        // TODO: avoid this unwrap by adding a new error variant.
-        let name = CString::new(name).unwrap();
+        let NlOptions {
+            priority,
+            handle,
+            classid,
+            name,
+        } = options;
+        let name = name.unwrap_or_else(|| {
+            let name = self.data.name.as_deref().unwrap_or_default();
+            // TODO: avoid this unwrap by adding a new error variant.
+            CString::new(name).unwrap().into()
+        });
         let (priority, handle) = netlink_qdisc_attach(
-            if_index,
-            parent,
-            prog_fd,
-            &name,
-            options.priority,
-            options.handle,
-            options.classid,
-            create,
+            if_index, parent, prog_fd, &name, priority, handle, classid, create,
         )
         .map_err(TcError::NetlinkError)?;
 
@@ -421,9 +422,12 @@ impl SchedClassifier {
             .insert(SchedClassifierLink::new(TcLinkInner::NlLink(NlLink {
                 if_index,
                 parent,
-                priority,
-                handle,
-                classid: options.classid,
+                options: NlOptions {
+                    priority,
+                    handle,
+                    classid,
+                    name: Some(name),
+                },
             })))
     }
 
@@ -525,9 +529,7 @@ pub(crate) struct NlLinkId(NonZeroU32, TcHandle, u16, TcHandle);
 pub(crate) struct NlLink {
     if_index: NonZeroU32,
     parent: TcHandle,
-    priority: u16,
-    handle: TcHandle,
-    classid: Option<TcHandle>,
+    options: NlOptions,
 }
 
 impl Link for NlLink {
@@ -535,18 +537,21 @@ impl Link for NlLink {
     type Error = ProgramError;
 
     fn id(&self) -> Self::Id {
-        NlLinkId(self.if_index, self.parent, self.priority, self.handle)
+        let Self {
+            if_index,
+            parent,
+            options,
+        } = self;
+        NlLinkId(*if_index, *parent, options.priority, options.handle)
     }
 
     fn detach(self) -> Result<(), Self::Error> {
         let Self {
             if_index,
             parent,
-            priority,
-            handle,
-            classid: _classid,
+            options,
         } = self;
-        netlink_qdisc_detach(if_index, parent, priority, handle)
+        netlink_qdisc_detach(if_index, parent, options.priority, options.handle)
             .map_err(ProgramError::NetlinkError)?;
         Ok(())
     }
@@ -615,10 +620,14 @@ define_link_wrapper!(
 );
 
 impl SchedClassifierLink {
-    /// Constructs a [`SchedClassifierLink`] where the `interface`, `parent`,
-    /// `priority` and `handle` are already known. This may have been found from a link created by
-    /// [`SchedClassifier::attach`], the output of the `tc filter` command or from the output of
-    /// another BPF loader.
+    /// Constructs a [`SchedClassifierLink`] where the `interface`, `parent` and
+    /// `options` are already known. They may come from [`Self::parent`] and
+    /// [`Self::options`] of a link created by [`SchedClassifier::attach`], from the
+    /// output of the `tc filter` command, or from another BPF loader.
+    ///
+    /// The options must have the priority and handle that the filter was
+    /// assigned. If the name is [`None`], replacing the program names the filter
+    /// after the new program.
     ///
     /// Note: If you create a link for a program that you do not own, detaching it may have
     /// unintended consequences.
@@ -631,43 +640,56 @@ impl SchedClassifierLink {
     ///
     /// # Errors
     /// Returns [`io::Error`] if the interface name cannot be resolved.
+    /// The error is [`io::ErrorKind::InvalidInput`] if the priority is zero or the
+    /// handle is [`TcHandle::AUTO_ASSIGN`], which do not identify a filter.
     /// For a numeric index, the kernel checks the interface and filter parameters
     /// when [`SchedClassifierLink::detach`] runs.
     ///
     /// # Examples
     /// ```no_run
-    /// # use aya::programs::tc::{SchedClassifierLink, TcHandle};
+    /// # use aya::programs::tc::{NlOptions, SchedClassifierLink, TcHandle};
     /// # use aya::programs::TcAttachType;
     /// # #[derive(Debug, thiserror::Error)]
     /// # enum Error {
     /// #     #[error(transparent)]
     /// #     IO(#[from] std::io::Error),
     /// # }
-    /// # fn read_persisted_link_details() -> (&'static std::ffi::CStr, TcHandle, u16, TcHandle, Option<TcHandle>) {
-    /// #     (c"eth0", TcAttachType::Ingress.into(), 50, TcHandle::new(0, 1), None)
+    /// # fn read_persisted_link_details() -> (&'static std::ffi::CStr, TcHandle, NlOptions) {
+    /// #     let options = NlOptions {
+    /// #         priority: 50,
+    /// #         handle: TcHandle::new(0, 1),
+    /// #         classid: None,
+    /// #         name: Some(c"filter".into()),
+    /// #     };
+    /// #     (c"eth0", TcAttachType::Ingress.into(), options)
     /// # }
     /// // Get the link parameters from some external source. Where and how the parameters are
     /// // persisted is up to your application.
-    /// let (if_name, parent, priority, handle, classid) = read_persisted_link_details();
-    /// let new_tc_link =
-    ///     SchedClassifierLink::attached(if_name, parent, priority, handle, classid)?;
+    /// let (if_name, parent, options) = read_persisted_link_details();
+    /// let new_tc_link = SchedClassifierLink::attached(if_name, parent, options)?;
     ///
     /// # Ok::<(), Error>(())
     /// ```
     pub fn attached<'a>(
         interface: impl Into<NetworkInterface<'a>>,
         parent: TcHandle,
-        priority: u16,
-        handle: TcHandle,
-        classid: Option<TcHandle>,
+        options: NlOptions,
     ) -> Result<Self, io::Error> {
+        // Deleting with a zero handle removes all filters of this priority, and
+        // the kernel refuses a zero priority.
+        // https://github.com/torvalds/linux/blob/3a8749886/net/sched/cls_api.c#L2404-L2407
+        // https://github.com/torvalds/linux/blob/3a8749886/net/sched/cls_api.c#L2481-L2491
+        if options.priority == 0 || options.handle == TcHandle::AUTO_ASSIGN {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the priority and handle must be the ones that the filter was assigned",
+            ));
+        }
         let if_index = interface.into().if_index()?;
         Ok(Self(Some(TcLinkInner::NlLink(NlLink {
             if_index,
             parent,
-            priority,
-            handle,
-            classid,
+            options,
         }))))
     }
 
@@ -684,17 +706,30 @@ impl SchedClassifierLink {
         }
     }
 
+    /// Returns the options of this filter.
+    ///
+    /// They have the priority and handle that the filter was assigned, and the
+    /// name that was chosen for it if none was given. Pass the same options to
+    /// [`Self::attached`] to reconstruct the link.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TcError::InvalidLinkOperation`] if this is a TCX link.
+    pub fn options(&self) -> Result<&NlOptions, ProgramError> {
+        if let TcLinkInner::NlLink(NlLink { options, .. }) = self.inner() {
+            Ok(options)
+        } else {
+            Err(TcError::InvalidLinkOperation.into())
+        }
+    }
+
     /// Returns the allocated priority. If none was provided at attach time, this was allocated for you.
     ///
     /// # Errors
     ///
     /// Returns [`TcError::InvalidLinkOperation`] if this is a TCX link.
     pub fn priority(&self) -> Result<u16, ProgramError> {
-        if let TcLinkInner::NlLink(n) = self.inner() {
-            Ok(n.priority)
-        } else {
-            Err(TcError::InvalidLinkOperation.into())
-        }
+        self.options().map(|options| options.priority)
     }
 
     /// Returns the assigned handle. If none was provided at attach time, this was allocated for you.
@@ -703,11 +738,7 @@ impl SchedClassifierLink {
     ///
     /// Returns [`TcError::InvalidLinkOperation`] if this is a TCX link.
     pub fn handle(&self) -> Result<TcHandle, ProgramError> {
-        if let TcLinkInner::NlLink(n) = self.inner() {
-            Ok(n.handle)
-        } else {
-            Err(TcError::InvalidLinkOperation.into())
-        }
+        self.options().map(|options| options.handle)
     }
 
     /// Returns the `classid` bound to this filter, or [`None`] if the filter
@@ -717,11 +748,7 @@ impl SchedClassifierLink {
     ///
     /// Returns [`TcError::InvalidLinkOperation`] if this is a TCX link.
     pub fn classid(&self) -> Result<Option<TcHandle>, ProgramError> {
-        if let TcLinkInner::NlLink(n) = self.inner() {
-            Ok(n.classid)
-        } else {
-            Err(TcError::InvalidLinkOperation.into())
-        }
+        self.options().map(|options| options.classid)
     }
 }
 
@@ -740,7 +767,10 @@ pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Resul
     netlink_qdisc_add_clsact(if_index).map_err(TcError::NetlinkError)
 }
 
-/// Detaches the programs with the given name.
+/// Detaches the programs whose filter has the given name.
+///
+/// That is [`NlOptions::name`] if it was set when attaching, and the name of
+/// the program otherwise.
 ///
 /// Pass an interface name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
@@ -758,19 +788,18 @@ pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Resul
 pub fn qdisc_detach_program<'a>(
     interface: impl Into<NetworkInterface<'a>>,
     parent: TcHandle,
-    name: &str,
+    name: &CStr,
 ) -> Result<(), TcError> {
-    let cstr = CString::new(name).map_err(TcError::NulError)?;
     let if_index = interface.into().if_index()?;
 
     let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
-    let filter_info = netlink_find_filter_with_name(&sock, if_index, parent, &cstr)?;
+    let filter_info = netlink_find_filter_with_name(&sock, if_index, parent, name)?;
     // Check for errors before detaching any programs.
     let filter_info: Vec<_> = filter_info.collect::<Result<_, _>>()?;
     if filter_info.is_empty() {
         return Err(TcError::IoError(io::Error::new(
             io::ErrorKind::NotFound,
-            name.to_owned(),
+            name.to_bytes().escape_ascii().to_string(),
         )));
     }
 
@@ -779,4 +808,21 @@ pub fn qdisc_detach_program<'a>(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::priority(NlOptions { handle: TcHandle::new(0, 1), ..Default::default() })]
+    #[case::handle(NlOptions { priority: 50, ..Default::default() })]
+    fn attached_requires_assigned_options(#[case] options: NlOptions) {
+        let error =
+            SchedClassifierLink::attached(NonZeroU32::MIN, TcAttachType::Ingress.into(), options)
+                .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
 }
