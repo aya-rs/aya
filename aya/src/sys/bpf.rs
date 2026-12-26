@@ -138,12 +138,15 @@ pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> io::Result<()> 
 }
 
 /// Introduced in kernel v4.4.
-pub(crate) fn bpf_get_object(path: &CStr) -> io::Result<crate::MockableFd> {
+pub(crate) fn bpf_get_object(path: &CStr) -> Result<crate::MockableFd, SyscallError> {
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
     let u = unsafe { &mut attr.__bindgen_anon_4 };
     u.pathname = path.as_ptr().expose_provenance() as u64;
     // SAFETY: BPF_OBJ_GET returns a new file descriptor.
-    unsafe { fd_sys_bpf(bpf_cmd::BPF_OBJ_GET, &mut attr) }
+    unsafe { fd_sys_bpf(bpf_cmd::BPF_OBJ_GET, &mut attr) }.map_err(|io_error| SyscallError {
+        call: "bpf_obj_get",
+        io_error,
+    })
 }
 
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
