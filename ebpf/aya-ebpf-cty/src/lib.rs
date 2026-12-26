@@ -2,101 +2,86 @@
 #![no_std]
 #![expect(non_camel_case_types, reason = "C type aliases use libc naming")]
 
-// AD = Architecture dependent
-pub use ad::*;
-// OD = OS dependent
-pub use od::*;
-
-#[cfg(target_arch = "bpf")]
-mod ad {
-    pub type c_int = i32;
-    pub type c_uint = u32;
-
-    cfg_select! {
-        any(
-            bpf_target_arch = "aarch64",
-            bpf_target_arch = "arm",
-            bpf_target_arch = "powerpc64",
-            bpf_target_arch = "riscv64",
-            bpf_target_arch = "s390x",
-            bpf_target_arch = "mips",
-        ) => {
-            pub type c_char = super::c_uchar;
+cfg_select! {
+    target_arch = "bpf" => {
+        cfg_select! {
+            any(
+                bpf_target_arch = "aarch64",
+                bpf_target_arch = "arm",
+                bpf_target_arch = "mips",
+                bpf_target_arch = "powerpc64",
+                bpf_target_arch = "riscv64",
+                bpf_target_arch = "s390x",
+            ) => {
+                pub type c_char = c_uchar;
+            }
+            any(
+                bpf_target_arch = "loongarch64",
+                bpf_target_arch = "mips64",
+                bpf_target_arch = "x86_64",
+            ) => {
+                pub type c_char = c_schar;
+            }
         }
-        any(
-            bpf_target_arch = "loongarch64",
-            bpf_target_arch = "mips64",
-            bpf_target_arch = "x86_64",
-        ) => {
-            pub type c_char = super::c_schar;
-        }
+    }
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "asmjs",
+        target_arch = "msp430",
+        target_arch = "powerpc",
+        target_arch = "powerpc64",
+        target_arch = "riscv32",
+        target_arch = "riscv64",
+        target_arch = "s390x",
+        target_arch = "wasm32",
+        target_arch = "wasm64",
+    ) => {
+        pub type c_char = c_uchar;
+    }
+    any(
+        target_arch = "loongarch64",
+        target_arch = "mips",
+        target_arch = "mips64",
+        target_arch = "nvptx",
+        target_arch = "nvptx64",
+        target_arch = "sparc64",
+        target_arch = "x86",
+        target_arch = "x86_64",
+        target_arch = "xtensa",
+    ) => {
+        pub type c_char = c_schar;
     }
 }
 
-#[cfg(any(
-    target_arch = "aarch64",
-    target_arch = "arm",
-    target_arch = "asmjs",
-    target_arch = "wasm32",
-    target_arch = "wasm64",
-    target_arch = "powerpc",
-    target_arch = "powerpc64",
-    target_arch = "s390x",
-    target_arch = "riscv32",
-    target_arch = "riscv64"
-))]
-mod ad {
-    pub type c_char = super::c_uchar;
-
-    pub type c_int = i32;
-    pub type c_uint = u32;
-}
-
-#[cfg(any(
-    target_arch = "loongarch64",
-    target_arch = "mips",
-    target_arch = "mips64",
-    target_arch = "nvptx",
-    target_arch = "nvptx64",
-    target_arch = "sparc64",
-    target_arch = "x86",
-    target_arch = "x86_64",
-    target_arch = "xtensa",
-))]
-mod ad {
-    pub type c_char = super::c_schar;
-
-    pub type c_int = i32;
-    pub type c_uint = u32;
-}
-
-#[cfg(target_arch = "msp430")]
-mod ad {
-    pub type c_char = super::c_uchar;
-
-    pub type c_int = i16;
-    pub type c_uint = u16;
+cfg_select! {
+    target_arch = "msp430" => {
+        pub type c_int = i16;
+        pub type c_uint = u16;
+    }
+    _ => {
+        pub type c_int = i32;
+        pub type c_uint = u32;
+    }
 }
 
 // NOTE c_{,u}long definitions come from libc v0.2.3
-mod od {
-    cfg_select! {
-        windows => {
-            pub type c_long = i32;
-            pub type c_ulong = u32;
-        }
-        any(target_os = "redox", target_os = "solaris") => {
-            pub type c_long = i64;
-            pub type c_ulong = u64;
-        }
-        any(target_pointer_width = "16", target_pointer_width = "32") => {
-            pub type c_long = i32;
-            pub type c_ulong = u32;
-        }
-        target_pointer_width = "64" => {
-            pub type c_long = i64;
-            pub type c_ulong = u64;
-        }
+cfg_select! {
+    windows => {
+        pub type c_long = i32;
+        pub type c_ulong = u32;
+    }
+    any(target_os = "redox", target_os = "solaris") => {
+        pub type c_long = i64;
+        pub type c_ulong = u64;
+    }
+    any(target_pointer_width = "16", target_pointer_width = "32") => {
+        pub type c_long = i32;
+        pub type c_ulong = u32;
+    }
+    target_pointer_width = "64" => {
+        pub type c_long = i64;
+        pub type c_ulong = u64;
     }
 }
 
