@@ -38,7 +38,9 @@ actions:
       schedule:
         crons:
           - "00 4 * * *"
-    platform_properties:
+    platform_properties: &fresh_runner
+      # A reused runner's Bazel server remembers files that the remote cache has
+      # since evicted: https://github.com/bazelbuild/bazel/issues/34044.
       recycle-runner: false
     resource_requests:
       disk: 48GB
@@ -47,6 +49,7 @@ actions:
   - name: Shuffled integration tests (Linux)
     arch: amd64
     triggers: *nightly_triggers
+    platform_properties: *fresh_runner
     resource_requests: *bazel_test_resources
     steps:
       # Sample shuffled orders nightly to catch intermittent interference.
