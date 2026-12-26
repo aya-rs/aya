@@ -1086,7 +1086,7 @@ impl ComputedRelocation {
             | RelocationKind::TypeIdTarget
             | RelocationKind::TypeExists
             | RelocationKind::TypeSize => Self {
-                local: Self::compute_type_relocation(rel, local_spec, target_spec)?,
+                local: Self::compute_type_relocation(rel, local_spec, Some(local_spec))?,
                 target: Self::compute_type_relocation(rel, local_spec, target_spec).ok(),
             },
             RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => Self {
@@ -1650,5 +1650,18 @@ mod tests {
             error.to_string(),
             "the bit offset of the field in relocation #7 overflows 64 bits"
         );
+    }
+
+    #[rstest]
+    #[case::type_id(RelocationKind::TypeIdTarget)]
+    #[case::type_size(RelocationKind::TypeSize)]
+    fn missing_target_type(#[case] kind: RelocationKind) {
+        let mut btf = Btf::new();
+        let type_id = add_record(&mut btf, 16, 4, 0, 0);
+        let rel = relocation(kind, type_id);
+        let local = AccessSpec::new(&btf, type_id, "0", rel).unwrap();
+        let ComputedRelocation { local: _, target } =
+            ComputedRelocation::new(&rel, &local, None).unwrap();
+        assert!(target.is_none(), "{target:?}");
     }
 }
