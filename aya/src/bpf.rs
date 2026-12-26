@@ -648,21 +648,11 @@ impl<'a> EbpfLoader<'a> {
                 }
             }
             let inner_map_obj = inner_map.map(|(m, _)| m);
-            let mut map = if let Some(pin_path) = map_pin_path_by_name.get(name.as_str()) {
-                MapData::create_pinned_by_name(pin_path, map_obj, &name, btf_fd, inner_map_obj)?
+            let pin_path = if let Some(pin_path) = map_pin_path_by_name.get(name.as_str()) {
+                Some(Cow::Borrowed(pin_path.as_ref()))
             } else {
                 match map_obj.pinning() {
-                    PinningType::None => {
-                        let btf_inner_map;
-                        let inner_map_fd = if let Some(inner_map_obj) = inner_map_obj {
-                            btf_inner_map =
-                                MapData::create(inner_map_obj, &format!("{name}.inner"), btf_fd)?;
-                            Some(btf_inner_map.fd().as_fd())
-                        } else {
-                            None
-                        };
-                        MapData::create_with_inner_map_fd(map_obj, &name, btf_fd, inner_map_fd)?
-                    }
+                    PinningType::None => None,
                     PinningType::ByName => {
                         // pin maps in /sys/fs/bpf by default to align with libbpf
                         // behavior https://github.com/libbpf/libbpf/blob/1728e3e4b/src/libbpf.c#L2161.
@@ -679,11 +669,14 @@ impl<'a> EbpfLoader<'a> {
                         if component != name_path.as_os_str() {
                             return Err(MapError::InvalidName { name }.into());
                         }
-                        let path = path.join(component);
-
-                        MapData::create_pinned_by_name(path, map_obj, &name, btf_fd, inner_map_obj)?
+                        Some(Cow::Owned(path.join(component)))
                     }
                 }
+            };
+            let mut map = if let Some(pin_path) = pin_path {
+                MapData::create_pinned_by_name(pin_path, map_obj, &name, btf_fd, inner_map_obj)?
+            } else {
+                MapData::create_with_inner_map(map_obj, &name, btf_fd, inner_map_obj)?
             };
             map.finalize()?;
             maps.insert(name, map);
