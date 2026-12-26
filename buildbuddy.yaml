@@ -13,6 +13,11 @@ actions:
           - "*"
         tags:
           - "*"
+    platform_properties: &fresh_runner
+      # A reused runner's Bazel server remembers repository files that the remote
+      # cache may have since evicted, and can't recover from that:
+      # https://github.com/bazelbuild/bazel/pull/31452.
+      recycle-runner: false
     steps:
       - run: bash .github/scripts/ci-bazel.sh query --config=remote
   # Test on each remote executor architecture. The second action inherits
@@ -23,6 +28,7 @@ actions:
     triggers: *triggers
     env:
       EXECUTOR_ARCH: amd64
+    platform_properties: *fresh_runner
     resource_requests: &bazel_test_resources
       disk: 48GB
       memory: 12GB
@@ -38,8 +44,7 @@ actions:
       schedule:
         crons:
           - "00 4 * * *"
-    platform_properties:
-      recycle-runner: false
+    platform_properties: *fresh_runner
     resource_requests:
       disk: 48GB
     steps:
@@ -47,6 +52,7 @@ actions:
   - name: Shuffled integration tests (Linux)
     arch: amd64
     triggers: *nightly_triggers
+    platform_properties: *fresh_runner
     resource_requests: *bazel_test_resources
     steps:
       # Sample shuffled orders nightly to catch intermittent interference.
