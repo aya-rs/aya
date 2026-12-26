@@ -37,6 +37,20 @@ impl Architecture {
         SUPPORTED_ARCHS
     }
 
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::AArch64 => "aarch64",
+            Self::ARMv7 => "armv7",
+            Self::LoongArch64 => "loongarch64",
+            Self::Mips => "mips",
+            Self::Mips64 => "mips64",
+            Self::PowerPC64 => "powerpc64",
+            Self::RISCV64 => "riscv64",
+            Self::S390X => "s390x",
+            Self::X86_64 => "x86_64",
+        }
+    }
+
     pub(crate) const fn target(self) -> &'static str {
         match self {
             Self::AArch64 => "aarch64-unknown-linux-gnu",
@@ -98,17 +112,7 @@ impl std::str::FromStr for Architecture {
 
 impl std::fmt::Display for Architecture {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::AArch64 => "aarch64",
-            Self::ARMv7 => "armv7",
-            Self::LoongArch64 => "loongarch64",
-            Self::Mips => "mips",
-            Self::Mips64 => "mips64",
-            Self::PowerPC64 => "powerpc64",
-            Self::RISCV64 => "riscv64",
-            Self::S390X => "s390x",
-            Self::X86_64 => "x86_64",
-        })
+        f.write_str(self.as_str())
     }
 }
 

@@ -1,11 +1,10 @@
 use std::{
-    fs::{File, create_dir_all},
+    fs::{self, create_dir_all},
     path::Path,
 };
 
 use anyhow::{Context as _, Result};
 use aya_tool::bindgen;
-use proc_macro2::TokenStream;
 use quote::ToTokens as _;
 use syn::{Item, parse_str};
 use xtask::{exec, install_libbpf_headers_cmd};
@@ -24,15 +23,19 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
 
     let dir = Path::new("ebpf/aya-ebpf-bindings");
 
-    let builder = || {
-        let mut bindgen = bindgen::bpf_builder()
-            .header(dir.join("include/bindings.h").to_str().unwrap())
+    let builder = |header: &str| {
+        bindgen::bpf_builder()
+            .header(dir.join("include").join(header).to_str().unwrap())
             .clang_args(["-I", libbpf_dir.join("include/uapi").to_str().unwrap()])
             .clang_args(["-I", libbpf_dir.join("include").to_str().unwrap()])
             .clang_args(["-I", libbpf_headers_dir.to_str().unwrap()])
             // aya-tool uses aya_ebpf::cty. We can't use that here since aya-bpf
             // depends on aya-ebpf-bindings so it would create a circular dep.
             .ctypes_prefix("::aya_ebpf_cty")
+    };
+
+    let bindings_builder = || {
+        let mut bindgen = builder("bindings.h")
             // we define our own version which is compatible with both libbpf
             // and iproute2.
             .blocklist_type("bpf_map_def")
@@ -84,8 +87,30 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         bindgen
     };
 
+    let src_dir = dir.join("src");
+
+    // Helpers have the BPF target's ABI rather than the kernel's, so they are the
+    // same for every architecture. Their types come from the architectures'
+    // bindings.
+    {
+        let bindings = builder("helpers.h")
+            .allowlist_var("bpf_.*")
+            // BPF has no C library, and glibc's headers reject its target.
+            .clang_args(["-target", "bpf", "-ffreestanding"])
+            // Any architecture's asm headers will do.
+            .clang_args(["-I", Architecture::X86_64.sysroot(opts).to_str().unwrap()])
+            .generate()
+            .context("bindgen failed")?;
+        let tree = parse_str::<syn::File>(&bindings.to_string()).unwrap();
+        let helpers = expand_helpers(&extract_helpers(&tree.items));
+        fs::write(
+            src_dir.join("helpers.rs"),
+            format!("use super::bindings::*; {helpers}"),
+        )?;
+    }
+
     for arch in Architecture::supported() {
-        let mut bindgen = builder();
+        let mut bindgen = bindings_builder();
 
         // Set target triple. This will set the right flags (which you can see
         // running clang -target=X  -E - -dM </dev/null)
@@ -102,33 +127,17 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
 
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
 
-        let (indexes, helpers) = extract_helpers(&tree.items);
-        let helpers = expand_helpers(&helpers);
-        for index in indexes {
-            tree.items[index] = Item::Verbatim(TokenStream::new())
-        }
+        // The bindings declare the helpers too, for the sake of the types in their
+        // signatures. Those declarations are the only foreign items.
+        tree.items
+            .retain(|item| !matches!(item, Item::ForeignMod(_)));
 
-        let generated = dir.join("src").join(arch.to_string());
+        let generated = src_dir.join(arch.as_str());
         create_dir_all(&generated)?;
-
-        // write the bindings, with the original helpers removed
-        //
-        // write the new helpers as expanded by expand_helpers()
-        for (path, code) in [
-            (
-                generated.join("bindings.rs"),
-                &tree.to_token_stream().to_string(),
-            ),
-            (
-                generated.join("helpers.rs"),
-                &format!("use super::bindings::*; {helpers}"),
-            ),
-        ] {
-            use std::io::Write as _;
-
-            let mut file = File::create(path)?;
-            file.write_all(code.as_bytes())?;
-        }
+        fs::write(
+            generated.join("bindings.rs"),
+            tree.to_token_stream().to_string(),
+        )?;
     }
 
     Ok(())

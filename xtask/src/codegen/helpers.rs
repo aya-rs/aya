@@ -6,10 +6,9 @@ use syn::{
     punctuated::Punctuated,
 };
 
-pub(crate) fn extract_helpers(items: &[Item]) -> (Vec<usize>, Vec<Helper<'_>>) {
+pub(crate) fn extract_helpers(items: &[Item]) -> Vec<Helper<'_>> {
     let mut helpers = Vec::new();
-    let mut indexes = Vec::new();
-    for (item_index, item) in items.iter().enumerate() {
+    for item in items {
         if let Item::ForeignMod(module) = item {
             for i in &module.items {
                 if let ForeignItem::Static(s_item) = i {
@@ -19,14 +18,13 @@ pub(crate) fn extract_helpers(items: &[Item]) -> (Vec<usize>, Vec<Helper<'_>>) {
                             helper_from_item(s_item, helpers.len() + 1)
                                 .expect("unexpected bindgen helper signature"),
                         );
-                        indexes.push(item_index);
                     }
                 }
             }
         }
     }
 
-    (indexes, helpers)
+    helpers
 }
 
 pub(crate) fn helper_from_item(item: &ForeignItemStatic, call_index: usize) -> Option<Helper<'_>> {
