@@ -56,6 +56,7 @@ use rstest::rstest;
     crate::ENUM_UNSIGNED_64_CHECKED_VARIANTS_RELOC_BTF,
     0xCCCCCCCCDDDDDDDD
 )]
+#[case::packed_bitfield(crate::BITFIELD_RELOC_BPF, crate::BITFIELD_RELOC_BTF, 0xa5)]
 #[case(crate::FIELD_RELOC_BPF, crate::FIELD_RELOC_BTF, 1)]
 #[case(crate::FLEX_ARRAY_RELOC_BPF, crate::FLEX_ARRAY_RELOC_BTF, 24)]
 #[case::target_fixed_array(
@@ -95,6 +96,21 @@ fn array_out_of_bounds(#[case] bpf: &[u8], #[case] expected: &str) {
     let error = EbpfLoader::new().btf(&btf).load(bpf).unwrap_err();
     let error = assert_matches!(error, EbpfError::BtfRelocationError(error) => error);
     assert_eq!(error.source().unwrap().to_string(), expected);
+}
+
+#[test_log::test]
+fn hoisted_bitfield_offset() {
+    let target = Btf::parse(crate::HOISTED_BITFIELD_RELOC_BTF, Endianness::default()).unwrap();
+    let error = EbpfLoader::new()
+        .btf(&target)
+        .load(crate::HOISTED_BITFIELD_RELOC_BPF)
+        .unwrap_err();
+    let error = assert_matches!(error, EbpfError::BtfRelocationError(error) => error);
+    let message = error.source().unwrap().to_string();
+    assert!(
+        message.contains("ambiguous bitfield byte offset"),
+        "{message}"
+    );
 }
 
 #[test_log::test]
