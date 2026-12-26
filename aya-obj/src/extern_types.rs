@@ -1,5 +1,4 @@
 //! Extern type resolution and relocation.
-use std::borrow::Cow;
 
 use crate::{
     Object,
@@ -66,8 +65,8 @@ impl Object<'_> {
                 return Ok(());
             }
 
-            let mut functions = HashMap::<Cow<'_, str>, u32>::new();
-            let mut variables = HashMap::<Cow<'_, str>, u32>::new();
+            let mut functions = HashMap::<&str, u32>::new();
+            let mut variables = HashMap::<&str, u32>::new();
             for (id, ty) in kernel_btf.types().enumerate() {
                 let index = match ty.kind() {
                     BtfKind::Func => &mut functions,
@@ -75,7 +74,7 @@ impl Object<'_> {
                     _ => continue,
                 };
                 let name = kernel_btf.type_name(ty)?;
-                if requested.contains(name.as_ref()) {
+                if requested.contains(name) {
                     index.entry(name).or_insert(id as u32);
                 }
             }

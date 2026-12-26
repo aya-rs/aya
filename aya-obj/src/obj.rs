@@ -953,7 +953,7 @@ impl<'a> Object<'a> {
             return Err(ParseError::NoBTF);
         }
         let btf = self.btf.as_ref().unwrap();
-        let maps: HashMap<&String, usize> = self
+        let maps: HashMap<&str, usize> = self
             .symbols_by_section
             .get(&section.index)
             .ok_or_else(|| ParseError::NoSymbolsForSection {
@@ -962,7 +962,7 @@ impl<'a> Object<'a> {
             .iter()
             .filter_map(|s| {
                 let symbol = &self.symbol_table[s];
-                symbol.name.as_ref().map(|name| (name, symbol.index))
+                symbol.name.as_deref().map(|name| (name, symbol.index))
             })
             .collect();
 
@@ -974,12 +974,12 @@ impl<'a> Object<'a> {
                     for info in &datasec.entries {
                         let (map_name, def, inner_def) = parse_btf_map_def(btf, info)?;
                         let symbol_index =
-                            maps.get(&map_name)
+                            maps.get(map_name)
                                 .ok_or_else(|| ParseError::SymbolNotFound {
-                                    name: map_name.clone(),
+                                    name: map_name.to_owned(),
                                 })?;
                         self.maps.insert(
-                            map_name,
+                            map_name.to_owned(),
                             Map::Btf(BtfMap {
                                 def,
                                 inner_def,
@@ -1634,10 +1634,10 @@ fn parse_map_def(
     })
 }
 
-fn parse_btf_map_def(
-    btf: &Btf,
+fn parse_btf_map_def<'a>(
+    btf: &'a Btf,
     info: &DataSecEntry,
-) -> Result<(String, BtfMapDef, Option<BtfMapDef>), BtfError> {
+) -> Result<(&'a str, BtfMapDef, Option<BtfMapDef>), BtfError> {
     let ty = match btf.type_by_id(info.btf_type)? {
         BtfType::Var(var) => var,
         other => {
@@ -1658,8 +1658,8 @@ fn parse_btf_map_def(
         }
     };
 
-    let (map_def, inner_def) = parse_btf_map_struct(btf, s, &map_name, false)?;
-    Ok((map_name.to_string(), map_def, inner_def))
+    let (map_def, inner_def) = parse_btf_map_struct(btf, s, map_name, false)?;
+    Ok((map_name, map_def, inner_def))
 }
 
 /// Parses BTF struct members into a map definition.
@@ -1676,7 +1676,7 @@ fn parse_btf_map_struct(
     let mut inner_map_def = None;
 
     for m in &s.members {
-        match btf.string_at(m.name_offset)?.as_ref() {
+        match btf.string_at(m.name_offset)? {
             "type" => {
                 map_def.map_type = get_map_field(btf, m.btf_type)?;
             }
