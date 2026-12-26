@@ -1384,7 +1384,7 @@ macro_rules! impl_from_prog_info {
             ///
             /// - If the program type reported by the kernel does not match
             ///   [`Self::PROGRAM_TYPE`].
-            /// - If the file descriptor of the program cannot be cloned.
+            /// - If the program cannot be opened by its ID.
             $(#[$safety_doc])*
             pub $($safety)?
             fn from_program_info(
@@ -1394,12 +1394,11 @@ macro_rules! impl_from_prog_info {
                 if info.program_type() != Self::PROGRAM_TYPE.into() {
                     return Err(ProgramError::UnexpectedProgramType {});
                 }
-                let fd = info.fd()?;
-                let fd = fd.as_fd().try_clone_to_owned()?;
+                let ProgramFd(fd) = info.fd()?;
 
                 Ok(Self {
                     data: ProgramData::from_bpf_prog_info(
-                        crate::MockableFd::from_fd(fd),
+                        fd,
                         None,
                         info,
                         VerifierLogLevel::default(),
