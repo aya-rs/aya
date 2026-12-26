@@ -1296,6 +1296,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::maps::Map where alloc::raw_ve
 pub enum aya::maps::MapError
 pub aya::maps::MapError::CreateError
 pub aya::maps::MapError::CreateError::io_error: core::io::error::Error
+pub aya::maps::MapError::CreateError::map_type: u32
 pub aya::maps::MapError::CreateError::name: alloc::string::String
 pub aya::maps::MapError::ElementNotFound
 pub aya::maps::MapError::IncompatiblePinnedMap

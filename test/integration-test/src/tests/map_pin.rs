@@ -29,13 +29,14 @@ fn loader_reuses_only_compatible_pinned_maps() {
         }
         Err(error) => {
             assert_matches!(error, EbpfError::MapError(error) => {
-                assert_matches!(error, MapError::CreateError { name, io_error } => {
-                    match name.as_str() {
-                        "BAR" => assert!(!hash_supported),
-                        "FOO" => assert!(!array_supported),
-                        "MAP_WITH_LOOOONG_NAAAAAAAAME" => assert!(!hash_supported),
+                assert_matches!(error, MapError::CreateError { name, map_type, io_error } => {
+                    let (expected, supported) = match name.as_str() {
+                        "BAR" | "MAP_WITH_LOOOONG_NAAAAAAAAME" => (MapType::Hash, hash_supported),
+                        "FOO" => (MapType::Array, array_supported),
                         name => panic!("unexpected map {name}"),
-                    }
+                    };
+                    assert!(!supported);
+                    assert_eq!(map_type, expected as u32);
                     assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 });
             });
@@ -112,8 +113,9 @@ fn pin_and_reopen_hashmap() {
             map
         }
         Err(error) => {
-            assert_matches!(error, MapError::CreateError { name, io_error } => {
+            assert_matches!(error, MapError::CreateError { name, map_type, io_error } => {
                 assert_eq!(name, "standalone_hash");
+                assert_eq!(map_type, MapType::Hash as u32);
                 assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 assert!(!supported);
             });
@@ -174,15 +176,16 @@ fn loader_reuses_kernel_normalized_maps(
         }
         Err(error) => {
             assert_matches!(error, EbpfError::MapError(error) => {
-                assert_matches!(error, MapError::CreateError { name, io_error } => {
-                    let map_type = match name.as_str() {
+                assert_matches!(error, MapError::CreateError { name, map_type, io_error } => {
+                    let expected = match name.as_str() {
                         "DEVMAP" => MapType::DevMap,
                         "DEVMAP_HASH" => MapType::DevMapHash,
                         "LRU_HASH" => MapType::LruHash,
                         "LRU_PERCPU" => MapType::LruPerCpuHash,
                         name => panic!("unexpected map {name}"),
                     };
-                    assert!(!is_map_supported(map_type).unwrap());
+                    assert!(!is_map_supported(expected).unwrap());
+                    assert_eq!(map_type, expected as u32);
                     assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
                 });
             });
