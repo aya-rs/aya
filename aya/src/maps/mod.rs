@@ -938,7 +938,18 @@ impl MapData {
                 });
             }
         };
-        if let Ok(fd) = bpf_get_object(&path_string) {
+        let pinned = match bpf_get_object(&path_string) {
+            Ok(fd) => Some(fd),
+            Err(io_error) if io_error.raw_os_error() == Some(libc::ENOENT) => None,
+            Err(io_error) => {
+                return Err(SyscallError {
+                    call: "bpf_obj_get",
+                    io_error,
+                }
+                .into());
+            }
+        };
+        if let Some(fd) = pinned {
             let MapInfo(info) = MapInfo::new_from_fd(fd.as_fd())?;
             let map_type = obj.map_type();
             let mut max_entries = obj.max_entries();
@@ -1644,6 +1655,23 @@ mod tests {
                 crate::MockableFd::mock_signed_fd()
             );
         }
+    }
+
+    #[test]
+    fn test_pinned_map_lookup_error() {
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_OBJ_GET,
+                attr: _,
+            } => Err((-1, io::Error::from_raw_os_error(libc::EACCES))),
+            call => panic!("unexpected syscall {call:?}"),
+        });
+        assert_matches!(
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            Err(MapError::SyscallError(SyscallError { call: "bpf_obj_get", io_error })) => {
+                assert_eq!(io_error.raw_os_error(), Some(libc::EACCES));
+            }
+        );
     }
 
     #[test]
