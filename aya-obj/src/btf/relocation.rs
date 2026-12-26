@@ -132,15 +132,6 @@ enum RelocationError {
         error: Cow<'static, str>,
     },
 
-    #[error(
-        "applying relocation `{kind:?}` missing target BTF info for type `{type_id}` at instruction #{ins_index}"
-    )]
-    MissingTargetDefinition {
-        kind: RelocationKind,
-        type_id: u32,
-        ins_index: usize,
-    },
-
     /// Field offset doesn't fit in 64 bits
     #[error("the bit offset of the field in relocation #{relocation_number} overflows 64 bits")]
     FieldOffsetOverflow {
@@ -1102,30 +1093,43 @@ impl ComputedRelocation {
         local_spec: &AccessSpec<'_>,
         target_spec: Option<&AccessSpec<'_>>,
     ) -> Result<Self, RelocationError> {
-        let ret = match rel.kind {
+        let compute = |spec: &AccessSpec<'_>| match rel.kind {
             RelocationKind::FieldByteOffset
             | RelocationKind::FieldByteSize
             | RelocationKind::FieldExists
             | RelocationKind::FieldSigned
             | RelocationKind::FieldLShift64
-            | RelocationKind::FieldRShift64 => Self {
-                local: Self::compute_field_relocation(rel, Some(local_spec))?,
-                target: Self::compute_field_relocation(rel, target_spec).ok(),
-            },
+            | RelocationKind::FieldRShift64 => Self::compute_field_relocation(rel, spec),
             RelocationKind::TypeIdLocal
             | RelocationKind::TypeIdTarget
             | RelocationKind::TypeExists
-            | RelocationKind::TypeSize => Self {
-                local: Self::compute_type_relocation(rel, local_spec, target_spec)?,
-                target: Self::compute_type_relocation(rel, local_spec, target_spec).ok(),
-            },
-            RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => Self {
-                local: Self::compute_enum_relocation(rel, Some(local_spec))?,
-                target: Self::compute_enum_relocation(rel, target_spec).ok(),
-            },
+            | RelocationKind::TypeSize => Self::compute_type_relocation(rel, spec),
+            RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => {
+                Self::compute_enum_relocation(rel, spec)
+            }
+        };
+        let local = compute(local_spec)?;
+        let target = match rel.kind {
+            RelocationKind::TypeIdLocal => Some(local),
+            RelocationKind::FieldExists
+            | RelocationKind::TypeExists
+            | RelocationKind::EnumVariantExists => Some(ComputedRelocationValue {
+                value: u64::from(target_spec.is_some()),
+                access: Access::None,
+            }),
+            // The program can check whether the target has the type, field or variant, so a missing
+            // one only poisons the instruction.
+            RelocationKind::FieldByteOffset
+            | RelocationKind::FieldByteSize
+            | RelocationKind::FieldSigned
+            | RelocationKind::FieldLShift64
+            | RelocationKind::FieldRShift64
+            | RelocationKind::TypeIdTarget
+            | RelocationKind::TypeSize
+            | RelocationKind::EnumVariantValue => target_spec.map(compute).transpose()?,
         };
 
-        Ok(ret)
+        Ok(Self { local, target })
     }
 
     fn apply(
@@ -1294,11 +1298,11 @@ impl ComputedRelocation {
 
     fn compute_enum_relocation(
         rel: &Relocation,
-        spec: Option<&AccessSpec<'_>>,
+        spec: &AccessSpec<'_>,
     ) -> Result<ComputedRelocationValue, RelocationError> {
-        let value = match (rel.kind, spec) {
-            (RelocationKind::EnumVariantExists, spec) => u64::from(spec.is_some()),
-            (RelocationKind::EnumVariantValue, Some(spec)) => {
+        let value = match rel.kind {
+            RelocationKind::EnumVariantExists => 1,
+            RelocationKind::EnumVariantValue => {
                 let accessor = &spec.accessors[0];
                 match spec.btf.type_by_id(accessor.type_id)? {
                     BtfType::Enum(en) => {
@@ -1329,12 +1333,14 @@ impl ComputedRelocation {
                     typ => unreachable!("unexpected type {typ:?}"),
                 }
             }
-            _ => {
-                return Err(RelocationError::MissingTargetDefinition {
-                    kind: rel.kind,
-                    type_id: rel.type_id,
-                    ins_index: rel.ins_offset / size_of::<bpf_insn>(),
-                });
+            kind => {
+                #[expect(
+                    clippy::unreachable,
+                    reason = "unexpected relocation kinds indicate an internal bug"
+                )]
+                {
+                    unreachable!("unexpected relocation kind {:?}", kind)
+                }
             }
         };
 
@@ -1346,31 +1352,21 @@ impl ComputedRelocation {
 
     fn compute_field_relocation(
         rel: &Relocation,
-        spec: Option<&AccessSpec<'_>>,
+        spec: &AccessSpec<'_>,
     ) -> Result<ComputedRelocationValue, RelocationError> {
         let Relocation {
             kind,
-            ins_offset,
-            type_id,
+            ins_offset: _,
+            type_id: _,
             access_str_offset: _,
             number,
         } = *rel;
         if matches!(kind, RelocationKind::FieldExists) {
-            // this is the bpf_preserve_field_info(member_access, FIELD_EXISTENCE) case. If we
-            // managed to build a spec, it means the field exists.
             return Ok(ComputedRelocationValue {
-                value: u64::from(spec.is_some()),
+                value: 1,
                 access: Access::None,
             });
         }
-
-        let Some(spec) = spec else {
-            return Err(RelocationError::MissingTargetDefinition {
-                kind,
-                type_id,
-                ins_index: ins_offset / size_of::<bpf_insn>(),
-            });
-        };
 
         let AccessSpec {
             btf,
@@ -1541,24 +1537,25 @@ impl ComputedRelocation {
 
     fn compute_type_relocation(
         rel: &Relocation,
-        local_spec: &AccessSpec<'_>,
-        target_spec: Option<&AccessSpec<'_>>,
+        spec: &AccessSpec<'_>,
     ) -> Result<ComputedRelocationValue, RelocationError> {
-        let value = match (rel.kind, target_spec) {
-            (RelocationKind::TypeIdLocal, _) => u64::from(local_spec.root_type_id),
-            (RelocationKind::TypeIdTarget, Some(target_spec)) => {
-                u64::from(target_spec.root_type_id)
+        let value = match rel.kind {
+            RelocationKind::TypeIdLocal | RelocationKind::TypeIdTarget => {
+                u64::from(spec.root_type_id)
             }
-            (RelocationKind::TypeExists, target_spec) => u64::from(target_spec.is_some()),
-            (RelocationKind::TypeSize, Some(target_spec)) => {
-                target_spec.btf.type_size(target_spec.root_type_id)? as u64
+            RelocationKind::TypeExists => 1,
+            RelocationKind::TypeSize => {
+                let size = spec.btf.type_size(spec.root_type_id)?;
+                size as u64
             }
-            _ => {
-                return Err(RelocationError::MissingTargetDefinition {
-                    kind: rel.kind,
-                    type_id: rel.type_id,
-                    ins_index: rel.ins_offset / size_of::<bpf_insn>(),
-                });
+            kind => {
+                #[expect(
+                    clippy::unreachable,
+                    reason = "unexpected relocation kinds indicate an internal bug"
+                )]
+                {
+                    unreachable!("unexpected relocation kind {:?}", kind)
+                }
             }
         };
 
@@ -1622,7 +1619,7 @@ mod tests {
         let target = match_candidate(&local, &candidate).unwrap().unwrap();
         for spec in [&local, &target] {
             let ComputedRelocationValue { value, access: _ } =
-                ComputedRelocation::compute_field_relocation(&rel, Some(spec)).unwrap();
+                ComputedRelocation::compute_field_relocation(&rel, spec).unwrap();
             assert_eq!(value, 2 * 16 + 4);
         }
     }
@@ -1651,7 +1648,7 @@ mod tests {
         let rel = relocation(kind, type_id);
         let spec = AccessSpec::new(&btf, type_id, "0:0", rel).unwrap();
         let ComputedRelocationValue { value, access: _ } =
-            ComputedRelocation::compute_field_relocation(&rel, Some(&spec)).unwrap();
+            ComputedRelocation::compute_field_relocation(&rel, &spec).unwrap();
         assert_eq!(value, expected);
     }
 
@@ -1695,7 +1692,7 @@ mod tests {
         let type_id = add_record(&mut btf, 16, base_size, bit_offset, bit_width);
         let rel = relocation(kind, type_id);
         let spec = AccessSpec::new(&btf, type_id, "0:0", rel).unwrap();
-        let error = ComputedRelocation::compute_field_relocation(&rel, Some(&spec)).unwrap_err();
+        let error = ComputedRelocation::compute_field_relocation(&rel, &spec).unwrap_err();
         assert_eq!(error.to_string(), expected);
     }
 
@@ -1709,6 +1706,39 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "the bit offset of the field in relocation #7 overflows 64 bits"
+        );
+    }
+
+    #[rstest]
+    #[case::type_id(RelocationKind::TypeIdTarget)]
+    #[case::type_size(RelocationKind::TypeSize)]
+    fn missing_target_type(#[case] kind: RelocationKind) {
+        let mut btf = Btf::new();
+        let type_id = add_record(&mut btf, 16, 4, 0, 0);
+        let rel = relocation(kind, type_id);
+        let local = AccessSpec::new(&btf, type_id, "0", rel).unwrap();
+        let ComputedRelocation { local: _, target } =
+            ComputedRelocation::new(&rel, &local, None).unwrap();
+        assert!(target.is_none(), "{target:?}");
+    }
+
+    #[test]
+    fn target_field_error() {
+        let mut btf = Btf::new();
+        let local_id = add_record(&mut btf, 16, 4, 0, 8);
+        let target_id = add_record(&mut btf, 16, 0, 0, 8);
+        let rel = relocation(RelocationKind::FieldByteOffset, local_id);
+        let local = AccessSpec::new(&btf, local_id, "0:0", rel).unwrap();
+        let target = AccessSpec::new(&btf, target_id, "0:0", rel).unwrap();
+        let ComputedRelocation {
+            local: _,
+            target: missing,
+        } = ComputedRelocation::new(&rel, &local, None).unwrap();
+        assert!(missing.is_none(), "{missing:?}");
+        let error = ComputedRelocation::new(&rel, &local, Some(&target)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "relocation #7 refers to the bitfield `record.field`, whose type `Int` has no size"
         );
     }
 }
