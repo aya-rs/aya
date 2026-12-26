@@ -747,6 +747,9 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     // out of `/sys/kernel/security/lsm` and LSM tests exercise
                     // only load/attach, missing runtime regressions.
                     kernel_args.push(" lsm=bpf");
+                    // A guest whose host stops running it for 21 seconds, the
+                    // default limit, sees RCU stalls although nothing is wrong.
+                    kernel_args.push(" rcupdate.rcu_cpu_stall_timeout=120");
                     // Ubuntu Mainline packages can make the initramfs large enough
                     // that 2G fails to unpack it, leaving a broken rootfs.
                     qemu.args(["-no-reboot", "-nographic", "-m", "3072M", "-smp", "2"])

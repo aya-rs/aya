@@ -9,17 +9,22 @@ _QEMU_SYSTEM_TOOLCHAIN_TYPE = "@rules_qemu//qemu:exec_toolchain_type"
 _GUESTS = {
     "aarch64": struct(
         cpu = "neoverse-n1",  # QEMU "max" has broken aarch64 CI before.
-        kernel_args = "console=ttyAMA0 lsm=bpf panic=-1",
+        kernel_args = "console=ttyAMA0",
         platform = "@rules_rs//rs/platforms:aarch64-unknown-linux-musl",
     ),
     "x86_64": struct(
         cpu = "max",
         # xtask/src/run.rs::run uses noapic after observed
         # "IO-APIC + timer doesn't work!" kernel panics.
-        kernel_args = "console=ttyS0,115200n8 rdinit=/init lsm=bpf noapic panic=-1",
+        kernel_args = "console=ttyS0,115200n8 rdinit=/init noapic",
         platform = "@rules_rs//rs/platforms:x86_64-unknown-linux-musl",
     ),
 }
+
+# A guest whose host stops running it for 21 seconds, the default limit, sees
+# RCU stalls although nothing is wrong. Allow longer pauses, but stay well below
+# the test timeout, so that a guest that really hangs still prints its stacks.
+_COMMON_KERNEL_ARGS = "lsm=bpf rcupdate.rcu_cpu_stall_timeout=120 panic=-1"
 
 def _target_arch_transition_impl(_, attr):
     return {"//bazel:bpf_target_arch": attr.qemu_system_target}
@@ -200,7 +205,7 @@ esac
 """.format(
             initrd = _rootpath(initrd, ctx.workspace_name),
             kernel = _rootpath(kernel, ctx.workspace_name),
-            kernel_args = guest.kernel_args,
+            kernel_args = guest.kernel_args + " " + _COMMON_KERNEL_ARGS,
             name = ctx.label.name,
             qemu = _rootpath(qemu.qemu_system, ctx.workspace_name),
             qemu_args = " ".join(qemu_args),
