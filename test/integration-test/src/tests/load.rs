@@ -8,8 +8,9 @@ use aya::{
     maps::{Array, RingBuf},
     pin::PinError,
     programs::{
-        CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, LinkOrder, ProbeKind, Program,
-        ProgramError, SchedClassifier, TcAttach, TcAttachType, TracePoint, UProbe, Xdp, XdpMode,
+        CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, KProbeAttachMode, LinkOrder,
+        ProbeKind, Program, ProgramError, SchedClassifier, TcAttach, TcAttachType, TracePoint,
+        UProbe, Xdp, XdpMode,
         flow_dissector::{FlowDissectorLink, FlowDissectorLinkId},
         kprobe::{KProbeLink, KProbeLinkId},
         links::{FdLink, LinkError, PinnedLink},
@@ -291,7 +292,7 @@ fn unload_kprobe() {
     type P = KProbe;
 
     let program_name = "test_kprobe";
-    let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
+    let attach = |prog: &mut P| prog.attach([c"try_to_wake_up"]).unwrap();
     run_unload_program_test(
         crate::TEST,
         program_name,
@@ -671,10 +672,13 @@ fn pin_lifecycle_kprobe() {
     type P = KProbe;
 
     let program_name = "test_kprobe";
-    let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
+    let attach = |prog: &mut P| prog.attach([c"try_to_wake_up"]).unwrap();
     let program_pin = "/sys/fs/bpf/aya-kprobe-test-prog";
     let link_pin = "/sys/fs/bpf/aya-kprobe-test-try-to-wake-up";
-    let from_pin = |program_pin: &str| P::from_pin(program_pin, ProbeKind::Entry).unwrap();
+    let from_pin = |program_pin: &str| {
+        // SAFETY: `test_kprobe` is an entry probe loaded from `kprobe`.
+        unsafe { P::from_pin(program_pin, ProbeKind::Entry, KProbeAttachMode::Single) }.unwrap()
+    };
     run_pin_program_lifecycle_test(
         crate::TEST,
         program_name,

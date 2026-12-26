@@ -86,8 +86,7 @@ impl<T: BorrowMut<MapData>> DevMap<T> {
     /// specific data (MAC address update, checksum computations, etc) or other purposes.
     ///
     /// The chained program must be loaded with the `BPF_XDP_DEVMAP` attach type. When using
-    /// `aya-ebpf`, that means XDP programs that specify the `map = "devmap"` argument. See the
-    /// kernel-space `aya_ebpf::xdp` for more information.
+    /// `aya-ebpf`, annotate the chained program with `#[xdp(devmap)]`.
     ///
     /// # Errors
     ///

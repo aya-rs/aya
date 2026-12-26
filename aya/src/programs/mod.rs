@@ -22,7 +22,7 @@
 //! program.load()?;
 //! // intercept_wakeups will be called every time try_to_wake_up() is called
 //! // inside the kernel
-//! program.attach("try_to_wake_up", 0)?;
+//! program.attach([c"try_to_wake_up"])?;
 //! # Ok::<(), aya::EbpfError>(())
 //! ```
 //!
@@ -108,7 +108,7 @@ pub use crate::programs::{
     fexit::FExit,
     flow_dissector::FlowDissector,
     iter::Iter,
-    kprobe::{KProbe, KProbeError},
+    kprobe::{KProbe, KProbeAttachMode, KProbeError},
     links::{CgroupAttachMode, Link, LinkOrder},
     lirc_mode2::LircMode2,
     lsm::Lsm,
@@ -1406,7 +1406,7 @@ macro_rules! impl_from_prog_info {
             [$($safety:tt)?]
         @rest
             $struct_name:ident
-            $($var:ident : $var_ty:ty,)?
+            $($var:ident : $var_ty:ty,)*
         @extra_fields
             [$($extra_field:ident : $extra_value:expr),* $(,)?]
     ) => {
@@ -1428,7 +1428,7 @@ macro_rules! impl_from_prog_info {
             fn from_program_info(
                 info: ProgramInfo,
                 name: Cow<'static, str>,
-                $($var: $var_ty,)?
+                $($var: $var_ty,)*
             ) -> Result<Self, ProgramError> {
                 if info.program_type() != Self::PROGRAM_TYPE.into() {
                     return Err(ProgramError::UnexpectedProgramType {});
@@ -1445,7 +1445,7 @@ macro_rules! impl_from_prog_info {
                         bpf_program_info,
                         VerifierLogLevel::default(),
                     )?,
-                    $($var,)?
+                    $($var,)*
                     $($extra_field: $extra_value,)*
                 })
             }
@@ -1456,8 +1456,9 @@ macro_rules! impl_from_prog_info {
     (
         $(#[$doc:meta])*
         unsafe $struct_name:ident
-        $($var:ident : $var_ty:ty)?
+        $(($($var:ident : $var_ty:ty),+ $(,)?))?
         $(=> { $($extra_field:ident : $extra_value:expr),+ $(,)? })?
+        $({ $(#[$extra_safety_doc:meta])+ })?
         $(, $($rest:tt)*)?
     ) => {
         impl_from_prog_info! {
@@ -1471,9 +1472,13 @@ macro_rules! impl_from_prog_info {
                 doc = "but we're unable to perform further checks. Therefore, the caller"
                 doc = "must ensure that the program type is correct or the behavior is"
                 doc = "undefined."
+                $(
+                    doc = ""
+                    $($extra_safety_doc)+
+                )?
             ]
             @safety [unsafe]
-            @rest $struct_name $($var : $var_ty,)?
+            @rest $struct_name $($($var : $var_ty,)+)?
             @extra_fields [$($($extra_field : $extra_value),+)?]
         }
         $( impl_from_prog_info!($($rest)*); )?
@@ -1504,12 +1509,16 @@ macro_rules! impl_from_prog_info {
 }
 
 impl_from_prog_info!(
-    unsafe KProbe kind : ProbeKind,
+    unsafe KProbe(kind: ProbeKind, attach_mode: KProbeAttachMode) {
+        /// As with [`Self::from_pin`], the caller must ensure that `attach_mode`
+        /// matches the mode used to load the program. Older kernels may accept
+        /// an incompatible attachment and run the program with the wrong context.
+    },
     /// As with [`Self::from_pin`], this constructor starts in unknown mode
     /// because it does not know whether the original program came from an
     /// `uprobe` or `uprobe.multi` section. As a result, [`Self::attach`]
     /// performs runtime mode selection.
-    unsafe UProbe kind : ProbeKind => { attach_mode: uprobe::AttachMode::Unknown },
+    unsafe UProbe(kind: ProbeKind) => { attach_mode: uprobe::AttachMode::Unknown },
     TracePoint,
     SocketFilter,
     ReusePortSocketFilter,
