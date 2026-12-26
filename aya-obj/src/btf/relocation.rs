@@ -839,7 +839,7 @@ impl<'a> AccessSpec<'a> {
                 };
                 let mut accessors = Vec::new();
                 let size = btf.type_size(type_id)?;
-                let mut bit_offset = accessor.index * size;
+                let mut bit_offset = accessor.index * size * 8;
                 for index in parts.iter().skip(1).copied() {
                     type_id = btf.resolve_type(type_id)?;
                     let ty = btf.type_by_id(type_id)?;
@@ -1413,5 +1413,66 @@ impl ComputedRelocation {
             size: 0,
             type_id: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+
+    use super::*;
+    use crate::btf::Int;
+
+    // Adds `struct record` with one field: `record_size` bytes, and a member of an unsigned
+    // integer type of `base_size` bytes. A `bit_width` of 0 makes it an ordinary member.
+    fn add_record(
+        btf: &mut Btf,
+        record_size: u32,
+        base_size: u32,
+        bit_offset: u32,
+        bit_width: u32,
+    ) -> u32 {
+        let field = btf.add_string("field");
+        let record = btf.add_string("record");
+        let base = btf.add_type(BtfType::Int(Int::new(0, base_size, IntEncoding::None, 0)));
+        let member = BtfMember {
+            name_offset: field,
+            btf_type: base,
+            offset: (bit_width << 24) | bit_offset,
+        };
+        btf.add_type(BtfType::Struct(
+            Struct::new(record, vec![member], record_size).with_bitfields(),
+        ))
+    }
+
+    fn relocation(kind: RelocationKind, type_id: u32) -> Relocation {
+        Relocation {
+            kind,
+            ins_offset: 0,
+            type_id,
+            access_str_offset: 0,
+            number: 7,
+        }
+    }
+
+    #[test]
+    fn root_index_offset() {
+        let mut btf = Btf::new();
+        let type_id = add_record(&mut btf, 16, 4, 32, 0);
+        let rel = relocation(RelocationKind::FieldByteOffset, type_id);
+        let local = AccessSpec::new(&btf, type_id, "2:0", rel).unwrap();
+        let candidate = Candidate {
+            name: "record".into(),
+            btf: &btf,
+            type_id,
+        };
+        let target = match_candidate(&local, &candidate).unwrap().unwrap();
+        for spec in [&local, &target] {
+            let ComputedRelocationValue {
+                value,
+                size: _,
+                type_id: _,
+            } = ComputedRelocation::compute_field_relocation(&rel, Some(spec)).unwrap();
+            assert_eq!(value, 2 * 16 + 4);
+        }
     }
 }
