@@ -2,11 +2,6 @@
     clippy::self_named_module_files,
     reason = "the test harness uses a flat tests module"
 )]
-#![expect(clippy::print_stderr, reason = "integration tests print skip reasons")]
-#![expect(
-    clippy::use_debug,
-    reason = "debug formatting aids diagnostics in tests"
-)]
 
 use std::{
     borrow::BorrowMut,
