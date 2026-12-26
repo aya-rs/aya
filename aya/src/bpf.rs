@@ -727,7 +727,7 @@ impl<'a> EbpfLoader<'a> {
 
                 let prog_name = FEATURES
                     .is_supported(Feature::BpfName)
-                    .then(|| name.as_str().to_owned().into());
+                    .then(|| name.as_c_str().to_owned());
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
