@@ -26,6 +26,7 @@ mod ad {
         any(
             bpf_target_arch = "loongarch64",
             bpf_target_arch = "mips64",
+            bpf_target_arch = "x86",
             bpf_target_arch = "x86_64",
         ) => {
             pub type c_char = super::c_schar;

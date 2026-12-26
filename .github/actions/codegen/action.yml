@@ -23,7 +23,7 @@ runs:
       run: |
         set -euxo pipefail
         sudo apt -y update
-        sudo apt -y install libelf-dev libc6-dev libc6-dev-{arm64,armel,loong64,riscv64,ppc64el,s390x,mips,mips64}-cross
+        sudo apt -y install libelf-dev libc6-dev libc6-dev-{arm64,armel,i386,loong64,riscv64,ppc64el,s390x,mips,mips64}-cross
 
     - name: Generate source bindings
       shell: bash
