@@ -91,12 +91,12 @@ impl Btf {
 
         let (name, is_func, var_btf_type) = match btf_type {
             BtfType::Func(func) => {
-                let name = self.string_at(func.name_offset)?.into_owned();
-                (name, true, func.btf_type)
+                let name = self.string_at(func.name_offset)?;
+                (name.to_owned(), true, func.btf_type)
             }
             BtfType::Var(var) => {
-                let name = self.string_at(var.name_offset)?.into_owned();
-                (name, false, var.btf_type)
+                let name = self.string_at(var.name_offset)?;
+                (name.to_owned(), false, var.btf_type)
             }
             _ => return Err(BtfError::InvalidDatasec),
         };

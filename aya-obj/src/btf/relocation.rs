@@ -1,6 +1,7 @@
 use std::{
     borrow::{Cow, ToOwned as _},
     collections::{BTreeMap, hash_map::Entry},
+    ffi::CStr,
     format,
     num::ParseIntError,
     ops::Bound::Included,
@@ -235,13 +236,13 @@ impl Object<'_> {
                         error: RelocationError::BtfError(e),
                     })?;
 
-            let (section_index, _) = self
-                .section_infos
-                .get(&section_name.to_string())
-                .ok_or_else(|| BtfRelocationError {
-                    section: section_name.to_string(),
-                    error: RelocationError::SectionNotFound,
-                })?;
+            let (section_index, _) =
+                self.section_infos
+                    .get(section_name)
+                    .ok_or_else(|| BtfRelocationError {
+                        section: section_name.to_string(),
+                        error: RelocationError::SectionNotFound,
+                    })?;
 
             match relocate_btf_functions(
                 *section_index,
@@ -332,8 +333,8 @@ fn relocate_btf_functions<'target>(
         }
 
         let local_ty = local_btf.type_by_id(type_id)?;
-        let local_name = &*local_btf.type_name(local_ty)?;
-        let access_str = &*local_btf.string_at(access_str_offset)?;
+        let local_name = local_btf.type_name(local_ty)?;
+        let access_str = local_btf.string_at(access_str_offset)?;
         let local_spec = AccessSpec::new(local_btf, type_id, access_str, *rel)?;
 
         let matches = if matches!(kind, RelocationKind::TypeIdLocal) {
@@ -359,7 +360,7 @@ fn relocate_btf_functions<'target>(
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
                     let comp_rel =
                         ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
-                    matches.push((name.as_ref(), candidate_spec, comp_rel));
+                    matches.push((*name, candidate_spec, comp_rel));
                 }
             }
 
@@ -380,13 +381,13 @@ fn relocate_btf_functions<'target>(
             let conflicts = matches
                 .filter_map(|(cand_name, cand_spec, cand_comp_rel)| {
                     if cand_spec.bit_offset != target_spec.bit_offset {
-                        return Some(cand_name.to_string());
+                        return Some(escape_name(cand_name));
                     } else if let (Some(cand_comp_rel_target), Some(target_comp_rel_target)) = (
                         cand_comp_rel.target.as_ref(),
                         target_comp_rel.target.as_ref(),
                     ) && cand_comp_rel_target.value != target_comp_rel_target.value
                     {
-                        return Some(cand_name.to_string());
+                        return Some(escape_name(cand_name));
                     }
 
                     None
@@ -409,8 +410,16 @@ fn relocate_btf_functions<'target>(
     Ok(())
 }
 
-fn flavorless_name(name: &str) -> &str {
-    name.split_once("___").map_or(name, |x| x.0)
+fn escape_name(name: &CStr) -> String {
+    name.to_bytes().escape_ascii().to_string()
+}
+
+/// Removes the suffix that distinguishes the flavors of a type.
+pub(crate) fn flavorless_name(name: &[u8]) -> &[u8] {
+    const SEPARATOR: &[u8] = b"___";
+    name.windows(SEPARATOR.len())
+        .position(|window| window == SEPARATOR)
+        .map_or(name, |end| &name[..end])
 }
 
 // Whether an array access may go past the declared element count.
@@ -432,7 +441,7 @@ fn is_flex_array(btf: &Btf, array_len: u32, parent: &Accessor) -> Result<bool, B
     })
 }
 
-type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Candidate<'a>>>;
+type CandidatesByName<'a> = HashMap<&'a [u8], Vec<Candidate<'a>>>;
 type CandidateIndexes<'a> = HashMap<u32, CandidatesByName<'a>>;
 
 fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
@@ -441,16 +450,15 @@ fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<
         if ty.kind() != kind {
             continue;
         }
-        let name = target_btf.type_name(ty)?;
-        let key = match &name {
-            Cow::Borrowed(name) => Cow::Borrowed(flavorless_name(name)),
-            Cow::Owned(name) => Cow::Owned(flavorless_name(name).to_owned()),
-        };
-        names.entry(key).or_default().push(Candidate {
-            name,
-            btf: target_btf,
-            type_id: type_id as u32,
-        });
+        let name = target_btf.c_str_at(ty.name_offset())?;
+        names
+            .entry(flavorless_name(name.to_bytes()))
+            .or_default()
+            .push(Candidate {
+                name,
+                btf: target_btf,
+                type_id: type_id as u32,
+            });
     }
     Ok(names)
 }
@@ -462,7 +470,7 @@ fn find_candidates<'target>(
     kind_indexes: &mut CandidateIndexes<'target>,
 ) -> Result<Vec<Candidate<'target>>, BtfError> {
     let mut candidates = Vec::new();
-    let local_name = flavorless_name(local_name);
+    let local_name = flavorless_name(local_name.as_bytes());
     let local_kind = local_ty.kind();
 
     // When we downgrade an ENUM64 to a UNION we still want to match the enum
@@ -538,8 +546,9 @@ fn match_candidate<'target>(
                 let local_variant_name = local_spec.accessors[0].name.as_ref().unwrap();
 
                 for (index, name_offset) in iterator.enumerate() {
-                    let target_variant_name = btf.string_at(name_offset)?;
-                    if flavorless_name(local_variant_name) == flavorless_name(&target_variant_name)
+                    let target_variant_name = btf.c_str_at(name_offset)?;
+                    if flavorless_name(local_variant_name.as_bytes())
+                        == flavorless_name(target_variant_name.to_bytes())
                     {
                         target_spec.parts.push(index);
                         target_spec.accessors.push(Accessor {
@@ -611,7 +620,7 @@ fn match_candidate<'target>(
 
                     if target_spec.parts.len() == MAX_SPEC_LEN {
                         return Err(RelocationError::MaximumNestingLevelReached {
-                            type_name: Some(name.to_string()),
+                            type_name: Some(escape_name(name)),
                         });
                     }
 
@@ -646,7 +655,7 @@ fn match_member<'target>(
         local_ty => unreachable!("unexpected type {:?}", local_ty),
     };
 
-    let local_name = &*local_btf.string_at(local_member.name_offset)?;
+    let local_name = local_btf.string_at(local_member.name_offset)?;
     let target_id = target_btf.resolve_type(target_id)?;
     let target_ty = target_btf.type_by_id(target_id)?;
 
@@ -666,7 +675,7 @@ fn match_member<'target>(
 
         // this will not panic as we've already established these are fields types
         let bit_offset = target_ty.member_bit_offset(target_member).unwrap();
-        let target_name = &*target_btf.string_at(target_member.name_offset)?;
+        let target_name = target_btf.c_str_at(target_member.name_offset)?;
 
         if target_name.is_empty() {
             let ret = match_member(
@@ -682,7 +691,7 @@ fn match_member<'target>(
                 target_spec.parts.push(index);
                 return Ok(ret);
             }
-        } else if local_name == target_name {
+        } else if local_name.as_bytes() == target_name.to_bytes() {
             if fields_are_compatible(
                 local_spec.btf,
                 local_member.btf_type,
@@ -694,7 +703,7 @@ fn match_member<'target>(
                 target_spec.accessors.push(Accessor {
                     type_id: target_id,
                     index,
-                    name: Some(target_name.to_owned()),
+                    name: Some(local_name.to_owned()),
                 });
                 return Ok(Some(target_member.btf_type));
             }
@@ -975,7 +984,7 @@ fn access_path<'a>(
 
 #[derive(Clone, Debug)]
 struct Candidate<'a> {
-    name: Cow<'a, str>,
+    name: &'a CStr,
     btf: &'a Btf,
     type_id: u32,
 }
@@ -1388,5 +1397,33 @@ impl ComputedRelocation {
             size: 0,
             type_id: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_utf8_does_not_hide_candidates() {
+        let mut btf = Btf::new();
+        for name in ["foo", "wanted___v2"] {
+            let name = btf.add_string(name);
+            btf.add_type(BtfType::Struct(Struct::new(name, vec![], 0)));
+        }
+        let mut bytes = btf.to_bytes();
+        let foo = bytes
+            .windows(3)
+            .position(|window| window == b"foo")
+            .unwrap();
+        bytes[foo] = 0xff;
+        let btf = Btf::parse(&bytes, object::Endianness::default()).unwrap();
+
+        let candidates = index_candidates(&btf, BtfKind::Struct).unwrap();
+        let ids: Vec<_> = candidates[b"wanted".as_slice()]
+            .iter()
+            .map(|candidate| candidate.type_id)
+            .collect();
+        assert_eq!(ids, [2]);
     }
 }
