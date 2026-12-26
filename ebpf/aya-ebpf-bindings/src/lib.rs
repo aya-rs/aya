@@ -116,3 +116,14 @@ pub mod bindings {
         pub pinning: ::aya_ebpf_cty::c_uint,
     }
 }
+
+// Compiling the bindings does not check them against the kernel's layouts, so
+// check the ones that depend on the width of `long` on 32-bit kernels. Off the
+// BPF target, `long` is the host's.
+#[cfg(all(
+    target_arch = "bpf",
+    any(bpf_target_arch = "arm", bpf_target_arch = "mips")
+))]
+const _: () = assert!(size_of::<bindings::btf_ptr>() == 12);
+#[cfg(all(target_arch = "bpf", bpf_target_arch = "arm"))]
+const _: () = assert!(size_of::<bindings::pt_regs>() == 18 * 4);
