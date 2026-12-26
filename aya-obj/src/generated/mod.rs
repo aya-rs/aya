@@ -22,6 +22,8 @@ mod linux_bindings_powerpc64;
 mod linux_bindings_riscv64;
 #[cfg(target_arch = "s390x")]
 mod linux_bindings_s390x;
+#[cfg(target_arch = "x86")]
+mod linux_bindings_x86;
 #[cfg(target_arch = "x86_64")]
 mod linux_bindings_x86_64;
 
@@ -41,5 +43,7 @@ pub use linux_bindings_powerpc64::*;
 pub use linux_bindings_riscv64::*;
 #[cfg(target_arch = "s390x")]
 pub use linux_bindings_s390x::*;
+#[cfg(target_arch = "x86")]
+pub use linux_bindings_x86::*;
 #[cfg(target_arch = "x86_64")]
 pub use linux_bindings_x86_64::*;

@@ -11,7 +11,7 @@ use aya_ebpf::{
     maps::{Array, RingBuf as LegacyRingBuf},
     programs::ProbeContext,
 };
-use integration_common::ring_buf::{AlignedEvent, Registers};
+use integration_common::ring_buf::{AlignedEvent, Registers, widen};
 #[cfg(not(test))]
 extern crate ebpf_panic;
 
@@ -46,6 +46,11 @@ macro_rules! define_ring_buf_test {
             let Some(regs) = $registers.get_ptr_mut(0) else {
                 return;
             };
+            // Read the argument before reserving, so that a failed read can't
+            // return with the entry still reserved.
+            let Some(arg) = ctx.arg::<u32>(0) else {
+                return;
+            };
             let Some(mut entry) = $reserve else {
                 unsafe {
                     core::intrinsics::atomic_xadd::<
@@ -58,10 +63,7 @@ macro_rules! define_ring_buf_test {
             };
             // Write the first argument to the function back out to RING_BUF if it is even,
             // otherwise increment the counter in REJECTED. This exercises discarding data.
-            let arg: u64 = match ctx.arg(0) {
-                Some(arg) => arg,
-                None => return,
-            };
+            let arg = widen(arg);
             if arg.is_multiple_of(2) {
                 entry.write(arg);
                 entry.submit(0);
@@ -87,24 +89,25 @@ define_ring_buf_test!(
 );
 
 macro_rules! define_ring_buf_mismatch {
-    ($name:ident, $ty:ty) => {
+    ($name:ident, $arg:ty, $ty:ty, $value:expr) => {
         #[uprobe]
         fn $name(ctx: ProbeContext) {
+            // Read the argument before reserving, so that a failed read can't
+            // return with the entry still reserved.
+            let Some(arg) = ctx.arg::<$arg>(0) else {
+                return;
+            };
             let Some(mut entry) = RING_BUF_MISMATCH.reserve_untyped::<$ty>(0) else {
                 return;
             };
-            let arg: $ty = match ctx.arg(0) {
-                Some(arg) => arg,
-                None => return,
-            };
-            entry.write(arg);
+            entry.write($value(arg));
             entry.submit(0);
         }
     };
 }
 
-define_ring_buf_mismatch!(ring_buf_mismatch_small, u16);
-define_ring_buf_mismatch!(ring_buf_mismatch_large, u64);
+define_ring_buf_mismatch!(ring_buf_mismatch_small, u16, u16, core::convert::identity);
+define_ring_buf_mismatch!(ring_buf_mismatch_large, u32, u64, widen);
 
 #[uprobe]
 fn ring_buf_output_aligned(_ctx: ProbeContext) {

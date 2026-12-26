@@ -7,6 +7,7 @@ use aya::{
     Ebpf,
     maps::{Array, MapData},
     programs::{UProbe, uprobe::UProbeScope},
+    sys::BpfHelper,
     util::KernelVersion,
 };
 use integration_common::{Outcome, Status};
@@ -15,12 +16,6 @@ use super::{resident_ptr, run_outcome};
 
 #[test_log::test]
 fn bpf_strncmp() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 17, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, bpf_strncmp was added in 5.17");
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::STRNCMP).unwrap();
 
     {
@@ -29,7 +24,19 @@ fn bpf_strncmp() {
             .unwrap()
             .try_into()
             .unwrap();
-        prog.load().unwrap();
+        // bpf_strncmp was added in 5.17:
+        // https://github.com/torvalds/linux/commit/c5fb19937
+        let since = KernelVersion::new(5, 17, 0);
+        let loaded = prog.load();
+        let Some(()) = (if KernelVersion::current().unwrap() < since {
+            super::ok_or_expect_before(loaded, since, |error| {
+                super::assert_unsupported_helper(error, BpfHelper::BPF_FUNC_strncmp);
+            })
+        } else {
+            super::ok_or_expect_32bit_jit_rejection(loaded, crate::STRNCMP, "test_bpf_strncmp")
+        }) else {
+            return;
+        };
 
         prog.attach(
             ["trigger_bpf_strncmp"],

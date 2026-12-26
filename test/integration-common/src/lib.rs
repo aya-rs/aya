@@ -156,8 +156,10 @@ pub mod cgroup_array {
         pub under: i64,
         /// `current_task_under_cgroup` for `NOT_UNDER_INDEX`.
         pub not_under: i64,
-        /// Distinguishes a recorded result from a zero-initialised slot.
-        pub ran: bool,
+        /// 1 in a recorded result, 0 in a zero-initialised slot. Not a `bool`,
+        /// whose tail padding the i386 psABI, which aligns `i64` to 4 bytes,
+        /// would shrink in i686 userspace.
+        pub ran: u64,
     }
 
     #[cfg(feature = "user")]
@@ -171,7 +173,8 @@ pub mod log {
     #[repr(C)]
     pub struct Buffer {
         pub buf: [u8; BUF_LEN], // 64 KiB, one more than LogValueLength::MAX.
-        pub len: usize,
+        /// Not `usize`: eBPF is 64-bit and userspace may be 32-bit.
+        pub len: u64,
     }
 
     #[cfg(feature = "user")]
@@ -217,6 +220,18 @@ pub mod ring_buf {
 
     #[cfg(feature = "user")]
     unsafe impl aya::Pod for Registers {}
+
+    /// Spreads the `u32` that the tests pass to the probed function over both
+    /// halves of a 64-bit record.
+    ///
+    /// A probe reads each argument from one register or stack slot, which on
+    /// 32-bit targets holds only half of a `u64`. Passing a `u32` and widening
+    /// it in the program keeps the argument intact everywhere while still
+    /// checking that records keep both halves.
+    #[inline(always)]
+    pub fn widen(arg: u32) -> u64 {
+        (u64::from(arg) << 32) | u64::from(arg)
+    }
 }
 
 pub mod linear_data_structures {
@@ -224,6 +239,19 @@ pub mod linear_data_structures {
     pub const POP_INDEX: u32 = 1;
     pub const PUSH_INDEX: u32 = 2;
     pub const NUM_SLOTS: u32 = 3;
+}
+
+pub mod perf_event_bp {
+    /// What `perf_event_bp` records about a breakpoint hit.
+    #[derive(Clone, Copy, Debug)]
+    #[repr(C)]
+    pub struct Hit {
+        pub addr: u64,
+        pub sample_period: u64,
+    }
+
+    #[cfg(feature = "user")]
+    unsafe impl aya::Pod for Hit {}
 }
 
 pub mod printk {
@@ -239,12 +267,16 @@ pub mod printk {
     pub const TEST_U16: u16 = 0x1234;
     pub const TEST_U32: u32 = 0xDEAD_BEEF;
     pub const TEST_U64: u64 = 0x0123_4567_89AB_CDEF;
-    pub const TEST_USIZE: usize = usize::MAX;
+    /// `usize::MAX` on the eBPF target, whose `usize` is 64 bits even when
+    /// userspace is 32-bit. Passed to `bpf_printk!` as `usize`.
+    pub const TEST_USIZE: u64 = u64::MAX;
     pub const TEST_I8: i8 = -127;
     pub const TEST_I16: i16 = -32768;
     pub const TEST_I32: i32 = -0x0808_CAFE;
     pub const TEST_I64: i64 = -0x0123_4567_89AB_CDEF;
-    pub const TEST_ISIZE: isize = isize::MIN;
+    /// `isize::MIN` on the eBPF target, whose `isize` is 64 bits even when
+    /// userspace is 32-bit. Passed to `bpf_printk!` as `isize`.
+    pub const TEST_ISIZE: i64 = i64::MIN;
 }
 
 pub mod btf_maps {

@@ -2,7 +2,6 @@ use aya::{
     EbpfLoader,
     maps::{Array, MapType},
     programs::{UProbe, uprobe::UProbeScope},
-    sys::is_map_supported,
 };
 use integration_common::{
     Outcome,
@@ -26,36 +25,39 @@ macro_rules! define_linear_ds_host_test {
         pop_fn: $pop_fn:ident,
         peek_fn: $peek_fn:ident,
         test_fn: $test_fn:ident,
-        map_type: $map_type:expr,
         order: $order:expr,
     ) => {
         #[unsafe(no_mangle)]
         #[inline(never)]
-        extern "C" fn $push_fn(arg: u64) {
+        extern "C" fn $push_fn(arg: u32) {
             core::hint::black_box(arg);
         }
         #[unsafe(no_mangle)]
         #[inline(never)]
-        extern "C" fn $peek_fn(marker: u64) -> u64 {
+        extern "C" fn $peek_fn(marker: u32) -> u32 {
             core::hint::black_box($peek_fn);
             marker + 1
         }
         #[unsafe(no_mangle)]
         #[inline(never)]
-        extern "C" fn $pop_fn(marker: u64) -> u64 {
+        extern "C" fn $pop_fn(marker: u32) -> u32 {
             core::hint::black_box($pop_fn);
             marker + 2
         }
 
         #[test_log::test]
         fn $test_fn() {
-            if !is_map_supported($map_type).unwrap() {
-                eprintln!("skipping test - {:?} map not supported", $map_type);
+            // The ELF defines both stacks and queues, including their legacy variants.
+            let missing = super::unsupported_map_names([
+                (MapType::Stack, &["TEST_STACK", "TEST_STACK_LEGACY"][..]),
+                (MapType::Queue, &["TEST_QUEUE", "TEST_QUEUE_LEGACY"]),
+            ]);
+            let Some(mut bpf) = super::map_load_or_expect_unsupported(
+                EbpfLoader::new().load(crate::LINEAR_DATA_STRUCTURES),
+                &missing,
+            ) else {
                 return;
-            }
-            let mut bpf = EbpfLoader::new()
-                .load(crate::LINEAR_DATA_STRUCTURES)
-                .unwrap();
+            };
             for (prog_name, symbol) in [
                 ($push_prog, stringify!($push_fn)),
                 ($peek_prog, stringify!($peek_fn)),
@@ -72,12 +74,12 @@ macro_rules! define_linear_ds_host_test {
             for i in seq.clone() {
                 assert_eq!(
                     run_outcome(&mut array, PUSH_INDEX, || $push_fn(i)),
-                    Ok(i as i64)
+                    Ok(i64::from(i))
                 );
             }
             let mut rev = seq.clone().rev();
             let mut seq = seq;
-            let iter: &mut dyn Iterator<Item = u64> = match $order {
+            let iter: &mut dyn Iterator<Item = u32> = match $order {
                 Order::Lifo => &mut rev,
                 Order::Fifo => &mut seq,
             };
@@ -86,13 +88,13 @@ macro_rules! define_linear_ds_host_test {
                     run_outcome(&mut array, PEEK_INDEX, || {
                         $peek_fn(i);
                     }),
-                    Ok(i as i64)
+                    Ok(i64::from(i))
                 );
                 assert_eq!(
                     run_outcome(&mut array, POP_INDEX, || {
                         $pop_fn(i);
                     }),
-                    Ok(i as i64)
+                    Ok(i64::from(i))
                 );
             }
         }
@@ -108,7 +110,6 @@ define_linear_ds_host_test!(
     pop_fn: trigger_stack_pop_legacy,
     peek_fn: trigger_stack_peek_legacy,
     test_fn: stack_basic_legacy,
-    map_type: MapType::Stack,
     order: Order::Lifo,
 );
 
@@ -121,7 +122,6 @@ define_linear_ds_host_test!(
     pop_fn: trigger_stack_pop,
     peek_fn: trigger_stack_peek,
     test_fn: stack_basic_btf,
-    map_type: MapType::Stack,
     order: Order::Lifo,
 );
 
@@ -134,7 +134,6 @@ define_linear_ds_host_test!(
     pop_fn: trigger_queue_pop_legacy,
     peek_fn: trigger_queue_peek_legacy,
     test_fn: queue_basic_legacy,
-    map_type: MapType::Queue,
     order: Order::Fifo,
 );
 
@@ -147,6 +146,5 @@ define_linear_ds_host_test!(
     pop_fn: trigger_queue_pop,
     peek_fn: trigger_queue_peek,
     test_fn: queue_basic_btf,
-    map_type: MapType::Queue,
     order: Order::Fifo,
 );

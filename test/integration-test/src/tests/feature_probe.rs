@@ -1,10 +1,7 @@
 //! Test feature probing against kernel version.
 
-use std::io::ErrorKind;
-
 use assert_matches::assert_matches;
 use aya::{
-    Btf,
     maps::MapType,
     programs::{LsmAttachType, ProgramError, ProgramType},
     sys::{
@@ -14,7 +11,6 @@ use aya::{
     test_helpers::kernel_assert,
     util::KernelVersion,
 };
-use procfs::kernel_config;
 
 #[test_log::test]
 fn probe_empty_btf_datasec() {
@@ -38,10 +34,9 @@ fn probe_uprobe_multi() {
 
     // Multi-uprobe requires a 64-bit kernel, even when CONFIG_UPROBES=y.
     // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L3168-L3170
-    let kernel_config = kernel_config().unwrap();
     if !["CONFIG_UPROBES", "CONFIG_64BIT"]
         .into_iter()
-        .all(|key| matches!(kernel_config.get(key), Some(procfs::ConfigSetting::Yes)))
+        .all(super::kernel_config_enabled)
     {
         assert!(
             !link_creation,
@@ -81,7 +76,6 @@ fn probe_uprobe_multi() {
 #[test_log::test]
 fn probe_supported_programs() {
     let current = KernelVersion::current().unwrap();
-    let kernel_config = kernel_config().unwrap();
 
     macro_rules! is_supported {
         ($prog_type:expr) => {
@@ -132,18 +126,12 @@ fn probe_supported_programs() {
 
     if current >= kern_version {
         // `lirc_mode2` requires CONFIG_BPF_LIRC_MODE2=y
-        let lirc_mode2_config = matches!(
-            kernel_config.get("CONFIG_BPF_LIRC_MODE2"),
-            Some(procfs::ConfigSetting::Yes)
-        );
+        let lirc_mode2_config = super::kernel_config_enabled("CONFIG_BPF_LIRC_MODE2");
         assert_eq!(
             is_supported!(ProgramType::LircMode2),
             lirc_mode2_config,
             "current={current}"
         );
-        if !lirc_mode2_config {
-            eprintln!("CONFIG_BPF_LIRC_MODE2 required for lirc_mode2 program type");
-        }
     } else {
         assert!(
             !is_supported!(ProgramType::LircMode2),
@@ -167,55 +155,40 @@ fn probe_supported_programs() {
     let kern_version = KernelVersion::new(5, 3, 0);
     kernel_assert!(is_supported!(ProgramType::CgroupSockopt), kern_version);
 
-    // `is_program_supported` checks attach support through `BPF_RAW_TRACEPOINT_OPEN`;
-    // tracing and LSM programs go through `bpf_tracing_prog_attach()`, which links a
-    // BPF trampoline. On arm64 kernels before 6.4 this can fail with `-ENOTSUPP`.
-    // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/syscall.c#L3319-L3333
-    // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/trampoline.c#L234-L237
-    let kern_version = cfg_select! {
-        target_arch = "aarch64" => KernelVersion::new(6, 4, 0),
-        _ => KernelVersion::new(5, 5, 0),
+    // `is_program_supported` attaches tracing and LSM programs whose target
+    // function it finds in the kernel's BTF, which links a BPF trampoline.
+    // Without the target it reports support from the verifier log instead.
+    let kernel_btf = (!super::bpf_trampolines_supported())
+        .then(super::kernel_btf)
+        .flatten();
+    let attachable = |target: &str| {
+        kernel_btf.as_ref().is_none_or(|btf| {
+            match btf.id_by_type_name_kind(target, aya_obj::btf::BtfKind::Func) {
+                Ok(_) => false,
+                Err(aya_obj::btf::BtfError::UnknownBtfTypeName { .. }) => true,
+                Err(error) => panic!("{target}: {error}"),
+            }
+        })
     };
-    kernel_assert!(is_supported!(ProgramType::Tracing), kern_version); // Requires `CONFIG_DEBUG_INFO_BTF=y`
+
+    let kern_version = KernelVersion::new(5, 5, 0);
+    assert_eq!(
+        is_supported!(ProgramType::Tracing),
+        current >= kern_version && attachable("bpf_fentry_test1"),
+        "current={current}"
+    );
 
     let kern_version = KernelVersion::new(5, 6, 0);
     kernel_assert!(is_supported!(ProgramType::StructOps), kern_version);
     kernel_assert!(is_supported!(ProgramType::Extension), kern_version);
 
-    {
-        // Same attach-time BPF trampoline limitation as tracing above.
-        let kern_version = cfg_select! {
-            target_arch = "aarch64" => KernelVersion::new(6, 4, 0),
-            _ => KernelVersion::new(5, 7, 0),
-        };
-        // `lsm` requires `CONFIG_DEBUG_INFO_BTF=y` & `CONFIG_BPF_LSM=y`
-        // Ways to check if `CONFIG_BPF_LSM` is enabled:
-        // - kernel config has `CONFIG_BPF_LSM=y`, but config is not always exposed.
-        // - an LSM hook is present in BTF, e.g. `bpf_lsm_bpf`. hooks are found in `bpf_lsm.c`
-        if current >= kern_version {
-            let lsm_enabled = matches!(
-                kernel_config.get("CONFIG_BPF_LSM"),
-                Some(procfs::ConfigSetting::Yes)
-            ) || Btf::from_sys_fs()
-                .and_then(|btf| {
-                    btf.id_by_type_name_kind("bpf_lsm_bpf", aya_obj::btf::BtfKind::Func)
-                })
-                .is_ok();
-            assert_eq!(
-                is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
-                lsm_enabled,
-                "current={current}"
-            );
-            if !lsm_enabled {
-                eprintln!("CONFIG_BPF_LSM required for lsm program type");
-            }
-        } else {
-            assert!(
-                !is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
-                "{current} < {kern_version}"
-            );
-        }
-    }
+    let kern_version = KernelVersion::new(5, 7, 0);
+    let lsm_enabled = super::kernel_config_enabled("CONFIG_BPF_LSM");
+    assert_eq!(
+        is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
+        current >= kern_version && lsm_enabled && attachable("bpf_lsm_bpf"),
+        "current={current}"
+    );
 
     let kern_version = KernelVersion::new(5, 9, 0);
     kernel_assert!(is_supported!(ProgramType::SkLookup), kern_version);
@@ -233,12 +206,6 @@ fn probe_supported_helpers() {
         ($prog_type:expr, $helper:expr) => {
             match is_helper_supported($prog_type, $helper) {
                 Ok(supported) => supported,
-                Err(ProgramError::SyscallError(err))
-                    if err.io_error.kind() == ErrorKind::PermissionDenied =>
-                {
-                    eprintln!("BPF_PROG_LOAD permission required for helper probing");
-                    return;
-                }
                 Err(err) => panic!("unexpected helper probe error: {err:?}"),
             }
         };
@@ -287,15 +254,15 @@ fn probe_supported_helpers() {
         };
     }
 
-    let kernel_config = kernel_config().unwrap();
-    let lirc_mode2_config = matches!(
-        kernel_config.get("CONFIG_BPF_LIRC_MODE2"),
-        Some(procfs::ConfigSetting::Yes)
-    );
-    let bpf_kprobe_override_config = matches!(
-        kernel_config.get("CONFIG_BPF_KPROBE_OVERRIDE"),
-        Some(procfs::ConfigSetting::Yes)
-    );
+    let lirc_mode2_config = super::kernel_config_enabled("CONFIG_BPF_LIRC_MODE2");
+    let bpf_kprobe_override_config = super::kernel_config_enabled("CONFIG_BPF_KPROBE_OVERRIDE");
+    // The lwt_seg6 helpers require CONFIG_IPV6_SEG6_BPF, which requires
+    // CONFIG_IPV6=y.
+    // https://github.com/torvalds/linux/blob/adc218676/net/core/filter.c#L8559-L8574
+    // https://github.com/torvalds/linux/blob/adc218676/net/ipv6/Kconfig#L317-L320
+    let ipv6_seg6_bpf_config = super::kernel_config_enabled("CONFIG_IPV6_SEG6_BPF");
+    // https://github.com/torvalds/linux/blob/adc218676/net/core/filter.c#L8218-L8221
+    let cgroup_net_classid_config = super::kernel_config_enabled("CONFIG_CGROUP_NET_CLASSID");
 
     // https://docs.ebpf.io/linux/helper-function/
     //
@@ -680,18 +647,21 @@ fn probe_supported_helpers() {
         ProgramType::LwtInput,              // >= v4.10
         BpfHelper::BPF_FUNC_lwt_push_encap  // >= v4.18
     );
-    assert_helper_supported!(
+    assert_helper_supported_if!(
         KernelVersion::new(4, 18, 0),
+        ipv6_seg6_bpf_config,
         ProgramType::LwtSeg6local,                // >= v4.18
         BpfHelper::BPF_FUNC_lwt_seg6_store_bytes  // >= v4.18
     );
-    assert_helper_supported!(
+    assert_helper_supported_if!(
         KernelVersion::new(4, 18, 0),
+        ipv6_seg6_bpf_config,
         ProgramType::LwtSeg6local,               // >= v4.18
         BpfHelper::BPF_FUNC_lwt_seg6_adjust_srh  // >= v4.18
     );
-    assert_helper_supported!(
+    assert_helper_supported_if!(
         KernelVersion::new(4, 18, 0),
+        ipv6_seg6_bpf_config,
         ProgramType::LwtSeg6local,           // >= v4.18
         BpfHelper::BPF_FUNC_lwt_seg6_action  // >= v4.18
     );
@@ -1024,8 +994,9 @@ fn probe_supported_helpers() {
         ProgramType::SocketFilter,        // >= v3.19
         BpfHelper::BPF_FUNC_snprintf_btf  // >= v5.10
     );
-    assert_helper_supported!(
+    assert_helper_supported_if!(
         KernelVersion::new(5, 10, 0),
+        cgroup_net_classid_config,
         ProgramType::SchedAction,               // >= v4.1
         BpfHelper::BPF_FUNC_skb_cgroup_classid  // >= v5.10
     );
@@ -1394,6 +1365,13 @@ fn probe_supported_maps() {
         };
     }
 
+    let current = KernelVersion::current().unwrap();
+    // Before 5.13 sockmaps were built only with CONFIG_BPF_STREAM_PARSER.
+    // https://github.com/torvalds/linux/blob/9f4ad9e42/include/linux/bpf_types.h#L106-L109
+    // https://github.com/torvalds/linux/blob/62fb9874f/include/linux/bpf_types.h#L114-L118
+    let has_sockmap = current >= KernelVersion::new(5, 13, 0)
+        || super::kernel_config_enabled("CONFIG_BPF_STREAM_PARSER");
+
     let kern_version = KernelVersion::new(3, 19, 0);
     kernel_assert!(is_supported!(MapType::Hash), kern_version);
     kernel_assert!(is_supported!(MapType::Array), kern_version);
@@ -1425,14 +1403,22 @@ fn probe_supported_maps() {
 
     let kern_version = KernelVersion::new(4, 14, 0);
     kernel_assert!(is_supported!(MapType::DevMap), kern_version);
-    kernel_assert!(is_supported!(MapType::SockMap), kern_version);
+    assert_eq!(
+        is_supported!(MapType::SockMap),
+        current >= kern_version && has_sockmap,
+        "{current}"
+    );
 
     let kern_version = KernelVersion::new(4, 15, 0);
     kernel_assert!(is_supported!(MapType::CpuMap), kern_version);
 
     let kern_version = KernelVersion::new(4, 18, 0);
     kernel_assert!(is_supported!(MapType::XskMap), kern_version);
-    kernel_assert!(is_supported!(MapType::SockHash), kern_version);
+    assert_eq!(
+        is_supported!(MapType::SockHash),
+        current >= kern_version && has_sockmap,
+        "{current}"
+    );
 
     let kern_version = KernelVersion::new(4, 19, 0);
     kernel_assert!(is_supported!(MapType::CgroupStorage), kern_version);
@@ -1468,7 +1454,16 @@ fn probe_supported_maps() {
     kernel_assert!(is_supported!(MapType::CgrpStorage), kern_version);
 
     let kern_version = KernelVersion::new(6, 9, 0);
-    kernel_assert!(is_supported!(MapType::Arena), kern_version);
+    // The arena implementation is built only with CONFIG_MMU and CONFIG_64BIT.
+    // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/Makefile#L18-L20
+    let has_arena = ["CONFIG_MMU", "CONFIG_64BIT"]
+        .into_iter()
+        .all(super::kernel_config_enabled);
+    assert_eq!(
+        is_supported!(MapType::Arena),
+        current >= kern_version && has_arena,
+        "{current}"
+    );
 
     let kern_version = KernelVersion::new(6, 19, 0);
     kernel_assert!(is_supported!(MapType::InsnArray), kern_version);

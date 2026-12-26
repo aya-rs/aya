@@ -72,7 +72,10 @@ fn log() {
     let mut logger = EbpfLogger::init_with_logger(&mut bpf, &logger).unwrap();
 
     let prog: &mut UProbe = bpf.program_mut("test_log").unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    let Some(()) = super::ok_or_expect_32bit_jit_rejection(prog.load(), crate::LOG, "test_log")
+    else {
+        return;
+    };
     prog.attach(
         ["trigger_ebpf_program"],
         "/proc/self/exe",
@@ -264,7 +267,10 @@ fn log_level_only_error_warn() {
     let mut logger = EbpfLogger::init_with_logger(&mut bpf, &logger).unwrap();
 
     let prog: &mut UProbe = bpf.program_mut("test_log").unwrap().try_into().unwrap();
-    prog.load().unwrap();
+    let Some(()) = super::ok_or_expect_32bit_jit_rejection(prog.load(), crate::LOG, "test_log")
+    else {
+        return;
+    };
     prog.attach(
         ["trigger_ebpf_program"],
         "/proc/self/exe",

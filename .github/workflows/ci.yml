@@ -146,11 +146,17 @@ jobs:
         arch:
           - aarch64-unknown-linux-gnu
           - armv7-unknown-linux-gnueabi
+          - i686-unknown-linux-gnu
           - loongarch64-unknown-linux-gnu
           - powerpc64le-unknown-linux-gnu
           - riscv64gc-unknown-linux-gnu
           - s390x-unknown-linux-gnu
           - x86_64-unknown-linux-gnu
+        include:
+          - arch: armv7-unknown-linux-gnueabi
+            time64: true
+          - arch: i686-unknown-linux-gnu
+            time64: true
 
     # taiki-e/setup-cross-toolchain-action does not provide arm images.
     #
@@ -192,6 +198,21 @@ jobs:
             --exclude integration-ebpf \
             --exclude xtask \
             --workspace
+
+      # `--cfg libc_unstable_time64` selects the 64-bit time_t ABI on 32-bit
+      # targets, which changes the layout of libc types such as timespec:
+      # https://github.com/rust-lang/libc/blob/ccc2ff4aa/build.rs#L328-L344
+      #
+      # TODO(https://github.com/nix-rust/nix/blob/a823fa9a8/src/sys/time.rs#L561-L564):
+      # check all features once nix builds with this cfg; it stores a 32-bit
+      # suseconds_t in timeval, which the cfg widens to 64 bits on glibc.
+      - name: Check with 64-bit time_t
+        if: matrix.time64
+        run: |
+          set -euxo pipefail
+          RUSTFLAGS="--cfg libc_unstable_time64" \
+            cargo check --locked --package aya \
+              --config 'build.warnings="deny"'
 
       - name: Test
         env:
@@ -255,7 +276,7 @@ jobs:
           # because the time spent doing useful work per target is about equal
           # to the overhead of setting up the job - so this saves a bunch of
           # machine time.
-          for arch in aarch64 arm loongarch64 mips mips64 powerpc64 riscv64 s390x x86_64; do
+          for arch in aarch64 arm loongarch64 mips mips64 powerpc64 riscv64 s390x x86 x86_64; do
             echo "::group::arch=$arch"
             export RUSTFLAGS="--cfg bpf_target_arch=\"$arch\""
             for target in bpfeb-unknown-none bpfel-unknown-none; do
@@ -324,6 +345,19 @@ jobs:
           - os: blacksmith-12vcpu-macos-latest
             kernel-arch: arm64
 
+          # armhf VMs run under TCG because no runner virtualizes 32-bit ARM
+          # guests. They use a thread per vCPU (see xtask/src/run.rs), so the
+          # 12 VMs share 16 vCPUs.
+          - os: blacksmith-16vcpu-bmi-aya-integration-test
+            kernel-arch: armhf
+            cross-target: armv7-unknown-linux-musleabihf
+
+          # x86 VMs use KVM like amd64. Ubuntu Mainline has no i386 kernels,
+          # so xtask uses Alpine's (see xtask/src/alpine.rs).
+          - os: blacksmith-16vcpu-bmi-aya-integration-test
+            kernel-arch: x86
+            cross-target: i686-unknown-linux-musl
+
           # Entries without `kernel-arch` run the tests on the runner's own
           # kernel.
           #
@@ -370,7 +404,7 @@ jobs:
       - uses: $/.github/actions/setup-rust
         with:
           toolchain: stable
-          targets: aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
+          targets: aarch64-unknown-linux-musl,armv7-unknown-linux-musleabihf,i686-unknown-linux-musl,x86_64-unknown-linux-musl
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -405,12 +439,20 @@ jobs:
         if: '!matrix.kernel-arch'
         run: cargo xtask integration-test local
 
+      - uses: taiki-e/setup-cross-toolchain-action@v1
+        if: matrix.cross-target
+        with:
+          target: ${{ matrix.cross-target }}
+          runner: none
+
       - name: Run virtualized integration tests
         if: matrix.kernel-arch
         run: |
           set -euxo pipefail
 
-          cargo xtask integration-test vm --cache-dir test/.tmp \
+          # setup-cross-toolchain-action sets CARGO_BUILD_TARGET, but xtask
+          # runs on the host and passes --target for guest binaries.
+          env -u CARGO_BUILD_TARGET cargo xtask integration-test vm --cache-dir test/.tmp \
             --kernel-arch ${{ matrix.kernel-arch }} 5.10 5.15 6.1 6.6 6.12 6.18
 
       - name: Compute VM integration test cache key
