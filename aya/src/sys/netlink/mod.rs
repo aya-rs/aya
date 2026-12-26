@@ -159,7 +159,7 @@ pub(crate) fn netlink_qdisc_attach(
     if_index: NonZeroU32,
     parent: TcHandle,
     prog_fd: BorrowedFd<'_>,
-    prog_name: &CStr,
+    filter_name: &CStr,
     priority: u16,
     handle: TcHandle,
     classid: Option<TcHandle>,
@@ -180,10 +180,10 @@ pub(crate) fn netlink_qdisc_attach(
         // NLM_F_REPLACE exists, but seems unused by cls_bpf
         0
     };
-    if prog_name.to_bytes_with_nul().len() > CLS_BPF_NAME_LEN {
+    if filter_name.to_bytes_with_nul().len() > CLS_BPF_NAME_LEN {
         return Err(NetlinkError(NetlinkErrorInternal::IoError(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "program name exceeds CLS_BPF_NAME_LEN",
+            "filter name exceeds CLS_BPF_NAME_LEN",
         ))));
     }
     request::Tc::new_filter(
@@ -201,7 +201,7 @@ pub(crate) fn netlink_qdisc_attach(
         },
         request::Bpf::new(
             prog_fd.as_raw_fd() as u32,
-            prog_name,
+            filter_name,
             TCA_BPF_FLAG_ACT_DIRECT,
         )
         .classid(classid.map(u32::from)),
