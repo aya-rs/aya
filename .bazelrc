@@ -27,6 +27,7 @@ common:remote --experimental_remote_execution_keepalive
 common:remote --bes_results_url=https://app.buildbuddy.io/invocation/
 common:remote --bes_backend=grpcs://remote.buildbuddy.io
 common:remote --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+common:remote --experimental_remote_downloader_local_fallback
 common:remote --remote_cache=grpcs://remote.buildbuddy.io
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
 
