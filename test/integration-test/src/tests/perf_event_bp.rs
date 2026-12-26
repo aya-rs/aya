@@ -205,6 +205,12 @@ fn get_address(symbols: &HashMap<&str, Vec<u64>>, name: &str) -> Option<u64> {
     })
 }
 
+// TODO(https://github.com/aya-rs/aya/issues/349): run this on MIPS once
+// the program can read addr with a CO-RE relocation.
+#[cfg_attr(
+    any(target_arch = "mips", target_arch = "mips64"),
+    ignore = "the offset of bpf_perf_event_data.addr depends on the kernel's configuration"
+)]
 #[test_log::test]
 fn perf_event_bp() {
     // Search for the address of modprobe_path. Prefer to grab it directly from

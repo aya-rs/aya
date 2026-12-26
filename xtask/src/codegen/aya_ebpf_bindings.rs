@@ -5,8 +5,8 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use aya_tool::bindgen;
-use quote::ToTokens as _;
-use syn::{Item, Type, parse_quote, parse_str};
+use quote::{ToTokens as _, quote};
+use syn::{Fields, Item, Type, parse_quote, parse_str};
 use xtask::{exec, install_libbpf_headers_cmd};
 
 use crate::codegen::{
@@ -160,6 +160,53 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
             | Architecture::RISCV64
             | Architecture::S390X
             | Architecture::X86_64 => {}
+        }
+
+        // The kernel hands kprobe and perf event programs its internal pt_regs [1],
+        // which on MIPS isn't the uapi one that ptrace exposes. The header that
+        // defines it only compiles in a configured kernel tree, so spell it out.
+        //
+        // Leave out what follows lo, because its offsets depend on the kernel's
+        // configuration: CONFIG_CPU_HAS_SMARTMIPS adds a field there, and
+        // CONFIG_CPU_CAVIUM_OCTEON adds more at the end. The same goes for what
+        // follows the registers in bpf_perf_event_data.
+        //
+        // TODO(https://github.com/aya-rs/aya/issues/349): add those fields once
+        // programs can relocate their offsets with CO-RE.
+        //
+        // [1] https://github.com/torvalds/linux/blob/7d0a66e4b/arch/mips/include/asm/ptrace.h#L28-L52
+        if let Architecture::Mips | Architecture::Mips64 = arch {
+            // Only 32-bit kernels save the syscall arguments.
+            let args = matches!(arch, Architecture::Mips)
+                .then(|| quote!(pub args: [::aya_ebpf_cty::c_ulong; 8usize],));
+            for (name, fields) in [
+                (
+                    "pt_regs",
+                    parse_quote!({
+                        #args
+                        pub regs: [::aya_ebpf_cty::c_ulong; 32usize],
+                        pub cp0_status: ::aya_ebpf_cty::c_ulong,
+                        pub hi: ::aya_ebpf_cty::c_ulong,
+                        pub lo: ::aya_ebpf_cty::c_ulong,
+                    }),
+                ),
+                (
+                    "bpf_perf_event_data",
+                    parse_quote!({
+                        pub regs: bpf_user_pt_regs_t,
+                    }),
+                ),
+            ] {
+                let item = tree
+                    .items
+                    .iter_mut()
+                    .find_map(|item| match item {
+                        Item::Struct(item) if item.ident == name => Some(item),
+                        _ => None,
+                    })
+                    .with_context(|| format!("no {name}"))?;
+                item.fields = Fields::Named(fields);
+            }
         }
 
         // The bindings declare the helpers too, for the sake of the types in their

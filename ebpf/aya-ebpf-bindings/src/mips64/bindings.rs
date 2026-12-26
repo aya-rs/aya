@@ -3443,21 +3443,16 @@ impl bpf_insn_array_value {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct pt_regs {
-    pub regs: [__u64; 32usize],
-    pub lo: __u64,
-    pub hi: __u64,
-    pub cp0_epc: __u64,
-    pub cp0_badvaddr: __u64,
-    pub cp0_status: __u64,
-    pub cp0_cause: __u64,
+    pub regs: [::aya_ebpf_cty::c_ulong; 32usize],
+    pub cp0_status: ::aya_ebpf_cty::c_ulong,
+    pub hi: ::aya_ebpf_cty::c_ulong,
+    pub lo: ::aya_ebpf_cty::c_ulong,
 }
 pub type bpf_user_pt_regs_t = pt_regs;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct bpf_perf_event_data {
     pub regs: bpf_user_pt_regs_t,
-    pub sample_period: __u64,
-    pub addr: __u64,
 }
 pub type sa_family_t = ::aya_ebpf_cty::c_ushort;
 #[repr(C)]
