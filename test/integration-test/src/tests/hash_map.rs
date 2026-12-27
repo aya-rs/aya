@@ -61,12 +61,7 @@ fn hash_basic(
     #[case] result_map: &str,
 ) {
     // Both LRU variants are present in the ELF, independent of this case's map.
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new().load(crate::HASH_MAP),
-        &[MapType::LruHash, MapType::LruPerCpuHash],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new().load(crate::HASH_MAP).unwrap();
     let per_cpu_range =
         matches!(map_type, MapType::PerCpuHash | MapType::LruPerCpuHash).then(|| {
             let count = NonZeroU64::from(nr_cpus().unwrap());

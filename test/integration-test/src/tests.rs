@@ -11,7 +11,6 @@
 use std::{
     borrow::BorrowMut,
     collections::HashSet,
-    error::Error as _,
     fmt::Display,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
@@ -24,11 +23,10 @@ use aya::{
     Ebpf, EbpfError,
     maps::{Array, MapData, MapError, MapType},
     programs::{ProgramError, UProbe},
-    sys::{BpfHelper, is_bpf_global_data_supported, is_map_supported},
+    sys::{BpfHelper, is_map_supported},
     test_helpers::{NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
-use aya_obj::relocation::RelocationError;
 use integration_common::{Outcome, Status};
 
 /// Faults in the pages holding `bytes` and returns their address, for a BPF
@@ -120,18 +118,13 @@ fn assert_rejected_by_verifier(error: ProgramError, lines: &[&str]) {
 
 /// Asserts that the verifier rejected a call to `helper` because the running
 /// kernel predates it: the helper's ID is past the last one the kernel knows,
-/// which it names `unknown` [1][2]. Kernels before 4.10 print only the ID [3].
+/// which it names `unknown` [1][2].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L6180-L6185
 /// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/disasm.c#L54-L60
-/// [3]: https://github.com/torvalds/linux/commit/ebb676daa
 fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
     let id = helper as u32;
-    let line = if KernelVersion::current().unwrap() < KernelVersion::new(4, 10, 0) {
-        format!("invalid func {id}")
-    } else {
-        format!("invalid func unknown#{id}")
-    };
+    let line = format!("invalid func unknown#{id}");
     assert_rejected_by_verifier(error, &[&line]);
 }
 
@@ -153,24 +146,6 @@ fn load_with_attach_cookie(prog: &mut UProbe) -> bool {
         BpfHelper::BPF_FUNC_get_attach_cookie,
         KernelVersion::new(5, 15, 0),
     )
-}
-
-/// Loads `bytes`, or returns `None` after asserting that the running kernel
-/// lacks global data (added in 5.2): it gets no `.rodata` map, so the loader
-/// can't relocate references to it.
-fn load_or_expect_no_global_data(bytes: &[u8]) -> Option<Ebpf> {
-    let loaded = Ebpf::load(bytes);
-    if is_bpf_global_data_supported().unwrap() {
-        return Some(loaded.unwrap());
-    }
-    assert_matches!(loaded, Err(EbpfError::RelocationError(error)) => {
-        assert_matches!(
-            error.source().and_then(|source| source.downcast_ref::<RelocationError>()),
-            Some(RelocationError::SectionNotFound { .. }),
-            "{error}"
-        );
-    });
-    None
 }
 
 /// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint

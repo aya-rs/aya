@@ -6,7 +6,7 @@ use std::{
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    maps::{MapType, ring_buf::RingBuf},
+    maps::ring_buf::RingBuf,
     programs::{
         ProbeKind, ProgramError, UProbe,
         links::{FdLink, LinkError},
@@ -59,11 +59,11 @@ fn tracefs_cleanup(#[values(1, 2)] count: usize) {
     );
 }
 
-fn load_uprobe_multi() -> Option<Ebpf> {
-    let loaded = EbpfLoader::new()
+fn load_uprobe_multi() -> Ebpf {
+    EbpfLoader::new()
         .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
-        .load(crate::UPROBE_MULTI);
-    super::map_load_or_expect_unsupported(loaded, &[MapType::RingBuf])
+        .load(crate::UPROBE_MULTI)
+        .unwrap()
 }
 
 fn run_scope_child() {
@@ -98,9 +98,7 @@ fn uprobe_multi_scope_child() {
 
 #[test_log::test]
 fn test_uprobe_attach_multi() {
-    let Some(mut bpf) = load_uprobe_multi() else {
-        return;
-    };
+    let mut bpf = load_uprobe_multi();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
@@ -173,9 +171,7 @@ fn test_uprobe_attach_multi() {
 
 #[test_log::test]
 fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
-    let Some(mut bpf) = load_uprobe_multi() else {
-        return;
-    };
+    let mut bpf = load_uprobe_multi();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let info = {
@@ -255,9 +251,7 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
 
 #[test_log::test]
 fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
-    let Some(mut bpf) = load_uprobe_multi() else {
-        return;
-    };
+    let mut bpf = load_uprobe_multi();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
@@ -314,9 +308,7 @@ fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
 
 #[test_log::test]
 fn test_uprobe_attach_multi_invalid_symbol() {
-    let Some(mut bpf) = load_uprobe_multi() else {
-        return;
-    };
+    let mut bpf = load_uprobe_multi();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
     if !super::load_with_attach_cookie(prog) {
         return;

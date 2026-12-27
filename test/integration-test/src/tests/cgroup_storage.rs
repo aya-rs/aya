@@ -11,7 +11,7 @@ use std::{
 
 use aya::{
     EbpfLoader,
-    maps::{CgroupStorage, CgroupStorageKey, MapType, PerCpuCgroupStorage},
+    maps::{CgroupStorage, CgroupStorageKey, PerCpuCgroupStorage},
     programs::{CgroupAttachMode, CgroupSockAddr},
     test_helpers::{Cgroup, NetNsGuard},
 };
@@ -23,12 +23,7 @@ use rstest::rstest;
 #[case::btf("STORAGE", "PERCPU", "connect4_btf")]
 #[test_attr(test_log::test)]
 fn cgroup_storage(#[case] storage_map: &str, #[case] percpu_map: &str, #[case] prog: &str) {
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new().load(crate::CGROUP_STORAGE),
-        &[MapType::CgroupStorage, MapType::PerCpuCgroupStorage],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new().load(crate::CGROUP_STORAGE).unwrap();
 
     let _netns = NetNsGuard::new().unwrap();
     let root = Cgroup::root().unwrap();

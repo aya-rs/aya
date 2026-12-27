@@ -24,15 +24,6 @@ fn bytes_of<T: Sized>(val: &T) -> &[u8] {
 
 #[test_log::test]
 fn test_classifier_test_run() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN was introduced in v4.12 (1cf1cae963c2, "bpf: introduce
-    // BPF_PROG_TEST_RUN command") with support for sched_cls (used here) and
-    // sched_act program types. On kernels before v4.12 the syscall command does
-    // not exist and the bpf(2) call returns EINVAL.
-    if kernel_version < aya::util::KernelVersion::new(4, 12, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut SchedClassifier = bpf
         .program_mut("test_classifier")
@@ -65,15 +56,6 @@ fn test_classifier_test_run() {
 
 #[test_log::test]
 fn test_run_repeat() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN was introduced in v4.12 (1cf1cae963c2, "bpf: introduce
-    // BPF_PROG_TEST_RUN command") with support for sched_cls (used here) and
-    // sched_act program types.
-    // The `repeat` field in the BPF_PROG_TEST_RUN attribute struct was present from v4.12
-    if kernel_version < aya::util::KernelVersion::new(4, 12, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
 
     let mut exec_count: Array<_, u64> = bpf.take_map("EXEC_COUNT").unwrap().try_into().unwrap();
@@ -113,24 +95,6 @@ fn test_run_repeat() {
 
 #[test_log::test]
 fn test_xdp_modify_packet() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // Two separate kernel requirements combine to set this guard at v5.8:
-    //
-    // 1. The test_xdp_modify eBPF program uses a bounded for-loop to overwrite
-    //    packet bytes. Before v5.3 (94079b64255f, "bpf: bounded loops"), the BPF
-    //    verifier rejected all back-edges unconditionally, so prog.load() would
-    //    fail with a verifier error ("back-edge from insn N to M").
-    //
-    // 2. XDP test-run with a writable data_out buffer requires the kernel to properly
-    //    initialize xdp_buff.frame_sz. Before v5.8 (bc56c919fce7, "bpf: Add
-    //    xdp.frame_sz in bpf_prog_test_run_xdp"), frame_sz was left as zero, causing
-    //    bpf_prog_test_run to return an error or produce incorrect data_out contents.
-    //
-    // v5.8 is the stricter of the two requirements, so we guard at v5.8.
-    if kernel_version < aya::util::KernelVersion::new(5, 8, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut Xdp = bpf
         .program_mut("test_xdp_modify")
@@ -167,16 +131,6 @@ fn test_xdp_modify_packet() {
 
 #[test_log::test]
 fn test_socket_filter_test_run() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN was introduced in v4.12 but initially only supported
-    // sched_cls and sched_act program types. Support for BPF_PROG_TYPE_SOCKET_FILTER
-    // was added in v4.16 (61f3c964dfd2, "bpf: allow socket_filter programs to use
-    // bpf_prog_test_run"). On earlier kernels, calling BPF_PROG_TEST_RUN on a socket
-    // filter program returns EINVAL.
-    if kernel_version < aya::util::KernelVersion::new(4, 16, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut SocketFilter = bpf
         .program_mut("test_sock_filter")
@@ -211,17 +165,6 @@ fn test_socket_filter_test_run() {
 
 #[test_log::test]
 fn test_xdp_test_run() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // XDP test-run with a writable data_out buffer requires the kernel to properly
-    // initialize xdp_buff.frame_sz during test execution. Before v5.8
-    // (bc56c919fce7, "bpf: Add xdp.frame_sz in bpf_prog_test_run_xdp"), frame_sz
-    // was left as zero. The kernel uses frame_sz to compute available headroom and
-    // tailroom; with frame_sz=0 those bounds are wrong and bpf_prog_test_run may
-    // return an error or silently produce incorrect data_out contents.
-    if kernel_version < aya::util::KernelVersion::new(5, 8, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
     let prog: &mut Xdp = bpf.program_mut("test_xdp").unwrap().try_into().unwrap();
     prog.load(None).unwrap();
@@ -250,22 +193,6 @@ fn test_xdp_test_run() {
 
 #[test_log::test]
 fn test_raw_tracepoint_test_run() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN support for BPF_PROG_TYPE_RAW_TRACEPOINT was added in
-    // v5.10 (b84e6faeed1, "bpf: Implement bpf_prog_test_run for raw_tp").
-    // Before v5.10, calling BPF_PROG_TEST_RUN on a raw tracepoint program
-    // returns EINVAL because the kernel has no test_run handler for that
-    // program type.
-    //
-    // The handler interprets ctx_in as a packed array of u64 values loaded
-    // into the BPF register file (r1-r5) before calling the program, so the
-    // program can read tracepoint arguments without the tracepoint firing for
-    // real. This makes it possible to unit-test argument parsing logic in
-    // isolation.
-    if kernel_version < aya::util::KernelVersion::new(5, 10, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TEST_RUN).unwrap();
 
     let mut last_arg: Array<_, u64> = bpf.take_map("LAST_ARG").unwrap().try_into().unwrap();
@@ -388,15 +315,6 @@ fn run_classifier(name: &str) -> (Vec<u8>, TestRunResult, Vec<u8>) {
 
 #[test_log::test]
 fn test_classifier_change_head() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // bpf_skb_change_head was introduced in v4.10 (3a0af8fd61f9, "bpf:
-    // BPF for lightweight tunnel infrastructure") and BPF_PROG_TEST_RUN for
-    // sched_cls in v4.12 (1cf1cae963c2), so the latter is the binding
-    // requirement.
-    if kernel_version < aya::util::KernelVersion::new(4, 12, 0) {
-        return;
-    }
-
     let (
         data_in,
         TestRunResult {
@@ -421,14 +339,6 @@ fn test_classifier_change_head() {
 
 #[test_log::test]
 fn test_classifier_change_tail_grow() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // bpf_skb_change_tail was introduced in v4.9 (5293efe62df8, "bpf: add
-    // bpf_skb_change_tail helper") and BPF_PROG_TEST_RUN for sched_cls in
-    // v4.12 (1cf1cae963c2), so the latter is the binding requirement.
-    if kernel_version < aya::util::KernelVersion::new(4, 12, 0) {
-        return;
-    }
-
     let (
         data_in,
         TestRunResult {
@@ -452,12 +362,6 @@ fn test_classifier_change_tail_grow() {
 
 #[test_log::test]
 fn test_classifier_change_tail_shrink() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // See test_classifier_change_tail_grow.
-    if kernel_version < aya::util::KernelVersion::new(4, 12, 0) {
-        return;
-    }
-
     let (
         data_in,
         TestRunResult {
