@@ -2,7 +2,7 @@
 use std::{
     convert::Infallible,
     ffi::{CStr, CString},
-    io,
+    fs, io,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd},
 };
 
@@ -342,8 +342,29 @@ impl PinnedLink {
     }
 
     /// Creates a [`crate::programs::links::PinnedLink`] from a valid path on bpffs.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LinkError::InvalidLink`] if a map or program is pinned at the path.
     pub fn from_pin(path: &CStr) -> Result<Self, LinkError> {
         let fd = bpf_get_object(path)?;
+        // The kernel opens any pinned object, and only the name of the file tells
+        // which kind it is [1]. bpftool does the same [2].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L3461-L3466
+        // [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/bpf/bpftool/common.c#L456-L483
+        let file =
+            fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).map_err(|io_error| {
+                SyscallError {
+                    call: "readlink",
+                    io_error,
+                }
+            })?;
+        if file.as_os_str() != "anon_inode:bpf-link" {
+            return Err(LinkError::InvalidLink);
+        }
         Ok(Self::new(path.to_owned(), FdLink::new(fd)))
     }
 

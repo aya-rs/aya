@@ -11,7 +11,7 @@ use std::{
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    maps::{Array, RingBuf},
+    maps::{Array, MapData, RingBuf},
     pin::PinError,
     programs::{
         CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, LinkOrder, ProbeKind, Program,
@@ -30,6 +30,7 @@ use aya::{
 };
 use aya_obj::programs::XdpAttachType;
 use rstest::rstest;
+use scopeguard::defer;
 
 use super::c_path;
 
@@ -393,6 +394,21 @@ fn pin_link() {
     // finally when new_link is dropped we're detached
     drop(new_link);
     assert_unloaded(id);
+}
+
+#[test_log::test]
+fn pinned_link_rejects_map() {
+    let directory = tempfile::Builder::new()
+        .prefix("link-kind-")
+        .tempdir_in("/sys/fs/bpf")
+        .unwrap();
+    let path = directory.path().join("map");
+    let c_pin = c_path(&path);
+    let map = Array::<MapData, u32>::create(1, 0).unwrap();
+    map.pin(&c_pin).unwrap();
+    defer! { remove_file(&path).unwrap() }
+
+    assert_matches!(PinnedLink::from_pin(&c_pin), Err(LinkError::InvalidLink));
 }
 
 #[test_log::test]
