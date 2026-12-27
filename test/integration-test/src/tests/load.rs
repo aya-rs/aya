@@ -5,11 +5,12 @@ use std::{
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    maps::{Array, RingBuf},
-    pin::PinError,
+    maps::{Array, MapData, MapError, MapInfo, RingBuf},
+    pin::{PinError, PinnedObjectError},
     programs::{
         CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, LinkOrder, ProbeKind, Program,
-        ProgramError, SchedClassifier, TcAttach, TcAttachType, TracePoint, UProbe, Xdp, XdpMode,
+        ProgramError, ProgramInfo, SchedClassifier, SocketFilter, TcAttach, TcAttachType,
+        TracePoint, UProbe, Xdp, XdpMode,
         flow_dissector::{FlowDissectorLink, FlowDissectorLinkId},
         kprobe::{KProbeLink, KProbeLinkId},
         links::{FdLink, LinkError, PinnedLink},
@@ -24,6 +25,7 @@ use aya::{
 };
 use aya_obj::programs::XdpAttachType;
 use rstest::rstest;
+use scopeguard::defer;
 
 const MAX_RETRIES: usize = 100;
 pub(crate) const RETRY_DURATION: Duration = Duration::from_millis(10);
@@ -385,6 +387,62 @@ fn pin_link() {
     // finally when new_link is dropped we're detached
     drop(new_link);
     assert_unloaded(id);
+}
+
+#[test_log::test]
+fn pinned_map_is_only_a_map() {
+    let directory = tempfile::Builder::new()
+        .prefix("map-kind-")
+        .tempdir_in("/sys/fs/bpf")
+        .unwrap();
+    let path = directory.path().join("map");
+    let map = Array::<MapData, u32>::create(1, 0).unwrap();
+    map.pin(&path).unwrap();
+    defer! { remove_file(&path).unwrap() }
+
+    assert_matches!(
+        PinnedLink::from_pin(&path),
+        Err(LinkError::PinnedObjectError(PinnedObjectError::NotALink))
+    );
+    assert_matches!(
+        ProgramInfo::from_pin(&path),
+        Err(ProgramError::PinnedObjectError(
+            PinnedObjectError::NotAProgram
+        ))
+    );
+    assert_matches!(
+        SocketFilter::from_pin(&path),
+        Err(ProgramError::PinnedObjectError(
+            PinnedObjectError::NotAProgram
+        ))
+    );
+}
+
+#[test_log::test]
+fn pinned_program_is_only_a_program() {
+    let directory = tempfile::Builder::new()
+        .prefix("program-kind-")
+        .tempdir_in("/sys/fs/bpf")
+        .unwrap();
+    let path = directory.path().join("program");
+    let mut bpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
+    let program: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
+    program.load().unwrap();
+    program.pin(&path).unwrap();
+    defer! { remove_file(&path).unwrap() }
+
+    assert_matches!(
+        PinnedLink::from_pin(&path),
+        Err(LinkError::PinnedObjectError(PinnedObjectError::NotALink))
+    );
+    assert_matches!(
+        MapData::from_pin(&path),
+        Err(MapError::PinnedObjectError(PinnedObjectError::NotAMap))
+    );
+    assert_matches!(
+        MapInfo::from_pin(&path),
+        Err(MapError::PinnedObjectError(PinnedObjectError::NotAMap))
+    );
 }
 
 #[test_log::test]

@@ -11,7 +11,9 @@ use aya_obj::generated::{bpf_map_info, bpf_map_type};
 use super::{MapError, MapFd};
 use crate::{
     kernel_features::{FEATURES, Feature},
-    sys::{bpf_get_object, bpf_map_get_fd_by_id, bpf_map_get_info_by_fd, iter_map_ids},
+    sys::{
+        PinnedObject, bpf_get_object, bpf_map_get_fd_by_id, bpf_map_get_info_by_fd, iter_map_ids,
+    },
     util::bytes_of_bpf_name,
 };
 
@@ -112,12 +114,22 @@ impl MapInfo {
     /// Loads a map from a pinned path in bpffs.
     ///
     /// Uses kernel v4.4 and v4.13 features.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PinnedObjectError::NotAMap`] if a program or link is pinned at the path.
+    ///
+    /// [`PinnedObjectError::NotAMap`]: crate::pin::PinnedObjectError::NotAMap
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, MapError> {
         use std::os::unix::ffi::OsStrExt as _;
 
         // TODO: avoid this unwrap by adding a new error variant.
         let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
         let fd = bpf_get_object(&path_string)?;
+        let object = PinnedObject::from_fd(fd)?;
+        let fd = object.into_map()?;
 
         Self::new_from_fd(fd.as_fd())
     }

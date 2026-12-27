@@ -4,7 +4,11 @@ use std::{
     fmt, io, iter,
     mem::{self, MaybeUninit},
     num::NonZeroU32,
-    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
+    os::{
+        fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
+        unix::ffi::OsStrExt as _,
+    },
+    path::PathBuf,
     ptr,
 };
 
@@ -34,6 +38,7 @@ use log::warn;
 use crate::{
     Btf, Pod, TestRunAttrs, VerifierLogLevel,
     maps::{MapData, PerCpuValues},
+    pin::PinnedObjectError,
     programs::{
         LsmAttachType, ProgramType, RawTracePointRunOptions, RawTracePointTestRunResult,
         TestRunOptions, TestRunResult, links::LinkRef,
@@ -147,6 +152,69 @@ pub(crate) fn bpf_get_object(path: &CStr) -> Result<crate::MockableFd, SyscallEr
         call: "bpf_obj_get",
         io_error,
     })
+}
+
+/// An object that was pinned on bpffs.
+pub(crate) enum PinnedObject {
+    Map(crate::MockableFd),
+    Program(crate::MockableFd),
+    Link(crate::MockableFd),
+}
+
+impl PinnedObject {
+    /// Finds out what [`bpf_get_object`] opened.
+    ///
+    /// The kernel opens any pinned object, and only the name of the file tells
+    /// which kind it is [1]. bpftool does the same [2].
+    ///
+    /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L3461-L3466
+    /// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/bpf/bpftool/common.c#L456-L483
+    pub(crate) fn from_fd(fd: crate::MockableFd) -> Result<Self, PinnedObjectError> {
+        let name = read_fd_link(fd.as_fd()).map_err(PinnedObjectError::ReadKind)?;
+        match name.as_os_str().as_bytes() {
+            b"anon_inode:bpf-map" => Ok(Self::Map(fd)),
+            b"anon_inode:bpf-prog" => Ok(Self::Program(fd)),
+            b"anon_inode:bpf-link" => Ok(Self::Link(fd)),
+            _ => Err(PinnedObjectError::UnknownKind(name)),
+        }
+    }
+
+    pub(crate) fn into_map(self) -> Result<crate::MockableFd, PinnedObjectError> {
+        match self {
+            Self::Map(fd) => Ok(fd),
+            Self::Program(_fd) | Self::Link(_fd) => Err(PinnedObjectError::NotAMap),
+        }
+    }
+
+    pub(crate) fn into_program(self) -> Result<crate::MockableFd, PinnedObjectError> {
+        match self {
+            Self::Program(fd) => Ok(fd),
+            Self::Map(_fd) | Self::Link(_fd) => Err(PinnedObjectError::NotAProgram),
+        }
+    }
+
+    pub(crate) fn into_link(self) -> Result<crate::MockableFd, PinnedObjectError> {
+        match self {
+            Self::Link(fd) => Ok(fd),
+            Self::Map(_fd) | Self::Program(_fd) => Err(PinnedObjectError::NotALink),
+        }
+    }
+}
+
+fn read_fd_link(fd: BorrowedFd<'_>) -> io::Result<PathBuf> {
+    cfg_select! {
+        test => {
+            let _: BorrowedFd<'_> = fd;
+            crate::sys::TEST_FD_LINK
+                .get()
+                .expect("unexpected readlink")
+                .map(PathBuf::from)
+                .map_err(io::Error::from_raw_os_error)
+        }
+        // `/proc/self` would show the files of the main thread, which may not
+        // share them with this one.
+        _ => std::fs::read_link(format!("/proc/thread-self/fd/{}", fd.as_raw_fd())),
+    }
 }
 
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
