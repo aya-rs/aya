@@ -2,7 +2,7 @@ use std::{
     borrow::{Cow, ToOwned as _},
     collections::{BTreeMap, hash_map::Entry},
     format,
-    num::ParseIntError,
+    num::{ParseIntError, TryFromIntError},
     ptr,
     string::ToString as _,
 };
@@ -16,8 +16,8 @@ use crate::{
         fields_are_compatible, flavorless_name, types_are_compatible,
     },
     generated::{
-        BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_K, BPF_LD, BPF_LDX,
-        BPF_ST, BPF_STX, BPF_W, bpf_core_relo, bpf_core_relo_kind, bpf_insn,
+        BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_LD, BPF_LDX, BPF_ST,
+        BPF_STX, BPF_W, BPF_X, bpf_core_relo, bpf_core_relo_kind, bpf_insn,
     },
     util::HashMap,
 };
@@ -111,6 +111,12 @@ enum RelocationError {
         /// The instruction index
         index: usize,
         /// The error message
+        error: Cow<'static, str>,
+    },
+
+    #[error("relocation #{relocation_number} can't change the access to a field: {error}")]
+    InvalidAccess {
+        relocation_number: usize,
         error: Cow<'static, str>,
     },
 
@@ -292,60 +298,57 @@ fn relocate_btf_functions(
             ins_offset,
             type_id,
             access_str_offset,
-            number: _,
+            number,
         } = *rel;
-        let (ins_index, ins, rest) = locate(functions, section_index, ins_offset)
+        let (index, ins, rest) = locate(functions, section_index, ins_offset)
             .ok_or(RelocationError::FunctionNotFound)?;
+        let invalid_instruction = |error| RelocationError::InvalidInstruction {
+            relocation_number: number,
+            index,
+            error,
+        };
+        let mut site = Site::parse(ins, rest).map_err(invalid_instruction)?;
 
         let local = local_btf.get(type_id)?;
         let access_str = &*local_btf.string_at(access_str_offset)?;
 
-        let relocated = match kind {
+        let value = match kind {
             RelocationKind::TypeIdLocal => {
                 check_type_access(access_str)?;
-                Some(Relocated::constant(u64::from(type_id)))
+                Some(u64::from(type_id))
             }
             RelocationKind::Type(kind) => {
                 check_type_access(access_str)?;
                 let value = relocate_type(kind, local, targets)?;
-                Some(Relocated::constant(value))
+                Some(value)
             }
             RelocationKind::Variant(kind) => {
-                let value = relocate_variant(rel, kind, local, access_str, targets)?;
-                value.map(Relocated::constant)
+                relocate_variant(rel, kind, local, access_str, targets)?
             }
-            RelocationKind::Field(kind) => relocate_field(rel, kind, local, access_str, targets)?,
+            RelocationKind::Field(kind) => {
+                if let (Site::Memory(ins), FieldKind::ByteOffset) = (&mut site, kind) {
+                    let size = access_size(u32::from(ins.code));
+                    let operand = relocate_access(rel, size, local, access_str, targets)?;
+                    write_operand(ins, operand).map_err(invalid_instruction)?;
+                    continue;
+                }
+                relocate_field(rel, kind, local, access_str, targets)?
+            }
         };
 
-        apply(rel, relocated, ins_index, ins, rest)?;
+        site.write(value).map_err(invalid_instruction)?;
     }
 
     Ok(())
 }
 
-/// The result of a relocation.
-struct Relocated<'local, 'target> {
-    local_access: Option<Access<'local>>,
-    target: FieldValue<'target>,
-}
-
-impl Relocated<'_, '_> {
-    const fn constant(value: u64) -> Self {
-        Self {
-            local_access: None,
-            target: FieldValue::constant(value),
-        }
-    }
-}
-
-/// Resolves a relocation for every candidate. The results must be the `same`, else the relocation is
+/// Resolves a relocation for every candidate. The results must be equal, else the relocation is
 /// ambiguous. Returns `None` if no candidate matches. Otherwise only the ones that match remain, so
 /// that all relocations of a local type use the same target types.
-fn agree<'target, T>(
+fn agree<'target, T: PartialEq>(
     local: Type<'_>,
     candidates: &mut Vec<Type<'target>>,
     resolve: impl Fn(Type<'target>) -> Result<Option<T>, RelocationError>,
-    same: impl Fn(&T, &T) -> bool,
 ) -> Result<Option<T>, RelocationError> {
     let mut agreed = None;
     let mut matches = Vec::new();
@@ -358,7 +361,7 @@ fn agree<'target, T>(
         match &agreed {
             None => agreed = Some(result),
             Some(agreed) => {
-                if !same(agreed, &result) {
+                if *agreed != result {
                     let name = candidate.name()?;
                     conflicts.push(name.into_owned());
                 }
@@ -415,26 +418,21 @@ fn relocate_type(
     targets: &mut TargetCandidates<'_>,
 ) -> Result<u64, RelocationError> {
     let candidates = targets.find(local)?;
-    let value = agree(
-        local,
-        candidates,
-        |target| {
-            let compatible = types_are_compatible(local, target)?;
-            if !compatible {
-                return Ok(None);
+    let value = agree(local, candidates, |target| {
+        let compatible = types_are_compatible(local, target)?;
+        if !compatible {
+            return Ok(None);
+        }
+        let value = match kind {
+            TypeKind::IdTarget => u64::from(target.id()),
+            TypeKind::Exists => 1,
+            TypeKind::Size => {
+                let size = target.btf().type_size(target.id())?;
+                size as u64
             }
-            let value = match kind {
-                TypeKind::IdTarget => u64::from(target.id()),
-                TypeKind::Exists => 1,
-                TypeKind::Size => {
-                    let size = target.btf().type_size(target.id())?;
-                    size as u64
-                }
-            };
-            Ok(Some(value))
-        },
-        |first, other| first == other,
-    )?;
+        };
+        Ok(Some(value))
+    })?;
     Ok(value.unwrap_or(0))
 }
 
@@ -474,29 +472,24 @@ fn relocate_variant(
     let local_name = btf.string_at(name_offset)?;
 
     let candidates = targets.find(local)?;
-    let value = agree(
-        local,
-        candidates,
-        |target| {
-            let target = target.resolve()?;
-            let btf = target.btf();
-            let ty = target.ty();
-            let Some(variants) = ty.variants() else {
-                return Ok(None);
-            };
-            for Variant { name_offset, value } in variants {
-                let target_name = btf.string_at(name_offset)?;
-                if flavorless_name(&local_name) == flavorless_name(&target_name) {
-                    return Ok(Some(match kind {
-                        VariantKind::Exists => 1,
-                        VariantKind::Value => value,
-                    }));
-                }
+    let value = agree(local, candidates, |target| {
+        let target = target.resolve()?;
+        let btf = target.btf();
+        let ty = target.ty();
+        let Some(variants) = ty.variants() else {
+            return Ok(None);
+        };
+        for Variant { name_offset, value } in variants {
+            let target_name = btf.string_at(name_offset)?;
+            if flavorless_name(&local_name) == flavorless_name(&target_name) {
+                return Ok(Some(match kind {
+                    VariantKind::Exists => 1,
+                    VariantKind::Value => value,
+                }));
             }
-            Ok(None)
-        },
-        |first, other| first == other,
-    )?;
+        }
+        Ok(None)
+    })?;
     Ok(match kind {
         VariantKind::Exists => Some(value.unwrap_or(0)),
         VariantKind::Value => value,
@@ -504,48 +497,61 @@ fn relocate_variant(
 }
 
 /// Returns `None` if the target doesn't have the field, unless that is the question.
-fn relocate_field<'local, 'target>(
+fn relocate_field(
     rel: &Relocation,
     kind: FieldKind,
-    local: Type<'local>,
+    local: Type<'_>,
     access_str: &str,
-    targets: &mut TargetCandidates<'target>,
-) -> Result<Option<Relocated<'local, 'target>>, RelocationError> {
+    targets: &mut TargetCandidates<'_>,
+) -> Result<Option<u64>, RelocationError> {
     let local_spec = AccessSpec::new(local, access_str, rel)?;
-    let local_value = local_spec.value(rel, kind)?;
+    let _local_value = local_spec.value(rel, kind)?;
     let candidates = targets.find(local)?;
-    let target = agree(
-        local,
-        candidates,
-        |candidate| {
-            let Some(spec) = match_candidate(&local_spec, candidate)? else {
-                return Ok(None);
-            };
-            let value = spec.value(rel, kind)?;
-            Ok(Some((spec.bit_offset, value)))
-        },
-        |(first_offset, first), (other_offset, other)| {
-            first_offset == other_offset && first.value == other.value
-        },
-    )?;
-    let Some((_bit_offset, target)) = target else {
-        return Ok(match kind {
-            FieldKind::Exists => Some(Relocated::constant(0)),
+    let result = agree(local, candidates, |candidate| {
+        let Some(spec) = match_candidate(&local_spec, candidate)? else {
+            return Ok(None);
+        };
+        let FieldValue { value, access: _ } = spec.value(rel, kind)?;
+        Ok(Some((spec.bit_offset, value)))
+    })?;
+    Ok(match result {
+        Some((_bit_offset, value)) => Some(value),
+        None => match kind {
+            FieldKind::Exists => Some(0),
             FieldKind::ByteOffset
             | FieldKind::ByteSize
             | FieldKind::Signed
             | FieldKind::LShift64
             | FieldKind::RShift64 => None,
-        });
-    };
-    let FieldValue {
-        value: _,
-        access: local_access,
-    } = local_value;
-    Ok(Some(Relocated {
-        local_access,
-        target,
-    }))
+        },
+    })
+}
+
+/// Relocates a load or store of `size` bytes. Returns `None` if the target doesn't have the field.
+fn relocate_access(
+    rel: &Relocation,
+    size: u32,
+    local: Type<'_>,
+    access_str: &str,
+    targets: &mut TargetCandidates<'_>,
+) -> Result<Option<Operand>, RelocationError> {
+    let local_spec = AccessSpec::new(local, access_str, rel)?;
+    let local_value = local_spec.value(rel, FieldKind::ByteOffset)?;
+    let candidates = targets.find(local)?;
+    let result = agree(local, candidates, |candidate| {
+        let Some(spec) = match_candidate(&local_spec, candidate)? else {
+            return Ok(None);
+        };
+        let target_value = spec.value(rel, FieldKind::ByteOffset)?;
+        let operand = Operand::new(size, &local_value, &target_value).map_err(|error| {
+            RelocationError::InvalidAccess {
+                relocation_number: rel.number,
+                error,
+            }
+        })?;
+        Ok(Some((spec.bit_offset, operand)))
+    })?;
+    Ok(result.map(|(_bit_offset, operand)| operand))
 }
 
 // Whether an array access may go past the declared element count.
@@ -1015,6 +1021,107 @@ impl FieldValue<'_> {
     }
 }
 
+/// The new operand of a load or store.
+#[derive(PartialEq, Eq)]
+struct Operand {
+    offset: u64,
+    /// The size bits of the opcode, if they change.
+    size: Option<u32>,
+}
+
+impl Operand {
+    fn new(
+        size: u32,
+        local: &FieldValue<'_>,
+        target: &FieldValue<'_>,
+    ) -> Result<Self, Cow<'static, str>> {
+        let FieldValue {
+            value: _,
+            access: local_access,
+        } = local;
+        let FieldValue {
+            value: offset,
+            access: target_access,
+        } = target;
+        let offset = *offset;
+        let (local, target) = match (local_access, target_access) {
+            (Some(local), Some(target)) => (local, target),
+            (None, None) => return Ok(Self { offset, size: None }),
+            (Some(_), None) | (None, Some(_)) => {
+                return Err("it is a bitfield in only one of the local and target types".into());
+            }
+        };
+        let Access {
+            ty: local_type,
+            size: local_size,
+        } = local;
+        let Access {
+            ty: target_type,
+            size: target_size,
+        } = target;
+        if local_size == target_size {
+            return Ok(Self { offset, size: None });
+        }
+        match (local_type.ty(), target_type.ty()) {
+            (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
+            (BtfType::Int(local), BtfType::Int(target))
+                if !local.is_signed() && !target.is_signed() => {}
+            _ => {
+                return Err(format!(
+                    "original type {} has size {} but target type {} has size {}",
+                    err_type_name(&local_type.btf().err_type_name(local_type.ty())),
+                    local_size,
+                    err_type_name(&target_type.btf().err_type_name(target_type.ty())),
+                    target_size,
+                )
+                .into());
+            }
+        }
+        if size != *local_size {
+            return Err(format!(
+                "its size changes from {local_size} to {target_size} bytes, but the instruction accesses {size}"
+            )
+            .into());
+        }
+        let size = match target_size {
+            8 => BPF_DW,
+            4 => BPF_W,
+            2 => BPF_H,
+            1 => BPF_B,
+            size => return Err(format!("invalid target size {size}").into()),
+        };
+        Ok(Self {
+            offset,
+            size: Some(size),
+        })
+    }
+}
+
+/// The number of bytes that a load or store accesses.
+const fn access_size(code: u32) -> u32 {
+    match (code & BPF_B != 0, code & BPF_H != 0) {
+        (false, false) => 4,
+        (false, true) => 2,
+        (true, false) => 1,
+        (true, true) => 8,
+    }
+}
+
+/// Changes a load or store, or poisons it if there is no operand.
+fn write_operand(ins: &mut bpf_insn, operand: Option<Operand>) -> Result<(), Cow<'static, str>> {
+    let Some(Operand { offset, size }) = operand else {
+        poison_insn(ins);
+        return Ok(());
+    };
+    ins.off = offset.try_into().map_err(|TryFromIntError { .. }| {
+        format!("value `{offset}` overflows 16 bits offset field")
+    })?;
+    if let Some(size) = size {
+        ins.code = ins.code & !(BPF_DW as u8) | size as u8;
+    }
+    Ok(())
+}
+
 fn poison_insn(ins: &mut bpf_insn) {
     ins.code = (BPF_JMP | BPF_CALL) as u8;
     ins.set_dst_reg(0);
@@ -1023,142 +1130,62 @@ fn poison_insn(ins: &mut bpf_insn) {
     ins.imm = 0xBAD2310;
 }
 
-/// Writes a relocated value to an instruction, or poisons it if there is none.
-fn apply(
-    rel: &Relocation,
-    relocated: Option<Relocated<'_, '_>>,
-    ins_index: usize,
-    ins: &mut bpf_insn,
-    rest: &mut [bpf_insn],
-) -> Result<(), RelocationError> {
-    // The second half of a 64-bit load.
-    let next = rest
-        .first_mut()
-        .ok_or_else(|| RelocationError::InvalidInstruction {
-            relocation_number: rel.number,
-            index: ins_index,
-            error: "the program ends in the middle of the instruction".into(),
-        });
+/// An instruction, by the part that a relocation changes.
+enum Site<'a> {
+    /// The offset of a load or store, and perhaps its size.
+    Memory(&'a mut bpf_insn),
+    /// The 32-bit immediate of an ALU instruction.
+    Immediate(&'a mut bpf_insn),
+    /// Both halves of a 64-bit immediate load.
+    Wide(&'a mut bpf_insn, &'a mut bpf_insn),
+}
 
-    let Some(Relocated {
-        local_access,
-        target:
-            FieldValue {
-                value: target_value,
-                access: target_access,
-            },
-    }) = relocated
-    else {
-        let is_ld_imm64 = ins.code == (BPF_LD | BPF_DW) as u8;
-
-        poison_insn(ins);
-
-        if is_ld_imm64 {
-            let next = next?;
-            poison_insn(next);
-        }
-
-        return Ok(());
-    };
-
-    let class = u32::from(ins.code & 0x07);
-
-    match class {
-        BPF_ALU | BPF_ALU64 => {
-            let src_reg = ins.src_reg();
-            if src_reg != BPF_K as u8 {
-                return Err(RelocationError::InvalidInstruction {
-                    relocation_number: rel.number,
-                    index: ins_index,
-                    error: format!("invalid src_reg={src_reg:x} expected {BPF_K:x}").into(),
-                });
-            }
-
-            ins.imm = target_value as i32;
-        }
-        BPF_LDX | BPF_ST | BPF_STX => {
-            if target_value > i16::MAX as u64 {
-                return Err(RelocationError::InvalidInstruction {
-                    relocation_number: rel.number,
-                    index: ins_index,
-                    error: format!("value `{target_value}` overflows 16 bits offset field").into(),
-                });
-            }
-
-            ins.off = target_value as i16;
-
-            let (local, target) = match (local_access, target_access) {
-                (Some(local), Some(target)) => (local, target),
-                (None, None) => return Ok(()),
-                (Some(_), None) | (None, Some(_)) => {
-                    return Err(RelocationError::InvalidInstruction {
-                        relocation_number: rel.number,
-                        index: ins_index,
-                        error: "the field is a bitfield in only one of the local and target types"
-                            .into(),
-                    });
+impl<'a> Site<'a> {
+    fn parse(ins: &'a mut bpf_insn, rest: &'a mut [bpf_insn]) -> Result<Self, Cow<'static, str>> {
+        let code = u32::from(ins.code);
+        match code & 0x07 {
+            BPF_LDX | BPF_ST | BPF_STX => Ok(Self::Memory(ins)),
+            BPF_ALU | BPF_ALU64 if code & BPF_X == 0 => Ok(Self::Immediate(ins)),
+            BPF_LD if code == BPF_LD | BPF_DW => {
+                let next = rest
+                    .first_mut()
+                    .ok_or("the program ends in the middle of the instruction")?;
+                let first = (ins.src_reg(), ins.off);
+                let second = (next.code, next.dst_reg(), next.src_reg(), next.off);
+                if first != (0, 0) || second != (0, 0, 0, 0) {
+                    return Err("the 64-bit immediate load isn't a plain one".into());
                 }
-            };
-            let Access {
-                ty: local_type,
-                size: local_size,
-            } = local;
-            let Access {
-                ty: target_type,
-                size: target_size,
-            } = target;
-            if local_size != target_size {
-                match (local_type.ty(), target_type.ty()) {
-                    (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
-                    (BtfType::Int(local), BtfType::Int(target))
-                        if !local.is_signed() && !target.is_signed() => {}
-                    _ => {
-                        return Err(RelocationError::InvalidInstruction {
-                            relocation_number: rel.number,
-                            index: ins_index,
-                            error: format!(
-                                "original type {} has size {} but target type {} has size {}",
-                                err_type_name(&local_type.btf().err_type_name(local_type.ty())),
-                                local_size,
-                                err_type_name(&target_type.btf().err_type_name(target_type.ty())),
-                                target_size,
-                            )
-                            .into(),
-                        });
-                    }
-                }
-
-                let size = match target_size {
-                    8 => BPF_DW,
-                    4 => BPF_W,
-                    2 => BPF_H,
-                    1 => BPF_B,
-                    size => {
-                        return Err(RelocationError::InvalidInstruction {
-                            relocation_number: rel.number,
-                            index: ins_index,
-                            error: format!("invalid target size {size}").into(),
-                        });
-                    }
-                } as u8;
-                ins.code = ins.code & 0xE0 | size | ins.code & 0x07;
+                Ok(Self::Wide(ins, next))
             }
-        }
-        BPF_LD => {
-            ins.imm = target_value as i32;
-            let next = next?;
-            next.imm = (target_value >> 32) as i32;
-        }
-        class => {
-            return Err(RelocationError::InvalidInstruction {
-                relocation_number: rel.number,
-                index: ins_index,
-                error: format!("invalid instruction class {class:x}").into(),
-            });
+            _ => Err(format!("opcode {code:#x} has nothing to relocate").into()),
         }
     }
 
-    Ok(())
+    /// Writes a value, or poisons the instruction if there is none.
+    fn write(self, value: Option<u64>) -> Result<(), Cow<'static, str>> {
+        match self {
+            Self::Memory(ins) => {
+                write_operand(ins, value.map(|offset| Operand { offset, size: None }))?;
+            }
+            Self::Immediate(ins) => {
+                if let Some(value) = value {
+                    ins.imm = value as i32;
+                } else {
+                    poison_insn(ins);
+                }
+            }
+            Self::Wide(ins, next) => {
+                if let Some(value) = value {
+                    ins.imm = value as i32;
+                    next.imm = (value >> 32) as i32;
+                } else {
+                    poison_insn(ins);
+                    poison_insn(next);
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -1331,7 +1358,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "instruction #0 referenced by relocation #7 is invalid: original type  has size 4 but target type  has size 8"
+            "relocation #7 can't change the access to a field: original type  has size 4 but target type  has size 8"
         );
     }
 
@@ -1355,6 +1382,74 @@ mod tests {
         let instructions =
             relocate(local_btf, &target_btf, kind, type_id, "0:0", [BPF_ALU64]).unwrap();
         assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // They have the same offset, but need loads of different sizes.
+    #[test]
+    fn candidates_with_different_sizes() {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 4, 0, 0);
+        let _type_id = add_record(&mut target_btf, 8, 0, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap_err();
+        assert_matches!(error, RelocationError::ConflictingCandidates { type_name, candidates } => {
+            assert_eq!(type_name, "record");
+            assert_eq!(candidates, ["record"]);
+        });
+    }
+
+    #[test]
+    fn resized_field_with_other_access() {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 8, 0, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_B],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "relocation #7 can't change the access to a field: its size changes from 4 to 8 bytes, but the instruction accesses 1"
+        );
+    }
+
+    #[rstest]
+    #[case::register_operand([BPF_ALU64 | BPF_X], "opcode 0xf has nothing to relocate")]
+    #[case::absolute_load([BPF_LD | BPF_W], "opcode 0x0 has nothing to relocate")]
+    #[case::jump([BPF_JMP | BPF_CALL], "opcode 0x85 has nothing to relocate")]
+    #[case::half_load([LD_IMM64], "the program ends in the middle of the instruction")]
+    #[case::two_loads([LD_IMM64, LD_IMM64], "the 64-bit immediate load isn't a plain one")]
+    fn invalid_instruction<const N: usize>(#[case] codes: [u32; N], #[case] expected: &str) {
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let error = relocate(
+            local_btf,
+            &Btf::new(),
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            codes,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("instruction #0 referenced by relocation #7 is invalid: {expected}")
+        );
     }
 
     // The width of the access doesn't change.
@@ -1968,7 +2063,7 @@ mod tests {
         assert_eq!(relocate(BPF_ALU64).unwrap(), [(BPF_ALU64, 0, 4)]);
         assert_eq!(
             relocate(BPF_LDX | BPF_MEM | BPF_W).unwrap_err().to_string(),
-            "instruction #0 referenced by relocation #7 is invalid: the field is a bitfield in only one of the local and target types"
+            "relocation #7 can't change the access to a field: it is a bitfield in only one of the local and target types"
         );
     }
 }
