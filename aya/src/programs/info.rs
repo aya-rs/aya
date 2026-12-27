@@ -17,7 +17,7 @@ use super::{
 use crate::{
     kernel_features::{FEATURES, Feature},
     sys::{
-        SyscallError, bpf_get_object, bpf_prog_get_fd_by_id, bpf_prog_get_info_by_fd,
+        bpf_get_object, bpf_prog_get_fd_by_id, bpf_prog_get_info_by_fd,
         feature_probe::{is_prog_info_license_supported, is_prog_info_map_ids_supported},
         iter_prog_ids,
     },
@@ -226,10 +226,7 @@ impl ProgramInfo {
 
         // TODO: avoid this unwrap by adding a new error variant.
         let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_GET",
-            io_error,
-        })?;
+        let fd = bpf_get_object(&path_string)?;
 
         Self::new_from_fd(fd.as_fd())
     }

@@ -1043,10 +1043,7 @@ impl MapData {
                 },
             })?;
 
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_GET",
-            io_error,
-        })?;
+        let fd = bpf_get_object(&path_string)?;
 
         Self::from_fd_inner(fd)
     }
