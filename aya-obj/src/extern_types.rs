@@ -3,7 +3,7 @@ use std::borrow::Cow;
 
 use crate::{
     Object,
-    btf::{Btf, BtfError, BtfKind, BtfType},
+    btf::{Btf, BtfError, BtfType, Type, types_are_compatible},
     util::{HashMap, HashSet},
 };
 
@@ -51,11 +51,11 @@ impl Object<'_> {
             let typed_externs: Vec<_> = obj_btf
                 .externs
                 .iter()
-                .filter(|(_, desc)| desc.type_id.is_some())
+                .filter_map(|(name, desc)| desc.type_id.map(|type_id| (name, desc, type_id)))
                 .collect();
             let requested: HashSet<_> = typed_externs
                 .iter()
-                .flat_map(|(name, desc)| {
+                .flat_map(|(name, desc, _type_id)| {
                     [
                         name.as_str(),
                         desc.essential_name.as_deref().unwrap_or(name),
@@ -66,40 +66,62 @@ impl Object<'_> {
                 return Ok(());
             }
 
-            let mut functions = HashMap::<Cow<'_, str>, u32>::new();
-            let mut variables = HashMap::<Cow<'_, str>, u32>::new();
-            for (id, ty) in kernel_btf.types().enumerate() {
-                let index = match ty.kind() {
-                    BtfKind::Func => &mut functions,
-                    BtfKind::Var => &mut variables,
+            let mut functions = HashMap::<Cow<'_, str>, KernelSymbol>::new();
+            let mut variables = HashMap::<Cow<'_, str>, KernelSymbol>::new();
+            for symbol in kernel_btf.iter_types() {
+                let (index, type_id) = match symbol.ty() {
+                    BtfType::Func(func) => (&mut functions, func.btf_type),
+                    BtfType::Var(var) => (&mut variables, var.btf_type),
                     _ => continue,
                 };
-                let name = kernel_btf.type_name(ty)?;
+                let name = symbol.name()?;
                 if requested.contains(name.as_ref()) {
-                    index.entry(name).or_insert(id as u32);
+                    let id = symbol.id();
+                    index.entry(name).or_insert(KernelSymbol { id, type_id });
                 }
             }
 
-            for (name, extern_desc) in typed_externs {
+            for (name, extern_desc, type_id) in typed_externs {
                 let btf_type = obj_btf.type_by_id(extern_desc.btf_id)?;
-                let kernel_btf_id = match btf_type {
+                let (kind, index, lookup_name) = match btf_type {
                     BtfType::Func(_) => {
-                        let lookup_name = extern_desc.essential_name.as_deref().unwrap_or(name);
-                        let id = functions.get(lookup_name).copied();
-                        self.resolve_extern_function(lookup_name, extern_desc, kernel_btf, id)?
+                        let essential_name = extern_desc.essential_name.as_deref();
+                        let name = essential_name.unwrap_or(name);
+                        (SymbolKind::Function, &functions, name)
                     }
-                    BtfType::Var(_) => {
-                        let id = variables.get(name.as_str()).copied();
-                        self.resolve_extern_variable(name, extern_desc, kernel_btf, id)?
-                    }
+                    BtfType::Var(_) => (SymbolKind::Variable, &variables, name.as_str()),
                     _ => {
                         return Err(KsymsError::InvalidExternType { name: name.clone() });
                     }
                 };
-
-                if let Some(btf_id) = kernel_btf_id {
-                    resolutions.push((name.clone(), btf_id));
-                }
+                let local_type = obj_btf.get(type_id)?;
+                let kernel_symbol = index.get(lookup_name).copied();
+                let symbol_match = match_symbol(local_type, kernel_btf, kernel_symbol)?;
+                let error_name = || lookup_name.to_string();
+                let kernel_btf_id = match (symbol_match, kind) {
+                    (SymbolMatch::Found(id), _) => id,
+                    // Null in the program.
+                    (SymbolMatch::Missing | SymbolMatch::Incompatible, _)
+                        if extern_desc.is_weak =>
+                    {
+                        continue;
+                    }
+                    (SymbolMatch::Missing, SymbolKind::Function) => {
+                        return Err(KsymsError::FunctionNotFound { name: error_name() });
+                    }
+                    (SymbolMatch::Missing, SymbolKind::Variable) => {
+                        return Err(KsymsError::VariableNotFound { name: error_name() });
+                    }
+                    (SymbolMatch::Incompatible, SymbolKind::Function) => {
+                        return Err(KsymsError::IncompatibleFunctionSignature {
+                            name: error_name(),
+                        });
+                    }
+                    (SymbolMatch::Incompatible, SymbolKind::Variable) => {
+                        return Err(KsymsError::IncompatibleVariableType { name: error_name() });
+                    }
+                };
+                resolutions.push((name.clone(), kernel_btf_id));
             }
         }
 
@@ -223,107 +245,44 @@ impl Object<'_> {
             .map(|(name, _)| name.clone())
             .collect()
     }
+}
 
-    /// Resolves a single extern function. Returns BTF ID if found, otherwise
-    /// returns `None`.
-    fn resolve_extern_function(
-        &self,
-        lookup_name: &str,
-        extern_desc: &ExternDesc,
-        kernel_btf: &Btf,
-        kernel_func_id: Option<u32>,
-    ) -> Result<Option<u32>, KsymsError> {
-        let Some(kernel_func_id) = kernel_func_id else {
-            if extern_desc.is_weak {
-                return Ok(None);
-            }
+/// The ids of a kernel function or variable and of its type.
+#[derive(Clone, Copy)]
+struct KernelSymbol {
+    id: u32,
+    type_id: u32,
+}
 
-            return Err(KsymsError::FunctionNotFound {
-                name: lookup_name.to_string(),
-            });
-        };
+#[derive(Clone, Copy)]
+enum SymbolKind {
+    Function,
+    Variable,
+}
 
-        let kernel_func_type = kernel_btf.type_by_id(kernel_func_id)?;
-        let kernel_proto_id = match kernel_func_type {
-            BtfType::Func(func) => func.btf_type,
-            _ => {
-                return Err(KsymsError::BtfError(BtfError::UnexpectedBtfType {
-                    type_id: kernel_func_id,
-                }));
-            }
-        };
+/// Whether the kernel has the symbol that an extern refers to.
+enum SymbolMatch {
+    /// The id of the kernel's function or variable.
+    Found(u32),
+    Missing,
+    Incompatible,
+}
 
-        let local_proto_id = extern_desc.type_id.expect("typed extern must have type_id");
-
-        let obj_btf = self
-            .btf
-            .as_ref()
-            .expect("resolve_extern_function called without local BTF");
-        let local_proto = obj_btf.get(local_proto_id)?;
-        let kernel_proto = kernel_btf.get(kernel_proto_id)?;
-        let compatible = crate::btf::types_are_compatible(local_proto, kernel_proto)?;
-
-        if !compatible {
-            if extern_desc.is_weak {
-                return Ok(None);
-            }
-            return Err(KsymsError::IncompatibleFunctionSignature {
-                name: lookup_name.to_string(),
-            });
-        }
-
-        Ok(Some(kernel_func_id))
-    }
-
-    /// Resolves a single extern variable. Returns BTF ID if found, otherwise
-    /// returns `None`.
-    fn resolve_extern_variable(
-        &self,
-        name: &str,
-        extern_desc: &ExternDesc,
-        kernel_btf: &Btf,
-        kernel_var_id: Option<u32>,
-    ) -> Result<Option<u32>, KsymsError> {
-        let Some(kernel_var_id) = kernel_var_id else {
-            if extern_desc.is_weak {
-                return Ok(None);
-            }
-            return Err(KsymsError::VariableNotFound {
-                name: name.to_string(),
-            });
-        };
-
-        let kernel_var_type = kernel_btf.type_by_id(kernel_var_id)?;
-        let kernel_type_id = match kernel_var_type {
-            BtfType::Var(var) => var.btf_type,
-            _ => {
-                return Err(KsymsError::BtfError(BtfError::UnexpectedBtfType {
-                    type_id: kernel_var_id,
-                }));
-            }
-        };
-
-        let local_type_id = extern_desc.type_id.expect("typed extern must have type_id");
-
-        let obj_btf = self
-            .btf
-            .as_ref()
-            .expect("resolve_extern_variable called without local BTF");
-        let local_type = obj_btf.get(local_type_id)?;
-        let kernel_type = kernel_btf.get(kernel_type_id)?;
-        let compatible = crate::btf::types_are_compatible(local_type, kernel_type)?;
-
-        if !compatible {
-            if extern_desc.is_weak {
-                return Ok(None);
-            }
-            return Err(KsymsError::IncompatibleVariableType {
-                name: name.to_string(),
-            });
-        }
-
-        Ok(Some(kernel_var_id))
-    }
+fn match_symbol(
+    local_type: Type<'_>,
+    kernel_btf: &Btf,
+    kernel_symbol: Option<KernelSymbol>,
+) -> Result<SymbolMatch, BtfError> {
+    let Some(KernelSymbol { id, type_id }) = kernel_symbol else {
+        return Ok(SymbolMatch::Missing);
+    };
+    let kernel_type = kernel_btf.get(type_id)?;
+    let compatible = types_are_compatible(local_type, kernel_type)?;
+    Ok(if compatible {
+        SymbolMatch::Found(id)
+    } else {
+        SymbolMatch::Incompatible
+    })
 }
 
 /// Errors that can occur during ksyms operations.
