@@ -1551,15 +1551,21 @@ impl BtfType {
         }
     }
 
-    pub(crate) fn is_compatible(&self, other: &Self) -> bool {
-        if self.kind() == other.kind() {
-            return true;
+    /// The kind that a relocation compares. The size of an enum can change, and sanitizing turns an
+    /// ENUM64 into a UNION.
+    pub(crate) const fn relocation_kind(&self) -> BtfKind {
+        match self {
+            Self::Enum64(_)
+            | Self::Union(Union {
+                enum64_fallback: Some(_),
+                ..
+            }) => BtfKind::Enum,
+            ty => ty.kind(),
         }
+    }
 
-        matches!(
-            (self.kind(), other.kind()),
-            (BtfKind::Enum, BtfKind::Enum64) | (BtfKind::Enum64, BtfKind::Enum)
-        )
+    pub(crate) fn is_compatible(&self, other: &Self) -> bool {
+        self.relocation_kind() == other.relocation_kind()
     }
 }
 
@@ -1676,15 +1682,28 @@ pub(crate) fn fields_are_compatible(
         target = target.resolve()?;
 
         match local.ty {
-            BtfType::Struct(_) | BtfType::Union(_) => return Ok(target.ty.is_composite()),
-            BtfType::Fwd(_) | BtfType::Enum(_) | BtfType::Enum64(_) => {
+            BtfType::Fwd(_)
+            | BtfType::Enum(_)
+            | BtfType::Enum64(_)
+            | BtfType::Union(Union {
+                enum64_fallback: Some(_),
+                ..
+            }) => {
                 if !local.ty.is_compatible(target.ty) {
                     return Ok(false);
                 }
                 let local_name = local.name()?;
                 let target_name = target.name()?;
-                return Ok(flavorless_name(&local_name) == flavorless_name(&target_name));
+                // An anonymous type has no name to compare.
+                return Ok(local_name.is_empty()
+                    || target_name.is_empty()
+                    || flavorless_name(&local_name) == flavorless_name(&target_name));
             }
+            BtfType::Struct(_)
+            | BtfType::Union(Union {
+                enum64_fallback: None,
+                ..
+            }) => return Ok(target.ty.is_composite()),
             BtfType::Int(local) => {
                 let BtfType::Int(target) = target.ty else {
                     return Ok(false);
@@ -2001,6 +2020,24 @@ mod tests {
         // int types are compatible if offsets match. size and encoding aren't compared
         assert!(compatible(u32t, u64t));
         assert!(compatible(array_type, array_type));
+    }
+
+    #[test]
+    fn anonymous_enum_fields_are_compatible() {
+        let mut btf = Btf::new();
+        let mut add_enum = |name| {
+            let name = btf.add_string(name);
+            btf.add_type(BtfType::Enum(Enum::new(name, false, vec![])))
+        };
+        let anonymous = add_enum("");
+        let first = add_enum("first");
+        let second = add_enum("second");
+        let compatible = |local, target| {
+            fields_are_compatible(btf.get(local).unwrap(), btf.get(target).unwrap()).unwrap()
+        };
+        assert!(compatible(anonymous, first));
+        assert!(compatible(first, anonymous));
+        assert!(!compatible(first, second));
     }
 
     #[test]

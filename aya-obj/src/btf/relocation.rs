@@ -13,8 +13,8 @@ use object::SectionIndex;
 use crate::{
     Function, Object,
     btf::{
-        Array, Btf, BtfArray, BtfError, BtfKind, BtfType, MAX_SPEC_LEN, Member, Type, Union,
-        Variant, fields_are_compatible, flavorless_name, types_are_compatible,
+        Array, Btf, BtfArray, BtfError, BtfKind, BtfType, MAX_SPEC_LEN, Member, Type, Variant,
+        fields_are_compatible, flavorless_name, types_are_compatible,
     },
     generated::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_LD, BPF_LDX, BPF_ST,
@@ -607,7 +607,7 @@ type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Candidate<'a>>>;
 fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
     let mut names = CandidatesByName::new();
     for (type_id, ty) in target_btf.types().enumerate() {
-        if ty.kind() != kind {
+        if ty.relocation_kind() != kind {
             continue;
         }
         let name = target_btf.type_name(ty)?;
@@ -631,7 +631,6 @@ fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<
 struct TargetCandidates<'target> {
     btf: &'target Btf,
     by_name: HashMap<u32, CandidatesByName<'target>>,
-    by_local_type: HashMap<u32, Vec<Candidate<'target>>>,
 }
 
 impl<'target> TargetCandidates<'target> {
@@ -639,63 +638,24 @@ impl<'target> TargetCandidates<'target> {
         Self {
             btf,
             by_name: HashMap::new(),
-            by_local_type: HashMap::new(),
         }
     }
 
     /// Finds the types with the kind and name of the local type.
     fn find(&mut self, local: Type<'_>) -> Result<&[Candidate<'target>], BtfError> {
-        let Self {
-            btf,
-            by_name,
-            by_local_type,
-        } = self;
-        let entry = match by_local_type.entry(local.id) {
-            Entry::Occupied(entry) => return Ok(entry.into_mut()),
-            Entry::Vacant(entry) => entry,
-        };
-        let mut candidates = Vec::new();
-        let local_name = local.name()?;
-        let local_name = flavorless_name(&local_name);
-        let local_kind = local.ty.kind();
-
-        // When we downgrade an ENUM64 to a UNION we still want to match the enum
-        // definition recorded in the target BTF. If the sanitized type has a
-        // fallback, allow ENUM64 candidates through the kind check.
-        //
-        // Note that we do not sanitize the target BTF so the kinds will not
-        // naturally match!
-        let allow_enum_match = matches!(
-            local.ty,
-            BtfType::Union(Union {
-                enum64_fallback: Some(_),
-                ..
-            })
-        );
-
-        let enum_kind = allow_enum_match.then_some(BtfKind::Enum64);
-        for kind in iter::once(local_kind).chain(enum_kind) {
-            let names = match by_name.entry(kind as u32) {
-                Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => {
-                    let index = index_candidates(btf, kind)?;
-                    entry.insert(index)
-                }
-            };
-            if let Some(matches) = names.get(local_name) {
-                candidates.extend(matches.iter().cloned());
+        let Self { btf, by_name } = self;
+        let kind = local.ty.relocation_kind();
+        let names = match by_name.entry(kind as u32) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let index = index_candidates(btf, kind)?;
+                entry.insert(index)
             }
-        }
-        if allow_enum_match {
-            candidates.sort_unstable_by_key(
-                |Candidate {
-                     name: _,
-                     ty: Type { btf: _, id, ty: _ },
-                 }| *id,
-            );
-        }
-
-        Ok(entry.insert(candidates))
+        };
+        let name = local.name()?;
+        Ok(names
+            .get(flavorless_name(&name))
+            .map_or(&[], |candidates| candidates))
     }
 }
 
@@ -1139,7 +1099,7 @@ fn type_label(Type { btf, id, ty }: Type<'_>) -> String {
         .unwrap_or_else(|| format!("<{:?} #{id}>", ty.kind()))
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct Candidate<'a> {
     name: Cow<'a, str>,
     ty: Type<'a>,
@@ -1957,6 +1917,109 @@ mod tests {
         )
         .unwrap();
         assert_eq!(instructions, [(LD_IMM64, 0, -2), (0, 0, high)]);
+    }
+
+    #[derive(Clone, Copy)]
+    enum TestEnum {
+        Enum32,
+        Enum64,
+        Sanitized,
+    }
+
+    impl TestEnum {
+        fn add(self, btf: &mut Btf) -> u32 {
+            match self {
+                Self::Enum32 => add_enum(btf, false, [("a", 1), ("b", 2)]),
+                Self::Enum64 | Self::Sanitized => add_enum64(btf, false, [("a", 1), ("b", 2)]),
+            }
+        }
+
+        fn is_wide(self) -> bool {
+            match self {
+                Self::Enum32 => false,
+                Self::Enum64 | Self::Sanitized => true,
+            }
+        }
+
+        fn sanitize(self, btf: &mut Btf) {
+            match self {
+                Self::Enum32 | Self::Enum64 => {}
+                Self::Sanitized => btf
+                    .fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_feature| false)
+                    .unwrap(),
+            }
+        }
+    }
+
+    #[rstest]
+    #[case::type_exists(BPF_CORE_TYPE_EXISTS, "0", 1)]
+    #[case::variant(BPF_CORE_ENUMVAL_VALUE, "1", 2)]
+    fn enums_of_other_size(
+        #[case] kind: u32,
+        #[case] access: &str,
+        #[case] expected: i32,
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+        #[values(TestEnum::Enum32, TestEnum::Enum64)] target: TestEnum,
+    ) {
+        let mut target_btf = Btf::new();
+        let _type_id = target.add(&mut target_btf);
+        let mut local_btf = Btf::new();
+        let type_id = local.add(&mut local_btf);
+        local.sanitize(&mut local_btf);
+        let instructions =
+            relocate(local_btf, &target_btf, kind, type_id, access, [LD_IMM64, 0]).unwrap();
+        assert_eq!(instructions, [(LD_IMM64, 0, expected), (0, 0, 0)]);
+    }
+
+    // Another member with the type of the field moves it. A load can't change its size.
+    #[rstest]
+    fn enum_field(
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+        #[values(TestEnum::Enum32, TestEnum::Enum64)] target: TestEnum,
+        #[values(false, true)] is_load: bool,
+    ) {
+        let mut target_btf = Btf::new();
+        let field = target.add(&mut target_btf);
+        let _type_id = add_struct(
+            &mut target_btf,
+            "record",
+            16,
+            [
+                TestMember("other", field, 0, 0),
+                TestMember("field", field, 64, 0),
+            ],
+        );
+        let mut local_btf = Btf::new();
+        let field = local.add(&mut local_btf);
+        let type_id = add_struct(
+            &mut local_btf,
+            "record",
+            8,
+            [TestMember("field", field, 0, 0)],
+        );
+        local.sanitize(&mut local_btf);
+        let code = match (is_load, local.is_wide()) {
+            (false, _) => BPF_ALU64,
+            (true, false) => BPF_LDX | BPF_MEM | BPF_W,
+            (true, true) => BPF_LDX | BPF_MEM | BPF_DW,
+        };
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [code],
+        )
+        .unwrap();
+        let expected = if !is_load {
+            (code, 0, 8)
+        } else if local.is_wide() == target.is_wide() {
+            (code, 8, 0)
+        } else {
+            POISON
+        };
+        assert_eq!(instructions, [expected]);
     }
 
     #[test]
