@@ -576,7 +576,7 @@ fn relocate_field<'local, 'target>(
 // Whether an array access may go past the declared element count.
 const fn is_flex_array(array_len: u32, parent: &Accessor<'_>) -> bool {
     // A zero-length array is a flexible array member, whose real length is only known at runtime,
-    // when it is the last field of its parent struct; anywhere else it holds no elements at all.
+    // when it is the last field of its parent; anywhere else it holds no elements at all.
     array_len == 0
         && match parent {
             Accessor::Element { ty: _, index: _ } => false,
@@ -1591,7 +1591,7 @@ mod tests {
     #[rstest]
     #[case::present("0:0:2", 3, with_offset(LOAD_U64, 8 + 2 * 8))]
     #[case::too_short("0:0:2", 2, POISON)]
-    // A zero-length array is only flexible at the end of a struct.
+    // A zero-length array is only flexible if it is the last member.
     #[case::zero_length("0:0:0", 0, POISON)]
     fn array_access(
         #[case] access: &str,
@@ -2132,5 +2132,36 @@ mod tests {
                  the field is a bitfield in only one of the local and target types"
             )
         );
+    }
+
+    // union record {
+    //     u32 other;
+    //     u32 field[];
+    // };
+    #[test]
+    fn flexible_array_in_union() {
+        let add_union = |btf: &mut Btf| {
+            let int = add_u32(btf);
+            let array = add_array(btf, int, 0);
+            let members = members(
+                btf,
+                [("other", int), ("field", array)].map(|(name, type_id)| TestMember {
+                    name,
+                    type_id,
+                    bit_offset: 0,
+                    bit_width: None,
+                }),
+            );
+            let name = btf.add_string("record");
+            btf.add_type(BtfType::Union(Union::new(name, 4, members, None)))
+        };
+        let offset = query(
+            TestBtf::new(add_union),
+            &TestBtf::new(add_union).btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            "0:1:2",
+        )
+        .unwrap();
+        assert_eq!(offset, 2 * 4);
     }
 }
