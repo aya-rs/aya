@@ -63,7 +63,7 @@ pub struct UProbe {
 
 #[derive(Clone, Copy)]
 pub(crate) struct UProbeAttachTarget<'a> {
-    path: &'a OsStr,
+    path: &'a CStr,
     offset: u64,
     pid: Option<u32>,
 }
@@ -456,7 +456,9 @@ impl UProbe {
             .as_ref()
             .map(|file| PathBuf::from(format!("/proc/thread-self/fd/{}", file.as_raw_fd())));
         let resolved_path = descriptor_path.as_deref().unwrap_or(resolved_path);
-        let path = resolved_path.as_os_str();
+        let resolved_path = CString::new(resolved_path.as_os_str().as_bytes())
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        let path = resolved_path.as_c_str();
         let Self {
             data,
             kind,
@@ -511,11 +513,9 @@ impl UProbe {
                     }
                     batch.as_deref()
                 };
-                let path = CString::new(path.as_bytes())
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
                 let link = try_attach_uprobe_multi_link(
                     prog_fd,
-                    &path,
+                    path,
                     offsets,
                     multi_link_pid,
                     *kind,
@@ -585,7 +585,7 @@ impl Probe for UProbe {
         Ok(false)
     }
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>) {
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>) {
         let UProbeAttachTarget { path, offset, pid } = target;
         (path, offset, pid)
     }
@@ -594,7 +594,7 @@ impl Probe for UProbe {
         UProbeError::FileError { filename, io_error }
     }
 
-    fn write_offset<W: Write>(w: &mut W, _: ProbeKind, offset: u64) -> fmt::Result {
+    fn write_offset<W: Write>(w: &mut W, offset: u64) -> fmt::Result {
         write!(w, ":{offset:#x}")
     }
 }

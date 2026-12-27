@@ -52,7 +52,7 @@ fn current_task_under_cgroup(
             .try_into()
             .unwrap_or_else(|err| panic!("program {prog} is not a uprobe: {err}"));
         if !super::load_with_helper(
-            program,
+            program.load(),
             BpfHelper::BPF_FUNC_current_task_under_cgroup,
             KernelVersion::new(4, 9, 0),
         ) {
