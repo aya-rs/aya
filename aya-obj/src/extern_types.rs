@@ -3,7 +3,7 @@ use std::borrow::Cow;
 
 use crate::{
     Object,
-    btf::{Btf, BtfError, BtfType, Type, types_are_compatible},
+    btf::{Btf, BtfError, BtfType, Type, flavorless_name, types_are_compatible},
     util::{HashMap, HashSet},
 };
 
@@ -59,12 +59,7 @@ impl Object<'_> {
                 .collect();
             let requested: HashSet<_> = typed_externs
                 .iter()
-                .flat_map(|(name, desc, _type_id)| {
-                    [
-                        name.as_str(),
-                        desc.essential_name.as_deref().unwrap_or(name),
-                    ]
-                })
+                .flat_map(|(name, _desc, _type_id)| [name.as_str(), flavorless_name(name)])
                 .collect();
             if requested.is_empty() {
                 return Ok(());
@@ -88,11 +83,7 @@ impl Object<'_> {
             for (name, extern_desc, type_id) in typed_externs {
                 let btf_type = obj_btf.type_by_id(extern_desc.btf_id)?;
                 let (kind, index, lookup_name) = match btf_type {
-                    BtfType::Func(_) => {
-                        let essential_name = extern_desc.essential_name.as_deref();
-                        let name = essential_name.unwrap_or(name);
-                        (SymbolKind::Function, &functions, name)
-                    }
+                    BtfType::Func(_) => (SymbolKind::Function, &functions, flavorless_name(name)),
                     BtfType::Var(_) => (SymbolKind::Variable, &variables, name.as_str()),
                     _ => {
                         return Err(KsymsError::InvalidExternType { name: name.clone() });
@@ -389,18 +380,15 @@ pub(crate) struct ExternDesc {
 
     /// For ksym: resolved type ID (after skipping modifiers/typedefs).
     pub(crate) type_id: Option<u32>,
-
-    /// For names with flavors: stripped essential name.
-    pub(crate) essential_name: Option<String>,
 }
 
 impl ExternDesc {
-    pub(crate) fn new(name: String, extern_type: ExternType, btf_id: u32, is_weak: bool) -> Self {
-        // Extract essential name by stripping the BPF CO-RE flavor suffix.
-        // Given `some_struct_name___with_flavor`, the triple-underscore and
-        // everything after it is ignored during relocation matching.
-        let essential_name = name.split_once("___").map(|(name, _)| name.to_string());
-
+    pub(crate) const fn new(
+        name: String,
+        extern_type: ExternType,
+        btf_id: u32,
+        is_weak: bool,
+    ) -> Self {
         Self {
             name,
             extern_type,
@@ -408,7 +396,6 @@ impl ExternDesc {
             is_weak,
             resolution: None,
             type_id: None,
-            essential_name,
         }
     }
 }
