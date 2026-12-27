@@ -51,15 +51,16 @@ enum RelocationError {
         access_str: String,
     },
 
-    /// Multiple candidate target types found with different memory layouts
+    /// Two candidate target types give different results
     #[error(
-        "error relocating {type_name}, multiple candidate target types found with different memory layouts: {candidates:?}"
+        "error relocating {type_name}, the candidate target types {} and {} disagree on the relocation",
+        candidates[0], candidates[1]
     )]
     ConflictingCandidates {
         /// The type name
         type_name: String,
-        /// The candidates
-        candidates: Vec<String>,
+        /// The names and ids of the candidates
+        candidates: [String; 2],
     },
 
     /// Maximum nesting level reached evaluating candidate type
@@ -348,37 +349,49 @@ impl Relocated<'_, '_> {
 }
 
 /// Resolves a relocation for every candidate. The results must be the `same`, else the relocation is
-/// ambiguous. Returns `None` if no candidate matches.
+/// ambiguous. Returns `None` if no candidate matches. Otherwise only the ones that match remain, so
+/// that all relocations of a local type use the same target types.
 fn agree<'target, T>(
     local: Type<'_>,
-    candidates: &[Type<'target>],
+    candidates: &mut Vec<Type<'target>>,
     resolve: impl Fn(Type<'target>) -> Result<Option<T>, RelocationError>,
     same: impl Fn(&T, &T) -> bool,
 ) -> Result<Option<T>, RelocationError> {
     let mut agreed = None;
-    let mut conflicts = Vec::new();
-    for candidate in candidates.iter().copied() {
+    // The candidates before this index matched. Nothing moves until one does.
+    let mut matched = 0;
+    let mut index = 0;
+    while let Some(candidate) = candidates.get(index).copied() {
+        index += 1;
         let Some(result) = resolve(candidate)? else {
             continue;
         };
         match &agreed {
-            None => agreed = Some(result),
-            Some(agreed) => {
+            None => agreed = Some((candidate, result)),
+            Some((first, agreed)) => {
                 if !same(agreed, &result) {
-                    let name = candidate.name()?;
-                    conflicts.push(name.into_owned());
+                    let type_name = local.name()?;
+                    let describe = |ty: Type<'_>| -> Result<_, BtfError> {
+                        let name = ty.name()?;
+                        Ok(format!("`{name}` [{}]", ty.id()))
+                    };
+                    let first = describe(*first)?;
+                    let second = describe(candidate)?;
+                    return Err(RelocationError::ConflictingCandidates {
+                        type_name: type_name.into_owned(),
+                        candidates: [first, second],
+                    });
                 }
             }
         }
+        candidates[matched] = candidate;
+        matched += 1;
     }
-    if !conflicts.is_empty() {
-        let type_name = local.name()?;
-        return Err(RelocationError::ConflictingCandidates {
-            type_name: type_name.into_owned(),
-            candidates: conflicts,
-        });
-    }
-    Ok(agreed)
+    let Some((_first, result)) = agreed else {
+        return Ok(None);
+    };
+    candidates.truncate(matched);
+    Ok(Some(result))
 }
 
 fn invalid_access_string(access_str: &str) -> RelocationError {
@@ -618,8 +631,9 @@ impl<'target> TargetCandidates<'target> {
         }
     }
 
-    /// Finds the types with the kind and name of the local type.
-    fn find(&mut self, local: Type<'_>) -> Result<&[Type<'target>], BtfError> {
+    /// Finds the types with the kind and name of the local type. Changes to the result apply to later
+    /// calls.
+    fn find(&mut self, local: Type<'_>) -> Result<&mut Vec<Type<'target>>, BtfError> {
         let Self {
             btf,
             by_name,
@@ -2163,5 +2177,70 @@ mod tests {
         )
         .unwrap();
         assert_eq!(offset, 2 * 4);
+    }
+
+    // No type has both fields. A type without the first one can't be the type of the second one.
+    #[rstest]
+    fn candidates_without_earlier_field(
+        #[values(["first", "second"], ["second", "first"])] targets: [&'static str; 2],
+    ) {
+        let add_record = |btf: &mut Btf, name| {
+            let field = TestMember {
+                name,
+                type_id: add_u32(btf),
+                bit_offset: 0,
+                bit_width: None,
+            };
+            add_struct(btf, "record", 4, [field])
+        };
+        let mut target_btf = Btf::new();
+        for name in targets {
+            let _type_id = add_record(&mut target_btf, name);
+        }
+        let TestBtf {
+            btf: mut local_btf,
+            type_id,
+        } = TestBtf::new(|btf| {
+            let int = add_u32(btf);
+            let fields =
+                [("missing", 0), ("first", 4), ("second", 8)].map(|(name, offset)| TestMember {
+                    name,
+                    type_id: int,
+                    bit_offset: offset * BYTE,
+                    bit_width: None,
+                });
+            add_struct(btf, "record", 12, fields)
+        });
+        // The relocations share the candidates, so this can't use `query`.
+        let relocations = ["0:0", "0:1", "0:2"].map(|access| Relocation {
+            kind: BPF_CORE_FIELD_EXISTS.try_into().unwrap(),
+            ins_offset: 0,
+            type_id,
+            access_str_offset: local_btf.add_string(access),
+            number: RELOCATION_NUMBER,
+        });
+        let ins = bpf_insn {
+            code: ADD_IMMEDIATE as u8,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm: 0,
+        };
+        let mut targets = TargetCandidates::new(&target_btf);
+        let exists = relocations.map(|relocation| {
+            let mut functions = BTreeMap::from([((0, 0), function(0, vec![ins]))]);
+            relocate_btf_functions(
+                SectionIndex(0),
+                &mut functions,
+                &[relocation],
+                &local_btf,
+                &mut targets,
+            )
+            .unwrap();
+            functions[&(0, 0)].instructions[0].imm
+        });
+        let [missing, first, second] = exists;
+        assert_eq!(missing, 0);
+        assert_eq!(first, 1);
+        assert_eq!(second, 0);
     }
 }
