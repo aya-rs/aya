@@ -21,7 +21,8 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError,
     maps::{Array, MapData, MapError, MapType},
-    sys::is_map_supported,
+    programs::{ProgramError, ProgramType},
+    sys::{BpfHelper, is_helper_supported, is_map_supported},
     test_helpers::{NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
 };
@@ -83,6 +84,24 @@ fn map_load_or_expect_unsupported(
             None
         }
     }
+}
+
+/// Returns whether the program loaded, allowing only a missing `bpf_get_attach_cookie`.
+fn attach_cookie_load_succeeded(result: Result<(), ProgramError>) -> bool {
+    let helper = BpfHelper::BPF_FUNC_get_attach_cookie;
+    if is_helper_supported(ProgramType::KProbe, helper).unwrap() {
+        result.unwrap();
+        return true;
+    }
+
+    // EINVAL alone is ambiguous. Verify that the log names the missing helper by ID.
+    assert_matches!(result, Err(ProgramError::LoadError { io_error, verifier_log }) => {
+        let log = verifier_log.as_ref();
+        assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL), "{log}");
+        let expected = format!("invalid func unknown#{}", helper as u32);
+        assert!(log.lines().any(|line| line == expected), "expected {expected:?} in {log}");
+    });
+    false
 }
 
 /// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint
