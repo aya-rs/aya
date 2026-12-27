@@ -1516,10 +1516,12 @@ macro_rules! impl_from_prog_info {
 }
 
 impl_from_prog_info!(
+    /// `kind` selects whether to probe function entry or return.
     /// As with [`Self::from_pin`], [`Self::attach`] determines the attachment mode on first use.
-    unsafe KProbe kind : ProbeKind => { attach_mode: None },
+    KProbe kind : ProbeKind => { attach_mode: None },
+    /// `kind` selects whether to probe function entry or return.
     /// As with [`Self::from_pin`], [`Self::attach`] determines the attachment mode on first use.
-    unsafe UProbe kind : ProbeKind => { attach_mode: None },
+    UProbe kind : ProbeKind => { attach_mode: None },
     TracePoint,
     SocketFilter,
     ReusePortSocketFilter,
