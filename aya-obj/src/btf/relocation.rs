@@ -51,6 +51,15 @@ enum RelocationError {
         access_str: String,
     },
 
+    /// There is no name to find the target type by
+    #[error("relocation of the anonymous type `<{type_kind:?} #{type_id}>` is not supported")]
+    AnonymousType {
+        /// The type kind
+        type_kind: BtfKind,
+        /// The type id
+        type_id: u32,
+    },
+
     /// Two candidate target types give different results
     #[error(
         "error relocating {type_name}, the candidate target types {} and {} disagree on the relocation",
@@ -606,6 +615,9 @@ fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<
             continue;
         }
         let name = ty.name()?;
+        if name.is_empty() {
+            continue;
+        }
         let key = match name {
             Cow::Borrowed(name) => Cow::Borrowed(flavorless_name(name)),
             Cow::Owned(name) => Cow::Owned(flavorless_name(&name).to_owned()),
@@ -633,7 +645,7 @@ impl<'target> TargetCandidates<'target> {
 
     /// Finds the types with the kind and name of the local type. Changes to the result apply to later
     /// calls.
-    fn find(&mut self, local: Type<'_>) -> Result<&mut Vec<Type<'target>>, BtfError> {
+    fn find(&mut self, local: Type<'_>) -> Result<&mut Vec<Type<'target>>, RelocationError> {
         let Self {
             btf,
             by_name,
@@ -647,6 +659,14 @@ impl<'target> TargetCandidates<'target> {
         let local_name = local.name()?;
         let local_name = flavorless_name(&local_name);
         let local_kind = local.ty().kind();
+        // Like libbpf. Anonymous types have nothing in common:
+        // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/relo_core.c#L1367-L1372
+        if local_name.is_empty() {
+            return Err(RelocationError::AnonymousType {
+                type_kind: local_kind,
+                type_id: local.id(),
+            });
+        }
 
         // When we downgrade an ENUM64 to a UNION we still want to match the enum
         // definition recorded in the target BTF. If the sanitized type has a
@@ -2242,5 +2262,29 @@ mod tests {
         assert_eq!(missing, 0);
         assert_eq!(first, 1);
         assert_eq!(second, 0);
+    }
+
+    #[rstest]
+    #[case::field_exists(BPF_CORE_FIELD_EXISTS, FIRST_MEMBER)]
+    #[case::field_offset(BPF_CORE_FIELD_BYTE_OFFSET, FIRST_MEMBER)]
+    #[case::type_exists(BPF_CORE_TYPE_EXISTS, WHOLE_TYPE)]
+    #[case::type_id(BPF_CORE_TYPE_ID_TARGET, WHOLE_TYPE)]
+    fn anonymous_root(#[case] kind: u32, #[case] access: &str) {
+        let add_anonymous = |btf: &mut Btf| {
+            let field = TestMember {
+                name: "field",
+                type_id: add_u32(btf),
+                bit_offset: 0,
+                bit_width: None,
+            };
+            add_struct(btf, "", 4, [field])
+        };
+        let local = TestBtf::new(add_anonymous);
+        let local_id = local.type_id;
+        let target = TestBtf::new(add_anonymous);
+        assert_matches!(
+            query(local, &target.btf, kind, access).unwrap_err(),
+            RelocationError::AnonymousType { type_kind: BtfKind::Struct, type_id } if type_id == local_id
+        );
     }
 }
