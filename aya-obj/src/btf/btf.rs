@@ -255,6 +255,28 @@ fn add_type(header: &mut btf_header, types: &mut BtfTypes, btf_type: BtfType) ->
     type_id as u32
 }
 
+/// A type together with the BTF that its ids refer to.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Type<'a> {
+    pub(crate) btf: &'a Btf,
+    pub(crate) id: u32,
+    pub(crate) ty: &'a BtfType,
+}
+
+impl<'a> Type<'a> {
+    /// Skips modifiers and typedefs.
+    pub(crate) fn resolve(self) -> Result<Self, BtfError> {
+        let Self { btf, id, ty: _ } = self;
+        let id = btf.resolve_type(id)?;
+        btf.get(id)
+    }
+
+    pub(crate) fn name(self) -> Result<Cow<'a, str>, BtfError> {
+        let Self { btf, id: _, ty } = self;
+        btf.type_name(ty)
+    }
+}
+
 impl Btf {
     /// Creates a new empty instance with its header initialized
     pub fn new() -> Self {
@@ -392,6 +414,11 @@ impl Btf {
 
     pub(crate) fn type_by_id(&self, type_id: u32) -> Result<&BtfType, BtfError> {
         self.types.type_by_id(type_id)
+    }
+
+    pub(crate) fn get(&self, id: u32) -> Result<Type<'_>, BtfError> {
+        let ty = self.type_by_id(id)?;
+        Ok(Type { btf: self, id, ty })
     }
 
     pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<u32, BtfError> {

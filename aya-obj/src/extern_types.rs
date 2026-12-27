@@ -259,8 +259,9 @@ impl Object<'_> {
             .btf
             .as_ref()
             .expect("resolve_extern_function called without local BTF");
-        let compatible =
-            crate::btf::types_are_compatible(obj_btf, local_proto_id, kernel_btf, kernel_proto_id)?;
+        let local_proto = obj_btf.get(local_proto_id)?;
+        let kernel_proto = kernel_btf.get(kernel_proto_id)?;
+        let compatible = crate::btf::types_are_compatible(local_proto, kernel_proto)?;
 
         if !compatible {
             if extern_desc.is_weak {
@@ -308,8 +309,9 @@ impl Object<'_> {
             .btf
             .as_ref()
             .expect("resolve_extern_variable called without local BTF");
-        let compatible =
-            crate::btf::types_are_compatible(obj_btf, local_type_id, kernel_btf, kernel_type_id)?;
+        let local_type = obj_btf.get(local_type_id)?;
+        let kernel_type = kernel_btf.get(kernel_type_id)?;
+        let compatible = crate::btf::types_are_compatible(local_type, kernel_type)?;
 
         if !compatible {
             if extern_desc.is_weak {
