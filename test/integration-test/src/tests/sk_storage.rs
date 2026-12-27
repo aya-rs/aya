@@ -56,6 +56,7 @@ fn sk_storage_connect() {
     let guards = ebpf
         .programs_mut()
         .map(|(name, prog)| {
+            let name = name.to_str().unwrap();
             let prog: &mut CgroupSockAddr = prog.try_into().expect(name);
             prog.load().expect(name);
             let link_id = prog
