@@ -26,6 +26,7 @@ use crate::{
         bpf_map_type::BPF_MAP_TYPE_ARRAY,
     },
     maps::{BtfMap, BtfMapDef, LegacyMap, Map, PinningType, bpf_map_def},
+    name::{Name, escape_name},
     programs::{
         CgroupSkbAttachType, CgroupSockAddrAttachType, CgroupSockAttachType,
         CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, XdpAttachType,
@@ -51,19 +52,19 @@ pub struct Object<'a> {
     /// Program BTF.ext
     pub btf_ext: Option<BtfExt>,
     /// Referenced maps
-    pub maps: HashMap<String, Map>,
+    pub maps: HashMap<Name, Map>,
     /// A hash map of programs, using the program names parsed
     /// in [`ProgramSection`]s as keys.
-    pub programs: HashMap<String, Program<'a>>,
+    pub programs: HashMap<Name, Program<'a>>,
     /// Functions
     pub functions: BTreeMap<(usize, u64), Function>,
     pub(crate) relocations: HashMap<SectionIndex, HashMap<u64, Relocation>>,
     pub(crate) symbol_table: HashMap<usize, Symbol>,
     pub(crate) symbols_by_section: HashMap<SectionIndex, Vec<usize>>,
-    pub(crate) section_infos: HashMap<String, (SectionIndex, u64)>,
+    pub(crate) section_infos: HashMap<Name, (SectionIndex, u64)>,
     // symbol_offset_by_name caches symbols that could be referenced from a
     // BTF VAR type so the offsets can be fixed up
-    pub(crate) symbol_offset_by_name: HashMap<String, u64>,
+    pub(crate) symbol_offset_by_name: HashMap<Name, u64>,
 }
 
 /// An eBPF program
@@ -76,7 +77,7 @@ pub struct Program<'a> {
     /// The section containing the program
     pub section: ProgramSection,
     /// The original ELF section name.
-    pub section_name: Cow<'a, str>,
+    pub section_name: Name,
     /// The section index of the program
     pub section_index: usize,
     /// The address of the program
@@ -97,7 +98,7 @@ impl Program<'_> {
             license: license.into_owned().into(),
             kernel_version,
             section,
-            section_name: section_name.into_owned().into(),
+            section_name,
             section_index,
             address,
         }
@@ -115,7 +116,7 @@ pub struct Function {
     /// The address
     pub address: u64,
     /// The function name
-    pub name: String,
+    pub name: Name,
     /// The section index
     pub section_index: SectionIndex,
     /// The section offset
@@ -522,11 +523,12 @@ impl<'a> Object<'a> {
             for symbol in symbol_table.symbols() {
                 let SymbolIndex(index) = symbol.index();
                 let name = symbol
-                    .name()
+                    .name_bytes()
                     .map_err(|error| ParseError::SymbolError { index, error })?;
+                let name = Name::from_string_table(name);
                 let sym = Symbol {
                     index,
-                    name: Some(name.to_owned()),
+                    name: Some(name.clone()),
                     section_index: symbol.section().index().map(|i| i.0),
                     address: symbol.address(),
                     size: symbol.size(),
@@ -543,9 +545,7 @@ impl<'a> Object<'a> {
                         .push(index);
                 }
                 if symbol.is_global() || symbol.kind() == SymbolKind::Data {
-                    bpf_obj
-                        .symbol_offset_by_name
-                        .insert(name.to_owned(), symbol.address());
+                    bpf_obj.symbol_offset_by_name.insert(name, symbol.address());
                 }
             }
         }
@@ -583,7 +583,7 @@ impl<'a> Object<'a> {
             {
                 remaining_bss_bytes = remaining_bss_bytes.checked_sub(*size).ok_or_else(|| {
                     ParseError::BssSizeLimit {
-                        name: (*name).to_owned(),
+                        name: name.to_string(),
                         size: *size,
                         remaining: remaining_bss_bytes,
                     }
@@ -662,23 +662,26 @@ impl<'a> Object<'a> {
     /// Each entry contains the replacement bytes and whether the symbol must exist.
     pub fn patch_map_data(
         &mut self,
-        globals: &HashMap<&str, (&[u8], bool)>,
+        globals: &HashMap<&[u8], (&[u8], bool)>,
     ) -> Result<(), ParseError> {
         if globals.is_empty() {
             return Ok(());
         }
 
-        let symbols: HashMap<&str, &Symbol> = self
+        let symbols: HashMap<&[u8], &Symbol> = self
             .symbol_table
             .values()
-            .filter_map(|symbol| Some((symbol.name.as_deref()?, symbol)))
+            .filter_map(|symbol| {
+                let name = symbol.name.as_ref()?;
+                Some((name.to_bytes(), symbol))
+            })
             .collect();
 
         for (&name, &(data, must_exist)) in globals {
             if let Some(symbol) = symbols.get(name) {
                 if data.len() as u64 != symbol.size {
                     return Err(ParseError::InvalidGlobalData {
-                        name: name.to_string(),
+                        name: name.escape_ascii().to_string(),
                         sym_size: symbol.size,
                         data_size: data.len(),
                     });
@@ -696,7 +699,7 @@ impl<'a> Object<'a> {
                 let end = start + symbol.size as usize;
                 if start > end || end > map.data().len() {
                     return Err(ParseError::InvalidGlobalData {
-                        name: name.to_string(),
+                        name: name.escape_ascii().to_string(),
                         sym_size: symbol.size,
                         data_size: data.len(),
                     });
@@ -704,20 +707,20 @@ impl<'a> Object<'a> {
                 map.data_mut()[start..end].copy_from_slice(data);
             } else if must_exist {
                 return Err(ParseError::SymbolNotFound {
-                    name: name.to_owned(),
+                    name: name.escape_ascii().to_string(),
                 });
             }
         }
         Ok(())
     }
 
-    fn parse_btf(&mut self, section: &Section<'_, '_>) -> Result<(), BtfError> {
+    fn parse_btf(&mut self, section: &Section<'_>) -> Result<(), BtfError> {
         self.btf = Some(Btf::parse(section.data, self.endianness)?);
 
         Ok(())
     }
 
-    fn parse_btf_ext(&mut self, section: &Section<'_, '_>) -> Result<(), BtfError> {
+    fn parse_btf_ext(&mut self, section: &Section<'_>) -> Result<(), BtfError> {
         self.btf_ext = Some(BtfExt::parse(
             section.data,
             self.endianness,
@@ -726,8 +729,8 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    fn parse_programs(&mut self, section: &Section<'a, '_>) -> Result<(), ParseError> {
-        let &Section {
+    fn parse_programs(&mut self, section: &Section<'_>) -> Result<(), ParseError> {
+        let Section {
             index,
             kind: _,
             address: _,
@@ -736,12 +739,13 @@ impl<'a> Object<'a> {
             size: _,
             relocations: _,
         } = section;
-        let program_section = ProgramSection::from_str(name)?;
+        // Escaping doesn't change the ASCII strings that select the type.
+        let program_section = ProgramSection::from_str(&name.to_string())?;
         let syms =
             self.symbols_by_section
-                .get(&index)
+                .get(index)
                 .ok_or_else(|| ParseError::NoSymbolsForSection {
-                    section_name: name.to_owned(),
+                    section_name: name.to_string(),
                 })?;
         for symbol_index in syms {
             let symbol = self
@@ -751,7 +755,7 @@ impl<'a> Object<'a> {
 
             // Here we get both ::Label (LBB*) and ::Text symbols, and we only want the latter.
             let name = match (symbol.name.as_ref(), symbol.kind) {
-                (Some(name), SymbolKind::Text) if !name.is_empty() => name,
+                (Some(name), SymbolKind::Text) if !name.to_bytes().is_empty() => name,
                 _ => continue,
             };
 
@@ -766,9 +770,9 @@ impl<'a> Object<'a> {
 
     fn parse_program(
         &self,
-        section: &Section<'a, '_>,
+        section: &Section<'_>,
         program_section: ProgramSection,
-        name: String,
+        name: Name,
         symbol: &Symbol,
     ) -> Result<(Program<'a>, Function), ParseError> {
         let Section {
@@ -795,7 +799,7 @@ impl<'a> Object<'a> {
             symbol_range(*address, *size, *section_address, data.len()).ok_or_else(|| {
                 ParseError::InvalidSymbol {
                     index: *symbol_index,
-                    name: symbol_name.clone(),
+                    name: symbol_name.as_ref().map(ToString::to_string),
                 }
             })?;
         let range @ Range {
@@ -822,7 +826,7 @@ impl<'a> Object<'a> {
                 license: self.license.clone(),
                 kernel_version: self.kernel_version,
                 section: program_section,
-                section_name: (*section_name).into(),
+                section_name: section_name.clone(),
                 section_index: section_number,
                 address: *address,
             },
@@ -830,7 +834,7 @@ impl<'a> Object<'a> {
         ))
     }
 
-    fn parse_text_section(&mut self, section: Section<'_, '_>) -> Result<(), ParseError> {
+    fn parse_text_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
         let Section {
             index,
             kind: _,
@@ -894,7 +898,7 @@ impl<'a> Object<'a> {
                 .filter(|range| !range.is_empty())
                 .ok_or_else(|| ParseError::InvalidSymbol {
                     index: *symbol_index,
-                    name: name.clone(),
+                    name: name.as_ref().map(ToString::to_string),
                 })?;
             let name = name.clone().ok_or(ParseError::InvalidSymbol {
                 index: *symbol_index,
@@ -948,43 +952,47 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    fn parse_btf_maps(&mut self, section: &Section<'_, '_>) -> Result<(), ParseError> {
+    fn parse_btf_maps(&mut self, section: &Section<'_>) -> Result<(), ParseError> {
         if self.btf.is_none() {
             return Err(ParseError::NoBTF);
         }
         let btf = self.btf.as_ref().unwrap();
-        let maps: HashMap<&String, usize> = self
+        let maps: HashMap<&[u8], (&Name, usize)> = self
             .symbols_by_section
             .get(&section.index)
             .ok_or_else(|| ParseError::NoSymbolsForSection {
-                section_name: section.name.to_owned(),
+                section_name: section.name.to_string(),
             })?
             .iter()
             .filter_map(|s| {
                 let symbol = &self.symbol_table[s];
-                symbol.name.as_ref().map(|name| (name, symbol.index))
+                symbol
+                    .name
+                    .as_ref()
+                    .map(|name| (name.to_bytes(), (name, symbol.index)))
             })
             .collect();
 
         for t in btf.types() {
             if let BtfType::DataSec(datasec) = &t {
                 let type_name = btf.type_name(t)?;
-                if type_name == section.name {
+                if type_name == section.name.as_c_str() {
                     // each btf_var_secinfo contains a map
                     for info in &datasec.entries {
                         let (map_name, def, inner_def) = parse_btf_map_def(btf, info)?;
-                        let symbol_index =
-                            maps.get(&map_name)
-                                .ok_or_else(|| ParseError::SymbolNotFound {
-                                    name: map_name.clone(),
-                                })?;
+                        let &(name, symbol_index) =
+                            maps.get(map_name.to_bytes()).ok_or_else(|| {
+                                ParseError::SymbolNotFound {
+                                    name: escape_name(map_name),
+                                }
+                            })?;
                         self.maps.insert(
-                            map_name,
+                            name.clone(),
                             Map::Btf(BtfMap {
                                 def,
                                 inner_def,
                                 section_index: section.index.0,
-                                symbol_index: *symbol_index,
+                                symbol_index,
                                 data: Vec::new(),
                             }),
                         );
@@ -1000,8 +1008,8 @@ impl<'a> Object<'a> {
     // based on the symbol table.
     fn parse_maps_section<'symbols, I: Iterator<Item = &'symbols usize>>(
         &self,
-        maps: &mut HashMap<String, Map>,
-        section: &Section<'_, '_>,
+        maps: &mut HashMap<Name, Map>,
+        section: &Section<'_>,
         symbols: I,
     ) -> Result<(), ParseError> {
         let Section {
@@ -1035,8 +1043,12 @@ impl<'a> Object<'a> {
             let name = name
                 .as_ref()
                 .ok_or(ParseError::MapSymbolNameNotFound { i: *i })?;
-            let range = symbol_range(*address, *size, *section_address, data.len())
-                .ok_or_else(|| ParseError::InvalidMapDefinition { name: name.clone() })?;
+            let range =
+                symbol_range(*address, *size, *section_address, data.len()).ok_or_else(|| {
+                    ParseError::InvalidMapDefinition {
+                        name: name.to_string(),
+                    }
+                })?;
             let def = parse_map_def(name, &data[range], self.endianness)?;
             maps.insert(
                 name.clone(),
@@ -1053,14 +1065,14 @@ impl<'a> Object<'a> {
         }
         if !have_symbols {
             return Err(ParseError::NoSymbolsForSection {
-                section_name: (*section_name).to_owned(),
+                section_name: section_name.to_string(),
             });
         }
 
         Ok(())
     }
 
-    fn parse_section(&mut self, section: Section<'a, '_>) -> Result<(), ParseError> {
+    fn parse_section(&mut self, section: Section<'_>) -> Result<(), ParseError> {
         let Section {
             index,
             kind,
@@ -1070,12 +1082,11 @@ impl<'a> Object<'a> {
             size,
             relocations,
         } = &section;
-        self.section_infos
-            .insert((*name).to_owned(), (*index, *size));
+        self.section_infos.insert(name.clone(), (*index, *size));
         match kind {
             EbpfSectionKind::Data | EbpfSectionKind::Rodata | EbpfSectionKind::Bss => {
                 let map = parse_data_map_section(&section)?;
-                self.maps.insert((*name).to_owned(), map);
+                self.maps.insert(name.clone(), map);
             }
             EbpfSectionKind::Text => self.parse_text_section(section)?,
             EbpfSectionKind::Btf => self.parse_btf(&section)?,
@@ -1092,7 +1103,7 @@ impl<'a> Object<'a> {
                     .symbols_by_section
                     .get(index)
                     .ok_or_else(|| ParseError::NoSymbolsForSection {
-                        section_name: (*name).to_owned(),
+                        section_name: name.to_string(),
                     })?
                     .iter();
 
@@ -1379,26 +1390,26 @@ pub enum EbpfSectionKind {
 }
 
 impl EbpfSectionKind {
-    fn from_name(name: &str) -> Self {
-        if name.starts_with("license") {
+    fn from_name(name: &[u8]) -> Self {
+        if name.starts_with(b"license") {
             Self::License
-        } else if name.starts_with("version") {
+        } else if name.starts_with(b"version") {
             Self::Version
-        } else if name.starts_with("maps") {
+        } else if name.starts_with(b"maps") {
             Self::Maps
-        } else if name.starts_with(".maps") {
+        } else if name.starts_with(b".maps") {
             Self::BtfMaps
-        } else if name.starts_with(".text") {
+        } else if name.starts_with(b".text") {
             Self::Text
-        } else if name.starts_with(".bss") {
+        } else if name.starts_with(b".bss") {
             Self::Bss
-        } else if name.starts_with(".data") {
+        } else if name.starts_with(b".data") {
             Self::Data
-        } else if name.starts_with(".rodata") {
+        } else if name.starts_with(b".rodata") {
             Self::Rodata
-        } else if name == ".BTF" {
+        } else if name == b".BTF" {
             Self::Btf
-        } else if name == ".BTF.ext" {
+        } else if name == b".BTF.ext" {
             Self::BtfExt
         } else {
             Self::Undefined
@@ -1407,17 +1418,17 @@ impl EbpfSectionKind {
 }
 
 #[derive(Debug)]
-struct Section<'a, 'data> {
+struct Section<'data> {
     index: SectionIndex,
     kind: EbpfSectionKind,
     address: u64,
-    name: &'a str,
+    name: Name,
     data: &'data [u8],
     size: u64,
     relocations: Vec<Relocation>,
 }
 
-impl<'a> TryFrom<&ObjSection<'a, '_>> for Section<'a, 'a> {
+impl<'a> TryFrom<&ObjSection<'a, '_>> for Section<'a> {
     type Error = ParseError;
 
     fn try_from(section: &ObjSection<'a, '_>) -> Result<Self, ParseError> {
@@ -1426,8 +1437,9 @@ impl<'a> TryFrom<&ObjSection<'a, '_>> for Section<'a, 'a> {
             index: section_index,
             error,
         };
-        let name = section.name().map_err(map_err)?;
-        let kind = match EbpfSectionKind::from_name(name) {
+        let name = section.name_bytes().map_err(map_err)?;
+        let name = Name::from_string_table(name);
+        let kind = match EbpfSectionKind::from_name(name.to_bytes()) {
             EbpfSectionKind::Undefined => {
                 if section.kind() == SectionKind::Text && section.size() > 0 {
                     EbpfSectionKind::Program
@@ -1511,7 +1523,7 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
 
 // Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
 // bytes and are relocated based on their section index.
-fn parse_data_map_section(section: &Section<'_, '_>) -> Result<Map, ParseError> {
+fn parse_data_map_section(section: &Section<'_>) -> Result<Map, ParseError> {
     let Section {
         index: SectionIndex(section_index),
         kind,
@@ -1554,7 +1566,7 @@ fn parse_data_map_section(section: &Section<'_, '_>) -> Result<Map, ParseError> 
             let mut data = Vec::new();
             data.try_reserve_exact(size)
                 .map_err(|source| ParseError::BssAllocation {
-                    name: (*name).to_owned(),
+                    name: name.to_string(),
                     size,
                     source,
                 })?;
@@ -1592,7 +1604,7 @@ fn symbol_range(address: u64, size: u64, base: u64, len: usize) -> Option<Range<
 }
 
 fn parse_map_def(
-    name: &str,
+    name: &Name,
     data: &[u8],
     endianness: Endianness,
 ) -> Result<bpf_map_def, ParseError> {
@@ -1607,7 +1619,7 @@ fn parse_map_def(
     ] = words
     else {
         return Err(ParseError::InvalidMapDefinition {
-            name: name.to_owned(),
+            name: name.to_string(),
         });
     };
     // Short legacy definitions omit the optional ID and pinning fields.
@@ -1620,7 +1632,7 @@ fn parse_map_def(
     let pinning = endianness.read_u32(*pinning);
     let pinning =
         PinningType::try_from(pinning).map_err(|source| ParseError::InvalidMapPinning {
-            name: name.to_owned(),
+            name: name.to_string(),
             source,
         })?;
     Ok(bpf_map_def {
@@ -1634,10 +1646,10 @@ fn parse_map_def(
     })
 }
 
-fn parse_btf_map_def(
-    btf: &Btf,
+fn parse_btf_map_def<'a>(
+    btf: &'a Btf,
     info: &DataSecEntry,
-) -> Result<(String, BtfMapDef, Option<BtfMapDef>), BtfError> {
+) -> Result<(&'a CStr, BtfMapDef, Option<BtfMapDef>), BtfError> {
     let ty = match btf.type_by_id(info.btf_type)? {
         BtfType::Var(var) => var,
         other => {
@@ -1658,8 +1670,8 @@ fn parse_btf_map_def(
         }
     };
 
-    let (map_def, inner_def) = parse_btf_map_struct(btf, s, &map_name, false)?;
-    Ok((map_name.to_string(), map_def, inner_def))
+    let (map_def, inner_def) = parse_btf_map_struct(btf, s, map_name, false)?;
+    Ok((map_name, map_def, inner_def))
 }
 
 /// Parses BTF struct members into a map definition.
@@ -1669,18 +1681,19 @@ fn parse_btf_map_def(
 fn parse_btf_map_struct(
     btf: &Btf,
     s: &Struct,
-    map_name: &str,
+    map_name: &CStr,
     is_inner: bool,
 ) -> Result<(BtfMapDef, Option<BtfMapDef>), BtfError> {
     let mut map_def = BtfMapDef::default();
     let mut inner_map_def = None;
 
     for m in &s.members {
-        match btf.string_at(m.name_offset)?.as_ref() {
-            "type" => {
+        let name = btf.string_at(m.name_offset)?;
+        match name.to_bytes() {
+            b"type" => {
                 map_def.map_type = get_map_field(btf, m.btf_type)?;
             }
-            "key" => {
+            b"key" => {
                 if let BtfType::Ptr(pty) = btf.type_by_id(m.btf_type)? {
                     let t = pty.btf_type;
                     map_def.key_size = btf.type_size(t)? as u32;
@@ -1691,10 +1704,10 @@ fn parse_btf_map_struct(
                     });
                 }
             }
-            "key_size" => {
+            b"key_size" => {
                 map_def.key_size = get_map_field(btf, m.btf_type)?;
             }
-            "value" => {
+            b"value" => {
                 if let BtfType::Ptr(pty) = btf.type_by_id(m.btf_type)? {
                     let t = pty.btf_type;
                     map_def.value_size = btf.type_size(t)? as u32;
@@ -1705,22 +1718,22 @@ fn parse_btf_map_struct(
                     });
                 }
             }
-            "value_size" => {
+            b"value_size" => {
                 map_def.value_size = get_map_field(btf, m.btf_type)?;
             }
-            "max_entries" => {
+            b"max_entries" => {
                 map_def.max_entries = get_map_field(btf, m.btf_type)?;
             }
-            "map_flags" => {
+            b"map_flags" => {
                 map_def.map_flags = get_map_field(btf, m.btf_type)?;
             }
-            "map_extra" => {
+            b"map_extra" => {
                 map_def.map_extra = get_map_field(btf, m.btf_type)?.into();
             }
-            "pinning" => {
+            b"pinning" => {
                 if is_inner {
                     return Err(BtfError::InnerMapCannotBePinned {
-                        name: map_name.to_owned(),
+                        name: escape_name(map_name),
                     });
                 }
                 let pinning = get_map_field(btf, m.btf_type)?;
@@ -1729,10 +1742,10 @@ fn parse_btf_map_struct(
                     PinningType::None
                 });
             }
-            "values" => {
+            b"values" => {
                 if is_inner {
                     return Err(BtfError::MultiLevelMapInMapNotSupported {
-                        name: map_name.to_owned(),
+                        name: escape_name(map_name),
                     });
                 }
                 // The inner map type is encoded as a zero-length array of pointers
@@ -1747,7 +1760,7 @@ fn parse_btf_map_struct(
                 };
                 if arr.len != 0 {
                     return Err(BtfError::InvalidValuesSpec {
-                        name: map_name.to_owned(),
+                        name: escape_name(map_name),
                     });
                 }
                 let elem_type_id = btf.resolve_type(arr.element_type)?;
@@ -1774,7 +1787,7 @@ fn parse_btf_map_struct(
                 map_def.value_size = size_of::<u32>() as u32;
             }
             other => {
-                debug!("skipping unknown map section: {other}");
+                debug!("skipping unknown map section: {}", other.escape_ascii());
             }
         }
     }
@@ -1840,7 +1853,7 @@ pub fn copy_instructions(data: &[u8]) -> Result<Vec<bpf_insn>, ParseError> {
 fn get_func_and_line_info(
     btf_ext: Option<&BtfExt>,
     symbol: &Symbol,
-    section: &Section<'_, '_>,
+    section: &Section<'_>,
     offset: usize,
     rewrite_insn_off: bool,
 ) -> (FuncSecInfo, LineSecInfo, usize, usize) {
@@ -1848,7 +1861,7 @@ fn get_func_and_line_info(
         let instruction_offset = (offset / INS_SIZE) as u32;
         let symbol_size_instructions = (symbol.size as usize / INS_SIZE) as u32;
 
-        let mut func_info = btf_ext.func_info.get(section.name);
+        let mut func_info = btf_ext.func_info.get(&section.name);
         func_info.func_info.retain_mut(|f| {
             let retain = f.insn_off == instruction_offset;
             if retain && rewrite_insn_off {
@@ -1857,7 +1870,7 @@ fn get_func_and_line_info(
             retain
         });
 
-        let mut line_info = btf_ext.line_info.get(section.name);
+        let mut line_info = btf_ext.line_info.get(&section.name);
         line_info
             .line_info
             .retain_mut(|l| match l.insn_off.checked_sub(instruction_offset) {
@@ -1881,6 +1894,8 @@ fn get_func_and_line_info(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::CString;
+
     use assert_matches::assert_matches;
     use rstest::rstest;
 
@@ -1892,18 +1907,18 @@ mod tests {
 
     const FAKE_INS_LEN: u64 = 8;
 
-    fn fake_section<'a, 'data>(
+    fn fake_section<'data>(
         kind: EbpfSectionKind,
-        name: &'a str,
+        name: &str,
         data: &'data [u8],
         index: Option<usize>,
-    ) -> Section<'a, 'data> {
+    ) -> Section<'data> {
         let idx = index.unwrap_or(0);
         Section {
             index: SectionIndex(idx),
             kind,
             address: 0,
-            name,
+            name: CString::new(name).unwrap().into(),
             data,
             size: data.len() as u64,
             relocations: Vec::new(),
@@ -1926,7 +1941,7 @@ mod tests {
             Symbol {
                 index: idx + 1,
                 section_index: Some(section_index),
-                name: Some(name.to_string()),
+                name: Some(CString::new(name).unwrap().into()),
                 address,
                 size,
                 is_definition: false,
@@ -1975,13 +1990,24 @@ mod tests {
     fn test_parse_invalid_symbol_name() {
         use std::error::Error as _;
 
-        use object::{Architecture, BinaryFormat};
+        use object::{Architecture, BinaryFormat, elf::Sym64};
 
         let mut elf =
             object::write::Object::new(BinaryFormat::Elf, Architecture::Bpf, Endianness::Little);
-        // 0xff can never appear in a valid UTF-8 symbol name.
-        elf.add_file_symbol(vec![0xff]);
-        let data = elf.write().unwrap();
+        elf.add_file_symbol(b"foo".to_vec());
+        let mut data = elf.write().unwrap();
+        let symtab = {
+            let elf = object::read::File::parse(&*data).unwrap();
+            let (offset, _size) = elf
+                .section_by_name(".symtab")
+                .unwrap()
+                .file_range()
+                .unwrap();
+            offset as usize
+        };
+        // The name is the first field. Make it point past the string table.
+        let name = symtab + size_of::<Sym64<Endianness>>();
+        data[name..][..size_of::<u32>()].fill(0xff);
 
         let err = Object::parse(&data).unwrap_err();
         assert_matches!(err, ParseError::SymbolError { index, error } => {
@@ -1989,6 +2015,58 @@ mod tests {
             let source = err.source().and_then(|source| source.downcast_ref());
             assert_eq!(source, Some(&error));
         });
+    }
+
+    #[test]
+    fn test_parse_names_not_utf8() {
+        use object::{
+            Architecture, BinaryFormat, SymbolFlags, SymbolScope,
+            write::{Symbol, SymbolSection},
+        };
+
+        let mut elf =
+            object::write::Object::new(BinaryFormat::Elf, Architecture::Bpf, Endianness::Little);
+        let insn = fake_ins();
+        let map = [0; size_of::<bpf_map_def>()];
+        for (section, section_kind, symbol, symbol_kind, data) in [
+            (
+                b"kprobe/\xff".as_slice(),
+                SectionKind::Text,
+                b"prog\xff".as_slice(),
+                SymbolKind::Text,
+                bytes_of(&insn),
+            ),
+            (
+                b"maps",
+                SectionKind::Data,
+                b"map\xff",
+                SymbolKind::Data,
+                &map,
+            ),
+        ] {
+            let section = elf.add_section(Vec::new(), section.to_vec(), section_kind);
+            let value = elf.append_section_data(section, data, 8);
+            elf.add_symbol(Symbol {
+                name: symbol.to_vec(),
+                value,
+                size: data.len() as u64,
+                kind: symbol_kind,
+                scope: SymbolScope::Dynamic,
+                weak: false,
+                section: SymbolSection::Section(section),
+                flags: SymbolFlags::None,
+            });
+        }
+
+        let obj = Object::parse(&elf.write().unwrap()).unwrap().into_owned();
+        assert!(obj.maps.contains_key(b"map\xff".as_slice()));
+        let program = &obj.programs[b"prog\xff".as_slice()];
+        assert_matches!(program.section, ProgramSection::KProbe);
+        assert_eq!(program.section_name.as_c_str(), c"kprobe/\xff");
+        assert_eq!(
+            obj.functions[&program.function_key()].name.to_string(),
+            r"prog\xff"
+        );
     }
 
     #[test]
@@ -2076,7 +2154,7 @@ mod tests {
     #[test]
     fn test_parse_map_def_error() {
         assert_matches!(
-            parse_map_def("foo", &[], NATIVE_ENDIANNESS),
+            parse_map_def(&c"foo".into(), &[], NATIVE_ENDIANNESS),
             Err(ParseError::InvalidMapDefinition { .. })
         );
     }
@@ -2095,7 +2173,7 @@ mod tests {
 
         assert_eq!(
             parse_map_def(
-                "foo",
+                &c"foo".into(),
                 &bytes_of(&def)[..mem::offset_of!(bpf_map_def, id)],
                 NATIVE_ENDIANNESS
             )
@@ -2117,7 +2195,7 @@ mod tests {
         };
 
         assert_eq!(
-            parse_map_def("foo", bytes_of(&def), NATIVE_ENDIANNESS).unwrap(),
+            parse_map_def(&c"foo".into(), bytes_of(&def), NATIVE_ENDIANNESS).unwrap(),
             def
         );
     }
@@ -2136,7 +2214,10 @@ mod tests {
         let mut buf = [0u8; 128];
         unsafe { ptr::write_unaligned(buf.as_mut_ptr().cast(), def) }
 
-        assert_eq!(parse_map_def("foo", &buf, NATIVE_ENDIANNESS).unwrap(), def);
+        assert_eq!(
+            parse_map_def(&c"foo".into(), &buf, NATIVE_ENDIANNESS).unwrap(),
+            def
+        );
     }
 
     #[test]
@@ -2241,7 +2322,7 @@ mod tests {
         ))
         .unwrap();
 
-        let prog_foo = &obj.programs["foo"];
+        let prog_foo = &obj.programs[b"foo".as_slice()];
 
         assert_matches!(prog_foo, Program {
             license,
@@ -2258,7 +2339,7 @@ mod tests {
                 section_index: SectionIndex(0),
                 section_offset: 0,
                 instructions,
-            ..}) if name == "foo" && instructions.len() == 1
+            ..}) if name.as_c_str() == c"foo" && instructions.len() == 1
         )
     }
 
@@ -2282,7 +2363,7 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key("foo"));
+        assert!(obj.maps.contains_key(b"foo".as_slice()));
     }
 
     #[test]
@@ -2302,9 +2383,9 @@ mod tests {
         ))
         .unwrap();
 
-        let prog_foo = &obj.programs["foo"];
+        let prog_foo = &obj.programs[b"foo".as_slice()];
         let function_foo = &obj.functions[&prog_foo.function_key()];
-        let prog_bar = &obj.programs["bar"];
+        let prog_bar = &obj.programs[b"bar".as_slice()];
         let function_bar = &obj.functions[&prog_bar.function_key()];
 
         assert_matches!(prog_foo, Program {
@@ -2322,7 +2403,7 @@ mod tests {
                 section_offset: 0,
                 instructions,
                 ..
-            }  if name == "foo" && instructions.len() == 1
+            }  if name.as_c_str() == c"foo" && instructions.len() == 1
         );
 
         assert_matches!(prog_bar, Program {
@@ -2340,7 +2421,7 @@ mod tests {
                 section_offset: 8,
                 instructions,
                 ..
-            }  if name == "bar" && instructions.len() == 1
+            }  if name.as_c_str() == c"bar" && instructions.len() == 1
         );
     }
 
@@ -2395,9 +2476,9 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key("foo"));
-        assert!(obj.maps.contains_key("bar"));
-        assert!(obj.maps.contains_key("baz"));
+        assert!(obj.maps.contains_key(b"foo".as_slice()));
+        assert!(obj.maps.contains_key(b"bar".as_slice()));
+        assert!(obj.maps.contains_key(b"baz".as_slice()));
         for map in obj.maps.values() {
             assert_matches!(map, Map::Legacy(m) => {
                 assert_eq!(&m.def, def);
@@ -2417,7 +2498,7 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key(".bss"));
+        assert!(obj.maps.contains_key(b".bss".as_slice()));
 
         assert_matches!(
             obj.parse_section(fake_section(
@@ -2428,7 +2509,7 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key(".rodata"));
+        assert!(obj.maps.contains_key(b".rodata".as_slice()));
 
         assert_matches!(
             obj.parse_section(fake_section(
@@ -2439,7 +2520,7 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key(".rodata.boo"));
+        assert!(obj.maps.contains_key(b".rodata.boo".as_slice()));
 
         assert_matches!(
             obj.parse_section(fake_section(
@@ -2450,7 +2531,7 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key(".data"));
+        assert!(obj.maps.contains_key(b".data".as_slice()));
 
         assert_matches!(
             obj.parse_section(fake_section(
@@ -2461,7 +2542,7 @@ mod tests {
             )),
             Ok(())
         );
-        assert!(obj.maps.contains_key(".data.boo"));
+        assert!(obj.maps.contains_key(b".data.boo".as_slice()));
     }
 
     #[test]
@@ -2479,7 +2560,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::KProbe,
                 ..
@@ -2536,7 +2617,7 @@ mod tests {
             )),
             Ok(())
         );
-        let program = obj.programs.remove("foo").unwrap();
+        let program = obj.programs.remove(b"foo".as_slice()).unwrap();
         assert_matches!((program.section, expected_section),
             (
                 ProgramSection::UProbe {
@@ -2571,7 +2652,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::TracePoint,
                 ..
@@ -2588,7 +2669,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("bar"),
+            obj.programs.get(b"bar".as_slice()),
             Some(Program {
                 section: ProgramSection::TracePoint,
                 ..
@@ -2611,7 +2692,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::SocketFilter,
                 ..
@@ -2634,7 +2715,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::Xdp { frags: false, .. },
                 ..
@@ -2657,7 +2738,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::Xdp { frags: true, .. },
                 ..
@@ -2680,7 +2761,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::SkReuseport {
                     attach_type: SkReuseportAttachType::Select,
@@ -2705,7 +2786,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::SkReuseport {
                     attach_type: SkReuseportAttachType::SelectOrMigrate,
@@ -2731,7 +2812,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::RawTracePoint,
                 ..
@@ -2748,7 +2829,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("bar"),
+            obj.programs.get(b"bar".as_slice()),
             Some(Program {
                 section: ProgramSection::RawTracePoint,
                 ..
@@ -2771,7 +2852,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::Lsm { sleepable: false },
                 ..
@@ -2794,7 +2875,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::Lsm {
                     sleepable: true,
@@ -2820,7 +2901,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::LsmCgroup,
                 ..
@@ -2843,7 +2924,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::BtfTracePoint,
                 ..
@@ -2866,7 +2947,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("stream_parser"),
+            obj.programs.get(b"stream_parser".as_slice()),
             Some(Program {
                 section: ProgramSection::SkSkbStream {
                     kind: SkSkbKind::StreamParser
@@ -2891,7 +2972,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("my_parser"),
+            obj.programs.get(b"my_parser".as_slice()),
             Some(Program {
                 section: ProgramSection::SkSkbStream {
                     kind: SkSkbKind::StreamParser
@@ -2916,7 +2997,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::FEntry { .. },
                 ..
@@ -2939,7 +3020,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::FEntry {
                     sleepable: true,
@@ -2965,7 +3046,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::FExit { .. },
                 ..
@@ -2988,7 +3069,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::FExit {
                     sleepable: true,
@@ -3014,7 +3095,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("ingress"),
+            obj.programs.get(b"ingress".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSkb {
                     attach_type: Some(CgroupSkbAttachType::Ingress),
@@ -3039,7 +3120,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSkb {
                     attach_type: Some(CgroupSkbAttachType::Ingress),
@@ -3064,7 +3145,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("skb"),
+            obj.programs.get(b"skb".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSkb { attach_type: None },
                 ..
@@ -3087,7 +3168,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSkb { attach_type: None },
                 ..
@@ -3110,7 +3191,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSockAddr {
                     attach_type: CgroupSockAddrAttachType::Connect4,
@@ -3136,7 +3217,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("connect4"),
+            obj.programs.get(b"connect4".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSockAddr {
                     attach_type: CgroupSockAddrAttachType::Connect4,
@@ -3162,7 +3243,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("foo"),
+            obj.programs.get(b"foo".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSockopt {
                     attach_type: CgroupSockoptAttachType::Get,
@@ -3188,7 +3269,7 @@ mod tests {
             Ok(())
         );
         assert_matches!(
-            obj.programs.get("getsockopt"),
+            obj.programs.get(b"getsockopt".as_slice()),
             Some(Program {
                 section: ProgramSection::CgroupSockopt {
                     attach_type: CgroupSockoptAttachType::Get,
@@ -3207,7 +3288,7 @@ mod tests {
         let symbol = Symbol {
             index: 2,
             section_index: Some(section.index.0),
-            name: Some("my_config".to_owned()),
+            name: Some(c"my_config".into()),
             address: 1,
             size: replacement.len() as u64,
             is_definition: true,
@@ -3218,12 +3299,12 @@ mod tests {
         obj.parse_section(section).unwrap();
 
         obj.patch_map_data(&HashMap::from([
-            ("my_config", (replacement, true)),
-            ("optional_variable", (replacement, false)),
+            (b"my_config".as_slice(), (replacement, true)),
+            (b"optional_variable", (replacement, false)),
         ]))
         .unwrap();
 
-        assert_eq!(obj.maps[".rodata"].data(), b"[new]");
+        assert_eq!(obj.maps[b".rodata".as_slice()].data(), b"[new]");
     }
 
     #[test]
@@ -3387,7 +3468,7 @@ mod tests {
         let map_section = fake_section(EbpfSectionKind::BtfMaps, ".maps", &[], None);
         obj.parse_section(map_section).unwrap();
 
-        let map = &obj.maps["map_1"];
+        let map = &obj.maps[b"map_1".as_slice()];
         assert_matches!(map, Map::Btf(m) => {
             assert_eq!(m.def.key_size, 4);
             assert_eq!(m.def.value_size, 8);

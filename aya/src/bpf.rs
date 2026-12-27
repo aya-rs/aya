@@ -1,9 +1,13 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    ffi::{CStr, OsStr},
     fmt, fs, io, iter,
     num::NonZeroU32,
-    os::fd::{AsFd as _, AsRawFd as _},
+    os::{
+        fd::{AsFd as _, AsRawFd as _},
+        unix::ffi::OsStrExt as _,
+    },
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
@@ -77,15 +81,15 @@ pub use aya_obj::maps::{PinningType, bpf_map_def};
 pub struct EbpfLoader<'a> {
     btf: TargetBtf<'a>,
     default_map_pin_directory: Option<PathBuf>,
-    globals: HashMap<&'a str, (&'a [u8], bool)>,
+    globals: HashMap<&'a [u8], (&'a [u8], bool)>,
     // Max entries overrides the max_entries field of the map that matches the provided name
     // before the map is created.
-    max_entries: HashMap<&'a str, u32>,
+    max_entries: HashMap<&'a [u8], u32>,
     // Map pin path overrides the pin path of the map that matches the provided name before
     // it is created.
-    map_pin_path_by_name: HashMap<&'a str, Cow<'a, Path>>,
+    map_pin_path_by_name: HashMap<&'a [u8], Cow<'a, Path>>,
 
-    extensions: HashSet<&'a str>,
+    extensions: HashSet<&'a [u8]>,
     verifier_log_level: VerifierLogLevel,
     allow_unsupported_maps: bool,
 }
@@ -302,11 +306,12 @@ impl<'a> EbpfLoader<'a> {
     ///
     pub fn override_global<T: Into<GlobalData<'a>>>(
         &mut self,
-        name: &'a str,
+        name: &'a (impl AsRef<[u8]> + ?Sized),
         value: T,
         must_exist: bool,
     ) -> &mut Self {
-        self.globals.insert(name, (value.into().bytes, must_exist));
+        self.globals
+            .insert(name.as_ref(), (value.into().bytes, must_exist));
         self
     }
 
@@ -314,7 +319,7 @@ impl<'a> EbpfLoader<'a> {
     #[deprecated(since = "0.13.2", note = "please use `override_global` instead")]
     pub fn set_global<T: Into<GlobalData<'a>>>(
         &mut self,
-        name: &'a str,
+        name: &'a (impl AsRef<[u8]> + ?Sized),
         value: T,
         must_exist: bool,
     ) -> &mut Self {
@@ -337,14 +342,22 @@ impl<'a> EbpfLoader<'a> {
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
     ///
-    pub fn map_max_entries(&mut self, name: &'a str, size: u32) -> &mut Self {
-        self.max_entries.insert(name, size);
+    pub fn map_max_entries(
+        &mut self,
+        name: &'a (impl AsRef<[u8]> + ?Sized),
+        size: u32,
+    ) -> &mut Self {
+        self.max_entries.insert(name.as_ref(), size);
         self
     }
 
     /// Set the `max_entries` for specified map.
     #[deprecated(since = "0.13.2", note = "please use `map_max_entries` instead")]
-    pub fn set_max_entries(&mut self, name: &'a str, size: u32) -> &mut Self {
+    pub fn set_max_entries(
+        &mut self,
+        name: &'a (impl AsRef<[u8]> + ?Sized),
+        size: u32,
+    ) -> &mut Self {
         self.map_max_entries(name, size)
     }
 
@@ -370,8 +383,12 @@ impl<'a> EbpfLoader<'a> {
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
     ///
-    pub fn map_pin_path<P: Into<Cow<'a, Path>>>(&mut self, name: &'a str, path: P) -> &mut Self {
-        self.map_pin_path_by_name.insert(name, path.into());
+    pub fn map_pin_path<P: Into<Cow<'a, Path>>>(
+        &mut self,
+        name: &'a (impl AsRef<[u8]> + ?Sized),
+        path: P,
+    ) -> &mut Self {
+        self.map_pin_path_by_name.insert(name.as_ref(), path.into());
         self
     }
 
@@ -392,8 +409,8 @@ impl<'a> EbpfLoader<'a> {
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
     ///
-    pub fn extension(&mut self, name: &'a str) -> &mut Self {
-        self.extensions.insert(name);
+    pub fn extension(&mut self, name: &'a (impl AsRef<[u8]> + ?Sized)) -> &mut Self {
+        self.extensions.insert(name.as_ref());
         self
     }
 
@@ -598,7 +615,7 @@ impl<'a> EbpfLoader<'a> {
             map_objs.push((name, map_obj, map_type));
         }
 
-        let mut maps: HashMap<String, MapData> = HashMap::new();
+        let mut maps: HashMap<aya_obj::Name, MapData> = HashMap::new();
 
         for (name, mut map_obj, map_type) in map_objs {
             let num_cpus = || {
@@ -609,7 +626,7 @@ impl<'a> EbpfLoader<'a> {
             };
             let max_entries_val = max_entries_override(
                 map_type,
-                max_entries.get(name.as_str()).copied(),
+                max_entries.get(name.to_bytes()).copied(),
                 || map_obj.max_entries(),
                 num_cpus,
                 || page_size() as u32,
@@ -623,7 +640,7 @@ impl<'a> EbpfLoader<'a> {
             let mut inner_map = if is_map_of_maps(map_type) {
                 let map_obj = map_obj.inner().ok_or_else(|| {
                     EbpfError::MapError(MapError::MissingInnerMapDefinition {
-                        outer_name: name.clone(),
+                        outer_name: name.to_string(),
                     })
                 })?;
                 let map_type = map_obj.map_type().try_into().map_err(MapError::from)?;
@@ -639,7 +656,7 @@ impl<'a> EbpfLoader<'a> {
                 }
             }
             let inner_map_obj = inner_map.map(|(m, _)| m);
-            let pin_path = if let Some(pin_path) = map_pin_path_by_name.get(name.as_str()) {
+            let pin_path = if let Some(pin_path) = map_pin_path_by_name.get(name.to_bytes()) {
                 Some(Cow::Borrowed(pin_path.as_ref()))
             } else {
                 match map_obj.pinning() {
@@ -650,24 +667,36 @@ impl<'a> EbpfLoader<'a> {
                         let path = default_map_pin_directory
                             .as_deref()
                             .unwrap_or_else(|| Path::new("/sys/fs/bpf"));
-                        let name_path = Path::new(&name);
+                        let name_path = Path::new(OsStr::from_bytes(name.to_bytes()));
                         let Some(Component::Normal(component)) = name_path.components().next()
                         else {
-                            return Err(MapError::InvalidName { name }.into());
+                            return Err(MapError::InvalidName {
+                                name: name.to_string(),
+                            }
+                            .into());
                         };
                         // Components normalizes some separators. Require the
                         // component to account for the entire original name.
                         if component != name_path.as_os_str() {
-                            return Err(MapError::InvalidName { name }.into());
+                            return Err(MapError::InvalidName {
+                                name: name.to_string(),
+                            }
+                            .into());
                         }
                         Some(Cow::Owned(path.join(component)))
                     }
                 }
             };
             let mut map = if let Some(pin_path) = pin_path {
-                MapData::create_pinned_by_name(pin_path, map_obj, &name, btf_fd, inner_map_obj)?
+                MapData::create_pinned_by_name(
+                    pin_path,
+                    map_obj,
+                    &name.to_string(),
+                    btf_fd,
+                    inner_map_obj,
+                )?
             } else {
-                MapData::create_with_inner_map(map_obj, &name, btf_fd, inner_map_obj)?
+                MapData::create_with_inner_map(map_obj, &name.to_string(), btf_fd, inner_map_obj)?
             };
             map.finalize()?;
             maps.insert(name, map);
@@ -680,8 +709,8 @@ impl<'a> EbpfLoader<'a> {
             .collect();
 
         obj.relocate_maps(
-            maps.iter()
-                .map(|(s, data)| (s.as_str(), data.fd().as_fd().as_raw_fd(), data.obj())),
+            maps.values()
+                .map(|data| (data.fd().as_fd().as_raw_fd(), data.obj())),
             &text_sections,
         )?;
 
@@ -712,12 +741,12 @@ impl<'a> EbpfLoader<'a> {
 
                 let prog_name = FEATURES
                     .is_supported(Feature::BpfName)
-                    .then(|| name.clone().into());
+                    .then(|| name.to_string().into());
                 let section = prog_obj.section.clone();
                 let obj = (prog_obj, function_obj);
 
                 let btf_fd = btf_fd.as_ref().map(Arc::clone);
-                let program = if extensions.contains(name.as_str()) {
+                let program = if extensions.contains(name.to_bytes()) {
                     Program::Extension(Extension {
                         data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
                     })
@@ -897,16 +926,16 @@ impl<'a> EbpfLoader<'a> {
         let maps = maps
             .drain()
             .map(|data| parse_map(data, *allow_unsupported_maps))
-            .collect::<Result<HashMap<String, Map>, EbpfError>>()?;
+            .collect::<Result<HashMap<aya_obj::Name, Map>, EbpfError>>()?;
 
         Ok(Ebpf { maps, programs })
     }
 }
 
 fn parse_map(
-    data: (String, MapData),
+    data: (aya_obj::Name, MapData),
     allow_unsupported_maps: bool,
-) -> Result<(String, Map), EbpfError> {
+) -> Result<(aya_obj::Name, Map), EbpfError> {
     let (name, map) = data;
     let map_type = bpf_map_type::try_from(map.obj().map_type()).map_err(MapError::from)?;
     let map = match map_type {
@@ -946,7 +975,7 @@ fn parse_map(
                 Map::Unsupported(map)
             } else {
                 return Err(EbpfError::MapError(MapError::Unsupported {
-                    name,
+                    name: name.to_string(),
                     map_type: m_type,
                 }));
             }
@@ -1133,8 +1162,8 @@ impl Default for EbpfLoader<'_> {
 /// The main entry point into the library, used to work with eBPF programs and maps.
 #[derive(Debug)]
 pub struct Ebpf {
-    maps: HashMap<String, Map>,
-    programs: HashMap<String, Program>,
+    maps: HashMap<aya_obj::Name, Map>,
+    programs: HashMap<aya_obj::Name, Program>,
 }
 
 /// The main entry point into the library, used to work with eBPF programs and maps.
@@ -1196,8 +1225,8 @@ impl Ebpf {
     ///
     /// For more details and examples on maps and their usage, see the [maps module
     /// documentation][crate::maps].
-    pub fn map(&self, name: &str) -> Option<&Map> {
-        self.maps.get(name)
+    pub fn map(&self, name: impl AsRef<[u8]>) -> Option<&Map> {
+        self.maps.get(name.as_ref())
     }
 
     /// Returns a mutable reference to the map with the given name.
@@ -1207,8 +1236,8 @@ impl Ebpf {
     ///
     /// For more details and examples on maps and their usage, see the [maps module
     /// documentation][crate::maps].
-    pub fn map_mut(&mut self, name: &str) -> Option<&mut Map> {
-        self.maps.get_mut(name)
+    pub fn map_mut(&mut self, name: impl AsRef<[u8]>) -> Option<&mut Map> {
+        self.maps.get_mut(name.as_ref())
     }
 
     /// Takes ownership of a map with the given name.
@@ -1223,8 +1252,8 @@ impl Ebpf {
     ///
     /// For more details and examples on maps and their usage, see the [maps module
     /// documentation][crate::maps].
-    pub fn take_map(&mut self, name: &str) -> Option<Map> {
-        self.maps.remove(name)
+    pub fn take_map(&mut self, name: impl AsRef<[u8]>) -> Option<Map> {
+        self.maps.remove(name.as_ref())
     }
 
     /// An iterator over all the maps.
@@ -1235,13 +1264,13 @@ impl Ebpf {
     /// for (name, map) in bpf.maps() {
     ///     println!(
     ///         "found map `{}`",
-    ///         name,
+    ///         name.to_bytes().escape_ascii(),
     ///     );
     /// }
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn maps(&self) -> impl Iterator<Item = (&str, &Map)> {
-        self.maps.iter().map(|(name, map)| (name.as_str(), map))
+    pub fn maps(&self) -> impl Iterator<Item = (&CStr, &Map)> {
+        self.maps.iter().map(|(name, map)| (name.as_c_str(), map))
     }
 
     /// A mutable iterator over all the maps.
@@ -1263,8 +1292,10 @@ impl Ebpf {
     /// }
     /// # Ok::<(), Error>(())
     /// ```
-    pub fn maps_mut(&mut self) -> impl Iterator<Item = (&str, &mut Map)> {
-        self.maps.iter_mut().map(|(name, map)| (name.as_str(), map))
+    pub fn maps_mut(&mut self) -> impl Iterator<Item = (&CStr, &mut Map)> {
+        self.maps
+            .iter_mut()
+            .map(|(name, map)| (name.as_c_str(), map))
     }
 
     /// Attempts to get mutable references to `N` maps at once.
@@ -1292,8 +1323,12 @@ impl Ebpf {
     /// }
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn maps_disjoint_mut<const N: usize>(&mut self, names: [&str; N]) -> [Option<&mut Map>; N] {
-        self.maps.get_disjoint_mut(names)
+    pub fn maps_disjoint_mut<const N: usize>(
+        &mut self,
+        names: [impl AsRef<[u8]>; N],
+    ) -> [Option<&mut Map>; N] {
+        self.maps
+            .get_disjoint_mut(names.each_ref().map(AsRef::as_ref))
     }
 
     /// Returns a reference to the program with the given name.
@@ -1312,8 +1347,8 @@ impl Ebpf {
     /// println!("program SSL_read is of type {:?}", program.prog_type());
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn program(&self, name: &str) -> Option<&Program> {
-        self.programs.get(name)
+    pub fn program(&self, name: impl AsRef<[u8]>) -> Option<&Program> {
+        self.programs.get(name.as_ref())
     }
 
     /// Returns a mutable reference to the program with the given name.
@@ -1332,8 +1367,8 @@ impl Ebpf {
     /// program.attach(["SSL_read"], "libssl", UProbeScope::AllProcesses)?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn program_mut(&mut self, name: &str) -> Option<&mut Program> {
-        self.programs.get_mut(name)
+    pub fn program_mut(&mut self, name: impl AsRef<[u8]>) -> Option<&mut Program> {
+        self.programs.get_mut(name.as_ref())
     }
 
     /// Removes the program with the given name and returns ownership to the caller.
@@ -1341,8 +1376,8 @@ impl Ebpf {
     /// Use this when the program needs to outlive a borrow of this [`Ebpf`],
     /// for example when moving it into an async task. Keep any maps the program
     /// references alive until the program is loaded.
-    pub fn take_program(&mut self, name: &str) -> Option<Program> {
-        self.programs.remove(name)
+    pub fn take_program(&mut self, name: impl AsRef<[u8]>) -> Option<Program> {
+        self.programs.remove(name.as_ref())
     }
 
     /// An iterator over all the programs.
@@ -1353,14 +1388,14 @@ impl Ebpf {
     /// for (name, program) in bpf.programs() {
     ///     println!(
     ///         "found program `{}` of type `{:?}`",
-    ///         name,
+    ///         name.to_bytes().escape_ascii(),
     ///         program.prog_type()
     ///     );
     /// }
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    pub fn programs(&self) -> impl Iterator<Item = (&str, &Program)> {
-        self.programs.iter().map(|(s, p)| (s.as_str(), p))
+    pub fn programs(&self) -> impl Iterator<Item = (&CStr, &Program)> {
+        self.programs.iter().map(|(s, p)| (s.as_c_str(), p))
     }
 
     /// An iterator mutably referencing all of the programs.
@@ -1382,8 +1417,8 @@ impl Ebpf {
     /// }
     /// # Ok::<(), Error>(())
     /// ```
-    pub fn programs_mut(&mut self) -> impl Iterator<Item = (&str, &mut Program)> {
-        self.programs.iter_mut().map(|(s, p)| (s.as_str(), p))
+    pub fn programs_mut(&mut self) -> impl Iterator<Item = (&CStr, &mut Program)> {
+        self.programs.iter_mut().map(|(s, p)| (s.as_c_str(), p))
     }
 }
 

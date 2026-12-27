@@ -570,7 +570,7 @@ impl Program {
     /// Returns the original ELF section name.
     ///
     /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
-    pub fn section_name(&self) -> Option<&str> {
+    pub fn section_name(&self) -> Option<&CStr> {
         match self {
             Self::KProbe(p) => p.section_name(),
             Self::UProbe(p) => p.section_name(),
@@ -734,10 +734,10 @@ impl<T: Link> ProgramData<T> {
         }
     }
 
-    fn section_name(&self) -> Option<&str> {
+    fn section_name(&self) -> Option<&CStr> {
         self.obj
             .as_ref()
-            .map(|(program, _)| program.section_name.as_ref())
+            .map(|(program, _)| program.section_name.as_c_str())
     }
 
     pub(crate) fn from_bpf_prog_info(
@@ -979,7 +979,7 @@ macro_rules! impl_program_methods {
                 /// Returns the original ELF section name.
                 ///
                 /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
-                pub fn section_name(&self) -> Option<&str> {
+                pub fn section_name(&self) -> Option<&CStr> {
                     self.data.section_name()
                 }
 

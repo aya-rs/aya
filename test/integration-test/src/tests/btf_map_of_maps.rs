@@ -73,7 +73,7 @@ impl MapKind {
 /// The program name is `test_{name}` and the trigger symbol is `trigger_{name}`.
 fn load_and_attach(ebpf: &mut Ebpf, name: &str) {
     let prog: &mut UProbe = ebpf
-        .program_mut(&format!("test_{name}"))
+        .program_mut(format!("test_{name}"))
         .unwrap()
         .try_into()
         .unwrap();

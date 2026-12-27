@@ -1,7 +1,7 @@
 use log::debug;
 
 use crate::{
-    Object,
+    Name, Object,
     btf::{Btf, BtfError, BtfType, DataSec, DataSecEntry},
     extern_types::{ExternDesc, ExternType},
     relocation::Symbol,
@@ -49,7 +49,7 @@ impl Btf {
         for (idx, btf_type) in self.types().enumerate() {
             if let BtfType::DataSec(datasec) = btf_type {
                 let name = self.type_name(btf_type)?;
-                if name == ".ksyms" {
+                if name == c".ksyms" {
                     return Ok(Some((idx as u32, datasec.clone())));
                 }
             }
@@ -73,7 +73,7 @@ impl Btf {
     pub(crate) fn extern_entries<'a>(
         &'a self,
         datasec: &'a DataSec,
-        symbols_by_name: &'a HashMap<&'a str, &'a Symbol>,
+        symbols_by_name: &'a HashMap<&'a Name, &'a Symbol>,
     ) -> impl Iterator<Item = Result<ExternDesc, BtfError>> + 'a {
         datasec
             .entries
@@ -85,24 +85,27 @@ impl Btf {
     fn process_datasec_entry(
         &self,
         entry: &DataSecEntry,
-        symbols_by_name: &HashMap<&str, &Symbol>,
+        symbols_by_name: &HashMap<&Name, &Symbol>,
     ) -> Result<ExternDesc, BtfError> {
         let btf_type = self.type_by_id(entry.btf_type)?;
 
         let (name, is_func, var_btf_type) = match btf_type {
             BtfType::Func(func) => {
-                let name = self.string_at(func.name_offset)?.into_owned();
+                let name = self.string_at(func.name_offset)?;
                 (name, true, func.btf_type)
             }
             BtfType::Var(var) => {
-                let name = self.string_at(var.name_offset)?.into_owned();
+                let name = self.string_at(var.name_offset)?;
                 (name, false, var.btf_type)
             }
             _ => return Err(BtfError::InvalidDatasec),
         };
+        let name = Name::from(name);
 
-        let Some(symbol) = symbols_by_name.get(name.as_str()) else {
-            return Err(BtfError::SymbolNotFound { name });
+        let Some(symbol) = symbols_by_name.get(&name) else {
+            return Err(BtfError::SymbolNotFound {
+                name: name.to_string(),
+            });
         };
 
         // Resolve through modifiers (const, volatile, typedef, etc.)
@@ -152,7 +155,7 @@ impl Object<'_> {
                 kind: _,
                 is_weak: _,
             } = symbol;
-            if let Some(name) = name.as_deref() {
+            if let Some(name) = name {
                 symbols_by_name.entry(name).or_insert(symbol);
             }
         }
