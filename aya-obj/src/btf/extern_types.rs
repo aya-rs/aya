@@ -1,7 +1,7 @@
 use log::debug;
 
 use crate::{
-    Object,
+    Name, Object,
     btf::{Btf, BtfError, BtfType, DataSec, DataSecEntry},
     extern_types::{ExternDesc, ExternType},
     relocation::Symbol,
@@ -49,7 +49,7 @@ impl Btf {
         for (idx, btf_type) in self.types().enumerate() {
             if let BtfType::DataSec(datasec) = btf_type {
                 let name = self.type_name(btf_type)?;
-                if name == ".ksyms" {
+                if name == c".ksyms" {
                     return Ok(Some((idx as u32, datasec.clone())));
                 }
             }
@@ -69,40 +69,43 @@ impl Btf {
         Ok(false)
     }
 
-    /// Returns an iterator over extern descriptors from datasec entries.
+    /// Returns an iterator over the names and descriptors of the externs in datasec entries.
     pub(crate) fn extern_entries<'a>(
         &'a self,
         datasec: &'a DataSec,
-        symbols_by_name: &'a HashMap<&'a str, &'a Symbol>,
-    ) -> impl Iterator<Item = Result<ExternDesc, BtfError>> + 'a {
+        symbols_by_name: &'a HashMap<&'a Name, &'a Symbol>,
+    ) -> impl Iterator<Item = Result<(Name, ExternDesc), BtfError>> + 'a {
         datasec
             .entries
             .iter()
             .map(move |entry| self.process_datasec_entry(entry, symbols_by_name))
     }
 
-    /// Processes a single datasec entry into an [`ExternDesc`].
+    /// Processes a single datasec entry into a name and [`ExternDesc`].
     fn process_datasec_entry(
         &self,
         entry: &DataSecEntry,
-        symbols_by_name: &HashMap<&str, &Symbol>,
-    ) -> Result<ExternDesc, BtfError> {
+        symbols_by_name: &HashMap<&Name, &Symbol>,
+    ) -> Result<(Name, ExternDesc), BtfError> {
         let btf_type = self.type_by_id(entry.btf_type)?;
 
         let (name, is_func, var_btf_type) = match btf_type {
             BtfType::Func(func) => {
-                let name = self.string_at(func.name_offset)?.into_owned();
+                let name = self.string_at(func.name_offset)?;
                 (name, true, func.btf_type)
             }
             BtfType::Var(var) => {
-                let name = self.string_at(var.name_offset)?.into_owned();
+                let name = self.string_at(var.name_offset)?;
                 (name, false, var.btf_type)
             }
             _ => return Err(BtfError::InvalidDatasec),
         };
+        let name = Name::from(name);
 
-        let Some(symbol) = symbols_by_name.get(name.as_str()) else {
-            return Err(BtfError::SymbolNotFound { name });
+        let Some(symbol) = symbols_by_name.get(&name) else {
+            return Err(BtfError::SymbolNotFound {
+                name: name.to_string(),
+            });
         };
 
         // Resolve through modifiers (const, volatile, typedef, etc.)
@@ -113,15 +116,14 @@ impl Btf {
         // They resolve to void (type_id 0) and are resolved via /proc/kallsyms
         let is_typeless = !is_func && resolved_type_id == 0;
 
-        let mut extern_desc =
-            ExternDesc::new(name, ExternType::Ksym, entry.btf_type, symbol.is_weak);
+        let mut extern_desc = ExternDesc::new(ExternType::Ksym, entry.btf_type, symbol.is_weak);
 
         // For typeless ksyms, don't set type_id so they skip kernel BTF resolution
         if !is_typeless {
             extern_desc.type_id = Some(resolved_type_id);
         }
 
-        Ok(extern_desc)
+        Ok((name, extern_desc))
     }
 }
 
@@ -152,17 +154,15 @@ impl Object<'_> {
                 kind: _,
                 is_weak: _,
             } = symbol;
-            if let Some(name) = name.as_deref() {
-                symbols_by_name.entry(name).or_insert(symbol);
-            }
+            symbols_by_name.entry(name).or_insert(symbol);
         }
 
-        let collected: Vec<ExternDesc> = btf
+        let collected = btf
             .extern_entries(&datasec, &symbols_by_name)
             .collect::<Result<Vec<_>, _>>()?;
 
-        for extern_desc in collected {
-            btf.externs.insert(extern_desc.name.clone(), extern_desc);
+        for (name, extern_desc) in collected {
+            btf.externs.insert(name, extern_desc);
         }
 
         if !btf.externs.is_empty() {

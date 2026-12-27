@@ -9,7 +9,7 @@ use integration_common::{
 };
 use rstest::rstest;
 
-use super::run_outcome;
+use super::{c_path, run_outcome};
 
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -46,7 +46,7 @@ fn bloom_filter_basic(
     #[case] contains_prog: &str,
 ) {
     let object = aya_obj::Object::parse(crate::BLOOM_FILTER).unwrap();
-    assert_eq!(object.maps["FILTER"].map_extra(), 3);
+    assert_eq!(object.maps[b"FILTER".as_slice()].map_extra(), 3);
 
     let directory = tempfile::Builder::new()
         .prefix("bloom-pin-")
@@ -54,7 +54,7 @@ fn bloom_filter_basic(
         .unwrap();
     let Some(mut bpf) = super::map_load_or_expect_unsupported(
         EbpfLoader::new()
-            .default_map_pin_directory(directory.path())
+            .default_map_pin_directory(c_path(directory.path()))
             .load(crate::BLOOM_FILTER),
         &[MapType::BloomFilter],
     ) else {

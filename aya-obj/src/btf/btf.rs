@@ -1,5 +1,5 @@
 use std::{
-    borrow::{Cow, ToOwned as _},
+    borrow::ToOwned as _,
     cell::OnceCell,
     ffi::{CStr, FromBytesUntilNulError},
     format, mem, ptr,
@@ -10,7 +10,7 @@ use log::debug;
 use object::{Endian as _, Endianness, SectionIndex};
 
 use crate::{
-    Object,
+    Name, Object,
     btf::{
         Array, BtfEnum, BtfEnum64, BtfKind, BtfMember, BtfType, Const, DataSec, DataSecEntry, Enum,
         Enum64, Enum64Fallback, Enum64VariantFallback, FuncInfo, FuncLinkage, Int, IntEncoding,
@@ -20,11 +20,41 @@ use crate::{
     },
     extern_types::ExternCollection,
     generated::{bpf_core_relo, bpf_func_info, bpf_line_info, btf_ext_header, btf_header},
+    name::escape_name,
     util::{HashMap, bytes_of},
 };
 
 pub(crate) const MAX_RESOLVE_DEPTH: usize = 32;
 pub(crate) const MAX_SPEC_LEN: usize = 64;
+
+/// Converts an ELF size or offset for BTF, where they have 32 bits.
+fn elf_u32(value: u64) -> Result<u32, BtfError> {
+    u32::try_from(value).map_err(|std::num::TryFromIntError { .. }| BtfError::InvalidTypeInfo)
+}
+
+/// Returns the size of the ELF section with the given name.
+fn section_size(
+    section_infos: &HashMap<Name, (SectionIndex, u64)>,
+    name: &CStr,
+) -> Result<u32, BtfError> {
+    let name = name.to_bytes();
+    let Some((_, size)) = section_infos.get(name) else {
+        return Err(BtfError::UnknownSectionSize {
+            section_name: name.escape_ascii().to_string(),
+        });
+    };
+    elf_u32(*size)
+}
+
+/// Returns `name` with `from` replaced by `to`, or `None` if it has no `from`.
+fn replace_byte(name: &CStr, from: u8, to: u8) -> Option<Vec<u8>> {
+    let name = name.to_bytes();
+    name.contains(&from).then(|| {
+        name.iter()
+            .map(|&byte| if byte == from { to } else { byte })
+            .collect()
+    })
+}
 
 /// The error type returned when `BTF` operations fail.
 #[derive(thiserror::Error, Debug)]
@@ -287,9 +317,13 @@ impl Btf {
 
     /// Adds a string to BTF metadata, returning an offset
     pub fn add_string(&mut self, name: &str) -> u32 {
-        let str = name.bytes().chain(core::iter::once(0));
+        self.add_string_bytes(name.as_bytes())
+    }
+
+    fn add_string_bytes(&mut self, name: &[u8]) -> u32 {
         let name_offset = self.strings.len();
-        self.strings.extend(str);
+        self.strings.extend(name);
+        self.strings.push(0);
         self.header.str_len = self.strings.len() as u32;
         name_offset as u32
     }
@@ -373,7 +407,7 @@ impl Btf {
         Ok(types)
     }
 
-    pub(crate) fn string_at(&self, offset: u32) -> Result<Cow<'_, str>, BtfError> {
+    pub(crate) fn string_at(&self, offset: u32) -> Result<&CStr, BtfError> {
         let Self {
             header: _,
             strings,
@@ -385,9 +419,7 @@ impl Btf {
         let offset = offset as usize;
         let err = || BtfError::InvalidStringOffset { offset };
         let s = strings.get(offset..).ok_or_else(err)?;
-        let s = CStr::from_bytes_until_nul(s).map_err(|FromBytesUntilNulError { .. }| err())?;
-
-        Ok(s.to_string_lossy())
+        CStr::from_bytes_until_nul(s).map_err(|FromBytesUntilNulError { .. }| err())
     }
 
     pub(crate) fn type_by_id(&self, type_id: u32) -> Result<&BtfType, BtfError> {
@@ -398,12 +430,16 @@ impl Btf {
         self.types.resolve_type(root_type_id)
     }
 
-    pub(crate) fn type_name(&self, ty: &BtfType) -> Result<Cow<'_, str>, BtfError> {
+    pub(crate) fn type_name(&self, ty: &BtfType) -> Result<&CStr, BtfError> {
         self.string_at(ty.name_offset())
     }
 
     pub(crate) fn err_type_name(&self, ty: &BtfType) -> Option<String> {
-        self.string_at(ty.name_offset()).ok().map(String::from)
+        match self.type_name(ty) {
+            Ok(name) => Some(escape_name(name)),
+            // The name is for another error, which this one must not hide.
+            Err(_) => None,
+        }
     }
 
     /// Returns a type id matching the type name and [`BtfKind`].
@@ -412,7 +448,8 @@ impl Btf {
             if ty.kind() != kind {
                 continue;
             }
-            if self.type_name(ty)? == name {
+            let type_name = self.type_name(ty)?;
+            if type_name.to_bytes() == name.as_bytes() {
                 return Ok(type_id as u32);
             }
         }
@@ -476,8 +513,8 @@ impl Btf {
     // for Aya programs. These fixups are gradually moving into bpf-linker itself.
     pub(crate) fn fixup_and_sanitize<F>(
         &mut self,
-        section_infos: &HashMap<String, (SectionIndex, u64)>,
-        symbol_offsets: &HashMap<String, u64>,
+        section_infos: &HashMap<Name, (SectionIndex, u64)>,
+        symbol_offsets: &HashMap<Name, u64>,
         feature_supported: F,
     ) -> Result<(), BtfError>
     where
@@ -490,10 +527,31 @@ impl Btf {
                 .expect("non-empty externs must have datasec_id");
             self.fixup_ksyms_datasec(datasec_id, self.externs.ksym_func_placeholder_id)?;
         }
+        // Restore the types on errors too, so that they are not lost.
+        let mut types = mem::take(&mut self.types);
+        let result = self.fixup_and_sanitize_types(
+            &mut types,
+            section_infos,
+            symbol_offsets,
+            BtfFeatureResolver::new(feature_supported),
+        );
+        self.types = types;
+        result
+    }
+
+    // The types are separate from `self`, to add strings while changing them.
+    fn fixup_and_sanitize_types<F>(
+        &mut self,
+        types: &mut BtfTypes,
+        section_infos: &HashMap<Name, (SectionIndex, u64)>,
+        symbol_offsets: &HashMap<Name, u64>,
+        mut features: BtfFeatureResolver<F>,
+    ) -> Result<(), BtfError>
+    where
+        F: FnMut(BtfFeature) -> bool,
+    {
         let enum64_placeholder_id = OnceCell::new();
         let filler_var_id = OnceCell::new();
-        let mut features = BtfFeatureResolver::new(feature_supported);
-        let mut types = mem::take(&mut self.types);
         for i in 0..types.types.len() {
             let t = &mut types.types[i];
             let kind = t.kind();
@@ -520,28 +578,40 @@ impl Btf {
 
                     // Handle any "." characters in struct names.
                     // Example: ".maps"
-                    let fixed_name = name.replace('.', "_");
-                    if fixed_name != name {
-                        name_offset = self.add_string(&fixed_name);
-                    }
+                    let fixed_name = replace_byte(name, b'.', b'_');
 
-                    let entries = mem::take(&mut d.entries);
+                    // LLVM doesn't always set the size, see below.
+                    let size = if d.size > 0 {
+                        d.size
+                    } else {
+                        section_size(section_infos, name)?
+                    };
+
+                    let entries = d.entries.clone();
 
                     let members = entries
                         .iter()
                         .map(|e| {
-                            let mt = types.type_by_id(e.btf_type).unwrap();
-                            BtfMember {
+                            let mt = types.type_by_id(e.btf_type)?;
+                            // Members have their offsets in bits.
+                            let offset = e
+                                .offset
+                                .checked_mul(u8::BITS)
+                                .ok_or(BtfError::InvalidTypeInfo)?;
+                            Ok(BtfMember {
                                 name_offset: mt.name_offset(),
                                 btf_type: e.btf_type,
-                                offset: e.offset * 8,
-                            }
+                                offset,
+                            })
                         })
-                        .collect();
+                        .collect::<Result<_, BtfError>>()?;
+                    if let Some(fixed_name) = fixed_name {
+                        name_offset = self.add_string_bytes(&fixed_name);
+                    }
 
                     // Must reborrow here because we borrow `types` immutably above.
                     let t = &mut types.types[i];
-                    *t = BtfType::Struct(Struct::new(name_offset, members, entries.len() as u32));
+                    *t = BtfType::Struct(Struct::new(name_offset, members, size));
                 }
                 // Fixup DATASEC.
                 //
@@ -550,37 +620,36 @@ impl Btf {
                 BtfType::DataSec(d) if features.is_supported(BtfFeature::DataSec) => {
                     // Start DataSec Fixups
                     let name = self.string_at(d.name_offset)?;
-                    let name = name.into_owned();
+                    let name = Name::from(name);
 
                     // Handle any "/" characters in section names.
                     // Example: "maps/hashmap"
-                    let fixed_name = name.replace('/', ".");
-                    if fixed_name != name {
-                        d.name_offset = self.add_string(&fixed_name);
-                    }
+                    let mut name_offset = d.name_offset;
+                    let fixed_name = replace_byte(name.as_c_str(), b'/', b'.');
 
                     // There are some cases when the compiler does indeed populate the size.
                     if d.size > 0 {
+                        if let Some(fixed_name) = fixed_name {
+                            d.name_offset = self.add_string_bytes(&fixed_name);
+                        }
                         debug!("{kind} {name}: size fixup not required");
                     } else {
                         // We need to get the size of the section from the ELF file.
                         // Fortunately, we cached these when parsing it initially
                         // and we can this up by name in section_infos.
-                        let Some((_, size)) = section_infos.get(&name) else {
-                            return Err(BtfError::UnknownSectionSize { section_name: name });
-                        };
-                        debug!("{kind} {name}: fixup size to {size}");
-                        d.size = *size as u32;
+                        let mut section_size = section_size(section_infos, name.as_c_str())?;
+                        debug!("{kind} {name}: fixup size to {section_size}");
 
                         // The Vec<btf_var_secinfo> contains BTF_KIND_VAR sections
                         // that need to have their offsets adjusted. To do this,
                         // we need to get the offset from the ELF file.
                         // This was also cached during initial parsing and
                         // we can query by name in symbol_offsets.
+                        //
+                        // Change copies, and add the name last, so that an error leaves
+                        // the BTF as it was and the caller can try again.
                         let old_size = d.type_info_size();
-                        let mut entries = mem::take(&mut d.entries);
-                        let mut section_size = d.size;
-                        let name_offset = d.name_offset;
+                        let mut entries = d.entries.clone();
 
                         // For a DATASEC with zero entries, inject a filler in either case:
                         // 1. Its section size is zero. The kernel rejects zero-sized DATASECs,
@@ -597,7 +666,7 @@ impl Btf {
                                 let filler_type_name = self.add_string("__aya_datasec_filler_type");
                                 let filler_type_id = add_type(
                                     &mut self.header,
-                                    &mut types,
+                                    types,
                                     BtfType::Int(Int::new(
                                         filler_type_name,
                                         1,
@@ -609,7 +678,7 @@ impl Btf {
                                 let filler_var_name = self.add_string("__aya_datasec_filler");
                                 add_type(
                                     &mut self.header,
-                                    &mut types,
+                                    types,
                                     BtfType::Var(Var::new(
                                         filler_var_name,
                                         filler_type_id,
@@ -634,21 +703,26 @@ impl Btf {
                         for e in &mut entries {
                             if let BtfType::Var(var) = types.type_by_id(e.btf_type)? {
                                 let var_name = self.string_at(var.name_offset)?;
+                                let var_name = var_name.to_bytes();
+                                let escaped_name = var_name.escape_ascii();
                                 if var.linkage == VarLinkage::Static {
-                                    debug!("{kind} {name}: VAR {var_name}: fixup not required");
+                                    debug!("{kind} {name}: VAR {escaped_name}: fixup not required");
                                     continue;
                                 }
 
-                                let Some(offset) = symbol_offsets.get(var_name.as_ref()) else {
+                                let Some(offset) = symbol_offsets.get(var_name) else {
                                     return Err(BtfError::SymbolOffsetNotFound {
-                                        symbol_name: var_name.into_owned(),
+                                        symbol_name: escaped_name.to_string(),
                                     });
                                 };
-                                e.offset = *offset as u32;
-                                debug!("{kind} {name}: VAR {var_name}: fixup offset {offset}");
+                                e.offset = elf_u32(*offset)?;
+                                debug!("{kind} {name}: VAR {escaped_name}: fixup offset {offset}");
                             } else {
                                 return Err(BtfError::InvalidDatasec);
                             }
+                        }
+                        if let Some(fixed_name) = fixed_name {
+                            name_offset = self.add_string_bytes(&fixed_name);
                         }
                         let fixed_section = DataSec::new(name_offset, entries, section_size);
                         let new_size = fixed_section.type_info_size();
@@ -698,8 +772,11 @@ impl Btf {
                         // and verified separately from their callers, while instead we
                         // want tracking info (eg bound checks) to be propagated to the
                         // memory builtins.
-                        if matches!(name.as_ref(), "memset" | "memcpy" | "memmove" | "memcmp") {
-                            debug!("changing FUNC {name} linkage to BTF_FUNC_STATIC");
+                        if matches!(
+                            name.to_bytes(),
+                            b"memset" | b"memcpy" | b"memmove" | b"memcmp"
+                        ) {
+                            debug!("changing FUNC {name:?} linkage to BTF_FUNC_STATIC");
                             ty.set_linkage(FuncLinkage::Static);
                         } else if !features.is_supported(BtfFeature::FuncGlobal) {
                             debug!(
@@ -773,7 +850,7 @@ impl Btf {
                         let placeholder_name = self.add_string("enum64_placeholder");
                         add_type(
                             &mut self.header,
-                            &mut types,
+                            types,
                             BtfType::Int(Int::new(placeholder_name, 1, IntEncoding::None, 0)),
                         )
                     });
@@ -794,7 +871,6 @@ impl Btf {
                 _ => {}
             }
         }
-        self.types = types;
         Ok(())
     }
 
@@ -851,7 +927,8 @@ impl Btf {
             let BtfType::DataSec(d) = datasec else {
                 return Err(BtfError::InvalidDatasec);
             };
-            self.string_at(d.name_offset)?.into_owned()
+            let name = self.string_at(d.name_offset)?;
+            Name::from(name)
         };
 
         debug!("DATASEC {datasec_name}: fixing up extern ksyms");
@@ -869,8 +946,9 @@ impl Btf {
         for (i, &type_id) in entry_type_ids.iter().enumerate() {
             match &self.types.types[type_id as usize] {
                 BtfType::Func(f) => {
-                    let (func_name, proto_id) =
-                        { (self.string_at(f.name_offset)?.into_owned(), f.btf_type) };
+                    let func_name = self.string_at(f.name_offset)?;
+                    let func_name = Name::from(func_name);
+                    let proto_id = f.btf_type;
 
                     if let BtfType::Func(f) = &mut self.types.types[type_id as usize] {
                         f.set_linkage(FuncLinkage::Global);
@@ -897,7 +975,8 @@ impl Btf {
                     debug!("DATASEC {datasec_name}: FUNC {func_name}: fixup offset {offset}");
                 }
                 BtfType::Var(v) => {
-                    let var_name = { self.string_at(v.name_offset)?.into_owned() };
+                    let var_name = self.string_at(v.name_offset)?;
+                    let var_name = Name::from(var_name);
 
                     if let BtfType::Var(v) = &mut self.types.types[type_id as usize] {
                         v.linkage = VarLinkage::Global;
@@ -1099,7 +1178,7 @@ impl BtfExt {
                         data,
                     } = sec?;
                     let name = btf.string_at(name_offset)?;
-                    let name = name.into_owned();
+                    let name = Name::from(name);
                     let info = FuncSecInfo::parse(
                         name_offset,
                         num_info,
@@ -1122,7 +1201,7 @@ impl BtfExt {
                         data,
                     } = sec?;
                     let name = btf.string_at(name_offset)?;
-                    let name = name.into_owned();
+                    let name = Name::from(name);
                     let info = LineSecInfo::parse(
                         name_offset,
                         num_info,
@@ -1350,8 +1429,8 @@ mod tests {
         let mut btf = Btf::new();
         let name = btf.add_string("foo");
         let btf = Btf::parse(&btf.to_bytes(), Endianness::default()).unwrap();
-        assert_eq!(btf.string_at(0).unwrap(), "");
-        assert_eq!(btf.string_at(name).unwrap(), "foo");
+        assert_eq!(btf.string_at(0).unwrap(), c"");
+        assert_eq!(btf.string_at(name).unwrap(), c"foo");
         for offset in [
             btf.strings.len() as u32,
             btf.strings.len() as u32 + 1,
@@ -1364,6 +1443,21 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn test_lookup_distinguishes_invalid_utf8() {
+        // A lossy conversion turns the first name into the second.
+        const NAME: &str = "\u{fffd}oo";
+
+        let mut btf = Btf::new();
+        let invalid = btf.add_string("foo");
+        btf.strings[invalid as usize] = 0xff;
+        let wanted = btf.add_string(NAME);
+        for name in [invalid, wanted] {
+            btf.add_type(BtfType::Func(Func::new(name, 0, FuncLinkage::Static)));
+        }
+        assert_matches!(btf.id_by_type_name_kind(NAME, BtfKind::Func), Ok(2));
     }
 
     fn btf_ext_with_sections(sections: [&[u8]; 3]) -> Vec<u8> {
@@ -1451,7 +1545,7 @@ mod tests {
             _sec_name_offset: _,
             num_info,
             func_info,
-        } = &ext.func_info.data[""];
+        } = &ext.func_info.data[b"".as_slice()];
         assert_eq!(*num_info, 1);
         assert_matches!(func_info.as_slice(), [func] => {
             assert_eq!(func.insn_off, 2);
@@ -1461,7 +1555,7 @@ mod tests {
             _sec_name_offset: _,
             num_info,
             line_info,
-        } = &ext.line_info.data[""];
+        } = &ext.line_info.data[b"".as_slice()];
         assert_eq!(*num_info, 1);
         assert_matches!(line_info.as_slice(), [line] => {
             assert_eq!(line.insn_off, 3);
@@ -1599,6 +1693,19 @@ mod tests {
         .unwrap();
 
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn fixup_and_sanitize_keeps_types_on_error() {
+        let mut btf = Btf::new();
+        let offset = btf.strings.len() as u32;
+        let func = btf.add_type(BtfType::Func(Func::new(offset, 0, FuncLinkage::Static)));
+
+        assert_matches!(
+            btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_: BtfFeature| true),
+            Err(BtfError::InvalidStringOffset { .. })
+        );
+        assert_matches!(btf.type_by_id(func).unwrap(), BtfType::Func(_));
     }
 
     #[test]
@@ -1866,8 +1973,8 @@ mod tests {
         let raw_btf = btf_bytes.as_slice();
 
         let btf = Btf::parse(raw_btf, Endianness::default()).unwrap();
-        assert_eq!(btf.string_at(1).unwrap(), "int");
-        assert_eq!(btf.string_at(5).unwrap(), "widget");
+        assert_eq!(btf.string_at(1).unwrap(), c"int");
+        assert_eq!(btf.string_at(5).unwrap(), c"widget");
     }
 
     #[test]
@@ -1922,8 +2029,10 @@ mod tests {
         Btf::parse(&raw, Endianness::default()).unwrap();
     }
 
-    #[test]
-    fn test_sanitize_datasec() {
+    #[rstest]
+    #[case::size_from_elf(0, Some(16))]
+    #[case::size_from_btf(16, None)]
+    fn test_sanitize_datasec(#[case] size: u32, #[case] elf_size: Option<u64>) {
         let mut btf = Btf::new();
         let name_offset = btf.add_string("int");
         let int_type_id = btf.add_type(BtfType::Int(Int::new(
@@ -1943,21 +2052,26 @@ mod tests {
         let name_offset = btf.add_string("data");
         let variables = vec![DataSecEntry {
             btf_type: var_type_id,
-            offset: 0,
+            offset: 8,
             size: 4,
         }];
         let datasec_type_id =
-            btf.add_type(BtfType::DataSec(DataSec::new(name_offset, variables, 0)));
+            btf.add_type(BtfType::DataSec(DataSec::new(name_offset, variables, size)));
 
-        btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), supports([]))
+        let sections = elf_size
+            .map(|size| (c"data".into(), (SectionIndex(0), size)))
+            .into_iter()
+            .collect();
+        btf.fixup_and_sanitize(&sections, &HashMap::new(), supports([]))
             .unwrap();
         assert_matches!(btf.type_by_id(datasec_type_id).unwrap(), BtfType::Struct(fixed) => {
             assert_eq!(fixed.name_offset , name_offset);
+            assert_eq!(fixed.size, 16);
             assert_matches!(*fixed.members, [
                 BtfMember {
                     name_offset: name_offset1,
                     btf_type,
-                    offset: 0,
+                    offset: 64,
                 },
             ] => {
                 assert_eq!(name_offset1, var_name_offset);
@@ -1996,9 +2110,21 @@ mod tests {
         let datasec_type_id =
             btf.add_type(BtfType::DataSec(DataSec::new(name_offset, variables, 0)));
 
+        let sections = HashMap::from([(c".data/foo".into(), (SectionIndex(0), 32u64))]);
+
+        // An error changes nothing, so the caller can try again.
+        let original = btf.to_bytes();
+        assert_matches!(
+            btf.fixup_and_sanitize(&sections, &HashMap::new(), supports([BtfFeature::DataSec])),
+            Err(BtfError::SymbolOffsetNotFound { symbol_name }) => {
+                assert_eq!(symbol_name, "foo");
+            }
+        );
+        assert_eq!(btf.to_bytes(), original);
+
         btf.fixup_and_sanitize(
-            &HashMap::from([(".data/foo".to_owned(), (SectionIndex(0), 32u64))]),
-            &HashMap::from([("foo".to_owned(), 64u64)]),
+            &sections,
+            &HashMap::from([(c"foo".into(), 16u64)]),
             supports([BtfFeature::DataSec]),
         )
         .unwrap();
@@ -2014,15 +2140,71 @@ mod tests {
                     },
                 ] => {
                     assert_eq!(btf_type, var_type_id);
-                    assert_eq!(offset, 64);
+                    assert_eq!(offset, 16);
                     assert_eq!(size, 4);
                 }
             );
-            assert_eq!(btf.string_at(fixed.name_offset).unwrap(), ".data.foo");
+            assert_eq!(btf.string_at(fixed.name_offset).unwrap(), c".data.foo");
         });
         // Ensure we can convert to bytes and back again
         let raw = btf.to_bytes();
         Btf::parse(&raw, Endianness::default()).unwrap();
+    }
+
+    #[rstest]
+    #[case::section_size(1 << 32, 0)]
+    #[case::symbol_offset(16, 1 << 32)]
+    fn test_fixup_datasec_with_large_elf_value(#[case] size: u64, #[case] offset: u64) {
+        let mut btf = Btf::new();
+        let name = btf.add_string("int");
+        let int = btf.add_type(BtfType::Int(Int::new(name, 4, IntEncoding::Signed, 0)));
+        let name = btf.add_string("foo");
+        let var = btf.add_type(BtfType::Var(Var::new(name, int, VarLinkage::Global)));
+        let name = btf.add_string(".data");
+        let entry = DataSecEntry {
+            btf_type: var,
+            offset: 0,
+            size: 4,
+        };
+        btf.add_type(BtfType::DataSec(DataSec::new(name, vec![entry], 0)));
+
+        let original = btf.to_bytes();
+        assert_matches!(
+            btf.fixup_and_sanitize(
+                &HashMap::from([(c".data".into(), (SectionIndex(0), size))]),
+                &HashMap::from([(c"foo".into(), offset)]),
+                supports([BtfFeature::DataSec]),
+            ),
+            Err(BtfError::InvalidTypeInfo)
+        );
+        assert_eq!(btf.to_bytes(), original);
+    }
+
+    #[rstest]
+    #[case::unknown_type(42, 0, BtfError::UnknownBtfType { type_id: 42 })]
+    #[case::offset_overflow(1, u32::MAX, BtfError::InvalidTypeInfo)]
+    fn test_sanitize_datasec_with_invalid_entry(
+        #[case] btf_type: u32,
+        #[case] offset: u32,
+        #[case] expected: BtfError,
+    ) {
+        let mut btf = Btf::new();
+        let name = btf.add_string("int");
+        btf.add_type(BtfType::Int(Int::new(name, 4, IntEncoding::Signed, 0)));
+        let name = btf.add_string(".data");
+        let entry = DataSecEntry {
+            btf_type,
+            offset,
+            size: 4,
+        };
+        btf.add_type(BtfType::DataSec(DataSec::new(name, vec![entry], 4)));
+
+        let original = btf.to_bytes();
+        let error = btf
+            .fixup_and_sanitize(&HashMap::new(), &HashMap::new(), supports([]))
+            .unwrap_err();
+        assert_eq!(error.to_string(), expected.to_string());
+        assert_eq!(btf.to_bytes(), original);
     }
 
     #[test]
@@ -2034,7 +2216,7 @@ mod tests {
             btf.add_type(BtfType::DataSec(DataSec::new(name_offset, Vec::new(), 0)));
 
         btf.fixup_and_sanitize(
-            &HashMap::from([(name.to_owned(), (SectionIndex(0), 0))]),
+            &HashMap::from([(c".empty".into(), (SectionIndex(0), 0))]),
             &HashMap::new(),
             supports([BtfFeature::DataSec, BtfFeature::DataSecZero]),
         )
@@ -2080,7 +2262,7 @@ mod tests {
         };
 
         assert_matches!(btf.type_by_id(int_type_id).unwrap(), BtfType::Int(int) => {
-            assert_eq!(btf.string_at(int.name_offset).unwrap(), "int");
+            assert_eq!(btf.string_at(int.name_offset).unwrap(), c"int");
             assert_eq!(int.size, 4);
             assert_eq!(int.encoding(), IntEncoding::Signed);
         });
@@ -2145,9 +2327,9 @@ mod tests {
                         value: value2,
                     },
                 ] => {
-                    assert_eq!(btf.string_at(name_offset1).unwrap(), "a");
+                    assert_eq!(btf.string_at(name_offset1).unwrap(), c"a");
                     assert_eq!(value1, int_type_id);
-                    assert_eq!(btf.string_at(name_offset2).unwrap(), "b");
+                    assert_eq!(btf.string_at(name_offset2).unwrap(), c"b");
                     assert_eq!(value2, int_type_id);
                 }
             );
@@ -2201,9 +2383,9 @@ mod tests {
                         btf_type: btf_type2,
                     },
                 ] => {
-                    assert_eq!(btf.string_at(name_offset1).unwrap(), "param0");
+                    assert_eq!(btf.string_at(name_offset1).unwrap(), c"param0");
                     assert_eq!(btf_type1, int_type_id);
-                    assert_eq!(btf.string_at(name_offset2).unwrap(), "param1");
+                    assert_eq!(btf.string_at(name_offset2).unwrap(), c"param1");
                     assert_eq!(btf_type2, int_type_id);
                 }
             );

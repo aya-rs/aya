@@ -1,10 +1,13 @@
 use std::{
     convert::Infallible,
-    ffi::{OsStr, OsString},
+    ffi::{CStr, OsStr, OsString},
     fmt::{self, Write},
     fs::{self, OpenOptions},
     io::{self, Write as _},
-    os::fd::{AsFd as _, BorrowedFd},
+    os::{
+        fd::{AsFd as _, BorrowedFd},
+        unix::ffi::OsStrExt as _,
+    },
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
@@ -192,7 +195,7 @@ pub(crate) trait Probe {
 
     type Error: Into<ProgramError>;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>);
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>);
 
     fn file_error(filename: PathBuf, io_error: io::Error) -> Self::Error;
 
@@ -200,8 +203,6 @@ pub(crate) trait Probe {
 }
 
 pub(crate) fn lines(bytes: &[u8]) -> impl Iterator<Item = &OsStr> {
-    use std::os::unix::ffi::OsStrExt as _;
-
     bytes.as_ref().split(|b| b == &b'\n').map(|mut line| {
         while let [stripped @ .., c] = line {
             if c.is_ascii_whitespace() {
@@ -224,24 +225,20 @@ pub(crate) trait OsStringExt {
 
 impl OsStringExt for OsStr {
     fn starts_with(&self, needle: &OsStr) -> bool {
-        use std::os::unix::ffi::OsStrExt as _;
         self.as_bytes().starts_with(needle.as_bytes())
     }
 
     fn ends_with(&self, needle: &OsStr) -> bool {
-        use std::os::unix::ffi::OsStrExt as _;
         self.as_bytes().ends_with(needle.as_bytes())
     }
 
     fn strip_prefix(&self, prefix: &OsStr) -> Option<&OsStr> {
-        use std::os::unix::ffi::OsStrExt as _;
         self.as_bytes()
             .strip_prefix(prefix.as_bytes())
             .map(Self::from_bytes)
     }
 
     fn strip_suffix(&self, suffix: &OsStr) -> Option<&OsStr> {
-        use std::os::unix::ffi::OsStrExt as _;
         self.as_bytes()
             .strip_suffix(suffix.as_bytes())
             .map(Self::from_bytes)
@@ -364,7 +361,7 @@ fn create_as_trace_point<P: Probe>(
 ) -> Result<(crate::MockableFd, ProbeEvent), ProgramError> {
     let tracefs = find_tracefs_path()?;
     let (target, offset, pid) = P::into_common_target(target);
-
+    let target = OsStr::from_bytes(target.to_bytes());
     let event = create_probe_event::<P>(tracefs, kind, target, offset)
         .map_err(|(filename, io_error)| P::file_error(filename, io_error).into())?;
 
@@ -388,8 +385,6 @@ fn create_probe_event<P: Probe>(
     target: &OsStr,
     offset: u64,
 ) -> Result<ProbeEvent, (PathBuf, io::Error)> {
-    use std::os::unix::ffi::OsStrExt as _;
-
     let probe_type_prefix = match kind {
         ProbeKind::Entry => 'p',
         ProbeKind::Return => 'r',
@@ -444,8 +439,6 @@ fn delete_probe_event(
     pmu: &str,
     event_alias: &OsStr,
 ) -> Result<(), (PathBuf, io::Error)> {
-    use std::os::unix::ffi::OsStrExt as _;
-
     let events_file_name = tracefs.join(format!("{pmu}_events"));
 
     fs::read(&events_file_name)

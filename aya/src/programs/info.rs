@@ -1,9 +1,8 @@
 //! Metadata information about an eBPF program.
 
 use std::{
-    ffi::CString,
+    ffi::CStr,
     os::fd::{AsFd as _, BorrowedFd},
-    path::Path,
     sync::OnceLock,
     time::{Duration, SystemTime},
 };
@@ -17,11 +16,11 @@ use super::{
 use crate::{
     kernel_features::{FEATURES, Feature},
     sys::{
-        SyscallError, bpf_get_object, bpf_prog_get_fd_by_id, bpf_prog_get_info_by_fd,
+        bpf_get_object, bpf_prog_get_fd_by_id, bpf_prog_get_info_by_fd,
         feature_probe::{is_prog_info_license_supported, is_prog_info_map_ids_supported},
         iter_prog_ids,
     },
-    util::bytes_of_bpf_name,
+    util::c_str_of_bpf_name,
 };
 
 /// Provides metadata information about a loaded eBPF program.
@@ -130,7 +129,12 @@ impl ProgramInfo {
     ///
     /// Introduced in kernel v4.15.
     pub fn name(&self) -> &[u8] {
-        bytes_of_bpf_name(&self.0.name)
+        self.name_as_c_str().to_bytes()
+    }
+
+    pub(crate) fn name_as_c_str(&self) -> &CStr {
+        let Self(bpf_prog_info { name, .. }) = self;
+        c_str_of_bpf_name(name)
     }
 
     /// The name of the program as a &str.
@@ -221,15 +225,8 @@ impl ProgramInfo {
     /// Loads a program from a pinned path in bpffs.
     ///
     /// Uses kernel v4.4 and v4.13 features.
-    pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        // TODO: avoid this unwrap by adding a new error variant.
-        let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string).map_err(|io_error| SyscallError {
-            call: "BPF_OBJ_GET",
-            io_error,
-        })?;
+    pub fn from_pin(path: &CStr) -> Result<Self, ProgramError> {
+        let fd = bpf_get_object(path)?;
 
         Self::new_from_fd(fd.as_fd())
     }

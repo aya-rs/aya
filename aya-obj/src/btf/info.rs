@@ -2,6 +2,7 @@ use bytes::BufMut as _;
 use object::{Endian as _, Endianness};
 
 use crate::{
+    Name,
     generated::{bpf_func_info, bpf_line_info},
     relocation::INS_SIZE,
     util::{HashMap, bytes_of},
@@ -90,7 +91,7 @@ impl FuncSecInfo {
 #[derive(Debug, Clone)]
 pub struct FuncInfo {
     /// The [`FuncSecInfo`] subsections for some sections, referenced by section names
-    pub data: HashMap<String, FuncSecInfo>,
+    pub data: HashMap<Name, FuncSecInfo>,
 }
 
 impl FuncInfo {
@@ -100,7 +101,7 @@ impl FuncInfo {
         }
     }
 
-    pub(crate) fn get(&self, name: &str) -> FuncSecInfo {
+    pub(crate) fn get(&self, name: &Name) -> FuncSecInfo {
         match self.data.get(name) {
             Some(d) => d.clone(),
             None => FuncSecInfo::default(),
@@ -187,7 +188,7 @@ impl LineSecInfo {
 
 #[derive(Debug, Clone)]
 pub(crate) struct LineInfo {
-    pub data: HashMap<String, LineSecInfo>,
+    pub data: HashMap<Name, LineSecInfo>,
 }
 
 impl LineInfo {
@@ -197,7 +198,7 @@ impl LineInfo {
         }
     }
 
-    pub(crate) fn get(&self, name: &str) -> LineSecInfo {
+    pub(crate) fn get(&self, name: &Name) -> LineSecInfo {
         match self.data.get(name) {
             Some(d) => d.clone(),
             None => LineSecInfo::default(),

@@ -10,13 +10,15 @@ use aya::{
 use integration_common::sk_storage::{Ip, Value};
 use test_log::test;
 
+use super::c_path;
+
 #[test]
 fn cgroup_sock_addr_from_pin_attach() {
     let pins = tempfile::Builder::new()
         .prefix("aya_cgroup_sock_addr_")
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
-    let pin = pins.path().join("connect4");
+    let pin = c_path(pins.path().join("connect4"));
     {
         let mut ebpf = EbpfLoader::new().load(crate::SK_STORAGE).unwrap();
         let program: &mut CgroupSockAddr = ebpf
@@ -56,6 +58,7 @@ fn sk_storage_connect() {
     let guards = ebpf
         .programs_mut()
         .map(|(name, prog)| {
+            let name = name.to_str().unwrap();
             let prog: &mut CgroupSockAddr = prog.try_into().expect(name);
             prog.load().expect(name);
             let link_id = prog
