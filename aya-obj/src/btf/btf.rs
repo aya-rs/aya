@@ -26,6 +26,24 @@ use crate::{
 pub(crate) const MAX_RESOLVE_DEPTH: usize = 32;
 pub(crate) const MAX_SPEC_LEN: usize = 64;
 
+/// Converts an ELF size or offset for BTF, where they have 32 bits.
+fn elf_u32(value: u64) -> Result<u32, BtfError> {
+    u32::try_from(value).map_err(|std::num::TryFromIntError { .. }| BtfError::InvalidTypeInfo)
+}
+
+/// Returns the size of the ELF section with the given name.
+fn section_size(
+    section_infos: &HashMap<String, (SectionIndex, u64)>,
+    name: &str,
+) -> Result<u32, BtfError> {
+    let Some((_, size)) = section_infos.get(name) else {
+        return Err(BtfError::UnknownSectionSize {
+            section_name: name.to_owned(),
+        });
+    };
+    elf_u32(*size)
+}
+
 /// The error type returned when `BTF` operations fail.
 #[derive(thiserror::Error, Debug)]
 pub enum BtfError {
@@ -543,16 +561,28 @@ impl Btf {
                     // Example: ".maps"
                     let fixed_name = name.contains('.').then(|| name.replace('.', "_"));
 
+                    // LLVM doesn't always set the size, see below.
+                    let size = if d.size > 0 {
+                        d.size
+                    } else {
+                        section_size(section_infos, &name)?
+                    };
+
                     let entries = d.entries.clone();
 
                     let members = entries
                         .iter()
                         .map(|e| {
                             let mt = types.type_by_id(e.btf_type)?;
+                            // Members have their offsets in bits.
+                            let offset = e
+                                .offset
+                                .checked_mul(u8::BITS)
+                                .ok_or(BtfError::InvalidTypeInfo)?;
                             Ok(BtfMember {
                                 name_offset: mt.name_offset(),
                                 btf_type: e.btf_type,
-                                offset: e.offset * 8,
+                                offset,
                             })
                         })
                         .collect::<Result<_, BtfError>>()?;
@@ -562,7 +592,7 @@ impl Btf {
 
                     // Must reborrow here because we borrow `types` immutably above.
                     let t = &mut types.types[i];
-                    *t = BtfType::Struct(Struct::new(name_offset, members, entries.len() as u32));
+                    *t = BtfType::Struct(Struct::new(name_offset, members, size));
                 }
                 // Fixup DATASEC.
                 //
@@ -588,10 +618,8 @@ impl Btf {
                         // We need to get the size of the section from the ELF file.
                         // Fortunately, we cached these when parsing it initially
                         // and we can this up by name in section_infos.
-                        let Some((_, size)) = section_infos.get(&name) else {
-                            return Err(BtfError::UnknownSectionSize { section_name: name });
-                        };
-                        debug!("{kind} {name}: fixup size to {size}");
+                        let mut section_size = section_size(section_infos, &name)?;
+                        debug!("{kind} {name}: fixup size to {section_size}");
 
                         // The Vec<btf_var_secinfo> contains BTF_KIND_VAR sections
                         // that need to have their offsets adjusted. To do this,
@@ -603,7 +631,6 @@ impl Btf {
                         // the BTF as it was and the caller can try again.
                         let old_size = d.type_info_size();
                         let mut entries = d.entries.clone();
-                        let mut section_size = *size as u32;
 
                         // For a DATASEC with zero entries, inject a filler in either case:
                         // 1. Its section size is zero. The kernel rejects zero-sized DATASECs,
@@ -667,7 +694,7 @@ impl Btf {
                                         symbol_name: var_name.into_owned(),
                                     });
                                 };
-                                e.offset = *offset as u32;
+                                e.offset = elf_u32(*offset)?;
                                 debug!("{kind} {name}: VAR {var_name}: fixup offset {offset}");
                             } else {
                                 return Err(BtfError::InvalidDatasec);
@@ -1960,8 +1987,10 @@ mod tests {
         Btf::parse(&raw, Endianness::default()).unwrap();
     }
 
-    #[test]
-    fn test_sanitize_datasec() {
+    #[rstest]
+    #[case::size_from_elf(0, Some(16))]
+    #[case::size_from_btf(16, None)]
+    fn test_sanitize_datasec(#[case] size: u32, #[case] elf_size: Option<u64>) {
         let mut btf = Btf::new();
         let name_offset = btf.add_string("int");
         let int_type_id = btf.add_type(BtfType::Int(Int::new(
@@ -1981,21 +2010,26 @@ mod tests {
         let name_offset = btf.add_string("data");
         let variables = vec![DataSecEntry {
             btf_type: var_type_id,
-            offset: 0,
+            offset: 8,
             size: 4,
         }];
         let datasec_type_id =
-            btf.add_type(BtfType::DataSec(DataSec::new(name_offset, variables, 0)));
+            btf.add_type(BtfType::DataSec(DataSec::new(name_offset, variables, size)));
 
-        btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), supports([]))
+        let sections = elf_size
+            .map(|size| ("data".to_owned(), (SectionIndex(0), size)))
+            .into_iter()
+            .collect();
+        btf.fixup_and_sanitize(&sections, &HashMap::new(), supports([]))
             .unwrap();
         assert_matches!(btf.type_by_id(datasec_type_id).unwrap(), BtfType::Struct(fixed) => {
             assert_eq!(fixed.name_offset , name_offset);
+            assert_eq!(fixed.size, 16);
             assert_matches!(*fixed.members, [
                 BtfMember {
                     name_offset: name_offset1,
                     btf_type,
-                    offset: 0,
+                    offset: 64,
                 },
             ] => {
                 assert_eq!(name_offset1, var_name_offset);
@@ -2075,14 +2109,18 @@ mod tests {
         Btf::parse(&raw, Endianness::default()).unwrap();
     }
 
-    #[test]
-    fn test_sanitize_datasec_with_invalid_entry() {
-        const INVALID: u32 = 42;
-
+    #[rstest]
+    #[case::section_size(1 << 32, 0)]
+    #[case::symbol_offset(16, 1 << 32)]
+    fn test_fixup_datasec_with_large_elf_value(#[case] size: u64, #[case] offset: u64) {
         let mut btf = Btf::new();
+        let name = btf.add_string("int");
+        let int = btf.add_type(BtfType::Int(Int::new(name, 4, IntEncoding::Signed, 0)));
+        let name = btf.add_string("foo");
+        let var = btf.add_type(BtfType::Var(Var::new(name, int, VarLinkage::Global)));
         let name = btf.add_string(".data");
         let entry = DataSecEntry {
-            btf_type: INVALID,
+            btf_type: var,
             offset: 0,
             size: 4,
         };
@@ -2090,9 +2128,40 @@ mod tests {
 
         let original = btf.to_bytes();
         assert_matches!(
-            btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), supports([])),
-            Err(BtfError::UnknownBtfType { type_id: INVALID })
+            btf.fixup_and_sanitize(
+                &HashMap::from([(".data".to_owned(), (SectionIndex(0), size))]),
+                &HashMap::from([("foo".to_owned(), offset)]),
+                supports([BtfFeature::DataSec]),
+            ),
+            Err(BtfError::InvalidTypeInfo)
         );
+        assert_eq!(btf.to_bytes(), original);
+    }
+
+    #[rstest]
+    #[case::unknown_type(42, 0, BtfError::UnknownBtfType { type_id: 42 })]
+    #[case::offset_overflow(1, u32::MAX, BtfError::InvalidTypeInfo)]
+    fn test_sanitize_datasec_with_invalid_entry(
+        #[case] btf_type: u32,
+        #[case] offset: u32,
+        #[case] expected: BtfError,
+    ) {
+        let mut btf = Btf::new();
+        let name = btf.add_string("int");
+        btf.add_type(BtfType::Int(Int::new(name, 4, IntEncoding::Signed, 0)));
+        let name = btf.add_string(".data");
+        let entry = DataSecEntry {
+            btf_type,
+            offset,
+            size: 4,
+        };
+        btf.add_type(BtfType::DataSec(DataSec::new(name, vec![entry], 4)));
+
+        let original = btf.to_bytes();
+        let error = btf
+            .fixup_and_sanitize(&HashMap::new(), &HashMap::new(), supports([]))
+            .unwrap_err();
+        assert_eq!(error.to_string(), expected.to_string());
         assert_eq!(btf.to_bytes(), original);
     }
 
