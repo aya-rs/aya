@@ -1321,6 +1321,7 @@ pub aya::maps::MapError::IoError(core::io::error::Error)
 pub aya::maps::MapError::KeyNotFound
 pub aya::maps::MapError::MissingInnerMapDefinition
 pub aya::maps::MapError::MissingInnerMapDefinition::outer_name: alloc::string::String
+pub aya::maps::MapError::NotAMap
 pub aya::maps::MapError::OutOfBounds
 pub aya::maps::MapError::OutOfBounds::index: u32
 pub aya::maps::MapError::OutOfBounds::max_entries: u32
@@ -3559,6 +3560,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::CgroupAtt
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::CgroupAttachMode
 pub enum aya::programs::links::LinkError
 pub aya::programs::links::LinkError::InvalidLink
+pub aya::programs::links::LinkError::NotALink
 pub aya::programs::links::LinkError::SyscallError(aya::sys::SyscallError)
 pub aya::programs::links::LinkError::UnknownLinkType(u32)
 impl core::convert::From<aya::programs::links::LinkError> for aya::programs::ProgramError
@@ -6477,6 +6479,7 @@ pub aya::programs::ProgramError::LoadError::io_error: core::io::error::Error
 pub aya::programs::ProgramError::LoadError::verifier_log: aya_obj::VerifierLog
 pub aya::programs::ProgramError::MapError(aya::maps::MapError)
 pub aya::programs::ProgramError::NetlinkError(aya::sys::NetlinkError)
+pub aya::programs::ProgramError::NotAProgram
 pub aya::programs::ProgramError::NotAttached
 pub aya::programs::ProgramError::NotLoaded
 pub aya::programs::ProgramError::SkReuseportError(aya::programs::sk_reuseport::SkReuseportError)

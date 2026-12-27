@@ -4,7 +4,11 @@ use std::{
     fmt, io, iter,
     mem::{self, MaybeUninit},
     num::NonZeroU32,
-    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
+    os::{
+        fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, RawFd},
+        unix::ffi::OsStrExt as _,
+    },
+    path::PathBuf,
     ptr,
 };
 
@@ -33,10 +37,11 @@ use log::warn;
 
 use crate::{
     Btf, Pod, TestRunAttrs, VerifierLogLevel,
-    maps::{MapData, PerCpuValues},
+    maps::{MapData, MapError, PerCpuValues},
     programs::{
-        LsmAttachType, ProgramType, RawTracePointRunOptions, RawTracePointTestRunResult,
-        TestRunOptions, TestRunResult, links::LinkRef,
+        LsmAttachType, ProgramError, ProgramType, RawTracePointRunOptions,
+        RawTracePointTestRunResult, TestRunOptions, TestRunResult,
+        links::{LinkError, LinkRef},
     },
     sys::{Syscall, SyscallError, UProbeMultiFeature, syscall},
     util::KernelVersion,
@@ -147,6 +152,88 @@ pub(crate) fn bpf_get_object(path: &CStr) -> Result<crate::MockableFd, SyscallEr
         call: "bpf_obj_get",
         io_error,
     })
+}
+
+/// An object that was pinned on bpffs.
+pub(crate) enum PinnedObject {
+    Map(crate::MockableFd),
+    Program(crate::MockableFd),
+    Link(crate::MockableFd),
+}
+
+impl PinnedObject {
+    pub(crate) fn open(path: &CStr) -> Result<Self, SyscallError> {
+        let fd = bpf_get_object(path)?;
+        Self::from_fd(fd)
+    }
+
+    /// Finds out what [`bpf_get_object`] opened.
+    ///
+    /// The kernel opens any pinned object, and only the name of the file tells
+    /// which kind it is [1]. bpftool does the same [2].
+    ///
+    /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L3461-L3466
+    /// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/bpf/bpftool/common.c#L456-L483
+    pub(crate) fn from_fd(fd: crate::MockableFd) -> Result<Self, SyscallError> {
+        let error = |io_error| SyscallError {
+            call: "readlink",
+            io_error,
+        };
+        let name = read_fd_link(fd.as_fd()).map_err(|io_error| {
+            error(io::Error::new(
+                io_error.kind(),
+                format!(
+                    "failed to check the kind of the pinned object, which requires procfs at /proc: {io_error}"
+                ),
+            ))
+        })?;
+        match name.as_os_str().as_bytes() {
+            b"anon_inode:bpf-map" => Ok(Self::Map(fd)),
+            b"anon_inode:bpf-prog" => Ok(Self::Program(fd)),
+            b"anon_inode:bpf-link" => Ok(Self::Link(fd)),
+            _ => Err(error(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("unknown kind of pinned object: {}", name.display()),
+            ))),
+        }
+    }
+
+    pub(crate) fn into_map(self) -> Result<crate::MockableFd, MapError> {
+        match self {
+            Self::Map(fd) => Ok(fd),
+            Self::Program(_fd) | Self::Link(_fd) => Err(MapError::NotAMap),
+        }
+    }
+
+    pub(crate) fn into_program(self) -> Result<crate::MockableFd, ProgramError> {
+        match self {
+            Self::Program(fd) => Ok(fd),
+            Self::Map(_fd) | Self::Link(_fd) => Err(ProgramError::NotAProgram),
+        }
+    }
+
+    pub(crate) fn into_link(self) -> Result<crate::MockableFd, LinkError> {
+        match self {
+            Self::Link(fd) => Ok(fd),
+            Self::Map(_fd) | Self::Program(_fd) => Err(LinkError::NotALink),
+        }
+    }
+}
+
+fn read_fd_link(fd: BorrowedFd<'_>) -> io::Result<PathBuf> {
+    cfg_select! {
+        test => {
+            let _: BorrowedFd<'_> = fd;
+            crate::sys::TEST_FD_LINK
+                .get()
+                .expect("unexpected readlink")
+                .map(PathBuf::from)
+                .map_err(io::Error::from_raw_os_error)
+        }
+        // `/proc/self` would show the files of the main thread, which may not
+        // share them with this one.
+        _ => std::fs::read_link(format!("/proc/thread-self/fd/{}", fd.as_raw_fd())),
+    }
 }
 
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
