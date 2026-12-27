@@ -8,7 +8,7 @@ use std::{
 
 use aya_obj::generated::{
     TC_H_CLSACT, TC_H_INGRESS, TC_H_MAJ_MASK, TC_H_UNSPEC, TCA_BPF_FLAG_ACT_DIRECT, TCA_BPF_NAME,
-    TCA_OPTIONS, XDP_FLAGS_REPLACE, XDP_FLAGS_UPDATE_IF_NOEXIST, ifinfomsg,
+    TCA_KIND, TCA_OPTIONS, XDP_FLAGS_REPLACE, XDP_FLAGS_UPDATE_IF_NOEXIST, ifinfomsg,
     nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
 };
 use libc::{
@@ -268,12 +268,12 @@ pub(crate) fn netlink_qdisc_detach(
     Ok(())
 }
 
-pub(crate) fn netlink_find_filter_with_name(
+/// Returns the BPF filters of `parent`, with their options.
+fn bpf_filters(
     sock: &NetlinkSocket,
     if_index: NonZeroU32,
     parent: TcHandle,
-    name: &CStr,
-) -> Result<impl Iterator<Item = Result<(u16, TcHandle), NetlinkError>>, NetlinkError> {
+) -> Result<impl Iterator<Item = Result<(tcmsg, Vec<u8>), NetlinkError>>, NetlinkError> {
     request::Tc::get_filter(tcmsg {
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
@@ -284,49 +284,65 @@ pub(crate) fn netlink_find_filter_with_name(
         tcm_info: 0,
     })
     .send(sock, (NLM_F_REQUEST | NLM_F_DUMP) as u16)?;
-    let mut resp = sock.recv();
 
-    Ok(iter::from_fn(move || {
-        loop {
-            let msg = resp.next()?;
-            if let Some(result) = (|| {
-                let msg = msg?;
-                if msg.header.nlmsg_type != RTM_NEWTFILTER {
-                    return Ok(None);
-                }
-
-                let (tc_msg, attrs_buf) = msg.tcmsg()?;
-                let priority = (tc_msg.tcm_info >> 16) as u16;
-
-                let mut filter = None;
-                for opt in NlAttrsIterator::new(attrs_buf) {
-                    let opt =
-                        opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                    if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_OPTIONS as u16 {
-                        continue;
-                    }
-                    for opt in NlAttrsIterator::new(opt.data) {
-                        let opt =
-                            opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                        if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_BPF_NAME as u16 {
-                            continue;
-                        }
-                        let f_name = CStr::from_bytes_with_nul(opt.data)
-                            .map_err(NlAttrError::CStrFromBytesWithNul)
-                            .map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                        if f_name != name {
-                            continue;
-                        }
-                        filter = Some((priority, tc_msg.tcm_handle.into()));
-                    }
-                }
-                Ok(filter)
-            })()
-            .transpose()
-            {
-                break Some(result);
+    Ok(sock.recv().filter_map(|msg| {
+        (|| {
+            let msg = msg?;
+            if msg.header.nlmsg_type != RTM_NEWTFILTER {
+                return Ok(None);
             }
-        }
+
+            let (tc_msg, attrs) = msg.tcmsg()?;
+            let mut kind = None;
+            let mut options = None;
+            for attr in NlAttrsIterator::new(attrs) {
+                let NlAttr { header, data } =
+                    attr.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
+                match u32::from(header.nla_type & NLA_TYPE_MASK as u16) {
+                    TCA_KIND => kind = Some(data),
+                    TCA_OPTIONS => options = Some(data),
+                    _ => {}
+                }
+            }
+            // The kind determines the meaning of the options.
+            if kind != Some(c"bpf".to_bytes_with_nul()) {
+                return Ok(None);
+            }
+            Ok(options.map(|options| (tc_msg, options.to_vec())))
+        })()
+        .transpose()
+    }))
+}
+
+pub(crate) fn netlink_find_filter_with_name(
+    sock: &NetlinkSocket,
+    if_index: NonZeroU32,
+    parent: TcHandle,
+    name: &CStr,
+) -> Result<impl Iterator<Item = Result<(u16, TcHandle), NetlinkError>>, NetlinkError> {
+    let filters = bpf_filters(sock, if_index, parent)?;
+    Ok(filters.filter_map(move |filter| {
+        (|| {
+            let (tc_msg, options) = filter?;
+            let priority = (tc_msg.tcm_info >> 16) as u16;
+
+            let mut filter = None;
+            for opt in NlAttrsIterator::new(&options) {
+                let opt = opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
+                if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_BPF_NAME as u16 {
+                    continue;
+                }
+                let f_name = CStr::from_bytes_with_nul(opt.data)
+                    .map_err(NlAttrError::CStrFromBytesWithNul)
+                    .map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
+                if f_name != name {
+                    continue;
+                }
+                filter = Some((priority, tc_msg.tcm_handle.into()));
+            }
+            Ok(filter)
+        })()
+        .transpose()
     }))
 }
 
@@ -617,12 +633,15 @@ pub(crate) enum NlAttrError {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Read as _, os::unix::net::UnixStream};
+    use std::{
+        io::{Read as _, Write as _},
+        os::unix::net::UnixStream,
+    };
 
     use assert_matches::assert_matches;
     use aya_obj::generated::{
         IFLA_XDP_EXPECTED_FD, IFLA_XDP_FD, IFLA_XDP_FLAGS, TCA_BPF_CLASSID, TCA_BPF_FD,
-        TCA_BPF_FLAGS, TCA_KIND,
+        TCA_BPF_FLAGS,
     };
     use libc::NLA_F_NESTED;
     use rstest::rstest;
@@ -763,6 +782,79 @@ mod tests {
             TCA_BPF_FLAG_ACT_DIRECT
         );
         assert!(iter.next().is_none());
+    }
+
+    #[test]
+    fn test_find_filter_skips_other_kinds() {
+        const HANDLE: u32 = 7;
+
+        fn attr(nla_type: u32, data: &[u8]) -> Vec<u8> {
+            let header = nlattr {
+                nla_len: (NLA_HDR_LEN + data.len()) as u16,
+                nla_type: nla_type as u16,
+            };
+            let mut attr = [bytes_of(&header), data].concat();
+            attr.resize(attr.len().next_multiple_of(NLA_ALIGNTO as usize), 0);
+            attr
+        }
+
+        fn message(nlmsg_type: u16, payload: &[u8]) -> Vec<u8> {
+            let header = nlmsghdr {
+                nlmsg_len: (NLMSG_HDR_LEN + payload.len()) as u32,
+                nlmsg_type,
+                nlmsg_flags: NLM_F_MULTI as u16,
+                nlmsg_seq: 1,
+                nlmsg_pid: 0,
+            };
+            [bytes_of(&header), payload].concat()
+        }
+
+        fn filter(priority: u32, kind: &CStr, option: &[u8]) -> Vec<u8> {
+            let body = tcmsg {
+                tcm_family: AF_UNSPEC as u8,
+                tcm__pad1: 0,
+                tcm__pad2: 0,
+                tcm_ifindex: 1,
+                tcm_handle: HANDLE,
+                tcm_parent: TC_H_INGRESS,
+                tcm_info: priority << 16,
+            };
+            let kind = attr(TCA_KIND, kind.to_bytes_with_nul());
+            let options = attr(TCA_OPTIONS, option);
+            message(
+                RTM_NEWTFILTER,
+                &[bytes_of(&body), kind.as_slice(), options.as_slice()].concat(),
+            )
+        }
+
+        let name = c"filter";
+        // TCA_FLOWER_KEY_ETH_SRC_MASK, a MAC address, has the same number [1].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/pkt_cls.h#L423-L431
+        let flower = attr(TCA_BPF_NAME, &[0xff; 6]);
+        let bpf = attr(TCA_BPF_NAME, name.to_bytes_with_nul());
+        let dump = [
+            filter(1, c"flower", &flower),
+            filter(2, c"bpf", &bpf),
+            message(NLMSG_DONE as u16, &0i32.to_ne_bytes()),
+        ]
+        .concat();
+
+        let (socket, mut kernel) = UnixStream::pair().unwrap();
+        kernel.write_all(&dump).unwrap();
+        let sock = NetlinkSocket {
+            sock: socket.into(),
+        };
+        let filters = netlink_find_filter_with_name(
+            &sock,
+            NonZeroU32::MIN,
+            TcHandle::from(TC_H_INGRESS),
+            name,
+        )
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+        assert_eq!(filters, [(2, HANDLE.into())]);
     }
 
     #[rstest]
