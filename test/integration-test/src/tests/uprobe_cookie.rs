@@ -29,7 +29,7 @@ fn test_uprobe_cookie() {
         .unwrap()
         .try_into()
         .unwrap();
-    if !super::load_with_attach_cookie(prog) {
+    if !super::load_with_attach_cookie(prog.load()) {
         return;
     }
     const PROG_A: &str = "uprobe_cookie_trigger_ebpf_program_a";

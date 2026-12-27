@@ -138,7 +138,7 @@ fn test_uprobe_attach_multi() {
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
-    if !super::load_with_attach_cookie(prog) {
+    if !super::load_with_attach_cookie(prog.load()) {
         return;
     }
 
@@ -226,7 +226,7 @@ fn restored_single_attaches_to_multiple_points() {
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let info = {
         let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
-        if !super::load_with_attach_cookie(prog) {
+        if !super::load_with_attach_cookie(prog.load()) {
             return;
         }
         prog.info().unwrap()
@@ -300,7 +300,7 @@ fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf.program_mut(UPROBE_SINGLE).unwrap().try_into().unwrap();
-    if !super::load_with_attach_cookie(prog) {
+    if !super::load_with_attach_cookie(prog.load()) {
         return;
     }
 
@@ -354,7 +354,7 @@ fn test_uprobe_attach_multi_invalid_symbol() {
         return;
     };
     let prog: &mut UProbe = bpf.program_mut(UPROBE_MULTI).unwrap().try_into().unwrap();
-    if !super::load_with_attach_cookie(prog) {
+    if !super::load_with_attach_cookie(prog.load()) {
         return;
     }
 

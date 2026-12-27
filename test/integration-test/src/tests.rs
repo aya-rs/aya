@@ -23,7 +23,7 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError,
     maps::{Array, MapData, MapError, MapType},
-    programs::{ProgramError, UProbe},
+    programs::ProgramError,
     sys::{BpfHelper, is_bpf_global_data_supported, is_map_supported},
     test_helpers::{NetNsGuard, with_tracefs_probes},
     util::KernelVersion,
@@ -135,21 +135,25 @@ fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
     assert_rejected_by_verifier(error, &[&line]);
 }
 
-/// Loads `prog`, which calls `helper`, or returns `false` after asserting that
-/// the running kernel predates `since`, which added the helper.
-fn load_with_helper(prog: &mut UProbe, helper: BpfHelper, since: KernelVersion) -> bool {
-    ok_or_expect_before(prog.load(), since, |error| {
+/// Returns whether the program loaded. On failure, asserts that the kernel
+/// predates `since` and the verifier rejected the call to `helper`.
+fn load_with_helper(
+    result: Result<(), ProgramError>,
+    helper: BpfHelper,
+    since: KernelVersion,
+) -> bool {
+    ok_or_expect_before(result, since, |error| {
         assert_unsupported_helper(error, helper);
     })
     .is_some()
 }
 
-/// Loads `prog`, which calls `bpf_get_attach_cookie`, or returns `false` on
-/// kernels before 5.15, which added it:
+/// Returns whether the program loaded, allowing only a missing
+/// `bpf_get_attach_cookie` on kernels before 5.15:
 /// <https://github.com/torvalds/linux/commit/7adfc6c9b>
-fn load_with_attach_cookie(prog: &mut UProbe) -> bool {
+fn load_with_attach_cookie(result: Result<(), ProgramError>) -> bool {
     load_with_helper(
-        prog,
+        result,
         BpfHelper::BPF_FUNC_get_attach_cookie,
         KernelVersion::new(5, 15, 0),
     )

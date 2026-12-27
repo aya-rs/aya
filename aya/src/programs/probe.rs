@@ -1,6 +1,6 @@
 use std::{
     convert::Infallible,
-    ffi::{OsStr, OsString},
+    ffi::{CStr, OsStr, OsString},
     fmt::{self, Write},
     fs::{self, OpenOptions},
     io::{self, Write as _},
@@ -300,9 +300,9 @@ impl Link for ProbeLinkInner {
 id_as_key!(ProbeLinkInner, PerfLinkIdInner);
 
 /// Arguments used to create a perf event for a probe family's target.
-pub(crate) struct ProbeEventArgs<T> {
-    pub(crate) target: T,
-    pub(crate) kind: ProbeKind,
+struct ProbeEventArgs<T> {
+    target: T,
+    kind: ProbeKind,
 }
 
 pub(crate) trait Probe {
@@ -315,11 +315,11 @@ pub(crate) trait Probe {
     /// Returns whether the program expects this probe's multi attach type.
     fn is_multi(fd: BorrowedFd<'_>) -> Result<bool, ProgramError>;
 
-    fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>);
+    fn into_common_target(target: Self::AttachTarget<'_>) -> (&CStr, u64, Option<u32>);
 
     fn file_error(filename: PathBuf, io_error: io::Error) -> Self::Error;
 
-    fn write_offset<W: Write>(w: &mut W, kind: ProbeKind, offset: u64) -> fmt::Result;
+    fn write_offset<W: Write>(w: &mut W, offset: u64) -> fmt::Result;
 }
 
 pub(crate) fn lines(bytes: &[u8]) -> impl Iterator<Item = &OsStr> {
@@ -389,7 +389,7 @@ impl Drop for ProbeEvent {
     }
 }
 
-pub(crate) fn attach_impl<P: Probe>(
+fn attach_impl<P: Probe>(
     prog_fd: BorrowedFd<'_>,
     args: ProbeEventArgs<P::AttachTarget<'_>>,
     cookie: Option<u64>,
@@ -480,6 +480,8 @@ fn create_as_trace_point<P: Probe>(
     let tracefs = find_tracefs_path()?;
     let (target, offset, pid) = P::into_common_target(target);
 
+    use std::os::unix::ffi::OsStrExt as _;
+    let target = OsStr::from_bytes(target.to_bytes());
     let event = create_probe_event::<P>(tracefs, kind, target, offset)
         .map_err(|(filename, io_error)| P::file_error(filename, io_error).into())?;
 
@@ -538,7 +540,7 @@ fn create_probe_event<P: Probe>(
     probe.push(&event_alias);
     probe.push(" ");
     probe.push(target);
-    P::write_offset(&mut probe, kind, offset).unwrap();
+    P::write_offset(&mut probe, offset).unwrap();
     probe.push("\n");
 
     let events_file_name = tracefs.join(format!("{}_events", P::PMU));
