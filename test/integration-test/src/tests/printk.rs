@@ -16,6 +16,7 @@ use std::{
 };
 
 use aya::{
+    Ebpf,
     programs::{UProbe, uprobe::UProbeScope},
     sys::BpfHelper,
     util::KernelVersion,
@@ -65,10 +66,7 @@ async fn bpf_printk<const N: usize>(
     #[case] expected: [String; N],
 ) {
     let _lock = super::lock_tracefs("printk");
-    // The programs pass their format strings in .rodata.
-    let Some(mut ebpf) = super::load_or_expect_no_global_data(crate::PRINTK_TEST) else {
-        return;
-    };
+    let mut ebpf = Ebpf::load(crate::PRINTK_TEST).unwrap();
     let prog: &mut UProbe = ebpf
         .program_mut(bpf_program_name)
         .unwrap()

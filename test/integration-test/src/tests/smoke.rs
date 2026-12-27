@@ -79,12 +79,6 @@ fn take_program() {
 
 #[test_log::test]
 fn extension() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 9, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, XDP uses netlink");
-        return;
-    }
-
     let _netns = NetNsGuard::new().unwrap();
 
     let mut bpf = Ebpf::load(crate::MAIN).unwrap();

@@ -195,6 +195,11 @@ specifies the unsupported result, assert that result instead of returning early.
 Tests may skip when the environment genuinely cannot exercise their contract;
 make the reason clear.
 
+The integration tests require Linux 5.10, the oldest kernel that CI runs, built
+with `CONFIG_CGROUP_BPF`, `CONFIG_INET` and `CONFIG_PERF_EVENTS`. Do not handle
+kernels without these in them, except in `feature_probe.rs`, which checks what
+Aya reports about any kernel.
+
 Prefer `rstest` for parameterized tests; tests that do not need parameterization
 can use their usual test attributes. When combining `rstest` with `test_log` or
 `tokio`, use explicit `#[test_attr(...)]` wrappers to select the intended test

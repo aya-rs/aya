@@ -13,7 +13,6 @@ use aya::{
         Array, CpuMap, DevMap, DevMapHash, IterableMap as _, MapError, XskMap, xdp::XdpMapError,
     },
     programs::{ProgramError, Xdp, XdpMode},
-    sys::is_devmap_prog_id_supported,
     test_helpers::{NetNsGuard, with_netlink_xdp},
     util::KernelVersion,
 };
@@ -31,10 +30,6 @@ use super::veth::VethPair;
 
 #[test_log::test]
 fn netlink_attach_to_link_replaces_program() {
-    if KernelVersion::current().unwrap() < KernelVersion::new(5, 7, 0) {
-        eprintln!("skipping test - atomic netlink XDP replacement requires Linux 5.7");
-        return;
-    }
     let _netns = NetNsGuard::new().unwrap();
     let if_index = NetNsGuard::LOOPBACK_IFINDEX;
     let attached_program = || {
@@ -382,20 +377,8 @@ fn devmap_set(
     devs_hash.insert(10, if_index, None, 0).unwrap();
 
     // Load each probe so the BPF verifier validates the wrapper-generated
-    // bytecode. `redirect` works on every kernel that supports the map type;
-    // `get` reads `bpf_devmap_val::bpf_prog.id` so it requires program-ID support.
-    for prog in [dev_prog, dev_hash_prog] {
-        let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
-        xdp.load(None).unwrap();
-    }
-    if !is_devmap_prog_id_supported().unwrap() {
-        let kernel_version = KernelVersion::current().unwrap();
-        eprintln!(
-            "skipping {dev_get_prog} and {dev_hash_get_prog} on kernel {kernel_version:?}, devmap program IDs are unavailable; see https://github.com/torvalds/linux/commit/fbee97fee"
-        );
-        return;
-    }
-    for prog in [dev_get_prog, dev_hash_get_prog] {
+    // bytecode.
+    for prog in [dev_prog, dev_hash_prog, dev_get_prog, dev_hash_get_prog] {
         let xdp: &mut Xdp = bpf.program_mut(prog).unwrap().try_into().unwrap();
         xdp.load(None).unwrap();
     }
@@ -523,9 +506,6 @@ fn cpumap_4byte() {
 
 #[test_log::test]
 fn pinned_map_layout_mismatch_rejected() {
-    if !is_devmap_prog_id_supported().unwrap() {
-        return;
-    }
     let bpf = Ebpf::load(crate::DEV_MAP).unwrap();
     let devs = bpf.map("DEVS").unwrap();
     let pin_dir = tempfile::Builder::new()
