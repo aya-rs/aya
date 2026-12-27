@@ -593,7 +593,7 @@ fn relocate_access(
                 return Ok(None);
             };
             let operand = Operand::new(size, &access, field)?;
-            Ok(Some((field.bit_offset, operand)))
+            Ok(operand.map(|operand| (field.bit_offset, operand)))
         });
         result.map_err(|error| path.error(Side::Target, error))
     })?;
@@ -709,10 +709,32 @@ enum Place {
     Bitfield { width: NonZeroU32 },
 }
 
+impl Place {
+    /// Returns whether an array of `len` elements in this place has the one at `index`.
+    const fn array_contains(self, len: u32, index: u32) -> bool {
+        // The real length of a flexible array member is only known at runtime. A zero-length array
+        // that isn't the last member has no elements.
+        let is_flexible = len == 0
+            && match self {
+                Self::Member { trailing } => trailing,
+                Self::Element | Self::Bitfield { width: _ } => false,
+            };
+        is_flexible || index < len
+    }
+}
+
 enum Element<'a> {
     Found(Field<'a>),
     OutOfBounds { len: u32 },
     NotAnArray,
+}
+
+struct InnermostElement<'a> {
+    field: Field<'a>,
+    /// Whether the array can have the element. A flexible array can.
+    in_bounds: bool,
+    /// Whether the array is declared with a length of 0.
+    is_empty: bool,
 }
 
 /// A load that contains a field.
@@ -796,19 +818,29 @@ impl<'a> Field<'a> {
             index_type: _,
             len,
         } = *array;
-        // The real length of a flexible array member is only known at runtime. A zero-length array
-        // that isn't the last member has no elements.
-        let is_flexible = len == 0
-            && match place {
-                Place::Member { trailing } => trailing,
-                Place::Element | Place::Bitfield { width: _ } => false,
-            };
-        if !is_flexible && index >= len {
+        if !place.array_contains(len, index) {
             return Ok(Element::OutOfBounds { len });
         }
         let size = btf.type_size(element_type)?;
         let element = self.child(element_type, index, size as u64 * 8, Place::Element)?;
         Ok(Element::Found(element))
+    }
+
+    /// Returns the first element of an array, recursively, or the field if it isn't one. The element
+    /// can be out of bounds.
+    fn innermost_element(mut self) -> Result<InnermostElement<'a>, FieldError> {
+        let mut in_bounds = true;
+        let mut is_empty = false;
+        while let BtfType::Array(Array { array, .. }) = self.ty.ty() {
+            in_bounds &= self.place.array_contains(array.len, 0);
+            is_empty |= array.len == 0;
+            self = self.child(array.element_type, 0, 0, Place::Element)?;
+        }
+        Ok(InnermostElement {
+            field: self,
+            in_bounds,
+            is_empty,
+        })
     }
 
     /// Finds the member with the name, also in anonymous members. Returns `None` if there is none
@@ -1121,10 +1153,12 @@ fn type_label(ty: Type<'_>) -> String {
 /// What a load or store accesses in the local type.
 enum Access<'a> {
     Bitfield,
-    /// A field with the type and its size in bytes.
+    /// A field with its type and the bytes in it or, if it is an array, in an element.
     Ordinary {
         ty: Type<'a>,
         size: u64,
+        /// Whether this is an array of length 0.
+        is_empty: bool,
     },
 }
 
@@ -1133,8 +1167,21 @@ impl<'a> Access<'a> {
         match local.place {
             Place::Bitfield { width: _ } => Ok(Self::Bitfield),
             Place::Element | Place::Member { trailing: _ } => {
-                let size = local.value(FieldKind::ByteSize)?;
-                Ok(Self::Ordinary { ty: local.ty, size })
+                // Like libbpf [1], assume that an access to an array is to one of its elements. Clang
+                // emits the same relocation for `*p->array` and for a copy of the array's first bytes.
+                //
+                // [1]: https://github.com/torvalds/linux/commit/06096d19e
+                let InnermostElement {
+                    field,
+                    in_bounds: _,
+                    is_empty,
+                } = local.innermost_element()?;
+                let size = field.value(FieldKind::ByteSize)?;
+                Ok(Self::Ordinary {
+                    ty: local.ty,
+                    size,
+                    is_empty,
+                })
             }
         }
     }
@@ -1149,24 +1196,44 @@ struct Operand {
 }
 
 impl Operand {
-    fn new(actual: u64, local: &Access<'_>, target: Field<'_>) -> Result<Self, FieldError> {
+    /// Returns `None` if the target doesn't have what the instruction accesses.
+    fn new(actual: u64, local: &Access<'_>, target: Field<'_>) -> Result<Option<Self>, FieldError> {
         let offset = target.value(FieldKind::ByteOffset)?;
-        let (local, local_size) = match (local, target.place) {
+        let (local, local_size, local_is_empty) = match (local, target.place) {
             (Access::Bitfield, Place::Bitfield { width: _ }) => {
-                return Ok(Self { offset, size: None });
+                return Ok(Some(Self { offset, size: None }));
             }
             (Access::Bitfield, Place::Element | Place::Member { trailing: _ })
-            | (Access::Ordinary { ty: _, size: _ }, Place::Bitfield { width: _ }) => {
+            | (
+                Access::Ordinary {
+                    ty: _,
+                    size: _,
+                    is_empty: _,
+                },
+                Place::Bitfield { width: _ },
+            ) => {
                 return Err(FieldError::OnlyOneBitfield);
             }
-            (Access::Ordinary { ty, size }, Place::Element | Place::Member { trailing: _ }) => {
-                (*ty, *size)
-            }
+            (
+                Access::Ordinary { ty, size, is_empty },
+                Place::Element | Place::Member { trailing: _ },
+            ) => (*ty, *size, *is_empty),
         };
-        let target_size = target.value(FieldKind::ByteSize)?;
-        if local_size == target_size {
-            return Ok(Self { offset, size: None });
+        let InnermostElement {
+            field: target_element,
+            in_bounds,
+            is_empty: _,
+        } = target.innermost_element()?;
+        // Structs also have zero-length arrays as markers, so that a program can access what follows.
+        if !local_is_empty && !in_bounds {
+            return Ok(None);
         }
+        let target_size = target_element.value(FieldKind::ByteSize)?;
+        if local_size == target_size {
+            return Ok(Some(Self { offset, size: None }));
+        }
+        // Not for a whole array, like libbpf: Clang only relocates the first of several accesses to it.
+        // The others would keep the size and the distance of the local elements.
         match (local.ty(), target.ty.ty()) {
             (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
             (BtfType::Int(local), BtfType::Int(target))
@@ -1193,10 +1260,10 @@ impl Operand {
             1 => BPF_B,
             size => return Err(FieldError::InvalidAccessSize(size)),
         };
-        Ok(Self {
+        Ok(Some(Self {
             offset,
             size: Some(size),
-        })
+        }))
     }
 }
 
@@ -1485,6 +1552,82 @@ mod tests {
         let instructions =
             relocate(local_btf, &target_btf, kind, type_id, "0:0", [BPF_ALU64]).unwrap();
         assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // `int field[3][2]` became `target_size field[5][2]`.
+    #[rstest]
+    #[case::same_element(4, Some((BPF_LDX | BPF_MEM | BPF_W, 8, 0)))]
+    #[case::larger_element(8, None)]
+    fn resized_array(#[case] target_size: u32, #[case] expected: Option<(u32, i16, i32)>) {
+        let add_array = |btf: &mut Btf, element_size, bit_offset, len| {
+            let element = add_int(btf, element_size, IntEncoding::None);
+            let row = btf.add_type(BtfType::Array(Array::new(0, element, element, 2)));
+            let array = btf.add_type(BtfType::Array(Array::new(0, row, element, len)));
+            add_struct(
+                btf,
+                "record",
+                88,
+                [TestMember("field", array, bit_offset, 0)],
+            )
+        };
+        let mut target_btf = Btf::new();
+        let _type_id = add_array(&mut target_btf, target_size, 64, 5);
+        let mut local_btf = Btf::new();
+        let type_id = add_array(&mut local_btf, 4, 0, 3);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        );
+        match expected {
+            Some(expected) => assert_eq!(instructions.unwrap(), [expected]),
+            None => assert_eq!(
+                instructions.unwrap_err().to_string(),
+                "invalid field `record.field` in the target type: its type changes from `<Array #3>` with 4 bytes to `<Array #3>` with 8 bytes, which needs another conversion"
+            ),
+        }
+    }
+
+    // `int field[local_len]` became `int field[target_len]`, before another member. The local type may
+    // not declare that one.
+    #[rstest]
+    #[case::element_removed(2, 0, POISON)]
+    #[case::marker(0, 0, (BPF_LDX | BPF_MEM | BPF_W, 8, 0))]
+    #[case::marker_grew(0, 2, (BPF_LDX | BPF_MEM | BPF_W, 8, 0))]
+    fn first_element_of_inner_array(
+        #[case] local_len: u32,
+        #[case] target_len: u32,
+        #[case] expected: (u32, i16, i32),
+        #[values(false, true)] local_has_last: bool,
+    ) {
+        let add_array = |btf: &mut Btf, bit_offset, len, has_last| {
+            let int = add_int(btf, 4, IntEncoding::None);
+            let array = btf.add_type(BtfType::Array(Array::new(0, int, int, len)));
+            let field = TestMember("field", array, bit_offset, 0);
+            if has_last {
+                let last = TestMember("last", int, 128, 0);
+                add_struct(btf, "record", 32, [field, last])
+            } else {
+                add_struct(btf, "record", 32, [field])
+            }
+        };
+        let mut target_btf = Btf::new();
+        let _type_id = add_array(&mut target_btf, 64, target_len, true);
+        let mut local_btf = Btf::new();
+        let type_id = add_array(&mut local_btf, 0, local_len, local_has_last);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap();
+        assert_eq!(instructions, [expected]);
     }
 
     // They have the same offset, but need loads of different sizes.
