@@ -1180,6 +1180,31 @@ where
     with_prog_insns(program_type, &insns, op)
 }
 
+pub(crate) fn probe_perf_link_fd(fd: BorrowedFd<'_>) -> io::Result<bool> {
+    // Once the kernel accepts the program for a perf link, it looks up the
+    // target fd [1]. An invalid fd makes that lookup return EBADF [2].
+    //
+    // [1]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/syscall.c#L3750-L3755
+    // [2]: https://github.com/torvalds/linux/blob/adc218676/kernel/events/core.c#L13514-L13518
+    let Err(error) = bpf_link_create(
+        fd,
+        LinkTarget::IfIndex(NonZeroU32::MAX),
+        bpf_attach_type::BPF_PERF_EVENT,
+        0,
+        None,
+    ) else {
+        return Err(io::Error::other(
+            "unexpected perf link for invalid target fd",
+        ));
+    };
+
+    match error.raw_os_error() {
+        Some(EBADF) => Ok(true),
+        Some(EINVAL) => Ok(false),
+        _ => Err(error),
+    }
+}
+
 pub(crate) fn probe_perf_link() -> io::Result<bool> {
     with_trivial_prog(ProgramType::TracePoint, |attr| {
         let fd = match bpf_prog_load(attr) {
@@ -1189,25 +1214,39 @@ pub(crate) fn probe_perf_link() -> io::Result<bool> {
                 _ => return Err(error),
             },
         };
-        let fd = fd.as_fd();
-        // Uses an invalid target FD so we get EBADF if supported.
-        let link = bpf_link_create(
-            fd,
-            LinkTarget::IfIndex(NonZeroU32::MAX),
-            bpf_attach_type::BPF_PERF_EVENT,
-            0,
-            None,
-        );
-        match link.map(|_: crate::MockableFd| ()) {
-            Ok(()) => Ok(true),
-            // Returns EINVAL if unsupported. EBADF if supported.
-            Err(error) => match error.raw_os_error() {
-                Some(EBADF) => Ok(true),
-                Some(EINVAL) => Ok(false),
-                _ => Err(error),
-            },
-        }
+        probe_perf_link_fd(fd.as_fd())
     })
+}
+
+pub(crate) fn probe_uprobe_multi_link_fd(fd: BorrowedFd<'_>) -> io::Result<bool> {
+    // As in libbpf [1], use "/" so the regular-file check rejects the
+    // directory [2] before the kernel can attach anything.
+    //
+    // [1]: https://github.com/libbpf/libbpf/blob/f5dcbae73/src/features.c#L362-L395
+    // [2]: https://github.com/torvalds/linux/blob/ffc253263/kernel/trace/bpf_trace.c#L3211-L3218
+    let Err(error) = bpf_link_create_uprobe_multi(fd, c"/", &[0], None, None, 0, false) else {
+        // Success invalidates the probe. Drop the link fd and report the error.
+        return Err(io::Error::other(
+            "unexpected multi-uprobe link for a directory",
+        ));
+    };
+
+    match error.raw_os_error() {
+        // EBADF means the program passed the `BPF_TRACE_UPROBE_MULTI`
+        // check [1] and reached the regular-file check.
+        //
+        // [1]: https://github.com/torvalds/linux/blob/ffc253263/kernel/trace/bpf_trace.c#L3184-L3185
+        Some(EBADF) => Ok(true),
+        // EINVAL can mean an unknown attach type [1] or a mismatch [2].
+        // A 32-bit kernel [2] or one built without CONFIG_UPROBES [3]
+        // returns EOPNOTSUPP. Neither error establishes single mode.
+        //
+        // [1]: https://github.com/torvalds/linux/blob/2dde18cd1/kernel/bpf/syscall.c#L4696-L4702
+        // [2]: https://github.com/torvalds/linux/blob/ffc253263/kernel/trace/bpf_trace.c#L3180-L3185
+        // [3]: https://github.com/torvalds/linux/blob/ffc253263/kernel/trace/bpf_trace.c#L3307-L3311
+        Some(EINVAL | EOPNOTSUPP) => Ok(false),
+        _ => Err(error),
+    }
 }
 
 pub(crate) fn probe_uprobe_multi_link(feature: UProbeMultiFeature) -> io::Result<bool> {
@@ -1226,57 +1265,28 @@ pub(crate) fn probe_uprobe_multi_link(feature: UProbeMultiFeature) -> io::Result
             },
         };
         let prog_fd = prog_fd.as_fd();
-        let path = c"/";
-        let offsets = [0];
-        let create_link = |pid| {
-            let args = BpfLinkCreateArgs::UProbeMulti {
-                path,
-                offsets: &offsets,
-                ref_ctr_offsets: None,
-                cookies: None,
-                pid,
-                flags: 0,
-            };
-            bpf_link_create(
-                prog_fd,
-                LinkTarget::None,
-                bpf_attach_type::BPF_TRACE_UPROBE_MULTI,
-                0,
-                Some(args),
-            )
-        };
-
-        // Follow libbpf's basic-link probe. "/" resolves to a directory, so a kernel that
-        // dispatches BPF_TRACE_UPROBE_MULTI reaches the regular-file check and returns EBADF.
-        // https://github.com/libbpf/libbpf/blob/f5dcbae73/src/features.c#L362-L395
-        // https://github.com/torvalds/linux/blob/89ae89f53/kernel/trace/bpf_trace.c#L3119-L3133
-        match create_link(0).map(|_: crate::MockableFd| ()) {
-            Ok(()) => return Ok(false),
-            Err(error) => match error.raw_os_error() {
-                Some(EBADF) => {}
-                Some(EINVAL | EOPNOTSUPP) => return Ok(false),
-                _ => return Err(error),
-            },
+        let supported = probe_uprobe_multi_link_fd(prog_fd)?;
+        if !supported || matches!(feature, UProbeMultiFeature::LinkCreation) {
+            return Ok(supported);
         }
 
-        if matches!(feature, UProbeMultiFeature::LinkCreation) {
-            return Ok(true);
-        }
-
-        // Follow libbpf's probe for the process-scoped PID-filter fix. Fixed kernels reject
+        // Follow libbpf's probe [1] for the process-scoped PID-filter fix [2]. Fixed kernels reject
         // pid == -1 with EINVAL before resolving "/", while affected kernels inspect the path
         // first and return EBADF. The same fix changes runtime filtering from task identity to
         // address-space identity.
-        // https://github.com/libbpf/libbpf/blob/f5dcbae73/src/features.c#L397-L424
-        // https://github.com/torvalds/linux/commit/46ba0e49b
-        let invalid_pid: u32 = -1i32 as u32;
-        match create_link(invalid_pid).map(|_: crate::MockableFd| ()) {
-            Ok(()) => Ok(false),
-            Err(error) => match error.raw_os_error() {
-                Some(EINVAL) => Ok(true),
-                Some(EBADF | EOPNOTSUPP) => Ok(false),
-                _ => Err(error),
-            },
+        //
+        // [1]: https://github.com/libbpf/libbpf/blob/f5dcbae73/src/features.c#L397-L424
+        // [2]: https://github.com/torvalds/linux/commit/46ba0e49b
+        let Err(error) =
+            bpf_link_create_uprobe_multi(prog_fd, c"/", &[0], None, None, u32::MAX, false)
+        else {
+            return Ok(false);
+        };
+
+        match error.raw_os_error() {
+            Some(EINVAL) => Ok(true),
+            Some(EBADF | EOPNOTSUPP) => Ok(false),
+            _ => Err(error),
         }
     })
 }
@@ -1875,6 +1885,13 @@ mod tests {
         });
         let error = probe_perf_link().unwrap_err();
         assert_eq!(error.raw_os_error(), Some(EIO));
+    }
+
+    #[test]
+    fn uprobe_multi_probe_rejects_an_unexpected_link() {
+        override_syscall(|_| Ok(crate::MockableFd::mock_signed_fd().into()));
+        let error = probe_uprobe_multi_link(UProbeMultiFeature::LinkCreation).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Other);
     }
 
     // A kernel can support multi-uprobe links while still having the PID filtering bug.
