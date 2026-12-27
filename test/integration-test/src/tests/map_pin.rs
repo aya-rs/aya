@@ -4,7 +4,6 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError, EbpfLoader,
     maps::{HashMap, IterableMap as _, Map, MapData, MapError, MapType},
-    sys::is_map_supported,
     util::nr_cpus,
 };
 use aya_obj::generated::{BPF_F_NO_COMMON_LRU, BPF_F_RDONLY_PROG};
@@ -19,12 +18,7 @@ fn loader_reuses_only_compatible_pinned_maps() {
     const MAX_ENTRIES: u32 = 8;
     const INCOMPATIBLE_VALUE_SIZE: u32 = 4096;
 
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        Ebpf::load(crate::MAP_TEST),
-        &[MapType::Array, MapType::Hash],
-    ) else {
-        return;
-    };
+    let mut bpf = Ebpf::load(crate::MAP_TEST).unwrap();
 
     let pin_path = Path::new("/sys/fs/bpf").join(format!(
         "test_loader_reuse_{:x}",
@@ -88,22 +82,7 @@ fn pin_and_reopen_hashmap() {
     const UPDATED_VALUE: u8 = 2;
     const MAX_ENTRIES: u32 = 8;
 
-    let supported = is_map_supported(MapType::Hash).unwrap();
-    let mut hash_to_pin = match HashMap::<MapData, u32, u8>::create(MAX_ENTRIES, 0) {
-        Ok(map) => {
-            assert!(supported);
-            map
-        }
-        Err(error) => {
-            assert_matches!(error, MapError::CreateError { name, map_type, io_error } => {
-                assert_eq!(name, "standalone_hash");
-                assert_eq!(map_type, MapType::Hash as u32);
-                assert_eq!(io_error.raw_os_error(), Some(libc::EINVAL));
-                assert!(!supported);
-            });
-            return;
-        }
-    };
+    let mut hash_to_pin = HashMap::<MapData, u32, u8>::create(MAX_ENTRIES, 0).unwrap();
     hash_to_pin.insert(&KEY, &INITIAL_VALUE, 0).unwrap();
 
     let mut rng = rand::rng();
@@ -150,18 +129,8 @@ fn loader_reuses_kernel_normalized_maps(
     let first = EbpfLoader::new()
         .default_map_pin_directory(directory.path())
         .map_max_entries(name, requested)
-        .load(crate::MAP_REUSE);
-    let Some(first) = super::map_load_or_expect_unsupported(
-        first,
-        &[
-            MapType::DevMap,
-            MapType::DevMapHash,
-            MapType::LruHash,
-            MapType::LruPerCpuHash,
-        ],
-    ) else {
-        return;
-    };
+        .load(crate::MAP_REUSE)
+        .unwrap();
     let pin_path = directory.path().join(name);
     let original = MapData::from_pin(&pin_path).unwrap().info().unwrap();
     assert_eq!(original.map_type().unwrap(), map_type);

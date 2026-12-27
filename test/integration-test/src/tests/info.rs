@@ -12,23 +12,17 @@ use aya::{
     Ebpf,
     maps::{Array, HashMap, IterableMap as _, MapError, MapType, loaded_maps},
     programs::{
-        ProgramError, ProgramType, SocketFilter, TracePoint, UProbe, loaded_programs,
-        uprobe::UProbeScope,
+        ProgramError, SocketFilter, TracePoint, UProbe, loaded_programs, uprobe::UProbeScope,
     },
-    sys::{SyscallError, is_map_supported, is_program_supported},
-    test_helpers::{kernel_assert, kernel_assert_eq},
+    sys::SyscallError,
+    test_helpers::kernel_assert,
     util::KernelVersion,
 };
 use aya_obj::generated::bpf_prog_type;
-use libc::{EINVAL, ENOENT};
+use libc::ENOENT;
 
 #[test_log::test]
 fn test_loaded_programs() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
     // Since we are only testing the programs for their metadata, there is no need to "attach" them.
     let mut bpf = Ebpf::load(crate::TEST).unwrap();
     let prog: &mut UProbe = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
@@ -48,10 +42,6 @@ fn test_loaded_programs() {
             }
             Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
                 match (call, io_error.raw_os_error()) {
-                    ("bpf_prog_get_next_id", Some(EINVAL)) => {
-                        eprintln!("skipping test - `loaded_programs()` not supported");
-                        return;
-                    }
                     // Another test can unload its program after the iterator reads its ID.
                     ("bpf_prog_get_fd_by_id", Some(ENOENT)) => {}
                     _ => panic!("{call} failed: {io_error}"),
@@ -81,12 +71,7 @@ fn test_loaded_programs() {
 
 #[test_log::test]
 fn test_program_info() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
-    // Kernels below v4.15 have been observed to have `bpf_jit_enable` disabled by default.
+    // `size_jitted` is zero without the JIT.
     let _guard = ensure_sysctl_enabled("/proc/sys/net/core/bpf_jit_enable");
 
     let mut bpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
@@ -95,39 +80,20 @@ fn test_program_info() {
     let test_prog = prog.info().unwrap();
 
     // Test `bpf_prog_info` fields.
-    kernel_assert_eq!(
+    assert_eq!(
         bpf_prog_type::BPF_PROG_TYPE_SOCKET_FILTER,
-        test_prog.program_type(),
-        KernelVersion::new(4, 13, 0),
+        test_prog.program_type()
     );
-    kernel_assert!(test_prog.id() > 0, KernelVersion::new(4, 13, 0));
-    kernel_assert!(test_prog.tag() > 0, KernelVersion::new(4, 13, 0));
-    kernel_assert!(test_prog.size_jitted() > 0, KernelVersion::new(4, 13, 0));
-    kernel_assert!(
-        test_prog.size_translated().is_some(),
-        KernelVersion::new(4, 13, 0),
-    );
-    kernel_assert!(
-        test_prog.loaded_at().is_some(),
-        KernelVersion::new(4, 15, 0),
-    );
-    kernel_assert_eq!(
-        Some(0),
-        test_prog.created_by_uid(),
-        KernelVersion::new(4, 15, 0),
-    );
+    assert!(test_prog.id() > 0);
+    assert!(test_prog.tag() > 0);
+    assert!(test_prog.size_jitted() > 0);
+    assert!(test_prog.size_translated().is_some());
+    assert!(test_prog.loaded_at().is_some());
+    assert_eq!(Some(0), test_prog.created_by_uid());
     let maps = test_prog.map_ids().unwrap();
-    kernel_assert_eq!(maps, Some(Vec::new()), KernelVersion::new(4, 15, 0));
-    kernel_assert_eq!(
-        Some("simple_prog"),
-        test_prog.name_as_str(),
-        KernelVersion::new(4, 15, 0),
-    );
-    kernel_assert_eq!(
-        Some(true),
-        test_prog.gpl_compatible(),
-        KernelVersion::new(4, 18, 0),
-    );
+    assert_eq!(maps, Some(Vec::new()));
+    assert_eq!(Some("simple_prog"), test_prog.name_as_str());
+    assert_eq!(Some(true), test_prog.gpl_compatible());
     kernel_assert!(
         test_prog.verified_instruction_count().is_some(),
         KernelVersion::new(5, 16, 0),
@@ -144,11 +110,6 @@ fn test_program_info() {
 
 #[test_log::test]
 fn test_loaded_at() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
     let mut bpf: Ebpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
     let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
 
@@ -161,10 +122,7 @@ fn test_loaded_at() {
         prog.load().unwrap();
 
         let t2 = SystemTime::now();
-        let Some(loaded_at) = prog.info().unwrap().loaded_at() else {
-            eprintln!("skipping test - `bpf_prog_info.load_time` field not supported");
-            return;
-        };
+        let loaded_at = prog.info().unwrap().loaded_at().unwrap();
         prog.unload().unwrap();
 
         let range = t1..t2;
@@ -190,10 +148,6 @@ fn test_loaded_at() {
 
 #[test_log::test]
 fn test_prog_stats() {
-    if !is_program_supported(ProgramType::TracePoint).unwrap() {
-        eprintln!("skipping test - tracepoint program not supported");
-        return;
-    }
     if !Path::new("/sys/kernel/debug/tracing/events/syscalls/sys_enter_bpf").exists() {
         eprintln!("skipping test - `syscalls/sys_enter_bpf` not available");
         return;
@@ -211,38 +165,18 @@ fn test_prog_stats() {
     prog.attach("syscalls", "sys_enter_bpf").unwrap();
     let test_prog = prog.info().unwrap();
 
-    kernel_assert!(test_prog.run_count() > 0, KernelVersion::new(5, 1, 0));
+    assert!(test_prog.run_count() > 0);
 }
 
 #[test_log::test]
 fn list_loaded_maps() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    } else if !is_map_supported(MapType::Hash).unwrap() {
-        eprintln!("skipping test - hash map not supported");
-        return;
-    } else if !is_map_supported(MapType::Array).unwrap() {
-        eprintln!("skipping test - array map not supported");
-        return;
-    }
-
     // Load a program with maps.
     let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
     let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
 
-    // Skip kernels that do not support loaded_maps().
-    let mut maps = loaded_maps().peekable();
-    if let Err(MapError::SyscallError(err)) = maps.peek().unwrap()
-        && err.io_error.raw_os_error() == Some(EINVAL)
-    {
-        eprintln!("skipping test - `loaded_maps()` not supported");
-        return;
-    }
-
     // Loaded maps should contain our test maps
-    let maps: Vec<_> = maps
+    let maps: Vec<_> = loaded_maps()
         .filter_map(|result| match result {
             Ok(info) => Some(info),
             // BPF_MAP_GET_NEXT_ID returns an ID without holding a reference, so the map can be
@@ -260,46 +194,26 @@ fn list_loaded_maps() {
             Err(err) => panic!("{err:?}"),
         })
         .collect();
-    if let Ok(info) = &prog.info()
-        && let Some(map_ids) = info.map_ids().unwrap()
-    {
-        assert_eq!(2, map_ids.len());
-        for id in map_ids {
-            assert!(
-                maps.iter().any(|m| m.id() == id),
-                "expected `loaded_maps()` to have `map_ids` from program",
-            );
-        }
+    let map_ids = prog.info().unwrap().map_ids().unwrap().unwrap();
+    assert_eq!(2, map_ids.len());
+    for id in map_ids {
+        assert!(
+            maps.iter().any(|m| m.id() == id),
+            "expected `loaded_maps()` to have `map_ids` from program",
+        );
     }
 
     let hash: HashMap<_, u32, u8> = HashMap::try_from(bpf.map("BAR").unwrap()).unwrap();
     let hash_id = hash.map().info().unwrap().id();
-    kernel_assert!(
-        maps.iter().any(|map| map.id() == hash_id),
-        KernelVersion::new(4, 13, 0),
-    );
+    assert!(maps.iter().any(|map| map.id() == hash_id));
 
     let array: Array<_, u32> = Array::try_from(bpf.map("FOO").unwrap()).unwrap();
     let array_id = array.map().info().unwrap().id();
-    kernel_assert!(
-        maps.iter().any(|map| map.id() == array_id),
-        KernelVersion::new(4, 13, 0),
-    );
+    assert!(maps.iter().any(|map| map.id() == array_id));
 }
 
 #[test_log::test]
 fn test_map_info() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    } else if !is_map_supported(MapType::Hash).unwrap() {
-        eprintln!("skipping test - hash map not supported");
-        return;
-    } else if !is_map_supported(MapType::Array).unwrap() {
-        eprintln!("skipping test - array map not supported");
-        return;
-    }
-
     let mut bpf: Ebpf = Ebpf::load(crate::MAP_TEST).unwrap();
     let prog: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
     prog.load().unwrap();
@@ -307,40 +221,24 @@ fn test_map_info() {
     // Test `bpf_map_info` fields.
     let hash: HashMap<_, u32, u8> = HashMap::try_from(bpf.map("BAR").unwrap()).unwrap();
     let hash = hash.map().info().unwrap();
-    kernel_assert_eq!(
-        MapType::Hash,
-        hash.map_type().unwrap_or(MapType::Unspecified),
-        KernelVersion::new(4, 13, 0),
-    );
-    kernel_assert!(hash.id() > 0, KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(4, hash.key_size(), KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(1, hash.value_size(), KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(8, hash.max_entries(), KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(
-        Some("BAR"),
-        hash.name_as_str(),
-        KernelVersion::new(4, 15, 0),
-    );
+    assert_eq!(MapType::Hash, hash.map_type().unwrap());
+    assert!(hash.id() > 0);
+    assert_eq!(4, hash.key_size());
+    assert_eq!(1, hash.value_size());
+    assert_eq!(8, hash.max_entries());
+    assert_eq!(Some("BAR"), hash.name_as_str());
 
     hash.map_flags();
     hash.fd().unwrap();
 
     let array: Array<_, u32> = Array::try_from(bpf.map("FOO").unwrap()).unwrap();
     let array = array.map().info().unwrap();
-    kernel_assert_eq!(
-        MapType::Array,
-        array.map_type().unwrap_or(MapType::Unspecified),
-        KernelVersion::new(4, 13, 0),
-    );
-    kernel_assert!(array.id() > 0, KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(4, array.key_size(), KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(4, array.value_size(), KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(10, array.max_entries(), KernelVersion::new(4, 13, 0));
-    kernel_assert_eq!(
-        Some("FOO"),
-        array.name_as_str(),
-        KernelVersion::new(4, 15, 0),
-    );
+    assert_eq!(MapType::Array, array.map_type().unwrap());
+    assert!(array.id() > 0);
+    assert_eq!(4, array.key_size());
+    assert_eq!(4, array.value_size());
+    assert_eq!(10, array.max_entries());
+    assert_eq!(Some("FOO"), array.name_as_str());
 
     array.map_flags();
     array.fd().unwrap();
