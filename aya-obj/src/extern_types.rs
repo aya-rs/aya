@@ -276,7 +276,9 @@ fn match_symbol(
     let Some(KernelSymbol { id, type_id }) = kernel_symbol else {
         return Ok(SymbolMatch::Missing);
     };
+    // The local type was resolved when the extern was collected.
     let kernel_type = kernel_btf.get(type_id)?;
+    let kernel_type = kernel_type.resolve()?;
     let compatible = types_are_compatible(local_type, kernel_type)?;
     Ok(if compatible {
         SymbolMatch::Found(id)
@@ -479,8 +481,8 @@ mod tests {
     use crate::{
         Object,
         btf::{
-            Btf, BtfParam, BtfType, Func, FuncLinkage, FuncProto, Int, IntEncoding, Ptr, Var,
-            VarLinkage,
+            Btf, BtfParam, BtfType, Const, Func, FuncLinkage, FuncProto, Int, IntEncoding, Ptr,
+            Var, VarLinkage,
         },
     };
 
@@ -620,6 +622,32 @@ mod tests {
 
         let err = object.resolve_typed_externs(&kernel_btf).unwrap_err();
         assert!(matches!(err, KsymsError::InvalidExternType { name } if name == "bad"));
+    }
+
+    #[test]
+    fn resolve_extern_variable_with_modifier() {
+        let mut local_btf = Btf::new();
+        let local_int_id = add_int(&mut local_btf, "int");
+        let local_const_id = local_btf.add_type(BtfType::Const(Const::new(local_int_id)));
+        let local_var_id = add_var(&mut local_btf, "foo", local_const_id);
+
+        let mut externs = ExternCollection::new();
+        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, false);
+        ext.type_id = Some(local_int_id);
+        externs.insert(ext.name.clone(), ext);
+
+        let mut object = object_with_btf_and_externs(local_btf, externs);
+
+        let mut kernel_btf = Btf::new();
+        let kernel_int_id = add_int(&mut kernel_btf, "int");
+        let kernel_const_id = kernel_btf.add_type(BtfType::Const(Const::new(kernel_int_id)));
+        let kernel_var_id = add_var(&mut kernel_btf, "foo", kernel_const_id);
+
+        object.resolve_typed_externs(&kernel_btf).unwrap();
+
+        let ext = &object.btf.as_ref().unwrap().externs.externs["foo"];
+        assert!(ext.is_resolved);
+        assert_eq!(ext.kernel_btf_id, Some(kernel_var_id));
     }
 
     #[test]
