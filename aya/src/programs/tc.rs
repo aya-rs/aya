@@ -742,6 +742,9 @@ pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Resul
 
 /// Detaches the programs with the given name.
 ///
+/// This leaves alone filters that Aya does not create: those on another chain than
+/// the default one, or for a single protocol.
+///
 /// Pass an interface name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
 /// Names are resolved in the calling thread's network namespace at the time of
@@ -774,8 +777,8 @@ pub fn qdisc_detach_program<'a>(
         )));
     }
 
-    for (prio, handle) in filter_info {
-        netlink_qdisc_detach(if_index, parent, prio, handle)?;
+    for filter in filter_info {
+        netlink_qdisc_detach(if_index, parent, filter.priority, filter.handle)?;
     }
 
     Ok(())
