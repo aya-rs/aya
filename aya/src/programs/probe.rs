@@ -17,7 +17,7 @@ use crate::{
         attach_bpf_link, attach_perf_event, id_as_key, trace_point::read_sys_fs_trace_point_id,
         utils::find_tracefs_path,
     },
-    sys::{SyscallError, perf_event_open_probe, perf_event_open_trace_point},
+    sys::{SyscallError, perf_event_open_probe, perf_event_open_trace_point, probe_perf_link_fd},
     util::KernelVersion,
 };
 
@@ -32,18 +32,64 @@ pub enum ProbeKind {
     Return,
 }
 
+/// The attachment mode selected when the probe program was loaded.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ProbeAttachMode {
+    Single,
+    Multi,
+}
+
+impl ProbeAttachMode {
+    pub(super) fn detect<P: Probe>(fd: BorrowedFd<'_>) -> Result<Self, ProgramError> {
+        // TODO: If the proposed kernel change [1] lands, read the attach mode
+        // from `bpf_prog_info.expected_attach_type` when available. Keep the
+        // probes below for older kernels.
+        //
+        // [1]: https://lore.kernel.org/bpf/20261226063847.400359-1-jt26wzz@gmail.com/
+
+        // Probe the actual program fd before opening any perf events.
+        if P::is_multi(fd)? {
+            return Ok(Self::Multi);
+        }
+
+        // A negative multi check alone cannot establish single mode.
+        // Another probe family or a session can also return EINVAL [1].
+        // Check perf compatibility before using the ioctl backend, which
+        // used to accept multi-kprobe programs [2].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/syscall.c#L3995-L4010
+        // [2]: https://github.com/torvalds/linux/commit/6a6beb501
+        let accepts_perf = probe_perf_link_fd(fd).map_err(|io_error| SyscallError {
+            call: "bpf_link_create",
+            io_error,
+        })?;
+        if accepts_perf {
+            return Ok(Self::Single);
+        }
+
+        // Before Linux 5.15, the kernel rejects both requests [1]. Linux
+        // 5.15 added perf links for probes [2], before multi-specific helpers.
+        //
+        // [1]: https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/syscall.c#L4052-L4056
+        // [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L4224-L4232
+        if KernelVersion::current().is_ok_and(|v| v < KernelVersion::new(5, 15, 0)) {
+            Ok(Self::Single)
+        } else {
+            Err(ProgramError::UnexpectedProgramType)
+        }
+    }
+}
+
 /// Internal identifier for [`ProbeLinkInner`].
 #[derive(Debug, Hash, Eq, PartialEq)]
 pub(crate) enum ProbeLinkIdInner {
     // One underlying link, which may represent one or multiple attachment points.
     One(PerfLinkIdInner),
-    // Multiple underlying links, one per attachment point, created in single mode
-    // or after unknown-mode fallback.
+    // Multiple underlying links, one per attachment point in single mode.
     Many(Vec<PerfLinkIdInner>),
 }
 
-/// Homogeneous per-point links created by an explicit single-mode attach or an
-/// unknown-mode fallback.
+/// Homogeneous per-point links created in single mode.
 ///
 /// The first attached point selects the variant, making mixed fd-backed and
 /// perf-backed collections unrepresentable.
@@ -125,8 +171,7 @@ impl ManyProbeLinks {
 pub(crate) enum ProbeLinkInner {
     // One underlying link, which may represent one or multiple attachment points.
     One(PerfLinkInner),
-    // Multiple underlying links, one per attachment point, created in single mode
-    // or after unknown-mode fallback.
+    // Multiple underlying links, one per attachment point in single mode.
     Many(ManyProbeLinks),
 }
 
@@ -191,6 +236,9 @@ pub(crate) trait Probe {
     const PMU: &'static str;
 
     type Error: Into<ProgramError>;
+
+    /// Returns whether the program expects this probe's multi attach type.
+    fn is_multi(fd: BorrowedFd<'_>) -> Result<bool, ProgramError>;
 
     fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>);
 
@@ -521,6 +569,79 @@ mod tests {
 
     use super::*;
     use crate::sys::{PerfEventIoctlRequest, SysResult, Syscall, override_syscall};
+
+    #[test]
+    fn detect_probes_only_the_required_link_types() {
+        use std::cell::Cell;
+
+        use ProbeAttachMode::{Multi, Single};
+        use aya_obj::generated::{
+            bpf_attach_type::{
+                self, BPF_PERF_EVENT as PERF, BPF_TRACE_KPROBE_MULTI as KPROBE,
+                BPF_TRACE_UPROBE_MULTI as UPROBE,
+            },
+            bpf_cmd,
+        };
+        use libc::{EBADF, EFAULT, EINVAL};
+
+        use crate::programs::{KProbe, UProbe};
+
+        thread_local! {
+            static EXPECTED: Cell<&'static [(bpf_attach_type, i32)]> = const { Cell::new(&[]) };
+        }
+
+        fn detect<P: Probe>(
+            calls: &'static [(bpf_attach_type, i32)],
+        ) -> Result<ProbeAttachMode, ProgramError> {
+            let (fd, _) = UnixStream::pair().unwrap();
+            EXPECTED.set(calls);
+            let result = ProbeAttachMode::detect::<P>(fd.as_fd());
+            assert_eq!(EXPECTED.get(), []);
+            result
+        }
+
+        override_syscall(|call| {
+            let Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_LINK_CREATE,
+                attr,
+            } = call
+            else {
+                panic!("unexpected syscall: {call:?}");
+            };
+            let [(ty, errno), rest @ ..] = EXPECTED.get() else {
+                panic!("unexpected link creation");
+            };
+            assert_eq!(unsafe { attr.link_create.attach_type }, *ty as u32);
+            EXPECTED.set(rest);
+            Err((-1, io::Error::from_raw_os_error(*errno)))
+        });
+        assert_matches!(detect::<KProbe>(&[(KPROBE, EFAULT)]), Ok(Multi));
+        assert_matches!(detect::<UProbe>(&[(UPROBE, EBADF)]), Ok(Multi));
+        assert_matches!(
+            detect::<KProbe>(&[(KPROBE, EINVAL), (PERF, EBADF)]),
+            Ok(Single)
+        );
+        assert_matches!(
+            detect::<UProbe>(&[(UPROBE, EINVAL), (KPROBE, EINVAL), (PERF, EBADF)]),
+            Ok(Single)
+        );
+        // Even if the kernel would accept a multi-kprobe on perf, never try it.
+        assert_matches!(
+            detect::<UProbe>(&[(UPROBE, EINVAL), (KPROBE, EFAULT)]),
+            Err(ProgramError::UnexpectedProgramType)
+        );
+
+        for result in [
+            detect::<UProbe>(&[(UPROBE, libc::EPERM)]),
+            detect::<UProbe>(&[(UPROBE, EINVAL), (KPROBE, libc::EPERM)]),
+            detect::<KProbe>(&[(KPROBE, EINVAL), (PERF, libc::EPERM)]),
+        ] {
+            assert_matches!(result, Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
+                assert_eq!(call, "bpf_link_create");
+                assert_eq!(io_error.raw_os_error(), Some(libc::EPERM));
+            });
+        }
+    }
 
     type SyscallFn = unsafe fn(Syscall<'_>) -> SysResult;
 
