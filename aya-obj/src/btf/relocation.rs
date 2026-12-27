@@ -166,9 +166,6 @@ enum FieldError {
     #[error("an array element has no sign or shifts")]
     ArrayElement,
 
-    #[error("its type changes from {local} to {target}, which needs another conversion")]
-    IncompatibleTypes { local: String, target: String },
-
     #[error(
         "its size changes from {local} to {target} bytes, but the instruction accesses {actual}"
     )]
@@ -1286,6 +1283,8 @@ impl<'a> Access<'a> {
 /// Why an instruction can't access the target's field. The program may never execute it.
 enum Refusal {
     Bitfield,
+    Resized,
+    ResizedElements,
     PastArray,
 }
 
@@ -1295,6 +1294,15 @@ impl fmt::Display for Refusal {
             Self::Bitfield => {
                 "no offset is known to be right for the target's field; if the verifier rejects the \
                  program, use `BPF_CORE_READ_BITFIELD` or `BPF_CORE_WRITE_BITFIELD`"
+            }
+            Self::Resized => {
+                "the target's field has another size, and only pointers and unsigned integers can be \
+                 converted; if the verifier rejects the program, check `bpf_core_field_size` first"
+            }
+            Self::ResizedElements => {
+                "the elements of the target's array have another size, and an access to a whole array \
+                 can't be converted; if the verifier rejects the program, check \
+                 `bpf_core_field_size` of an element first"
             }
             Self::PastArray => "it would reach past the end of the target's array",
         })
@@ -1379,13 +1387,8 @@ impl Operand {
             (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
             (BtfType::Int(local), BtfType::Int(target))
                 if !local.is_signed() && !target.is_signed() => {}
-            _ => {
-                let describe = |ty, size| format!("`{}` with {size} bytes", type_label(ty));
-                return Err(FieldError::IncompatibleTypes {
-                    local: describe(local, local_size),
-                    target: describe(target.ty, target_size),
-                });
-            }
+            (BtfType::Array(_), _) => return Ok(Err(Refusal::ResizedElements)),
+            _ => return Ok(Err(Refusal::Resized)),
         }
         if actual.bytes != local_size {
             return Err(FieldError::UnexpectedAccess {
@@ -1770,20 +1773,19 @@ mod tests {
             16,
             [TestMember("field", base, 0, 0)],
         );
-        let mut local_btf = Btf::new();
-        let type_id = add_record(&mut local_btf, 4, 0, 0);
-        let error = relocate(
-            local_btf,
-            &target_btf,
-            BPF_CORE_FIELD_BYTE_OFFSET,
-            type_id,
-            "0:0",
-            [BPF_LDX | BPF_MEM | BPF_W],
-        )
-        .unwrap_err();
+        let relocate = |kind, code| {
+            let mut local_btf = Btf::new();
+            let type_id = add_record(&mut local_btf, 4, 0, 0);
+            relocate(local_btf, &target_btf, kind, type_id, "0:0", [code]).unwrap()
+        };
         assert_eq!(
-            error.to_string(),
-            "invalid field `record.field` in the target type: its type changes from `<Int #1>` with 4 bytes to `<Int #1>` with 8 bytes, which needs another conversion"
+            relocate(BPF_CORE_FIELD_BYTE_OFFSET, BPF_LDX | BPF_MEM | BPF_W),
+            [POISON]
+        );
+        // The program can check the size to avoid the access.
+        assert_eq!(
+            relocate(BPF_CORE_FIELD_BYTE_SIZE, BPF_ALU64),
+            [(BPF_ALU64, 0, 8)]
         );
     }
 
@@ -1811,13 +1813,13 @@ mod tests {
 
     // `int field[4][2]` became `target_size field[target_len][2]`.
     #[rstest]
-    #[case::same_element(4, 5, Some((BPF_LDX | BPF_MEM | BPF_W, 8, 0)))]
-    #[case::larger_element(8, 5, None)]
-    #[case::larger_element_in_same_size(8, 2, None)]
+    #[case::same_element(4, 5, (BPF_LDX | BPF_MEM | BPF_W, 8, 0))]
+    #[case::larger_element(8, 5, POISON)]
+    #[case::larger_element_in_same_size(8, 2, POISON)]
     fn resized_array(
         #[case] target_size: u32,
         #[case] target_len: u32,
-        #[case] expected: Option<(u32, i16, i32)>,
+        #[case] expected: (u32, i16, i32),
     ) {
         let add_array = |btf: &mut Btf, element_size, bit_offset, len| {
             let element = add_int(btf, element_size, IntEncoding::None);
@@ -1841,14 +1843,9 @@ mod tests {
             type_id,
             "0:0",
             [BPF_LDX | BPF_MEM | BPF_W],
-        );
-        match expected {
-            Some(expected) => assert_eq!(instructions.unwrap(), [expected]),
-            None => assert_eq!(
-                instructions.unwrap_err().to_string(),
-                "invalid field `record.field` in the target type: its type changes from `<Array #3>` with 4 bytes to `<Array #3>` with 8 bytes, which needs another conversion"
-            ),
-        }
+        )
+        .unwrap();
+        assert_eq!(instructions, [expected]);
     }
 
     // `int field[local_len]` became `int field[target_len]`, before another member. The local type may
@@ -1949,6 +1946,37 @@ mod tests {
             assert_eq!(type_name, "record");
             assert_eq!(candidates, ["`record` [2]", "`record` [4]"]);
         });
+    }
+
+    // One has a bitfield and the other a signed integer of another size, so the reasons differ.
+    #[rstest]
+    fn candidates_that_both_refuse(#[values(false, true)] reversed: bool) {
+        let mut fields = [(4, 4), (8, 0)];
+        if reversed {
+            fields.reverse();
+        }
+        let mut target_btf = Btf::new();
+        for (size, width) in fields {
+            let base = add_int(&mut target_btf, size, IntEncoding::Signed);
+            let _type_id = add_struct(
+                &mut target_btf,
+                "record",
+                size,
+                [TestMember("field", base, 0, width)],
+            );
+        }
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap();
+        assert_eq!(instructions, [POISON]);
     }
 
     #[test]
