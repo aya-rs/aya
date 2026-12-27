@@ -3,10 +3,12 @@ use std::{
     ffi::OsStr,
     fmt::{self, Write},
     io,
+    os::fd::BorrowedFd,
     path::{Path, PathBuf},
 };
 
 use aya_obj::generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE};
+use libc::{EFAULT, EINVAL, EOPNOTSUPP};
 use thiserror::Error;
 
 use crate::{
@@ -17,6 +19,7 @@ use crate::{
         perf_attach::{PerfLinkIdInner, PerfLinkInner},
         probe::{Probe, ProbeEventArgs, ProbeKind, attach},
     },
+    sys::{SyscallError, bpf_link_create_kprobe_multi, perf_rejects_kprobe_multi},
 };
 
 /// A kernel probe.
@@ -118,6 +121,52 @@ impl Probe for KProbe {
     const PMU: &'static str = "kprobe";
 
     type Error = KProbeError;
+
+    fn is_multi(fd: BorrowedFd<'_>) -> Result<bool, ProgramError> {
+        // An empty symbol list and a mismatched `expected_attach_type` both
+        // yield EINVAL [1]. Pass a valid one-element array with `u64::MAX` as
+        // the symbol name pointer. Only a program loaded for
+        // `BPF_TRACE_KPROBE_MULTI` reaches `strncpy_from_user` [2], which
+        // fails with EFAULT before the kernel can attach anything.
+        //
+        // [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2678-L2729
+        // [2]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2484-L2493
+        let Err(io_error) = bpf_link_create_kprobe_multi(fd, &[u64::MAX], None, false) else {
+            // The kernel must abort link creation if copying the name fails [1].
+            // Success invalidates the probe, so drop the link fd and reject the program.
+            //
+            // [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2727-L2729
+            return Err(ProgramError::UnexpectedProgramType);
+        };
+        match io_error.raw_os_error() {
+            Some(EFAULT) => Ok(true),
+            Some(EINVAL) => Ok(false),
+            // On 32-bit kernels, the multi-link check can return EOPNOTSUPP
+            // before checking the mode [1]. On 32-bit targets, require perf
+            // to reject a known multi program before proceeding. Kernels
+            // such as 6.0.0 and 6.1.0 lack this check [2], so even restored
+            // single programs can fail on first attach. The check was
+            // backported to the 6.1 LTS series.
+            //
+            // On 64-bit kernels, EOPNOTSUPP means FPROBE is disabled [3].
+            // If perf accepts a multi program, its bpf_get_attach_cookie
+            // and bpf_get_func_ip helpers return zero. Skip the rejection
+            // check to keep restored single programs working on older kernels.
+            //
+            // [1]: https://github.com/torvalds/linux/blob/adc218676/kernel/trace/bpf_trace.c#L2918-L2923
+            // [2]: https://github.com/torvalds/linux/commit/db8eae6bc
+            // [3]: https://github.com/torvalds/linux/blob/adc218676/kernel/trace/bpf_trace.c#L3050-L3063
+            Some(EOPNOTSUPP)
+                if cfg!(target_pointer_width = "64") || perf_rejects_kprobe_multi()? =>
+            {
+                Ok(false)
+            }
+            _ => Err(ProgramError::SyscallError(SyscallError {
+                call: "bpf_link_create",
+                io_error,
+            })),
+        }
+    }
 
     fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>) {
         let KProbeAttachTarget { function, offset } = target;
