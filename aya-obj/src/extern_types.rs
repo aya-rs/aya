@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use crate::{
     Object,
     btf::{Btf, BtfError, BtfType, Type, flavorless_name, types_are_compatible},
+    relocation::ExternBinding,
     util::{HashMap, HashSet},
 };
 
@@ -100,7 +101,7 @@ impl Object<'_> {
                     // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/libbpf.c#L9853-L9940
                     (SymbolMatch::Missing, _)
                     | (SymbolMatch::Incompatible, SymbolKind::Function)
-                        if extern_desc.is_weak =>
+                        if extern_desc.binding == ExternBinding::Weak =>
                     {
                         continue;
                     }
@@ -204,7 +205,10 @@ impl Object<'_> {
         // Typed ksyms fail earlier during BTF resolution.
         for (name, ext) in obj_btf.externs.iter() {
             let is_resolved = ext.resolution.is_some() || addresses.contains_key(name.as_str());
-            if ext.extern_type == ExternType::Ksym && !is_resolved && !ext.is_weak {
+            if ext.extern_type == ExternType::Ksym
+                && !is_resolved
+                && ext.binding == ExternBinding::Strong
+            {
                 return Err(KsymsError::VariableNotFound { name: name.clone() });
             }
         }
@@ -372,8 +376,7 @@ pub(crate) struct ExternDesc {
     /// BTF type ID in local (program) BTF.
     pub(crate) btf_id: u32,
 
-    /// Whether this is a weak symbol.
-    pub(crate) is_weak: bool,
+    pub(crate) binding: ExternBinding,
 
     /// The kernel's symbol, or `None` if it wasn't resolved or the kernel doesn't have it.
     pub(crate) resolution: Option<ExternResolution>,
@@ -387,13 +390,13 @@ impl ExternDesc {
         name: String,
         extern_type: ExternType,
         btf_id: u32,
-        is_weak: bool,
+        binding: ExternBinding,
     ) -> Self {
         Self {
             name,
             extern_type,
             btf_id,
-            is_weak,
+            binding,
             resolution: None,
             type_id: None,
         }
@@ -427,7 +430,7 @@ impl ExternCollection {
     pub(crate) fn insert(&mut self, name: String, desc: ExternDesc) {
         if desc.extern_type == ExternType::Ksym && desc.type_id.is_some() {
             self.has_typed_ksyms = true;
-            if !desc.is_weak {
+            if desc.binding == ExternBinding::Strong {
                 self.has_strong_typed_ksyms = true;
             }
         }
@@ -474,6 +477,7 @@ mod tests {
             Btf, BtfParam, BtfType, Const, Func, FuncLinkage, FuncProto, Int, IntEncoding, Ptr,
             Var, VarLinkage,
         },
+        relocation::ExternBinding,
     };
 
     fn object_with_externs(externs: ExternCollection) -> Object<'static> {
@@ -553,7 +557,7 @@ mod tests {
     fn resolve_externs_requires_kernel_btf_for_typed_ksyms() {
         let mut externs = ExternCollection::new();
 
-        let mut typed = ExternDesc::new("typed".into(), ExternType::Ksym, 1, false);
+        let mut typed = ExternDesc::new("typed".into(), ExternType::Ksym, 1, ExternBinding::Strong);
         typed.type_id = Some(42);
         externs.insert(typed.name.clone(), typed);
 
@@ -570,7 +574,7 @@ mod tests {
     fn resolve_externs_allows_weak_typed_ksyms_without_kernel_btf() {
         let mut externs = ExternCollection::new();
 
-        let mut typed = ExternDesc::new("typed".into(), ExternType::Ksym, 1, true);
+        let mut typed = ExternDesc::new("typed".into(), ExternType::Ksym, 1, ExternBinding::Weak);
         typed.type_id = Some(42);
         externs.insert(typed.name.clone(), typed);
 
@@ -588,7 +592,12 @@ mod tests {
     #[test]
     fn has_typed_ksyms_ignores_typeless_ksyms() {
         let mut externs = ExternCollection::new();
-        let typeless = ExternDesc::new("typeless".into(), ExternType::Ksym, 1, false);
+        let typeless = ExternDesc::new(
+            "typeless".into(),
+            ExternType::Ksym,
+            1,
+            ExternBinding::Strong,
+        );
         externs.insert(typeless.name.clone(), typeless);
 
         let object = object_with_externs(externs);
@@ -602,7 +611,12 @@ mod tests {
         let int_id = add_int(&mut btf, "int");
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("bad".into(), ExternType::Ksym, int_id, false);
+        let mut ext = ExternDesc::new(
+            "bad".into(),
+            ExternType::Ksym,
+            int_id,
+            ExternBinding::Strong,
+        );
         ext.type_id = Some(int_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -621,7 +635,12 @@ mod tests {
         let local_var_id = add_var(&mut local_btf, "foo", local_const_id);
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, false);
+        let mut ext = ExternDesc::new(
+            "foo".into(),
+            ExternType::Ksym,
+            local_var_id,
+            ExternBinding::Strong,
+        );
         ext.type_id = Some(local_int_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -645,7 +664,12 @@ mod tests {
         let local_var_id = add_var(&mut local_btf, "foo", local_int_id);
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, true);
+        let mut ext = ExternDesc::new(
+            "foo".into(),
+            ExternType::Ksym,
+            local_var_id,
+            ExternBinding::Weak,
+        );
         ext.type_id = Some(local_int_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -675,13 +699,15 @@ mod tests {
     }
 
     #[rstest]
-    fn resolve_extern_variable_incompatible_type(#[values(false, true)] is_weak: bool) {
+    fn resolve_extern_variable_incompatible_type(
+        #[values(ExternBinding::Strong, ExternBinding::Weak)] binding: ExternBinding,
+    ) {
         let mut local_btf = Btf::new();
         let local_int_id = add_int(&mut local_btf, "int");
         let local_var_id = add_var(&mut local_btf, "foo", local_int_id);
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, is_weak);
+        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, binding);
         ext.type_id = Some(local_int_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -699,14 +725,16 @@ mod tests {
     }
 
     #[rstest]
-    fn resolve_extern_function_incompatible_signature(#[values(false, true)] is_weak: bool) {
+    fn resolve_extern_function_incompatible_signature(
+        #[values(ExternBinding::Strong, ExternBinding::Weak)] binding: ExternBinding,
+    ) {
         let mut local_btf = Btf::new();
         let local_int_id = add_int(&mut local_btf, "int");
         let local_proto_id = add_func_proto(&mut local_btf, local_int_id, vec![]);
         let local_func_id = add_func(&mut local_btf, "bar", local_proto_id);
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("bar".into(), ExternType::Ksym, local_func_id, is_weak);
+        let mut ext = ExternDesc::new("bar".into(), ExternType::Ksym, local_func_id, binding);
         ext.type_id = Some(local_proto_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -722,15 +750,16 @@ mod tests {
         add_func(&mut kernel_btf, "bar", kernel_proto_id);
 
         let result = object.resolve_typed_externs(&kernel_btf);
-        if is_weak {
-            result.unwrap();
-            let ext = &object.btf.as_ref().unwrap().externs.externs["bar"];
-            assert_eq!(ext.resolution, None);
-        } else {
-            assert!(matches!(
+        match binding {
+            ExternBinding::Strong => assert!(matches!(
                 result,
                 Err(KsymsError::IncompatibleFunctionSignature { name }) if name == "bar"
-            ));
+            )),
+            ExternBinding::Weak => {
+                result.unwrap();
+                let ext = &object.btf.as_ref().unwrap().externs.externs["bar"];
+                assert_eq!(ext.resolution, None);
+            }
         }
     }
 
@@ -762,11 +791,13 @@ mod tests {
         fn unresolved_typeless_ksym_vars_excludes_typed_vars() {
             let mut externs = ExternCollection::new();
 
-            let mut typed = ExternDesc::new("typed".into(), ExternType::Ksym, 1, true);
+            let mut typed =
+                ExternDesc::new("typed".into(), ExternType::Ksym, 1, ExternBinding::Weak);
             typed.type_id = Some(42);
             externs.insert(typed.name.clone(), typed);
 
-            let typeless = ExternDesc::new("typeless".into(), ExternType::Ksym, 2, true);
+            let typeless =
+                ExternDesc::new("typeless".into(), ExternType::Ksym, 2, ExternBinding::Weak);
             externs.insert(typeless.name.clone(), typeless);
 
             let object = object_with_externs(externs);
@@ -780,7 +811,12 @@ mod tests {
         #[test]
         fn resolve_kallsyms_from_lines_ambiguous_address() {
             let mut externs = ExternCollection::new();
-            let ext = ExternDesc::new("init_task".into(), ExternType::Ksym, 1, false);
+            let ext = ExternDesc::new(
+                "init_task".into(),
+                ExternType::Ksym,
+                1,
+                ExternBinding::Strong,
+            );
             externs.insert(ext.name.clone(), ext);
 
             let mut object = object_with_externs(externs);
@@ -809,7 +845,12 @@ mod tests {
         #[test]
         fn resolve_kallsyms_from_lines_bad_address() {
             let mut externs = ExternCollection::new();
-            let ext = ExternDesc::new("init_task".into(), ExternType::Ksym, 1, false);
+            let ext = ExternDesc::new(
+                "init_task".into(),
+                ExternType::Ksym,
+                1,
+                ExternBinding::Strong,
+            );
             externs.insert(ext.name.clone(), ext);
 
             let mut object = object_with_externs(externs);
@@ -831,7 +872,12 @@ mod tests {
         #[test]
         fn resolve_kallsyms_from_lines_rejects_masked_strong_address() {
             let mut externs = ExternCollection::new();
-            let ext = ExternDesc::new("init_task".into(), ExternType::Ksym, 1, false);
+            let ext = ExternDesc::new(
+                "init_task".into(),
+                ExternType::Ksym,
+                1,
+                ExternBinding::Strong,
+            );
             externs.insert(ext.name.clone(), ext);
 
             let mut object = object_with_externs(externs);
