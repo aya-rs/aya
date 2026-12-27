@@ -1,7 +1,7 @@
 use std::{
     ffi::{CStr, CString, FromBytesWithNulError},
     io, iter, mem,
-    num::NonZeroU32,
+    num::{NonZeroU16, NonZeroU32},
     os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _},
     ptr,
 };
@@ -13,9 +13,9 @@ use aya_obj::generated::{
 };
 use libc::{
     AF_NETLINK, AF_UNSPEC, ETH_P_ALL, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE, NLA_ALIGNTO,
-    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_ECHO, NLM_F_EXCL, NLM_F_MULTI,
-    NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK, UIO_MAXIOV,
-    iovec, nlattr, nlmsgerr, nlmsghdr, recv, setsockopt, socket, writev,
+    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_ECHO, NLM_F_EXCL,
+    NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK,
+    UIO_MAXIOV, iovec, nlattr, nlmsghdr, recv, setsockopt, socket, writev,
 };
 use thiserror::Error;
 
@@ -67,6 +67,8 @@ pub(crate) enum NetlinkErrorInternal {
     IoError(#[from] io::Error),
     #[error(transparent)]
     NlAttrError(#[from] NlAttrError),
+    #[error("the dumped objects changed during the dump")]
+    DumpInterrupted,
 }
 
 /// An error occurred during a netlink operation.
@@ -89,8 +91,25 @@ impl NetlinkError {
                 | NlAttrError::HeaderLength { .. }
                 | NlAttrError::CStrFromBytesWithNul { .. } => None,
             },
+            NetlinkErrorInternal::DumpInterrupted => None,
         }
     }
+}
+
+/// Returns the error that the kernel reported with the given status and attributes.
+fn kernel_error(errno: NonZeroU16, attrs: &[u8]) -> Result<NetlinkErrorInternal, NlAttrError> {
+    let mut messages = Vec::new();
+    for attr in NlAttrsIterator::new(attrs) {
+        let NlAttr { header, data } = attr?;
+        if header.nla_type & NLA_TYPE_MASK as u16 == NLMSGERR_ATTR_MSG as u16 {
+            let message = CStr::from_bytes_with_nul(data)?;
+            messages.push(message.to_owned());
+        }
+    }
+    Ok(NetlinkErrorInternal::Error {
+        messages,
+        source: io::Error::from_raw_os_error(errno.get().into()),
+    })
 }
 
 pub(crate) fn netlink_set_xdp_fd(
@@ -435,29 +454,35 @@ impl NetlinkSocket {
                         offset += (message.header.nlmsg_len as usize)
                             .next_multiple_of(NLA_ALIGNTO as usize);
                         multipart = message.header.nlmsg_flags & NLM_F_MULTI as u16 != 0;
+                        if message.header.nlmsg_flags & NLM_F_DUMP_INTR as u16 != 0 {
+                            return Err(NetlinkErrorInternal::DumpInterrupted);
+                        }
                         return match i32::from(message.header.nlmsg_type) {
                             NLMSG_ERROR => {
-                                let error = message.error.unwrap();
-                                if error.error == 0 {
+                                let (errno, rest) = message.status()?;
+                                let Some(errno) = errno else {
                                     // this is an ACK
                                     continue;
-                                }
-                                let mut messages = Vec::new();
-                                for attr in NlAttrsIterator::new(&message.data) {
-                                    let attr = attr?;
-                                    if attr.header.nla_type & NLA_TYPE_MASK as u16
-                                        != NLMSGERR_ATTR_MSG as u16
-                                    {
-                                        continue;
-                                    }
-                                    let message = CStr::from_bytes_with_nul(attr.data)
-                                        .map_err(NlAttrError::CStrFromBytesWithNul)?;
-                                    messages.push(message.to_owned());
-                                }
-                                let source = io::Error::from_raw_os_error(-error.error);
-                                Err(NetlinkErrorInternal::Error { messages, source })
+                                };
+                                // The header of the request precedes the attributes. The rest
+                                // of the request is absent because of NETLINK_CAP_ACK.
+                                let attrs = rest.get(NLMSG_HDR_LEN..).ok_or_else(|| {
+                                    io::Error::other("NLMSG_ERROR payload smaller than nlmsgerr")
+                                })?;
+                                let error = kernel_error(errno, attrs)?;
+                                Err(error)
                             }
-                            NLMSG_DONE => Ok(None),
+                            NLMSG_DONE => {
+                                // The kernel ends a dump with its status [1].
+                                //
+                                // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/net/netlink/af_netlink.c#L2234-L2240
+                                let (errno, attrs) = message.status()?;
+                                let Some(errno) = errno else {
+                                    return Ok(None);
+                                };
+                                let error = kernel_error(errno, attrs)?;
+                                Err(error)
+                            }
                             _ => Ok(Some(message)),
                         };
                     }
@@ -492,16 +517,11 @@ impl NetlinkSocket {
 struct NetlinkMessage {
     header: nlmsghdr,
     data: Vec<u8>,
-    error: Option<nlmsgerr>,
 }
 
 impl NetlinkMessage {
     fn tcmsg(&self) -> Result<(tcmsg, &[u8]), NetlinkErrorInternal> {
-        let Self {
-            header: _header,
-            data,
-            error: _error,
-        } = self;
+        let Self { header: _, data } = self;
         let (header, attrs) = data
             .split_at_checked(size_of::<tcmsg>())
             .ok_or_else(|| io::Error::other("RTM_NEWTFILTER payload smaller than tcmsg"))?;
@@ -509,6 +529,24 @@ impl NetlinkMessage {
         // accept any bit pattern.
         let header = unsafe { ptr::read_unaligned(header.as_ptr().cast()) };
         Ok((header, attrs))
+    }
+
+    /// Splits the payload of `NLMSG_ERROR` or `NLMSG_DONE` into the error, if any, and
+    /// what follows the status.
+    fn status(&self) -> io::Result<(Option<NonZeroU16>, &[u8])> {
+        let Self { header: _, data } = self;
+        let (status, rest) = data
+            .split_first_chunk()
+            .ok_or_else(|| io::Error::other("netlink payload smaller than a status"))?;
+        let status = i32::from_ne_bytes(*status);
+        // The status is 0 or a negated errno, which is at most 4095 [1].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/err.h#L18
+        let errno =
+            u16::try_from(-i64::from(status)).map_err(|std::num::TryFromIntError { .. }| {
+                io::Error::other(format!("invalid netlink status {status}"))
+            })?;
+        Ok((NonZeroU16::new(errno), rest))
     }
 
     fn read(buf: &[u8]) -> io::Result<Self> {
@@ -530,21 +568,9 @@ impl NetlinkMessage {
             .get(NLMSG_HDR_ALIGN_LEN..)
             .ok_or_else(|| io::Error::other("need more data"))?;
 
-        let (rest, error) = if header.nlmsg_type == NLMSG_ERROR as u16 {
-            let (err_buf, rest) = data
-                .split_at_checked(size_of::<nlmsgerr>())
-                .ok_or_else(|| io::Error::other("NLMSG_ERROR but not enough space for nlmsgerr"))?;
-            // Safety: nlmsgerr is POD so read is safe
-            let err: nlmsgerr = unsafe { ptr::read_unaligned(err_buf.as_ptr().cast()) };
-            (rest, Some(err))
-        } else {
-            (data, None)
-        };
-
         Ok(Self {
             header,
-            data: rest.to_vec(),
-            error,
+            data: data.to_vec(),
         })
     }
 }
@@ -617,7 +643,10 @@ pub(crate) enum NlAttrError {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Read as _, os::unix::net::UnixStream};
+    use std::{
+        io::{Read as _, Write as _},
+        os::unix::net::UnixStream,
+    };
 
     use assert_matches::assert_matches;
     use aya_obj::generated::{
@@ -643,10 +672,82 @@ mod tests {
                 nlmsg_pid: 0,
             },
             data: vec![0; payload_len],
-            error: None,
         };
         let err = assert_matches!(msg.tcmsg(), Err(NetlinkErrorInternal::IoError(err)) => err);
         assert_eq!(err.to_string(), "RTM_NEWTFILTER payload smaller than tcmsg");
+    }
+
+    /// Returns a message as the kernel sends it in a dump.
+    fn dump_message(nlmsg_type: u16, flags: i32, payload: &[u8]) -> Vec<u8> {
+        let header = nlmsghdr {
+            nlmsg_len: (NLMSG_HDR_LEN + payload.len()) as u32,
+            nlmsg_type,
+            nlmsg_flags: (NLM_F_MULTI | flags) as u16,
+            nlmsg_seq: 1,
+            nlmsg_pid: 0,
+        };
+        [bytes_of(&header), payload].concat()
+    }
+
+    /// Returns a socket that receives `dump`.
+    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixStream) {
+        let (sock, mut kernel) = UnixStream::pair().unwrap();
+        kernel.write_all(dump).unwrap();
+        (NetlinkSocket { sock: sock.into() }, kernel)
+    }
+
+    #[rstest]
+    #[case::error(
+        NLMSG_ERROR,
+        0,
+        &[(-libc::EINTR).to_ne_bytes().as_slice(), &[0; NLMSG_HDR_LEN]].concat(),
+        io::ErrorKind::Interrupted
+    )]
+    #[case::truncated_error(NLMSG_ERROR, 0, &(-libc::EINTR).to_ne_bytes(), io::ErrorKind::Other)]
+    #[case::failed(NLMSG_DONE, 0, &(-libc::EINTR).to_ne_bytes(), io::ErrorKind::Interrupted)]
+    #[case::truncated(NLMSG_DONE, 0, &[], io::ErrorKind::Other)]
+    #[case::positive(NLMSG_DONE, 0, &1i32.to_ne_bytes(), io::ErrorKind::Other)]
+    fn test_recv_failed_dump(
+        #[case] nlmsg_type: i32,
+        #[case] flags: i32,
+        #[case] status: &[u8],
+        #[case] expected: io::ErrorKind,
+    ) {
+        let dump = [
+            dump_message(RTM_NEWTFILTER, 0, &[]),
+            dump_message(nlmsg_type as u16, flags, status),
+        ]
+        .concat();
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let mut messages = sock
+            .recv()
+            .map(|message| message.map(|message| message.header.nlmsg_type));
+        assert_matches!(messages.next(), Some(Ok(RTM_NEWTFILTER)));
+        assert_matches!(
+            messages.next(),
+            Some(Err(
+                NetlinkErrorInternal::Error { source: error, .. }
+                | NetlinkErrorInternal::IoError(error)
+            )) => {
+                assert_eq!(error.kind(), expected);
+            }
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_recv_interrupted_dump() {
+        let dump = dump_message(NLMSG_DONE as u16, NLM_F_DUMP_INTR, &0i32.to_ne_bytes());
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let mut messages = sock
+            .recv()
+            .map(|message| message.map(|message| message.header.nlmsg_type));
+        assert_matches!(
+            messages.next(),
+            Some(Err(NetlinkErrorInternal::DumpInterrupted))
+        );
     }
 
     #[test]
