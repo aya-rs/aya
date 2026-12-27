@@ -92,6 +92,7 @@ use aya_obj::{
 };
 pub use info::{LsmAttachType, ProgramInfo, ProgramType, loaded_programs};
 use libc::ENOSPC;
+pub(crate) use probe::ProbeAttachMode;
 use tc::SchedClassifierLink;
 use thiserror::Error;
 
@@ -1515,11 +1516,8 @@ macro_rules! impl_from_prog_info {
 
 impl_from_prog_info!(
     unsafe KProbe kind : ProbeKind,
-    /// As with [`Self::from_pin`], this constructor starts in unknown mode
-    /// because it does not know whether the original program came from an
-    /// `uprobe` or `uprobe.multi` section. As a result, [`Self::attach`]
-    /// performs runtime mode selection.
-    unsafe UProbe kind : ProbeKind => { attach_mode: uprobe::AttachMode::Unknown },
+    /// As with [`Self::from_pin`], [`Self::attach`] determines the attachment mode on first use.
+    unsafe UProbe kind : ProbeKind => { attach_mode: None },
     TracePoint,
     SocketFilter,
     ReusePortSocketFilter,
