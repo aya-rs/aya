@@ -114,15 +114,6 @@ enum RelocationError {
         error: Cow<'static, str>,
     },
 
-    #[error(
-        "applying relocation `{kind:?}` missing target BTF info for type `{type_id}` at instruction #{ins_index}"
-    )]
-    MissingTargetDefinition {
-        kind: RelocationKind,
-        type_id: u32,
-        ins_index: usize,
-    },
-
     /// BTF error
     #[error("invalid BTF")]
     BtfError(#[from] BtfError),
@@ -316,7 +307,7 @@ fn relocate_btf_functions(
             }
             RelocationKind::Type(kind) => {
                 check_type_access(access_str)?;
-                let value = relocate_type(rel, kind, local, targets)?;
+                let value = relocate_type(kind, local, targets)?;
                 Some(Relocated::constant(value))
             }
             RelocationKind::Variant(kind) => {
@@ -417,8 +408,8 @@ fn check_type_access(access_str: &str) -> Result<(), RelocationError> {
     Ok(())
 }
 
+/// Returns 0 if the target doesn't have the type.
 fn relocate_type(
-    rel: &Relocation,
     kind: TypeKind,
     local: Type<'_>,
     targets: &mut TargetCandidates<'_>,
@@ -444,23 +435,7 @@ fn relocate_type(
         },
         |first, other| first == other,
     )?;
-    match kind {
-        TypeKind::Exists => Ok(value.unwrap_or(0)),
-        TypeKind::IdTarget | TypeKind::Size => value.ok_or_else(|| {
-            let Relocation {
-                kind,
-                ins_offset,
-                type_id,
-                access_str_offset: _,
-                number: _,
-            } = rel;
-            RelocationError::MissingTargetDefinition {
-                kind: *kind,
-                type_id: *type_id,
-                ins_index: ins_offset / size_of::<bpf_insn>(),
-            }
-        }),
-    }
+    Ok(value.unwrap_or(0))
 }
 
 /// Returns `None` if the target doesn't have the variant whose value is needed.
@@ -1731,20 +1706,16 @@ mod tests {
         );
     }
 
-    #[test]
-    fn missing_type() {
-        let relocate = |kind| {
-            let mut local_btf = Btf::new();
-            let type_id = add_record(&mut local_btf, 4, 0, 0);
-            relocate(local_btf, &Btf::new(), kind, type_id, "0", [BPF_ALU64])
-        };
-        assert_eq!(relocate(BPF_CORE_TYPE_EXISTS).unwrap(), [(BPF_ALU64, 0, 0)]);
-        for kind in [BPF_CORE_TYPE_ID_TARGET, BPF_CORE_TYPE_SIZE] {
-            assert_matches!(
-                relocate(kind).unwrap_err(),
-                RelocationError::MissingTargetDefinition { .. }
-            );
-        }
+    #[rstest]
+    #[case::exists(BPF_CORE_TYPE_EXISTS)]
+    #[case::id(BPF_CORE_TYPE_ID_TARGET)]
+    #[case::size(BPF_CORE_TYPE_SIZE)]
+    fn missing_type(#[case] kind: u32) {
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions =
+            relocate(local_btf, &Btf::new(), kind, type_id, "0", [BPF_ALU64]).unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, 0)]);
     }
 
     // Kernels before 6.0 don't support ENUM64, so it is replaced before loading.
