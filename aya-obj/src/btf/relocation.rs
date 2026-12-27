@@ -852,7 +852,7 @@ impl<'a> AccessSpec<'a> {
         };
         let mut accessors = Vec::new();
         let size = btf.type_size(type_id)?;
-        let mut bit_offset = index * size;
+        let mut bit_offset = index * size * 8;
         for index in path.iter().copied() {
             let parent = btf.get(type_id)?;
             let parent = parent.resolve()?;
@@ -1455,6 +1455,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    #[test]
+    fn root_index_of_bitfield() {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 4, 32, 32);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 32, 32);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "1:0",
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, 16 + 4)]);
     }
 
     // `int field[3]` became `long field[target_len]`.
