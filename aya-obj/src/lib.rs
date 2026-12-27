@@ -42,7 +42,7 @@
 //! object.relocate_maps(std::iter::empty(), &text_sections).unwrap();
 //!
 //! // Run with rbpf
-//! let function = object.functions.get(&object.programs["prog_name"].function_key()).unwrap();
+//! let function = object.functions.get(&object.programs[b"prog_name".as_slice()].function_key()).unwrap();
 //! let instructions = &function.instructions;
 //! let data = unsafe {
 //!     core::slice::from_raw_parts(
@@ -94,6 +94,7 @@ mod extern_types;
 pub mod generated;
 pub mod links;
 pub mod maps;
+mod name;
 pub mod obj;
 pub mod programs;
 pub mod relocation;
@@ -101,6 +102,7 @@ mod util;
 
 pub use extern_types::KsymsError;
 pub use maps::Map;
+pub use name::Name;
 pub use obj::*;
 
 /// An error returned from the verifier.
