@@ -537,20 +537,14 @@ fn relocate_field<'local, 'target>(
             let Some(spec) = match_candidate(&local_spec, candidate)? else {
                 return Ok(None);
             };
-            // TODO(https://github.com/aya-rs/aya/pull/1931): Return the error, it doesn't mean that
-            // the field is missing.
-            let value = spec.value(rel, kind).ok();
+            let value = spec.value(rel, kind)?;
             Ok(Some((spec.bit_offset, value)))
         },
         |(first_offset, first), (other_offset, other)| {
-            first_offset == other_offset
-                && match (first, other) {
-                    (Some(first), Some(other)) => first.value == other.value,
-                    (None, _) | (_, None) => true,
-                }
+            first_offset == other_offset && first.value == other.value
         },
     )?;
-    let Some((_bit_offset, target_value)) = target else {
+    let Some((_bit_offset, target)) = target else {
         return Ok(match kind {
             FieldKind::Exists => Some(Relocated::constant(0)),
             FieldKind::ByteOffset
@@ -564,7 +558,7 @@ fn relocate_field<'local, 'target>(
         value: _,
         access: local_access,
     } = local_value;
-    Ok(target_value.map(|target| Relocated {
+    Ok(Some(Relocated {
         local_access,
         target,
     }))
@@ -1769,23 +1763,18 @@ mod tests {
         assert_eq!(instructions, expected);
     }
 
-    // No 64-bit load contains the second field, so its size is unknown.
+    // No 64-bit load contains the field with 48 bits.
     #[rstest]
-    #[case::first((4, 8), (8, 48), (BPF_ALU64, 0, 4))]
-    #[case::second((8, 48), (4, 8), POISON)]
-    #[case::both((8, 48), (8, 48), POISON)]
-    fn candidate_without_value(
-        #[case] first: (u32, u32),
-        #[case] second: (u32, u32),
-        #[case] expected: (u32, i16, i32),
-    ) {
+    #[case::first([(8, 48), (4, 8)])]
+    #[case::second([(4, 8), (8, 48)])]
+    fn invalid_candidate(#[case] fields: [(u32, u32); 2]) {
         let mut target_btf = Btf::new();
-        for (base_size, bit_width) in [first, second] {
+        for (base_size, bit_width) in fields {
             let _type_id = add_record(&mut target_btf, base_size, 24, bit_width);
         }
         let mut local_btf = Btf::new();
         let type_id = add_record(&mut local_btf, 4, 24, 8);
-        let instructions = relocate(
+        let error = relocate(
             local_btf,
             &target_btf,
             BPF_CORE_FIELD_BYTE_SIZE,
@@ -1793,8 +1782,8 @@ mod tests {
             "0:0",
             [BPF_ALU64],
         )
-        .unwrap();
-        assert_eq!(instructions, [expected]);
+        .unwrap_err();
+        assert_matches!(error, RelocationError::BtfError(BtfError::InvalidTypeInfo));
     }
 
     #[test]
