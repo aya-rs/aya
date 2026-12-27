@@ -12,9 +12,8 @@ use object::{Endian as _, Endianness, SectionIndex};
 use crate::{
     Object,
     btf::{
-        Array, BtfEnum, BtfEnum64, BtfKind, BtfMember, BtfType, Const, DataSec, DataSecEntry, Enum,
-        Enum64, Enum64Fallback, Enum64VariantFallback, FuncInfo, FuncLinkage, Int, IntEncoding,
-        LineInfo, Struct, Typedef, Union, Var, VarLinkage,
+        Array, BtfEnum, BtfKind, BtfMember, BtfType, Const, DataSec, DataSecEntry, Enum, Enum64,
+        FuncInfo, FuncLinkage, Int, IntEncoding, LineInfo, Struct, Typedef, Union, Var, VarLinkage,
         info::{FuncSecInfo, LineSecInfo},
         relocation::Relocation,
     },
@@ -815,7 +814,6 @@ impl Btf {
                     // `ty` is borrowed from `types` and we use that borrow
                     // below, so we must not borrow it again in the
                     // get_or_init closure.
-                    let is_signed = ty.is_signed();
                     let Enum64 {
                         name_offset,
                         size,
@@ -823,24 +821,6 @@ impl Btf {
                         ..
                     } = ty;
                     let (name_offset, size, variants) = (*name_offset, *size, mem::take(variants));
-
-                    let fallback = Enum64Fallback {
-                        signed: is_signed,
-                        variants: variants
-                            .iter()
-                            .copied()
-                            .map(
-                                |BtfEnum64 {
-                                     name_offset,
-                                     value_high,
-                                     value_low,
-                                 }| Enum64VariantFallback {
-                                    name_offset,
-                                    value: (u64::from(value_high) << 32) | u64::from(value_low),
-                                },
-                            )
-                            .collect(),
-                    };
 
                     // The rewritten UNION still needs a concrete member type. Share a single
                     // synthetic INT placeholder between every downgraded ENUM64.
@@ -863,7 +843,7 @@ impl Btf {
 
                     // Must reborrow here because we borrow `types` above.
                     let t = &mut types.types[i];
-                    *t = BtfType::Union(Union::new(name_offset, size, members, Some(fallback)));
+                    *t = BtfType::Union(Union::new(name_offset, size, members, Some(variants)));
                 }
                 // The type does not need fixing up or sanitization.
                 _ => {}
@@ -1388,7 +1368,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::btf::{BtfParam, DeclTag, Float, Func, FuncProto, Ptr, TypeTag};
+    use crate::btf::{BtfEnum64, BtfParam, DeclTag, Float, Func, FuncProto, Ptr, TypeTag};
 
     #[test]
     fn test_btf_string_offsets() {
