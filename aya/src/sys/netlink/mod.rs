@@ -346,6 +346,51 @@ pub(crate) fn netlink_find_filter_with_name(
     }))
 }
 
+/// Returns the class ID that the kernel reports for the BPF filter named `name`.
+#[cfg(feature = "test-helpers")]
+pub(crate) fn netlink_filter_classid(
+    sock: &NetlinkSocket,
+    if_index: NonZeroU32,
+    parent: TcHandle,
+    name: &CStr,
+) -> Result<Option<TcHandle>, NetlinkError> {
+    use std::array::TryFromSliceError;
+
+    use aya_obj::generated::TCA_BPF_CLASSID;
+
+    let filters = bpf_filters(sock, if_index, parent)?;
+    for filter in filters {
+        let (_, options) = filter?;
+        let mut filter_name = None;
+        let mut classid = None;
+        for opt in NlAttrsIterator::new(&options) {
+            let NlAttr { header, data } =
+                opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
+            match u32::from(header.nla_type & NLA_TYPE_MASK as u16) {
+                TCA_BPF_NAME => filter_name = Some(data),
+                TCA_BPF_CLASSID => {
+                    let data = data.try_into().map_err(|TryFromSliceError { .. }| {
+                        NetlinkError(NetlinkErrorInternal::NlAttrError(
+                            NlAttrError::BufferLength {
+                                size: data.len(),
+                                expected: size_of::<u32>(),
+                            },
+                        ))
+                    })?;
+                    classid = Some(u32::from_ne_bytes(data).into());
+                }
+                _ => {}
+            }
+        }
+        if filter_name == Some(name.to_bytes_with_nul()) {
+            return Ok(classid);
+        }
+    }
+    Err(NetlinkError(NetlinkErrorInternal::IoError(
+        io::ErrorKind::NotFound.into(),
+    )))
+}
+
 #[cfg(feature = "test-helpers")]
 pub(crate) fn netlink_set_link_up(
     sock: &NetlinkSocket,

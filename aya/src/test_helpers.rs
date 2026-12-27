@@ -19,8 +19,8 @@ use std::{
 };
 
 use crate::{
-    programs::NetworkInterface,
-    sys::{NetlinkError, NetlinkSocket, netlink_set_link_up},
+    programs::{NetworkInterface, TcHandle},
+    sys::{NetlinkError, NetlinkSocket, netlink_filter_classid, netlink_set_link_up},
 };
 
 thread_local! {
@@ -455,6 +455,18 @@ impl NetNsGuard {
         netlink_set_link_up(&sock, Self::LOOPBACK_IFINDEX)?;
 
         Ok((ns, sock))
+    }
+
+    /// Returns the class ID that the kernel reports for the BPF filter named
+    /// `name` on the loopback interface.
+    pub fn loopback_filter_classid(
+        &self,
+        parent: TcHandle,
+        name: &CStr,
+    ) -> Result<Option<TcHandle>, AyaTestError> {
+        let sock = NetlinkSocket::open().map_err(NetlinkError::from)?;
+        let classid = netlink_filter_classid(&sock, Self::LOOPBACK_IFINDEX, parent, name)?;
+        Ok(classid)
     }
 
     /// Enter a test namespace and connect it to a peer namespace with a veth pair.

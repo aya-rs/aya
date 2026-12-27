@@ -23,7 +23,7 @@ use crate::{TCX, TEST_RUN};
 /// they would silently change on program replacement.
 #[test_log::test]
 fn netlink_attach_to_link_preserves_options() {
-    let _netns = NetNsGuard::new().unwrap();
+    let netns = NetNsGuard::new().unwrap();
 
     qdisc_add_clsact(c"lo").unwrap();
 
@@ -58,6 +58,12 @@ fn netlink_attach_to_link_preserves_options() {
     assert_eq!(new_link.parent().unwrap(), TcHandle::new(0xffff, 0xfff2));
     assert_eq!(new_link.classid().unwrap(), Some(classid));
     assert_eq!(new_link.options().unwrap().name.as_deref(), Some(name));
+    assert_eq!(
+        netns
+            .loopback_filter_classid(TcAttachType::Ingress.into(), name)
+            .unwrap(),
+        Some(classid)
+    );
     // Looking up the name verifies that the kernel still has it.
     qdisc_detach_program(c"lo", TcAttachType::Ingress.into(), name).unwrap();
 }
