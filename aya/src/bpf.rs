@@ -25,7 +25,7 @@ use crate::{
         CgroupSysctl, Extension, FEntry, FExit, FlowDissector, Iter, KProbe, LircMode2, Lsm,
         LsmCgroup, PerfEvent, ProbeKind, Program, ProgramData, ProgramError, RawTracePoint,
         SchedClassifier, SkLookup, SkMsg, SkReuseport, SkSkb, SockOps, SocketFilter, TracePoint,
-        UProbe, Xdp, uprobe::AttachMode,
+        UProbe, Xdp,
     },
     sys::{BtfFeature, bpf_load_btf, retry_with_verifier_logs},
     util::{bytes_of, bytes_of_slice, nr_cpus, page_size},
@@ -738,6 +738,8 @@ impl<'a> EbpfLoader<'a> {
                         data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
                     })
                 } else {
+                    use crate::programs::ProbeAttachMode::{Multi, Single};
+
                     match &section {
                         ProgramSection::KProbe => Program::KProbe(KProbe {
                             data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
@@ -756,11 +758,7 @@ impl<'a> EbpfLoader<'a> {
                             Program::UProbe(UProbe {
                                 data,
                                 kind: ProbeKind::Entry,
-                                attach_mode: if *multi {
-                                    AttachMode::Multi
-                                } else {
-                                    AttachMode::Single
-                                },
+                                attach_mode: Some(if *multi { Multi } else { Single }),
                             })
                         }
                         ProgramSection::URetProbe { sleepable, multi } => {
@@ -772,11 +770,7 @@ impl<'a> EbpfLoader<'a> {
                             Program::UProbe(UProbe {
                                 data,
                                 kind: ProbeKind::Return,
-                                attach_mode: if *multi {
-                                    AttachMode::Multi
-                                } else {
-                                    AttachMode::Single
-                                },
+                                attach_mode: Some(if *multi { Multi } else { Single }),
                             })
                         }
                         ProgramSection::TracePoint => Program::TracePoint(TracePoint {
