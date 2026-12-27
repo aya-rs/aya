@@ -13,9 +13,9 @@ use aya_obj::generated::{
 };
 use libc::{
     AF_NETLINK, AF_UNSPEC, ETH_P_ALL, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE, NLA_ALIGNTO,
-    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_ECHO, NLM_F_EXCL, NLM_F_MULTI,
-    NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK, UIO_MAXIOV,
-    iovec, nlattr, nlmsgerr, nlmsghdr, recv, setsockopt, socket, writev,
+    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_ECHO, NLM_F_EXCL,
+    NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK,
+    UIO_MAXIOV, iovec, nlattr, nlmsgerr, nlmsghdr, recv, setsockopt, socket, writev,
 };
 use thiserror::Error;
 
@@ -90,6 +90,30 @@ impl NetlinkError {
                 | NlAttrError::CStrFromBytesWithNul { .. } => None,
             },
         }
+    }
+}
+
+/// Returns the error that the kernel reported with the given negative status and
+/// attributes.
+fn kernel_error(status: i32, attrs: &[u8]) -> NetlinkErrorInternal {
+    let messages = NlAttrsIterator::new(attrs)
+        .filter_map(|attr| {
+            attr.and_then(|NlAttr { header, data }| {
+                if header.nla_type & NLA_TYPE_MASK as u16 != NLMSGERR_ATTR_MSG as u16 {
+                    return Ok(None);
+                }
+                let message = CStr::from_bytes_with_nul(data)?;
+                Ok(Some(message.to_owned()))
+            })
+            .transpose()
+        })
+        .collect::<Result<_, _>>();
+    match messages {
+        Ok(messages) => NetlinkErrorInternal::Error {
+            messages,
+            source: io::Error::from_raw_os_error(-status),
+        },
+        Err(error) => NetlinkErrorInternal::NlAttrError(error),
     }
 }
 
@@ -435,6 +459,13 @@ impl NetlinkSocket {
                         offset += (message.header.nlmsg_len as usize)
                             .next_multiple_of(NLA_ALIGNTO as usize);
                         multipart = message.header.nlmsg_flags & NLM_F_MULTI as u16 != 0;
+                        if message.header.nlmsg_flags & NLM_F_DUMP_INTR as u16 != 0 {
+                            let error = io::Error::new(
+                                io::ErrorKind::Interrupted,
+                                "the dumped objects changed during the dump",
+                            );
+                            return Err(NetlinkErrorInternal::IoError(error));
+                        }
                         return match i32::from(message.header.nlmsg_type) {
                             NLMSG_ERROR => {
                                 let error = message.error.unwrap();
@@ -442,22 +473,22 @@ impl NetlinkSocket {
                                     // this is an ACK
                                     continue;
                                 }
-                                let mut messages = Vec::new();
-                                for attr in NlAttrsIterator::new(&message.data) {
-                                    let attr = attr?;
-                                    if attr.header.nla_type & NLA_TYPE_MASK as u16
-                                        != NLMSGERR_ATTR_MSG as u16
-                                    {
-                                        continue;
-                                    }
-                                    let message = CStr::from_bytes_with_nul(attr.data)
-                                        .map_err(NlAttrError::CStrFromBytesWithNul)?;
-                                    messages.push(message.to_owned());
-                                }
-                                let source = io::Error::from_raw_os_error(-error.error);
-                                Err(NetlinkErrorInternal::Error { messages, source })
+                                Err(kernel_error(error.error, &message.data))
                             }
-                            NLMSG_DONE => Ok(None),
+                            NLMSG_DONE => {
+                                // The kernel ends a dump with its status [1].
+                                //
+                                // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/net/netlink/af_netlink.c#L2234-L2240
+                                let (status, attrs) =
+                                    message.data.split_first_chunk().ok_or_else(|| {
+                                        io::Error::other("NLMSG_DONE payload smaller than a status")
+                                    })?;
+                                let status = i32::from_ne_bytes(*status);
+                                if status < 0 {
+                                    return Err(kernel_error(status, attrs));
+                                }
+                                Ok(None)
+                            }
                             _ => Ok(Some(message)),
                         };
                     }
@@ -617,7 +648,10 @@ pub(crate) enum NlAttrError {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Read as _, os::unix::net::UnixStream};
+    use std::{
+        io::{Read as _, Write as _},
+        os::unix::net::UnixStream,
+    };
 
     use assert_matches::assert_matches;
     use aya_obj::generated::{
@@ -647,6 +681,56 @@ mod tests {
         };
         let err = assert_matches!(msg.tcmsg(), Err(NetlinkErrorInternal::IoError(err)) => err);
         assert_eq!(err.to_string(), "RTM_NEWTFILTER payload smaller than tcmsg");
+    }
+
+    /// Returns a message as the kernel sends it in a dump.
+    fn dump_message(nlmsg_type: u16, flags: i32, payload: &[u8]) -> Vec<u8> {
+        let header = nlmsghdr {
+            nlmsg_len: (NLMSG_HDR_LEN + payload.len()) as u32,
+            nlmsg_type,
+            nlmsg_flags: (NLM_F_MULTI | flags) as u16,
+            nlmsg_seq: 1,
+            nlmsg_pid: 0,
+        };
+        [bytes_of(&header), payload].concat()
+    }
+
+    /// Returns a socket that receives `dump`.
+    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixStream) {
+        let (sock, mut kernel) = UnixStream::pair().unwrap();
+        kernel.write_all(dump).unwrap();
+        (NetlinkSocket { sock: sock.into() }, kernel)
+    }
+
+    #[rstest]
+    #[case::failed(0, &(-libc::EINTR).to_ne_bytes(), io::ErrorKind::Interrupted)]
+    #[case::inconsistent(NLM_F_DUMP_INTR, &0i32.to_ne_bytes(), io::ErrorKind::Interrupted)]
+    #[case::truncated(0, &[], io::ErrorKind::Other)]
+    fn test_recv_failed_dump(
+        #[case] flags: i32,
+        #[case] status: &[u8],
+        #[case] expected: io::ErrorKind,
+    ) {
+        let dump = [
+            dump_message(RTM_NEWTFILTER, 0, &[]),
+            dump_message(NLMSG_DONE as u16, flags, status),
+        ]
+        .concat();
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let mut messages = sock
+            .recv()
+            .map(|message| message.map(|message| message.header.nlmsg_type));
+        assert_matches!(messages.next(), Some(Ok(RTM_NEWTFILTER)));
+        assert_matches!(
+            messages.next(),
+            Some(Err(
+                NetlinkErrorInternal::Error { source: error, .. }
+                | NetlinkErrorInternal::IoError(error)
+            )) => {
+                assert_eq!(error.kind(), expected);
+            }
+        );
     }
 
     #[test]
