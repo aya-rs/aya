@@ -8,6 +8,7 @@ use object::{Endian as _, Endianness};
 use crate::{
     btf::{BtfError, MAX_RESOLVE_DEPTH, Type},
     generated::BTF_INT_SIGNED,
+    util::HashSet,
 };
 
 #[derive(Clone, Debug)]
@@ -1588,28 +1589,31 @@ const fn int_offsets_are_zero(local: &Int, target: &Int) -> bool {
 
 /// Whether a relocation of the local type can use the target type.
 pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<bool, BtfError> {
+    // `compared` holds the prototypes that are compatible. They can use each other several times, and
+    // comparing them every time would take exponential time.
     fn compare(
         local: Type<'_>,
         target: Type<'_>,
         remaining_depth: usize,
+        compared: &mut HashSet<(u32, u32)>,
     ) -> Result<bool, BtfError> {
         let Some(remaining_depth) = remaining_depth.checked_sub(1) else {
             return Err(BtfError::MaximumTypeDepthReached { type_id: local.id });
         };
         let Type {
             btf: local_btf,
-            id: _,
+            id: local_id,
             ty: local,
         } = local.resolve()?;
         let Type {
             btf: target_btf,
-            id: _,
+            id: target_id,
             ty: target,
         } = target.resolve()?;
-        let compare_nested = |local_id, target_id| {
+        let compare_nested = |local_id, target_id, compared: &mut _| {
             let local = local_btf.get(local_id)?;
             let target = target_btf.get(target_id)?;
-            compare(local, target, remaining_depth)
+            compare(local, target, remaining_depth, compared)
         };
 
         match local {
@@ -1630,28 +1634,35 @@ pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<
                 let BtfType::Ptr(target) = target else {
                     return Ok(false);
                 };
-                compare_nested(local.btf_type, target.btf_type)
+                compare_nested(local.btf_type, target.btf_type, compared)
             }
             BtfType::Array(Array { array: local, .. }) => {
                 let BtfType::Array(Array { array: target, .. }) = target else {
                     return Ok(false);
                 };
-                compare_nested(local.element_type, target.element_type)
+                compare_nested(local.element_type, target.element_type, compared)
             }
             BtfType::FuncProto(local) => {
                 let BtfType::FuncProto(target) = target else {
                     return Ok(false);
                 };
+                if compared.contains(&(local_id, target_id)) {
+                    return Ok(true);
+                }
                 if local.params.len() != target.params.len() {
                     return Ok(false);
                 }
                 for (local, target) in local.params.iter().zip(&target.params) {
-                    let compatible = compare_nested(local.btf_type, target.btf_type)?;
+                    let compatible = compare_nested(local.btf_type, target.btf_type, compared)?;
                     if !compatible {
                         return Ok(false);
                     }
                 }
-                compare_nested(local.return_type, target.return_type)
+                let compatible = compare_nested(local.return_type, target.return_type, compared)?;
+                if compatible {
+                    let _new: bool = compared.insert((local_id, target_id));
+                }
+                Ok(compatible)
             }
             // Not the type of a value, or skipped by `resolve`.
             BtfType::Func(_)
@@ -1669,7 +1680,7 @@ pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<
     if !local.ty.is_compatible(target.ty) {
         return Ok(false);
     }
-    compare(local, target, MAX_RESOLVE_DEPTH)
+    compare(local, target, MAX_RESOLVE_DEPTH, &mut HashSet::new())
 }
 
 /// Whether a relocation of a field of the local type can use a field of the target type.
@@ -2048,6 +2059,22 @@ mod tests {
         let function = btf.get(function).unwrap();
         assert!(!types_are_compatible(function, function).unwrap());
         assert!(!fields_are_compatible(function, function).unwrap());
+    }
+
+    // Comparing every use of a prototype would take 2^30 steps.
+    #[test]
+    fn repeated_prototypes() {
+        let mut btf = Btf::new();
+        let mut inner = btf.add_type(BtfType::FuncProto(FuncProto::new(vec![], 0)));
+        for _ in 0..30 {
+            let params = [inner, inner].map(|btf_type| BtfParam {
+                name_offset: 0,
+                btf_type,
+            });
+            inner = btf.add_type(BtfType::FuncProto(FuncProto::new(params.into(), 0)));
+        }
+        let prototype = btf.get(inner).unwrap();
+        assert!(types_are_compatible(prototype, prototype).unwrap());
     }
 
     #[test]
