@@ -10,7 +10,7 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfError, EbpfLoader, Endianness,
     maps::Array,
-    programs::{UProbe, uprobe::UProbeScope},
+    programs::{ProgramError, UProbe, uprobe::UProbeScope},
 };
 use aya_obj::btf::Btf;
 use rstest::rstest;
@@ -56,6 +56,18 @@ use rstest::rstest;
     crate::ENUM_UNSIGNED_64_CHECKED_VARIANTS_RELOC_BTF,
     0xCCCCCCCCDDDDDDDD
 )]
+#[case::bitfield(crate::BITFIELD_RELOC_BPF, crate::BITFIELD_RELOC_BTF, 0x95)]
+#[case::moved_bitfield(crate::MOVED_BITFIELD_RELOC_BPF, crate::MOVED_BITFIELD_RELOC_BTF, 0xa5)]
+#[case::unmoved_bitfield(
+    crate::UNMOVED_BITFIELD_RELOC_BPF,
+    crate::UNMOVED_BITFIELD_RELOC_BTF,
+    0xa5a
+)]
+#[case::unbarriered_bitfield(
+    crate::UNBARRIERED_BITFIELD_RELOC_BPF,
+    crate::UNBARRIERED_BITFIELD_RELOC_BTF,
+    0xa5
+)]
 #[case(crate::FIELD_RELOC_BPF, crate::FIELD_RELOC_BTF, 1)]
 #[case(crate::FLEX_ARRAY_RELOC_BPF, crate::FLEX_ARRAY_RELOC_BTF, 24)]
 #[case::target_fixed_array(
@@ -95,6 +107,29 @@ fn array_out_of_bounds(#[case] bpf: &[u8], #[case] expected: &str) {
     let error = EbpfLoader::new().btf(&btf).load(bpf).unwrap_err();
     let error = assert_matches!(error, EbpfError::BtfRelocationError(error) => error);
     assert_eq!(error.source().unwrap().to_string(), expected);
+}
+
+#[rstest]
+#[case::by_bits(
+    crate::BIT_MOVED_BITFIELD_RELOC_BPF,
+    crate::BIT_MOVED_BITFIELD_RELOC_BTF
+)]
+#[case::without_barrier(
+    crate::MOVED_UNBARRIERED_BITFIELD_RELOC_BPF,
+    crate::MOVED_UNBARRIERED_BITFIELD_RELOC_BTF
+)]
+#[test_attr(test_log::test)]
+fn unreadable_moved_bitfield(#[case] program: &[u8], #[case] btf: &[u8]) {
+    let btf = Btf::parse(btf, Endianness::default()).unwrap();
+    let mut bpf = EbpfLoader::new().btf(&btf).load(program).unwrap();
+    let program: &mut UProbe = bpf.program_mut("program").unwrap().try_into().unwrap();
+    let error = program.load().unwrap_err();
+    let log = assert_matches!(
+        error,
+        ProgramError::LoadError { verifier_log, .. } => verifier_log.to_string()
+    );
+    // The poisoned instruction is a call to a function that doesn't exist.
+    assert!(log.contains(&0xBAD2310.to_string()), "{log}");
 }
 
 #[test_log::test]
