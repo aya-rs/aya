@@ -1390,3 +1390,683 @@ impl ComputedRelocation {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use assert_matches::assert_matches;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::{
+        btf::{BtfEnum, BtfEnum64, Enum, Enum64, Int, Ptr},
+        generated::{BPF_MEM, bpf_core_relo_kind::*},
+    };
+
+    const POISON: (u32, i16, i32) = (BPF_JMP | BPF_CALL, 0, 0xBAD2310);
+    const LD_IMM64: u32 = BPF_LD | BPF_DW;
+
+    // One member of a record: its name, type, offset in bits, and width if it is a bitfield.
+    struct TestMember(&'static str, u32, u32, u32);
+
+    fn add_int(btf: &mut Btf, size: u32, encoding: IntEncoding) -> u32 {
+        btf.add_type(BtfType::Int(Int::new(0, size, encoding, 0)))
+    }
+
+    fn members<const N: usize>(btf: &mut Btf, members: [TestMember; N]) -> Vec<BtfMember> {
+        members
+            .map(
+                |TestMember(name, btf_type, bit_offset, bit_width)| BtfMember {
+                    name_offset: if name.is_empty() {
+                        0
+                    } else {
+                        btf.add_string(name)
+                    },
+                    btf_type,
+                    offset: (bit_width << 24) | bit_offset,
+                },
+            )
+            .into()
+    }
+
+    fn add_struct<const N: usize>(
+        btf: &mut Btf,
+        name: &str,
+        size: u32,
+        fields: [TestMember; N],
+    ) -> u32 {
+        let has_bitfields = fields
+            .iter()
+            .any(|TestMember(_, _, _, bit_width)| *bit_width != 0);
+        let members = members(btf, fields);
+        let name = btf.add_string(name);
+        let ty = Struct::new(name, members, size);
+        btf.add_type(BtfType::Struct(if has_bitfields {
+            ty.with_bitfields()
+        } else {
+            ty
+        }))
+    }
+
+    // Adds `struct record` with an unsigned integer of `base_size` bytes, a bitfield if `bit_width`
+    // is not 0.
+    fn add_record(btf: &mut Btf, base_size: u32, bit_offset: u32, bit_width: u32) -> u32 {
+        let base = add_int(btf, base_size, IntEncoding::None);
+        add_struct(
+            btf,
+            "record",
+            16,
+            [TestMember("field", base, bit_offset, bit_width)],
+        )
+    }
+
+    fn function(section_offset: usize, instructions: Vec<bpf_insn>) -> Function {
+        Function {
+            address: 0,
+            name: "program".to_owned(),
+            section_index: SectionIndex(0),
+            section_offset,
+            instructions,
+            func_info: Default::default(),
+            line_info: Default::default(),
+            func_info_rec_size: 0,
+            line_info_rec_size: 0,
+        }
+    }
+
+    // Applies one relocation to the first of the instructions, which are given by their opcodes.
+    // Returns the opcode, offset and immediate of each.
+    fn relocate<const N: usize>(
+        mut local_btf: Btf,
+        target_btf: &Btf,
+        kind: u32,
+        type_id: u32,
+        access: &str,
+        codes: [u32; N],
+    ) -> Result<[(u32, i16, i32); N], RelocationError> {
+        let access_str_offset = local_btf.add_string(access);
+        let instructions = codes.map(|code| bpf_insn {
+            code: code as u8,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm: 0,
+        });
+        let relocation = Relocation {
+            kind: kind.try_into().unwrap(),
+            ins_offset: 0,
+            type_id,
+            access_str_offset,
+            number: 7,
+        };
+        let mut functions = BTreeMap::from([((0, 0), function(0, instructions.into()))]);
+        relocate_btf_functions(
+            SectionIndex(0),
+            &mut functions,
+            &[relocation],
+            &local_btf,
+            target_btf,
+            &mut CandidateIndexes::new(),
+            &mut HashMap::new(),
+        )?;
+        let function = functions.remove(&(0, 0)).unwrap();
+        let instructions: [_; N] = function.instructions.try_into().unwrap();
+        Ok(instructions.map(
+            |bpf_insn {
+                 code,
+                 _bitfield_1: _,
+                 off,
+                 imm,
+             }| (u32::from(code), off, imm),
+        ))
+    }
+
+    #[rstest]
+    #[case::load(BPF_LDX | BPF_MEM)]
+    #[case::store(BPF_STX | BPF_MEM)]
+    #[case::store_immediate(BPF_ST | BPF_MEM)]
+    fn field_access(#[case] code: u32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 8, 64, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 32, 0);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [code | BPF_W],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(code | BPF_DW, 8, 0)]);
+    }
+
+    #[test]
+    fn resized_signed_field() {
+        let mut target_btf = Btf::new();
+        let base = add_int(&mut target_btf, 8, IntEncoding::Signed);
+        let _type_id = add_struct(
+            &mut target_btf,
+            "record",
+            16,
+            [TestMember("field", base, 0, 0)],
+        );
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "instruction #0 referenced by relocation #7 is invalid: original type  has size 4 but target type  has size 8"
+        );
+    }
+
+    #[rstest]
+    #[case::offset(BPF_CORE_FIELD_BYTE_OFFSET, 4)]
+    #[case::size(BPF_CORE_FIELD_BYTE_SIZE, 8)]
+    #[case::exists(BPF_CORE_FIELD_EXISTS, 1)]
+    #[case::signed(BPF_CORE_FIELD_SIGNED, 1)]
+    #[case::right_shift(BPF_CORE_FIELD_RSHIFT_U64, 0)]
+    fn field_query(#[case] kind: u32, #[case] expected: i32) {
+        let mut target_btf = Btf::new();
+        let base = add_int(&mut target_btf, 8, IntEncoding::Signed);
+        let _type_id = add_struct(
+            &mut target_btf,
+            "record",
+            16,
+            [TestMember("field", base, 32, 0)],
+        );
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions =
+            relocate(local_btf, &target_btf, kind, type_id, "0:0", [BPF_ALU64]).unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // The width of the access doesn't change.
+    #[rstest]
+    #[case::load(BPF_LDX | BPF_MEM | BPF_B)]
+    #[case::store(BPF_STX | BPF_MEM | BPF_B)]
+    fn bitfield_access(#[case] code: u32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 4, 40, 4);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 1, 0, 4);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [code],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(code, 4, 0)]);
+    }
+
+    // The records have 16 bytes.
+    #[rstest]
+    #[case::field("2:0", 2 * 16 + 8)]
+    #[case::record("2", 2 * 16)]
+    fn root_index(#[case] access: &str, #[case] expected: i32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 4, 64, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            access,
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // `int field[3]` became `long field[target_len]`.
+    #[rstest]
+    #[case::present("0:0:2", 3, (BPF_LDX | BPF_MEM | BPF_DW, 3 * 8, 0))]
+    #[case::too_short("0:0:2", 2, POISON)]
+    // A zero-length array is only flexible at the end of a struct.
+    #[case::zero_length("0:0:0", 0, POISON)]
+    fn array_access(
+        #[case] access: &str,
+        #[case] target_len: u32,
+        #[case] expected: (u32, i16, i32),
+    ) {
+        let add_array = |btf: &mut Btf, element_size, bit_offset, len| {
+            let element = add_int(btf, element_size, IntEncoding::None);
+            let array = btf.add_type(BtfType::Array(Array::new(0, element, element, len)));
+            add_struct(
+                btf,
+                "record",
+                64,
+                [
+                    TestMember("field", array, bit_offset, 0),
+                    TestMember("last", element, 256, 0),
+                ],
+            )
+        };
+        let mut target_btf = Btf::new();
+        let _type_id = add_array(&mut target_btf, 8, 64, target_len);
+        let mut local_btf = Btf::new();
+        let type_id = add_array(&mut local_btf, 4, 0, 3);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            access,
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap();
+        assert_eq!(instructions, [expected]);
+    }
+
+    // A field can move into and out of anonymous structs.
+    #[rstest]
+    #[case::into(false, "0:0", 8 + 4)]
+    #[case::out_of(true, "0:0:0", 0)]
+    fn moved_across_anonymous_struct(
+        #[case] local_is_nested: bool,
+        #[case] access: &str,
+        #[case] expected: i32,
+    ) {
+        let add_nested = |btf: &mut Btf| {
+            let int = add_int(btf, 4, IntEncoding::None);
+            let anonymous = add_struct(btf, "", 8, [TestMember("field", int, 32, 0)]);
+            add_struct(btf, "record", 16, [TestMember("", anonymous, 64, 0)])
+        };
+        let mut nested_btf = Btf::new();
+        let nested_id = add_nested(&mut nested_btf);
+        let mut flat_btf = Btf::new();
+        let flat_id = add_record(&mut flat_btf, 4, 0, 0);
+        let (local_btf, type_id, target_btf) = if local_is_nested {
+            (nested_btf, nested_id, flat_btf)
+        } else {
+            (flat_btf, flat_id, nested_btf)
+        };
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            access,
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // The relocations of `BPF_CORE_READ_BITFIELD`, for 3 bits at bit 38.
+    #[rstest]
+    #[case::offset(BPF_CORE_FIELD_BYTE_OFFSET, 4)]
+    #[case::size(BPF_CORE_FIELD_BYTE_SIZE, 2)]
+    #[case::left_shift(BPF_CORE_FIELD_LSHIFT_U64, cfg_select! {
+        target_endian = "little" => 64 - 9,
+        target_endian = "big" => 48 + 6,
+    })]
+    #[case::right_shift(BPF_CORE_FIELD_RSHIFT_U64, 61)]
+    fn bitfield_query(#[case] kind: u32, #[case] expected: i32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 1, 38, 3);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 5);
+        let instructions =
+            relocate(local_btf, &target_btf, kind, type_id, "0:0", [BPF_ALU64]).unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    #[rstest]
+    #[case::array_element("0:0:2", 8 + 2 * 4)]
+    #[case::anonymous_struct("0:1:0", 24)]
+    #[case::flexible_array("0:1:1:5", 24 + 8 + 5 * 4)]
+    fn nested_field(#[case] access: &str, #[case] expected: i32) {
+        let add_nested = |btf: &mut Btf, bit_offset| {
+            let int = add_int(btf, 4, IntEncoding::None);
+            let pointer = btf.add_type(BtfType::Ptr(Ptr::new(0, int)));
+            let array = btf.add_type(BtfType::Array(Array::new(0, int, int, 3)));
+            let flexible = btf.add_type(BtfType::Array(Array::new(0, int, int, 0)));
+            let anonymous = add_struct(
+                btf,
+                "",
+                8,
+                [
+                    TestMember("pointer", pointer, 0, 0),
+                    TestMember("flexible", flexible, 64, 0),
+                ],
+            );
+            add_struct(
+                btf,
+                "record",
+                64,
+                [
+                    TestMember("array", array, bit_offset, 0),
+                    TestMember("", anonymous, bit_offset + 128, 0),
+                ],
+            )
+        };
+        let mut target_btf = Btf::new();
+        let _type_id = add_nested(&mut target_btf, 64);
+        let mut local_btf = Btf::new();
+        let type_id = add_nested(&mut local_btf, 0);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            access,
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    #[rstest]
+    #[case::local_id(BPF_CORE_TYPE_ID_LOCAL, 2)]
+    #[case::target_id(BPF_CORE_TYPE_ID_TARGET, 4)]
+    #[case::exists(BPF_CORE_TYPE_EXISTS, 1)]
+    #[case::size(BPF_CORE_TYPE_SIZE, 16)]
+    fn type_query(#[case] kind: u32, #[case] expected: i32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_struct(&mut target_btf, "other", 8, []);
+        let _type_id = add_int(&mut target_btf, 1, IntEncoding::None);
+        let _type_id = add_record(&mut target_btf, 8, 0, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions =
+            relocate(local_btf, &target_btf, kind, type_id, "0", [LD_IMM64, 0]).unwrap();
+        assert_eq!(instructions, [(LD_IMM64, 0, expected), (0, 0, 0)]);
+    }
+
+    fn add_enum(btf: &mut Btf, signed: bool, variants: [(&str, u32); 2]) -> u32 {
+        let variants = variants.map(|(name, value)| BtfEnum::new(btf.add_string(name), value));
+        let name = btf.add_string("choice");
+        btf.add_type(BtfType::Enum(Enum::new(name, signed, variants.into())))
+    }
+
+    fn add_enum64(btf: &mut Btf, signed: bool, variants: [(&str, u64); 2]) -> u32 {
+        let variants = variants.map(|(name, value)| BtfEnum64::new(btf.add_string(name), value));
+        let name = btf.add_string("choice");
+        btf.add_type(BtfType::Enum64(Enum64::new(name, signed, variants.into())))
+    }
+
+    #[rstest]
+    #[case::unsigned(false, 0)]
+    #[case::signed(true, -1)]
+    fn enum_value(#[case] signed: bool, #[case] high: i32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_enum(&mut target_btf, signed, [("a", 1), ("b", u32::MAX - 1)]);
+        let mut local_btf = Btf::new();
+        let type_id = add_enum(&mut local_btf, signed, [("b", 7), ("c", 8)]);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_ENUMVAL_VALUE,
+            type_id,
+            "0",
+            [LD_IMM64, 0],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(LD_IMM64, 0, -2), (0, 0, high)]);
+    }
+
+    #[test]
+    fn enum64_value() {
+        let mut target_btf = Btf::new();
+        let _type_id = add_enum64(&mut target_btf, false, [("a", 1), ("b", (3 << 32) | 2)]);
+        let mut local_btf = Btf::new();
+        let type_id = add_enum64(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_ENUMVAL_VALUE,
+            type_id,
+            "0",
+            [LD_IMM64, 0],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(LD_IMM64, 0, 2), (0, 0, 3)]);
+    }
+
+    #[rstest]
+    #[case::present("0", 1)]
+    #[case::missing("1", 0)]
+    fn enum_variant_exists(#[case] access: &str, #[case] expected: i32) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_enum(&mut target_btf, false, [("a", 1), ("b", 2)]);
+        let mut local_btf = Btf::new();
+        let type_id = add_enum(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_ENUMVAL_EXISTS,
+            type_id,
+            access,
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // The target doesn't have the type.
+    #[test]
+    fn missing_target() {
+        let relocate = |kind, codes: [u32; 2]| {
+            let mut local_btf = Btf::new();
+            let type_id = add_record(&mut local_btf, 4, 0, 0);
+            relocate(local_btf, &Btf::new(), kind, type_id, "0:0", codes).unwrap()
+        };
+        let other = (BPF_ALU64, 0, 0);
+        assert_eq!(
+            relocate(
+                BPF_CORE_FIELD_BYTE_OFFSET,
+                [BPF_LDX | BPF_MEM | BPF_W, BPF_ALU64]
+            ),
+            [POISON, other],
+        );
+        assert_eq!(
+            relocate(BPF_CORE_FIELD_BYTE_OFFSET, [LD_IMM64, 0]),
+            [POISON, POISON],
+        );
+        assert_eq!(
+            relocate(BPF_CORE_FIELD_EXISTS, [BPF_ALU64, BPF_ALU64]),
+            [other, other],
+        );
+    }
+
+    #[test]
+    fn missing_type() {
+        let relocate = |kind| {
+            let mut local_btf = Btf::new();
+            let type_id = add_record(&mut local_btf, 4, 0, 0);
+            relocate(local_btf, &Btf::new(), kind, type_id, "0", [BPF_ALU64])
+        };
+        assert_eq!(relocate(BPF_CORE_TYPE_EXISTS).unwrap(), [(BPF_ALU64, 0, 0)]);
+        for kind in [BPF_CORE_TYPE_ID_TARGET, BPF_CORE_TYPE_SIZE] {
+            assert_matches!(
+                relocate(kind).unwrap_err(),
+                RelocationError::MissingTargetDefinition { .. }
+            );
+        }
+    }
+
+    // Kernels before 6.0 don't support ENUM64, so it is replaced before loading.
+    #[rstest]
+    #[case::value(BPF_CORE_ENUMVAL_VALUE, "0", [(LD_IMM64, 0, 2), (0, 0, 3)])]
+    #[case::missing_value(BPF_CORE_ENUMVAL_VALUE, "1", [POISON, POISON])]
+    #[case::exists(BPF_CORE_ENUMVAL_EXISTS, "0", [(LD_IMM64, 0, 1), (0, 0, 0)])]
+    #[case::missing(BPF_CORE_ENUMVAL_EXISTS, "1", [(LD_IMM64, 0, 0), (0, 0, 0)])]
+    fn sanitized_enum64(
+        #[case] kind: u32,
+        #[case] access: &str,
+        #[case] expected: [(u32, i16, i32); 2],
+    ) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_enum64(&mut target_btf, false, [("a", 1), ("b", (3 << 32) | 2)]);
+        let mut local_btf = Btf::new();
+        let type_id = add_enum64(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        local_btf
+            .fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_feature| false)
+            .unwrap();
+        assert_matches!(local_btf.type_by_id(type_id).unwrap(), BtfType::Union(_));
+        let instructions =
+            relocate(local_btf, &target_btf, kind, type_id, access, [LD_IMM64, 0]).unwrap();
+        assert_eq!(instructions, expected);
+    }
+
+    // No 64-bit load contains the second field, so its size is unknown.
+    #[rstest]
+    #[case::first((4, 8), (8, 48), (BPF_ALU64, 0, 4))]
+    #[case::second((8, 48), (4, 8), POISON)]
+    #[case::both((8, 48), (8, 48), POISON)]
+    fn candidate_without_value(
+        #[case] first: (u32, u32),
+        #[case] second: (u32, u32),
+        #[case] expected: (u32, i16, i32),
+    ) {
+        let mut target_btf = Btf::new();
+        for (base_size, bit_width) in [first, second] {
+            let _type_id = add_record(&mut target_btf, base_size, 24, bit_width);
+        }
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 24, 8);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_SIZE,
+            type_id,
+            "0:0",
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [expected]);
+    }
+
+    #[test]
+    fn several_types() {
+        let mut target_btf = Btf::new();
+        for _ in 0..2 {
+            let _type_id = add_record(&mut target_btf, 4, 0, 0);
+        }
+        let relocate = |kind| {
+            let mut local_btf = Btf::new();
+            let type_id = add_record(&mut local_btf, 4, 0, 0);
+            relocate(local_btf, &target_btf, kind, type_id, "0", [BPF_ALU64])
+        };
+        assert_eq!(relocate(BPF_CORE_TYPE_EXISTS).unwrap(), [(BPF_ALU64, 0, 1)]);
+        assert_matches!(
+            relocate(BPF_CORE_TYPE_ID_TARGET).unwrap_err(),
+            RelocationError::ConflictingCandidates { .. }
+        );
+    }
+
+    #[test]
+    fn several_enums() {
+        let mut target_btf = Btf::new();
+        for value in [1, 2] {
+            let _type_id = add_enum(&mut target_btf, false, [("a", 0), ("b", value)]);
+        }
+        let relocate = |kind| {
+            let mut local_btf = Btf::new();
+            let type_id = add_enum(&mut local_btf, false, [("a", 0), ("b", 0)]);
+            relocate(local_btf, &target_btf, kind, type_id, "1", [BPF_ALU64])
+        };
+        assert_eq!(
+            relocate(BPF_CORE_ENUMVAL_EXISTS).unwrap(),
+            [(BPF_ALU64, 0, 1)]
+        );
+        assert_matches!(
+            relocate(BPF_CORE_ENUMVAL_VALUE).unwrap_err(),
+            RelocationError::ConflictingCandidates { .. }
+        );
+    }
+
+    #[test]
+    fn offset_too_large() {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 4, 32768 * 8, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "instruction #0 referenced by relocation #7 is invalid: value `32768` overflows 16 bits offset field"
+        );
+    }
+
+    // The offset of a member has 24 bits if the struct has bitfields, else 32.
+    #[test]
+    fn large_offset() {
+        let mut target_btf = Btf::new();
+        let int = add_int(&mut target_btf, 4, IntEncoding::None);
+        let _type_id = add_struct(
+            &mut target_btf,
+            "record",
+            1 << 22,
+            [TestMember("field", int, 1 << 24, 0)],
+        );
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, 1 << 21)]);
+    }
+
+    #[rstest]
+    #[case::same_offset([32, 32], Some(4))]
+    #[case::different_offsets([32, 64], None)]
+    fn several_candidates(#[case] bit_offsets: [u32; 2], #[case] expected: Option<i16>) {
+        let mut target_btf = Btf::new();
+        for bit_offset in bit_offsets {
+            let _type_id = add_record(&mut target_btf, 4, bit_offset, 0);
+        }
+        let mut local_btf = Btf::new();
+        let base = add_int(&mut local_btf, 4, IntEncoding::None);
+        let type_id = add_struct(
+            &mut local_btf,
+            "record___flavor",
+            16,
+            [TestMember("field", base, 0, 0)],
+        );
+        let code = BPF_LDX | BPF_MEM | BPF_W;
+        let result = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [code],
+        );
+        match expected {
+            Some(offset) => assert_eq!(result.unwrap(), [(code, offset, 0)]),
+            None => assert_matches!(
+                result.unwrap_err(),
+                RelocationError::ConflictingCandidates { .. }
+            ),
+        }
+    }
+}
