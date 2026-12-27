@@ -1678,7 +1678,10 @@ pub(crate) fn fields_are_compatible(
                 }
                 let local_name = local.name()?;
                 let target_name = target.name()?;
-                return Ok(flavorless_name(&local_name) == flavorless_name(&target_name));
+                // An anonymous type has no name to compare.
+                return Ok(local_name.is_empty()
+                    || target_name.is_empty()
+                    || flavorless_name(&local_name) == flavorless_name(&target_name));
             }
             BtfType::Int(local) => {
                 let BtfType::Int(target) = target.ty() else {
@@ -2015,6 +2018,24 @@ mod tests {
     #[case::empty("", "")]
     fn name_without_flavor(#[case] name: &str, #[case] expected: &str) {
         assert_eq!(flavorless_name(name), expected);
+    }
+
+    #[test]
+    fn anonymous_enum_fields_are_compatible() {
+        let mut btf = Btf::new();
+        let mut add_enum = |name| {
+            let name = btf.add_string(name);
+            btf.add_type(BtfType::Enum(Enum::new(name, false, vec![])))
+        };
+        let anonymous = add_enum("");
+        let first = add_enum("first");
+        let second = add_enum("second");
+        let compatible = |local, target| {
+            fields_are_compatible(btf.get(local).unwrap(), btf.get(target).unwrap()).unwrap()
+        };
+        assert!(compatible(anonymous, first));
+        assert!(compatible(first, anonymous));
+        assert!(!compatible(first, second));
     }
 
     #[test]
