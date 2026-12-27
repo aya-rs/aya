@@ -487,8 +487,8 @@ impl<'a> EbpfLoader<'a> {
                             | ProgramSection::Iter { sleepable: _ } => {
                                 return Err(EbpfError::BtfError(err));
                             }
-                            ProgramSection::KRetProbe
-                            | ProgramSection::KProbe
+                            ProgramSection::KRetProbe { multi: _ }
+                            | ProgramSection::KProbe { multi: _ }
                             | ProgramSection::UProbe {
                                 sleepable: _,
                                 multi: _,
@@ -741,13 +741,15 @@ impl<'a> EbpfLoader<'a> {
                     use crate::programs::ProbeAttachMode::{Multi, Single};
 
                     match &section {
-                        ProgramSection::KProbe => Program::KProbe(KProbe {
+                        ProgramSection::KProbe { multi } => Program::KProbe(KProbe {
                             data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
                             kind: ProbeKind::Entry,
+                            attach_mode: Some(if *multi { Multi } else { Single }),
                         }),
-                        ProgramSection::KRetProbe => Program::KProbe(KProbe {
+                        ProgramSection::KRetProbe { multi } => Program::KProbe(KProbe {
                             data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
                             kind: ProbeKind::Return,
+                            attach_mode: Some(if *multi { Multi } else { Single }),
                         }),
                         ProgramSection::UProbe { sleepable, multi } => {
                             let mut data =
