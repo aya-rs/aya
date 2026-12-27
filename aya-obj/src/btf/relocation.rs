@@ -348,19 +348,22 @@ impl Relocated<'_, '_> {
 }
 
 /// Resolves a relocation for every candidate. The results must be the `same`, else the relocation is
-/// ambiguous. Returns `None` if no candidate matches.
+/// ambiguous. Returns `None` if no candidate matches. Otherwise only the ones that match remain, so
+/// that all relocations of a local type use the same target types.
 fn agree<'target, T>(
     local: Type<'_>,
-    candidates: &[Type<'target>],
+    candidates: &mut Vec<Type<'target>>,
     resolve: impl Fn(Type<'target>) -> Result<Option<T>, RelocationError>,
     same: impl Fn(&T, &T) -> bool,
 ) -> Result<Option<T>, RelocationError> {
     let mut agreed = None;
+    let mut matches = Vec::new();
     let mut conflicts = Vec::new();
     for candidate in candidates.iter().copied() {
         let Some(result) = resolve(candidate)? else {
             continue;
         };
+        matches.push(candidate);
         match &agreed {
             None => agreed = Some(result),
             Some(agreed) => {
@@ -377,6 +380,9 @@ fn agree<'target, T>(
             type_name: type_name.into_owned(),
             candidates: conflicts,
         });
+    }
+    if !matches.is_empty() {
+        *candidates = matches;
     }
     Ok(agreed)
 }
@@ -618,8 +624,9 @@ impl<'target> TargetCandidates<'target> {
         }
     }
 
-    /// Finds the types with the kind and name of the local type.
-    fn find(&mut self, local: Type<'_>) -> Result<&[Type<'target>], BtfError> {
+    /// Finds the types with the kind and name of the local type. Changes to the result apply to later
+    /// calls.
+    fn find(&mut self, local: Type<'_>) -> Result<&mut Vec<Type<'target>>, BtfError> {
         let Self {
             btf,
             by_name,
@@ -1891,6 +1898,51 @@ mod tests {
                 RelocationError::ConflictingCandidates { .. }
             ),
         }
+    }
+
+    // No type has both fields. A type without the first one can't be the type of the second one.
+    #[test]
+    fn candidates_without_earlier_field() {
+        let mut target_btf = Btf::new();
+        for name in ["first", "second"] {
+            let int = add_int(&mut target_btf, 4, IntEncoding::None);
+            let _type_id = add_struct(&mut target_btf, "record", 4, [TestMember(name, int, 0, 0)]);
+        }
+        let mut local_btf = Btf::new();
+        let int = add_int(&mut local_btf, 4, IntEncoding::None);
+        let type_id = add_struct(
+            &mut local_btf,
+            "record",
+            12,
+            ["missing", "first", "second"].map(|name| TestMember(name, int, 0, 0)),
+        );
+        let relocations = ["0:0", "0:1", "0:2"].map(|access| Relocation {
+            kind: BPF_CORE_FIELD_EXISTS.try_into().unwrap(),
+            ins_offset: 0,
+            type_id,
+            access_str_offset: local_btf.add_string(access),
+            number: 7,
+        });
+        let ins = bpf_insn {
+            code: BPF_ALU64 as u8,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm: 0,
+        };
+        let mut targets = TargetCandidates::new(&target_btf);
+        let exists = relocations.map(|relocation| {
+            let mut functions = BTreeMap::from([((0, 0), function(0, vec![ins]))]);
+            relocate_btf_functions(
+                SectionIndex(0),
+                &mut functions,
+                &[relocation],
+                &local_btf,
+                &mut targets,
+            )
+            .unwrap();
+            functions[&(0, 0)].instructions[0].imm
+        });
+        assert_eq!(exists, [0, 1, 0]);
     }
 
     #[rstest]
