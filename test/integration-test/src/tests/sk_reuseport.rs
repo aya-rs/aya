@@ -20,7 +20,7 @@ use integration_common::sk_reuseport::{
 use libc::ENOENT;
 use rstest::rstest;
 use tokio::{
-    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    io::{AsyncReadExt as _, AsyncWriteExt as _, unix::AsyncFd},
     net::{TcpListener as TokioTcpListener, TcpSocket, TcpStream as TokioTcpStream},
     time::{sleep, timeout},
 };
@@ -343,6 +343,16 @@ fn sk_reuseport_migrates_to_expected_listener(
             read_hits(&path_hits, SELECT_HITS_INDEX) > 0,
             "initial selection path did not run",
         );
+
+        // `connect` can return before the listener's side has completed the
+        // handshake. The kernel would then migrate the connection only when it
+        // does, after the listener is gone, so wait until it can be accepted.
+        let listener_a = listener_a.into_std().unwrap();
+        // SAFETY: the listener owns its file descriptor and keeps it open for as long as the
+        // `AsyncFd` owns the listener.
+        let listener_a = unsafe { AsyncFd::register(listener_a) }.unwrap();
+        let ready = timeout(ACCEPT_TIMEOUT, listener_a.readable()).await;
+        drop(ready.unwrap().unwrap());
 
         drop(listener_a);
 
