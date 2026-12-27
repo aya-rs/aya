@@ -1,7 +1,6 @@
 use std::{
     io,
-    io::ErrorKind,
-    net::{Ipv4Addr, SocketAddr, TcpListener as StdTcpListener},
+    net::{Ipv4Addr, SocketAddr},
     time::Duration,
 };
 
@@ -20,14 +19,13 @@ use integration_common::sk_reuseport::{
 use libc::ENOENT;
 use rstest::rstest;
 use tokio::{
-    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    io::{AsyncReadExt as _, AsyncWriteExt as _, unix::AsyncFd},
     net::{TcpListener as TokioTcpListener, TcpSocket, TcpStream as TokioTcpStream},
-    time::{sleep, timeout},
+    time::timeout,
 };
 
 use super::run_netns_tokio;
 
-const RETRY_DURATION: Duration = Duration::from_millis(10);
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(10);
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -77,49 +75,6 @@ async fn wait_for_accept_tokio(listeners: &[&TokioTcpListener]) -> (usize, Tokio
         .expect("timed out waiting for accept");
     let (stream, _) = result.expect("failed to accept connection");
     (idx, stream)
-}
-
-// Reuseport migration inserts connections into the target listener's accept
-// queue, but the two migration paths differ in whether they wake the listener:
-//
-// - Half-open (SYN_RECV) connections migrated via reqsk_timer_handler [1]
-//   complete the handshake on the new listener, so the client's ACK triggers
-//   sk_data_ready() naturally.
-//
-// - Fully established connections migrated via inet_csk_listen_stop [2] are
-//   inserted directly into the accept queue [3] without calling
-//   sk_data_ready(), so epoll never sees a READABLE event.
-//
-// Tokio's accept relies on epoll, so it hangs for the established case.
-// Blocking poll(2)/select(2) would also hang for the same reason.
-// Non-blocking accept(2) checks the queue directly, bypassing readiness notification.
-//
-// [1] https://github.com/torvalds/linux/blob/0ff41df1c/net/ipv4/inet_connection_sock.c#L1070-L1100
-// [2] https://github.com/torvalds/linux/blob/0ff41df1c/net/ipv4/inet_connection_sock.c#L1484-L1554
-// [3] https://github.com/torvalds/linux/blob/0ff41df1c/net/ipv4/inet_connection_sock.c#L1513
-async fn wait_for_accept_polling(listeners: [&StdTcpListener; 2]) -> (usize, TokioTcpStream) {
-    timeout(ACCEPT_TIMEOUT, async {
-        loop {
-            for (idx, listener) in listeners.iter().enumerate() {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        stream
-                            .set_nonblocking(true)
-                            .expect("failed to set accepted stream nonblocking");
-                        let stream = TokioTcpStream::from_std(stream)
-                            .expect("failed to convert accepted stream to tokio");
-                        return (idx, stream);
-                    }
-                    Err(err) if err.kind() == ErrorKind::WouldBlock => {}
-                    Err(err) => panic!("failed to accept connection: {err}"),
-                }
-            }
-
-            sleep(RETRY_DURATION).await;
-        }
-    })
-    .await
-    .expect("timed out waiting for accepted connection")
 }
 
 async fn connect(addr: SocketAddr) -> io::Result<TokioTcpStream> {
@@ -326,13 +281,7 @@ fn sk_reuseport_migrates_to_expected_listener(
 
         let prog: &mut SkReuseport = ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
         prog.load().unwrap();
-
-        {
-            // Limit the mutable borrow of `ebpf` from `program_mut()` to this block.
-            let prog: &mut SkReuseport =
-                ebpf.program_mut(migrate_prog).unwrap().try_into().unwrap();
-            prog.attach(&listener_a).unwrap();
-        }
+        prog.attach(&listener_a).unwrap();
 
         let addr = listener_b.local_addr().unwrap();
         // Leave the connection pending on the listener side so dropping the
@@ -344,6 +293,19 @@ fn sk_reuseport_migrates_to_expected_listener(
             "initial selection path did not run",
         );
 
+        // `connect` can return before the listener's side has completed the
+        // handshake. The kernel would then migrate the connection only when it
+        // does, after the listener is gone, so wait until it can be accepted.
+        let listener_a = listener_a.into_std().unwrap();
+        // SAFETY: the listener owns its file descriptor and keeps it open for as long as the
+        // `AsyncFd` owns the listener.
+        let listener_a = unsafe { AsyncFd::register(listener_a) }.unwrap();
+        let ready_guard = timeout(ACCEPT_TIMEOUT, listener_a.readable())
+            .await
+            .unwrap()
+            .unwrap();
+        drop(ready_guard);
+
         drop(listener_a);
 
         // Confirm that the migrate-capable BPF path ran, not just the kernel's
@@ -353,17 +315,13 @@ fn sk_reuseport_migrates_to_expected_listener(
             "migration path did not run",
         );
         assert_eq!(read_hits(&path_hits, CLEAR_FALLBACK_HITS_INDEX), 0);
-        let surviving_group_indices = [1u32, MIGRATE_SOCKET_INDEX];
-        // Switch to polling on the underlying std listeners here: the
-        // migration path can make a connection accept-ready on the surviving
-        // listener without a fresh tokio readiness event.
-        let listener_b = listener_b.into_std().unwrap();
-        let listener_c = listener_c.into_std().unwrap();
-        let (accepted_idx, server) = wait_for_accept_polling([&listener_b, &listener_c]).await;
-        assert_eq!(
-            surviving_group_indices[accepted_idx], MIGRATE_SOCKET_INDEX,
-            "migration should steer the connection to listener C",
-        );
+        // The program selected C. Closing A put the connection into C's accept queue
+        // [1] without waking C, so Tokio wouldn't see it. Accept it directly.
+        //
+        // [1]: https://github.com/torvalds/linux/blob/0ff41df1c/net/ipv4/inet_connection_sock.c#L1484-L1554
+        let (server, _) = listener_c.into_std().unwrap().accept().unwrap();
+        server.set_nonblocking(true).unwrap();
+        let server = TokioTcpStream::from_std(server).unwrap();
         assert_connection_works(client, server).await;
     });
 }
