@@ -156,9 +156,6 @@ enum FieldError {
     #[error("an array element has no sign or shifts")]
     ArrayElement,
 
-    #[error("its type changes from {local} to {target}, which needs another conversion")]
-    IncompatibleTypes { local: String, target: String },
-
     #[error(
         "its size changes from {local} to {target} bytes, but the instruction accesses {actual}"
     )]
@@ -603,14 +600,13 @@ fn relocate_access(
     let Some((_bit_offset, operand)) = result else {
         return Ok(None);
     };
-    if operand.is_none() {
-        warn!(
-            "poisoning a {size}-byte access to `{path}`, because no offset is known to be right for \
-             the target's field; if the verifier rejects the program, use \
-             `BPF_CORE_READ_BITFIELD` or `BPF_CORE_WRITE_BITFIELD`"
-        );
-    }
-    Ok(operand)
+    Ok(match operand {
+        Ok(operand) => Some(operand),
+        Err(refusal) => {
+            warn!("poisoning a {size}-byte access to `{path}`, because {refusal}");
+            None
+        }
+    })
 }
 
 type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Candidate<'a>>>;
@@ -1189,6 +1185,28 @@ impl<'a> Access<'a> {
     }
 }
 
+/// Why an instruction can't access the target's field. The program may never execute it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    Bitfield,
+    Resized,
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Bitfield => {
+                "no offset is known to be right for the target's field; if the verifier rejects the \
+                 program, use `BPF_CORE_READ_BITFIELD` or `BPF_CORE_WRITE_BITFIELD`"
+            }
+            Self::Resized => {
+                "the target's field has another size, and only pointers and unsigned integers can be \
+                 converted; if the verifier rejects the program, check `bpf_core_field_size` first"
+            }
+        })
+    }
+}
+
 /// The new operand of a load or store.
 #[derive(PartialEq, Eq)]
 struct Operand {
@@ -1198,8 +1216,12 @@ struct Operand {
 }
 
 impl Operand {
-    /// Returns `None` if no access of `actual` bytes can replace the original one.
-    fn new(actual: u64, local: &Access<'_>, target: Field<'_>) -> Result<Option<Self>, FieldError> {
+    /// Replaces an access of `actual` bytes.
+    fn new(
+        actual: u64,
+        local: &Access<'_>,
+        target: Field<'_>,
+    ) -> Result<Result<Self, Refusal>, FieldError> {
         let (local, local_size) = match (local, target.place) {
             (
                 Access::Bitfield {
@@ -1209,10 +1231,12 @@ impl Operand {
                 Place::Bitfield { width },
             ) => {
                 if *local_width != width {
-                    return Ok(None);
+                    return Ok(Err(Refusal::Bitfield));
                 }
                 let offset = bitfield_access_offset(actual, *bit_offset, width, target)?;
-                return Ok(offset.map(|offset| Self { offset, size: None }));
+                return Ok(offset
+                    .map(|offset| Self { offset, size: None })
+                    .ok_or(Refusal::Bitfield));
             }
             (
                 Access::Bitfield {
@@ -1222,7 +1246,7 @@ impl Operand {
                 Place::Element | Place::Member { trailing: _ },
             )
             | (Access::Ordinary { ty: _, size: _ }, Place::Bitfield { width: _ }) => {
-                return Ok(None);
+                return Ok(Err(Refusal::Bitfield));
             }
             (Access::Ordinary { ty, size }, Place::Element | Place::Member { trailing: _ }) => {
                 (*ty, *size)
@@ -1232,19 +1256,13 @@ impl Operand {
         let target = target.innermost_element()?;
         let target_size = target.value(FieldKind::ByteSize)?;
         if local_size == target_size {
-            return Ok(Some(Self { offset, size: None }));
+            return Ok(Ok(Self { offset, size: None }));
         }
         match (local.ty, target.ty.ty) {
             (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
             (BtfType::Int(local), BtfType::Int(target))
                 if !local.is_signed() && !target.is_signed() => {}
-            _ => {
-                let describe = |ty, size| format!("`{}` with {size} bytes", type_label(ty));
-                return Err(FieldError::IncompatibleTypes {
-                    local: describe(local, local_size),
-                    target: describe(target.ty, target_size),
-                });
-            }
+            _ => return Ok(Err(Refusal::Resized)),
         }
         if actual != local_size {
             return Err(FieldError::UnexpectedAccess {
@@ -1260,7 +1278,7 @@ impl Operand {
             1 => BPF_B,
             size => return Err(FieldError::InvalidAccessSize(size)),
         };
-        Ok(Some(Self {
+        Ok(Ok(Self {
             offset,
             size: Some(size),
         }))
@@ -1548,7 +1566,7 @@ mod tests {
         );
         let mut local_btf = Btf::new();
         let type_id = add_record(&mut local_btf, 4, 0, 0);
-        let error = relocate(
+        let instructions = relocate(
             local_btf,
             &target_btf,
             BPF_CORE_FIELD_BYTE_OFFSET,
@@ -1556,11 +1574,8 @@ mod tests {
             "0:0",
             [BPF_LDX | BPF_MEM | BPF_W],
         )
-        .unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "invalid field `record.field` in the target type: its type changes from `<Int #1>` with 4 bytes to `<Int #1>` with 8 bytes, which needs another conversion"
-        );
+        .unwrap();
+        assert_eq!(instructions, [POISON]);
     }
 
     #[rstest]
