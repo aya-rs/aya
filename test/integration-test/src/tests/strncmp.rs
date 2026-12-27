@@ -4,6 +4,7 @@ use std::{
 };
 
 use aya::{
+    Ebpf,
     maps::{Array, MapData},
     programs::{UProbe, uprobe::UProbeScope},
     sys::BpfHelper,
@@ -15,10 +16,7 @@ use super::{resident_ptr, run_outcome};
 
 #[test_log::test]
 fn bpf_strncmp() {
-    // The program passes bpf_strncmp a string in .rodata.
-    let Some(mut bpf) = super::load_or_expect_no_global_data(crate::STRNCMP) else {
-        return;
-    };
+    let mut bpf = Ebpf::load(crate::STRNCMP).unwrap();
 
     {
         let prog: &mut UProbe = bpf
