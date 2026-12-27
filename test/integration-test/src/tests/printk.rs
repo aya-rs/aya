@@ -77,7 +77,7 @@ async fn bpf_printk<const N: usize>(
     match minimum_kernel_version {
         None => prog.load().unwrap(),
         Some((helper, since)) => {
-            if !super::load_with_helper(prog, helper, since) {
+            if !super::load_with_helper(prog.load(), helper, since) {
                 return;
             }
         }
