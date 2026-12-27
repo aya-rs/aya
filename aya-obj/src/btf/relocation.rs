@@ -7,6 +7,7 @@ use std::{
     string::ToString as _,
 };
 
+use log::warn;
 use object::SectionIndex;
 
 use crate::{
@@ -154,9 +155,6 @@ enum FieldError {
 
     #[error("an array element has no sign or shifts")]
     ArrayElement,
-
-    #[error("it is a bitfield in only one of the local and target types")]
-    OnlyOneBitfield,
 
     #[error("its type changes from {local} to {target}, which needs another conversion")]
     IncompatibleTypes { local: String, target: String },
@@ -374,8 +372,8 @@ fn relocate_btf_functions(
             }
             RelocationKind::Field(kind) => {
                 if let (Site::Memory(ins), FieldKind::ByteOffset) = (&mut site, kind) {
-                    let size = access_size(u32::from(ins.code));
-                    let operand = relocate_access(rel, size, local, access_str, targets)?;
+                    let actual = MemoryAccess::new(**ins);
+                    let operand = relocate_access(rel, actual, local, access_str, targets)?;
                     write_operand(ins, operand).map_err(invalid_instruction)?;
                     continue;
                 }
@@ -576,10 +574,11 @@ fn relocate_field(
     })
 }
 
-/// Relocates a load or store of `size` bytes. Returns `None` if the target doesn't have the field.
+/// Relocates a load or store. Returns `None` if the target doesn't have the field, or if the
+/// instruction can't access it.
 fn relocate_access(
     rel: &Relocation,
-    size: u64,
+    actual: MemoryAccess,
     local: Type<'_>,
     access_str: &str,
     targets: &mut TargetCandidates<'_>,
@@ -592,12 +591,23 @@ fn relocate_access(
             let Some(field) = field else {
                 return Ok(None);
             };
-            let operand = Operand::new(size, &access, field)?;
-            Ok(operand.map(|operand| (field.bit_offset, operand)))
+            let operand = Operand::new(actual, &access, field)?;
+            Ok(Some((field.bit_offset, operand)))
         });
         result.map_err(|error| path.error(Side::Target, error))
     })?;
-    Ok(result.map(|(_bit_offset, operand)| operand))
+    let Some((_bit_offset, operand)) = result else {
+        return Ok(None);
+    };
+    if operand.is_none() {
+        warn!(
+            "poisoning a {}-byte access to `{path}`, because no offset is known to be right for \
+             the target's field; if the verifier rejects the program, use \
+             `BPF_CORE_READ_BITFIELD` or `BPF_CORE_WRITE_BITFIELD`",
+            actual.bytes
+        );
+    }
+    Ok(operand)
 }
 
 type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Type<'a>>>;
@@ -693,6 +703,8 @@ struct Field<'a> {
     ty: Type<'a>,
     /// The offset from the start of the root.
     bit_offset: u64,
+    /// The end of the innermost array element that contains the field. The root is one as well.
+    record_end: u64,
     /// The number of steps from the root, including anonymous members.
     depth: usize,
     place: Place,
@@ -753,6 +765,7 @@ impl<'a> Field<'a> {
         let pointer = Self {
             ty: root,
             bit_offset: 0,
+            record_end: 0,
             depth: 0,
             place: Place::Element,
         };
@@ -765,6 +778,7 @@ impl<'a> Field<'a> {
         let Self {
             ty,
             bit_offset,
+            record_end,
             depth,
             place: _,
         } = self;
@@ -776,11 +790,17 @@ impl<'a> Field<'a> {
             .checked_mul(count.into())
             .and_then(|bits| bits.checked_add(bit_offset))
             .ok_or(FieldError::OffsetOverflow)?;
+        let record_end = match place {
+            Place::Element => bit_offset.checked_add(bits),
+            Place::Member { trailing: _ } | Place::Bitfield { width: _ } => Some(record_end),
+        };
+        let record_end = record_end.ok_or(FieldError::OffsetOverflow)?;
         let ty = btf.get(type_id)?;
         let ty = ty.resolve()?;
         Ok(Self {
             ty,
             bit_offset,
+            record_end,
             depth: depth + 1,
             place,
         })
@@ -805,6 +825,7 @@ impl<'a> Field<'a> {
         let Self {
             ty,
             bit_offset: _,
+            record_end: _,
             depth: _,
             place,
         } = self;
@@ -834,7 +855,8 @@ impl<'a> Field<'a> {
         while let BtfType::Array(Array { array, .. }) = self.ty.ty() {
             in_bounds &= self.place.array_contains(array.len, 0);
             is_empty |= array.len == 0;
-            self = self.child(array.element_type, 0, 0, Place::Element)?;
+            let size = self.ty.btf().type_size(array.element_type)?;
+            self = self.child(array.element_type, 0, size as u64 * 8, Place::Element)?;
         }
         Ok(InnermostElement {
             field: self,
@@ -857,6 +879,7 @@ impl<'a> Field<'a> {
         let Self {
             ty,
             bit_offset: _,
+            record_end: _,
             depth: _,
             place: _,
         } = self;
@@ -888,11 +911,13 @@ impl<'a> Field<'a> {
     }
 
     /// The load that contains the field. For a bitfield, this is the smallest aligned one that is at
-    /// least as large as its type, which can be another one than the compiler's.
-    fn load(self) -> Result<Load, FieldError> {
+    /// least as large as its type, which can be another one than the compiler's. Returns `None` if
+    /// it would need more than 64 bits.
+    fn load(self) -> Result<Option<Load>, FieldError> {
         let Self {
             ty,
             bit_offset,
+            record_end: _,
             depth: _,
             place,
         } = self;
@@ -905,11 +930,11 @@ impl<'a> Field<'a> {
                     return Err(FieldError::Unaligned);
                 }
                 let size = btf.type_size(id)?;
-                return Ok(Load {
+                return Ok(Some(Load {
                     offset: bit_offset / 8,
                     bytes: size as u64,
                     shift: 0,
-                });
+                }));
             }
             Place::Bitfield { width } => NonZeroU64::from(width).get(),
         };
@@ -917,7 +942,7 @@ impl<'a> Field<'a> {
             .size()
             .filter(|size| *size != 0)
             .ok_or_else(|| FieldError::Unsized(ty.kind()))?;
-        iter::successors(Some(u64::from(size)), |bytes| {
+        let load = iter::successors(Some(u64::from(size)), |bytes| {
             (*bytes < 8).then_some(bytes * 2)
         })
         .find_map(|bytes| {
@@ -927,8 +952,8 @@ impl<'a> Field<'a> {
                 bytes,
                 shift,
             })
-        })
-        .ok_or(FieldError::TooWide)
+        });
+        Ok(load)
     }
 
     /// The number of bits, if the field isn't an array element.
@@ -936,6 +961,7 @@ impl<'a> Field<'a> {
         let Self {
             ty,
             bit_offset: _,
+            record_end: _,
             depth: _,
             place,
         } = self;
@@ -952,6 +978,10 @@ impl<'a> Field<'a> {
     }
 
     fn value(self, kind: FieldKind) -> Result<u64, FieldError> {
+        let load = || {
+            let load = self.load()?;
+            load.ok_or(FieldError::TooWide)
+        };
         match kind {
             FieldKind::Exists => Ok(1),
             FieldKind::ByteOffset => {
@@ -959,7 +989,7 @@ impl<'a> Field<'a> {
                     offset,
                     bytes: _,
                     shift: _,
-                } = self.load()?;
+                } = load()?;
                 Ok(offset)
             }
             FieldKind::ByteSize => {
@@ -967,7 +997,7 @@ impl<'a> Field<'a> {
                     offset: _,
                     bytes,
                     shift: _,
-                } = self.load()?;
+                } = load()?;
                 Ok(bytes)
             }
             FieldKind::Signed => match self.place {
@@ -979,7 +1009,7 @@ impl<'a> Field<'a> {
             // The shifts move the field to the top of a 64-bit register, and then to the bottom.
             FieldKind::LShift64 => {
                 let width = self.width()?;
-                let load = self.load()?;
+                let load = load()?;
                 // The bits of the register up to the end of the field.
                 let end = if cfg!(target_endian = "little") {
                     load.shift + width
@@ -1152,7 +1182,10 @@ fn type_label(ty: Type<'_>) -> String {
 
 /// What a load or store accesses in the local type.
 enum Access<'a> {
-    Bitfield,
+    Bitfield {
+        bit_offset: u64,
+        width: NonZeroU32,
+    },
     /// A field with its type and the bytes in it or, if it is an array, in an element.
     Ordinary {
         ty: Type<'a>,
@@ -1165,7 +1198,10 @@ enum Access<'a> {
 impl<'a> Access<'a> {
     fn new(local: Field<'a>) -> Result<Self, FieldError> {
         match local.place {
-            Place::Bitfield { width: _ } => Ok(Self::Bitfield),
+            Place::Bitfield { width } => Ok(Self::Bitfield {
+                bit_offset: local.bit_offset,
+                width,
+            }),
             Place::Element | Place::Member { trailing: _ } => {
                 // Like libbpf [1], assume that an access to an array is to one of its elements. Clang
                 // emits the same relocation for `*p->array` and for a copy of the array's first bytes.
@@ -1196,14 +1232,33 @@ struct Operand {
 }
 
 impl Operand {
-    /// Returns `None` if the target doesn't have what the instruction accesses.
-    fn new(actual: u64, local: &Access<'_>, target: Field<'_>) -> Result<Option<Self>, FieldError> {
-        let offset = target.value(FieldKind::ByteOffset)?;
+    /// Returns `None` if no access of the same size can replace the original one.
+    fn new(
+        actual: MemoryAccess,
+        local: &Access<'_>,
+        target: Field<'_>,
+    ) -> Result<Option<Self>, FieldError> {
         let (local, local_size, local_is_empty) = match (local, target.place) {
-            (Access::Bitfield, Place::Bitfield { width: _ }) => {
-                return Ok(Some(Self { offset, size: None }));
+            (
+                Access::Bitfield {
+                    bit_offset,
+                    width: local_width,
+                },
+                Place::Bitfield { width },
+            ) => {
+                if *local_width != width {
+                    return Ok(None);
+                }
+                let offset = bitfield_access_offset(actual, *bit_offset, width, target)?;
+                return Ok(offset.map(|offset| Self { offset, size: None }));
             }
-            (Access::Bitfield, Place::Element | Place::Member { trailing: _ })
+            (
+                Access::Bitfield {
+                    bit_offset: _,
+                    width: _,
+                },
+                Place::Element | Place::Member { trailing: _ },
+            )
             | (
                 Access::Ordinary {
                     ty: _,
@@ -1212,13 +1267,14 @@ impl Operand {
                 },
                 Place::Bitfield { width: _ },
             ) => {
-                return Err(FieldError::OnlyOneBitfield);
+                return Ok(None);
             }
             (
                 Access::Ordinary { ty, size, is_empty },
                 Place::Element | Place::Member { trailing: _ },
             ) => (*ty, *size, *is_empty),
         };
+        let offset = target.value(FieldKind::ByteOffset)?;
         let InnermostElement {
             field: target_element,
             in_bounds,
@@ -1246,11 +1302,11 @@ impl Operand {
                 });
             }
         }
-        if actual != local_size {
+        if actual.bytes != local_size {
             return Err(FieldError::UnexpectedAccess {
                 local: local_size,
                 target: target_size,
-                actual,
+                actual: actual.bytes,
             });
         }
         let size = match target_size {
@@ -1267,13 +1323,74 @@ impl Operand {
     }
 }
 
-/// The number of bytes that a load or store accesses.
-const fn access_size(code: u32) -> u64 {
-    match (code & BPF_B != 0, code & BPF_H != 0) {
-        (false, false) => 4,
-        (false, true) => 2,
-        (true, false) => 1,
-        (true, true) => 8,
+/// The offset at which an access has the target's bitfield at the position that the program expects.
+/// Returns `None` if there is none, or if the program could need another one.
+fn bitfield_access_offset(
+    actual: MemoryAccess,
+    local_bit_offset: u64,
+    width: NonZeroU32,
+    target: Field<'_>,
+) -> Result<Option<u64>, FieldError> {
+    let MemoryAccess {
+        bytes: access_bytes,
+        is_store,
+    } = actual;
+    // Clang aligns its accesses, unless the program is compiled with the feature
+    // `allows-misaligned-mem-access`:
+    // https://github.com/llvm/llvm-project/blob/e8a36eee7/llvm/lib/Target/BPF/BPFISelLowering.cpp#L221-L226
+    let access_bits = access_bytes * 8;
+    let position = local_bit_offset % access_bits;
+    let offset = target
+        .bit_offset
+        .checked_sub(position)
+        .filter(|bits| bits.is_multiple_of(8))
+        // A store also writes back the bits around the field. Behind the record, that could undo
+        // another write.
+        .filter(|bits| {
+            !is_store
+                || bits
+                    .checked_add(access_bits)
+                    .is_some_and(|end| end <= target.record_end)
+        })
+        .map(|bits| bits / 8);
+    let load = target.load()?;
+    Ok(offset.filter(|offset| match load {
+        Some(Load {
+            offset: load_offset,
+            bytes,
+            shift: _,
+        }) => {
+            // A program that also relocates the shifts needs the offset of this load, and accesses
+            // as many bytes. If the field doesn't fit into the access, Clang has split it, and the
+            // other parts can get the offset of this load from other instructions.
+            let is_independent =
+                access_bytes != bytes && position + u64::from(width.get()) <= access_bits;
+            is_independent || *offset == load_offset
+        }
+        // The program can't relocate the shifts.
+        None => true,
+    }))
+}
+
+/// What a load or store does.
+#[derive(Clone, Copy)]
+struct MemoryAccess {
+    bytes: u64,
+    is_store: bool,
+}
+
+impl MemoryAccess {
+    fn new(ins: bpf_insn) -> Self {
+        let code = u32::from(ins.code);
+        Self {
+            bytes: match (code & BPF_B != 0, code & BPF_H != 0) {
+                (false, false) => 4,
+                (false, true) => 2,
+                (true, false) => 1,
+                (true, true) => 8,
+            },
+            is_store: code & 0x07 != BPF_LDX,
+        }
     }
 }
 
@@ -1698,15 +1815,36 @@ mod tests {
         );
     }
 
-    // The width of the access doesn't change.
+    // An access to a bitfield keeps its size, and has the field at the same position. The fields are
+    // the size of the type in bytes, the offset in bits, and the width.
     #[rstest]
-    #[case::load(BPF_LDX | BPF_MEM | BPF_B)]
-    #[case::store(BPF_STX | BPF_MEM | BPF_B)]
-    fn bitfield_access(#[case] code: u32) {
+    #[case::unmoved(BPF_B, (4, 112, 1), (4, 112, 1), Some(14))]
+    #[case::unmoved_in_larger_unit(BPF_B, (4, 40, 4), (4, 40, 4), Some(5))]
+    #[case::moved_by_bytes(BPF_B, (1, 0, 4), (4, 8, 4), Some(1))]
+    #[case::moved_by_unit(BPF_W, (4, 4, 4), (4, 36, 4), Some(4))]
+    #[case::moved_within_unit(BPF_W, (4, 4, 4), (4, 12, 4), None)]
+    #[case::moved_by_bits(BPF_B, (1, 0, 4), (1, 4, 4), None)]
+    #[case::moved_before_start(BPF_W, (4, 8, 4), (4, 0, 4), None)]
+    #[case::resized(BPF_B, (1, 0, 4), (1, 0, 5), None)]
+    #[case::became_ordinary(BPF_W, (4, 0, 5), (4, 32, 0), None)]
+    #[case::was_ordinary(BPF_W, (4, 32, 0), (4, 0, 5), None)]
+    // No aligned 64-bit load contains the target's field.
+    #[case::moved_out_of_unit(BPF_W, (4, 32, 17), (4, 48, 17), Some(6))]
+    // The loads of a macro without the barrier, one for each size.
+    #[case::unused_size(BPF_B, (4, 10, 8), (4, 10, 8), None)]
+    #[case::used_size(BPF_W, (4, 10, 8), (4, 10, 8), Some(0))]
+    fn bitfield_access(
+        #[case] size: u32,
+        #[case] (local_size, local_offset, local_width): (u32, u32, u32),
+        #[case] (target_size, target_offset, target_width): (u32, u32, u32),
+        #[case] expected: Option<i16>,
+        #[values(BPF_LDX, BPF_STX)] class: u32,
+    ) {
         let mut target_btf = Btf::new();
-        let _type_id = add_record(&mut target_btf, 4, 40, 4);
+        let _type_id = add_record(&mut target_btf, target_size, target_offset, target_width);
         let mut local_btf = Btf::new();
-        let type_id = add_record(&mut local_btf, 1, 0, 4);
+        let type_id = add_record(&mut local_btf, local_size, local_offset, local_width);
+        let code = class | BPF_MEM | size;
         let instructions = relocate(
             local_btf,
             &target_btf,
@@ -1716,7 +1854,76 @@ mod tests {
             [code],
         )
         .unwrap();
-        assert_eq!(instructions, [(code, 4, 0)]);
+        let expected = expected.map_or(POISON, |offset| (code, offset, 0));
+        assert_eq!(instructions, [expected]);
+    }
+
+    // The store would end after the last bit that can be counted.
+    #[test]
+    fn bitfield_store_overflow() {
+        let mut target_btf = Btf::new();
+        let int = add_int(&mut target_btf, 4, IntEncoding::None);
+        let mut nested = add_struct(&mut target_btf, "", 4, [TestMember("field", int, 8, 4)]);
+        for _ in 0..8 {
+            nested = add_struct(
+                &mut target_btf,
+                "",
+                4,
+                [TestMember("", nested, 0xffff_fff8, 0)],
+            );
+        }
+        let _type_id = add_struct(
+            &mut target_btf,
+            "record",
+            0x1fff_ffff,
+            [TestMember("", nested, 0xffff_fff8, 0)],
+        );
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 8, 4);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "4294967295:0",
+            [BPF_STX | BPF_MEM | BPF_DW],
+        )
+        .unwrap();
+        assert_eq!(instructions, [POISON]);
+    }
+
+    // `unsigned int field : 4` became `unsigned char field : 4`, in an array of records that have no
+    // other fields. A word contains the next records.
+    #[rstest]
+    #[case::load(BPF_LDX, Some(2))]
+    #[case::store(BPF_STX, None)]
+    #[case::store_immediate(BPF_ST, None)]
+    fn bitfield_access_past_record(#[case] class: u32, #[case] expected: Option<i16>) {
+        let add_array = |btf: &mut Btf, size| {
+            let base = add_int(btf, size, IntEncoding::None);
+            let element = add_struct(btf, "", size, [TestMember("field", base, 0, 4)]);
+            let array = btf.add_type(BtfType::Array(Array::new(0, element, base, 0)));
+            add_struct(btf, "record", 0, [TestMember("elements", array, 0, 0)])
+        };
+        let code = class | BPF_MEM | BPF_W;
+        let relocate = |target_size| {
+            let mut target_btf = Btf::new();
+            let _type_id = add_array(&mut target_btf, target_size);
+            let mut local_btf = Btf::new();
+            let type_id = add_array(&mut local_btf, 4);
+            relocate(
+                local_btf,
+                &target_btf,
+                BPF_CORE_FIELD_BYTE_OFFSET,
+                type_id,
+                "0:0:2:0",
+                [code],
+            )
+            .unwrap()
+        };
+        assert_eq!(relocate(4), [(code, 8, 0)]);
+        let expected = expected.map_or(POISON, |offset| (code, offset, 0));
+        assert_eq!(relocate(1), [expected]);
     }
 
     // The records have 16 bytes.
@@ -2469,29 +2676,5 @@ mod tests {
         ]);
         let found = locate(&mut functions, SectionIndex(1), ins_offset);
         assert_eq!(found.map(|(index, ins, _rest)| (index, ins.imm)), expected);
-    }
-
-    // The offset of a bitfield can't be used to access an ordinary field.
-    #[test]
-    fn bitfield_became_ordinary() {
-        let relocate = |code| {
-            let mut target_btf = Btf::new();
-            let _type_id = add_record(&mut target_btf, 4, 32, 0);
-            let mut local_btf = Btf::new();
-            let type_id = add_record(&mut local_btf, 4, 0, 5);
-            relocate(
-                local_btf,
-                &target_btf,
-                BPF_CORE_FIELD_BYTE_OFFSET,
-                type_id,
-                "0:0",
-                [code],
-            )
-        };
-        assert_eq!(relocate(BPF_ALU64).unwrap(), [(BPF_ALU64, 0, 4)]);
-        assert_eq!(
-            relocate(BPF_LDX | BPF_MEM | BPF_W).unwrap_err().to_string(),
-            "invalid field `record.field` in the target type: it is a bitfield in only one of the local and target types"
-        );
     }
 }
