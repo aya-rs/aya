@@ -7,9 +7,9 @@ use std::{
 };
 
 use aya_obj::generated::{
-    TC_H_CLSACT, TC_H_INGRESS, TC_H_MAJ_MASK, TC_H_UNSPEC, TCA_BPF_FLAG_ACT_DIRECT, TCA_BPF_NAME,
-    TCA_OPTIONS, XDP_FLAGS_REPLACE, XDP_FLAGS_UPDATE_IF_NOEXIST, ifinfomsg,
-    nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
+    TC_H_CLSACT, TC_H_INGRESS, TC_H_MAJ_MASK, TC_H_MIN_MASK, TC_H_UNSPEC, TCA_BPF_FLAG_ACT_DIRECT,
+    TCA_BPF_NAME, TCA_CHAIN, TCA_KIND, TCA_OPTIONS, XDP_FLAGS_REPLACE, XDP_FLAGS_UPDATE_IF_NOEXIST,
+    ifinfomsg, nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
 };
 use libc::{
     AF_NETLINK, AF_UNSPEC, ETH_P_ALL, MSG_TRUNC, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE,
@@ -52,6 +52,9 @@ const RECV_BUFFER_LEN: usize = 8192;
 /// The kernel's `NLA_NUL_STRING` limit excludes the terminator.
 /// <https://github.com/torvalds/linux/blob/05f7e89ab/net/sched/cls_bpf.c#L28>
 const CLS_BPF_NAME_LEN: usize = 256 + 1;
+
+/// The protocol of the filters that Aya attaches, as in `tcmsg::tcm_info`.
+const TC_PROTOCOL: u32 = (ETH_P_ALL as u16).to_be() as u32;
 
 // These wire structures contain only integers, with all padding represented by
 // explicit fields in the kernel headers.
@@ -224,10 +227,7 @@ pub(crate) fn netlink_qdisc_attach(
             tcm_ifindex: if_index.get() as i32,
             tcm_handle: handle.into(),
             tcm_parent: parent.into(),
-            tcm_info: tc_handler_make(
-                u32::from(priority) << 16,
-                u32::from((ETH_P_ALL as u16).to_be()),
-            ),
+            tcm_info: tc_handler_make(u32::from(priority) << 16, TC_PROTOCOL),
         },
         request::Bpf::new(
             prog_fd.as_raw_fd() as u32,
@@ -284,10 +284,7 @@ pub(crate) fn netlink_qdisc_detach(
         tcm_ifindex: if_index.get() as i32,
         tcm_handle: handle.into(),
         tcm_parent: parent.into(),
-        tcm_info: tc_handler_make(
-            u32::from(priority) << 16,
-            u32::from((ETH_P_ALL as u16).to_be()),
-        ),
+        tcm_info: tc_handler_make(u32::from(priority) << 16, TC_PROTOCOL),
     })
     .send(&sock, (NLM_F_REQUEST | NLM_F_ACK) as u16)?;
 
@@ -298,12 +295,72 @@ pub(crate) fn netlink_qdisc_detach(
     Ok(())
 }
 
+/// A filter to pass to [`netlink_qdisc_detach`].
+pub(crate) struct BpfFilter {
+    pub(crate) priority: u16,
+    pub(crate) handle: TcHandle,
+}
+
+/// Returns the filter in `message` if [`netlink_qdisc_attach`] could have created
+/// it with the given name.
+fn matching_bpf_filter(
+    message: &NetlinkMessage,
+    name: &CStr,
+) -> Result<Option<BpfFilter>, NetlinkErrorInternal> {
+    if message.header.nlmsg_type != RTM_NEWTFILTER {
+        return Ok(None);
+    }
+    let (tc_msg, attrs) = message.tcmsg()?;
+    let mut kind = None;
+    let mut chain = None;
+    let mut options = None;
+    for attr in NlAttrsIterator::new(attrs) {
+        let NlAttr { header, data } = attr?;
+        match u32::from(header.nla_type & NLA_TYPE_MASK as u16) {
+            TCA_KIND => kind = Some(data),
+            TCA_CHAIN => chain = Some(data),
+            TCA_OPTIONS => options = Some(data),
+            _ => {}
+        }
+    }
+    // The kind determines the meaning of the options.
+    if kind != Some(c"bpf".to_bytes_with_nul()) {
+        return Ok(None);
+    }
+    // Priorities and handles are only unique within a chain. Aya attaches and
+    // detaches on the default one [1], for all protocols. Kernels before 4.13 have
+    // no chains.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/net/sched/cls_api.c#L2534
+    if chain.is_some_and(|chain| chain != 0u32.to_ne_bytes())
+        || tc_msg.tcm_info & TC_H_MIN_MASK != TC_PROTOCOL
+    {
+        return Ok(None);
+    }
+    let Some(options) = options else {
+        return Ok(None);
+    };
+
+    let mut filter_name = None;
+    for option in NlAttrsIterator::new(options) {
+        let NlAttr { header, data } = option?;
+        if u32::from(header.nla_type & NLA_TYPE_MASK as u16) == TCA_BPF_NAME {
+            let data = CStr::from_bytes_with_nul(data).map_err(NlAttrError::from)?;
+            filter_name = Some(data);
+        }
+    }
+    Ok((filter_name == Some(name)).then(|| BpfFilter {
+        priority: (tc_msg.tcm_info >> 16) as u16,
+        handle: tc_msg.tcm_handle.into(),
+    }))
+}
+
 pub(crate) fn netlink_find_filter_with_name(
     sock: &NetlinkSocket,
     if_index: NonZeroU32,
     parent: TcHandle,
     name: &CStr,
-) -> Result<impl Iterator<Item = Result<(u16, TcHandle), NetlinkError>>, NetlinkError> {
+) -> Result<impl Iterator<Item = Result<BpfFilter, NetlinkError>>, NetlinkError> {
     request::Tc::get_filter(tcmsg {
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
@@ -314,49 +371,12 @@ pub(crate) fn netlink_find_filter_with_name(
         tcm_info: 0,
     })
     .send(sock, (NLM_F_REQUEST | NLM_F_DUMP) as u16)?;
-    let mut resp = sock.recv();
 
-    Ok(iter::from_fn(move || {
-        loop {
-            let msg = resp.next()?;
-            if let Some(result) = (|| {
-                let msg = msg?;
-                if msg.header.nlmsg_type != RTM_NEWTFILTER {
-                    return Ok(None);
-                }
-
-                let (tc_msg, attrs_buf) = msg.tcmsg()?;
-                let priority = (tc_msg.tcm_info >> 16) as u16;
-
-                let mut filter = None;
-                for opt in NlAttrsIterator::new(attrs_buf) {
-                    let opt =
-                        opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                    if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_OPTIONS as u16 {
-                        continue;
-                    }
-                    for opt in NlAttrsIterator::new(opt.data) {
-                        let opt =
-                            opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                        if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_BPF_NAME as u16 {
-                            continue;
-                        }
-                        let f_name = CStr::from_bytes_with_nul(opt.data)
-                            .map_err(NlAttrError::CStrFromBytesWithNul)
-                            .map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                        if f_name != name {
-                            continue;
-                        }
-                        filter = Some((priority, tc_msg.tcm_handle.into()));
-                    }
-                }
-                Ok(filter)
-            })()
+    Ok(sock.recv().filter_map(|message| {
+        message
+            .and_then(|message| matching_bpf_filter(&message, name))
+            .map_err(NetlinkError)
             .transpose()
-            {
-                break Some(result);
-            }
-        }
     }))
 }
 
@@ -667,7 +687,7 @@ mod tests {
     use assert_matches::assert_matches;
     use aya_obj::generated::{
         IFLA_XDP_EXPECTED_FD, IFLA_XDP_FD, IFLA_XDP_FLAGS, TCA_BPF_CLASSID, TCA_BPF_FD,
-        TCA_BPF_FLAGS, TCA_KIND,
+        TCA_BPF_FLAGS,
     };
     use libc::NLA_F_NESTED;
     use rstest::rstest;
@@ -885,6 +905,70 @@ mod tests {
             TCA_BPF_FLAG_ACT_DIRECT
         );
         assert!(iter.next().is_none());
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_find_filter_skips_other_filters() {
+        const HANDLE: u32 = 7;
+        const ETH_P_IP: u32 = (libc::ETH_P_IP as u16).to_be() as u32;
+
+        fn attr(nla_type: u32, data: &[u8]) -> Vec<u8> {
+            let header = nlattr {
+                nla_len: (NLA_HDR_LEN + data.len()) as u16,
+                nla_type: nla_type as u16,
+            };
+            let mut attr = [bytes_of(&header), data].concat();
+            attr.resize(attr.len().next_multiple_of(NLA_ALIGNTO as usize), 0);
+            attr
+        }
+
+        let filter = |priority: u32, protocol, kind: &CStr, chain: u32, option: &[u8]| {
+            let body = tcmsg {
+                tcm_family: AF_UNSPEC as u8,
+                tcm__pad1: 0,
+                tcm__pad2: 0,
+                tcm_ifindex: 1,
+                tcm_handle: HANDLE,
+                tcm_parent: TC_H_INGRESS,
+                tcm_info: tc_handler_make(priority << 16, protocol),
+            };
+            let kind = attr(TCA_KIND, kind.to_bytes_with_nul());
+            let chain = attr(TCA_CHAIN, &chain.to_ne_bytes());
+            let options = attr(TCA_OPTIONS, option);
+            let payload = [bytes_of(&body), &kind, &chain, &options].concat();
+            dump_message(RTM_NEWTFILTER, 0, &payload)
+        };
+
+        let name = c"filter";
+        // TCA_FLOWER_KEY_ETH_SRC_MASK, a MAC address, has the same number [1].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/pkt_cls.h#L423-L431
+        let flower = attr(TCA_BPF_NAME, &[0xff; 6]);
+        let bpf = attr(TCA_BPF_NAME, name.to_bytes_with_nul());
+        let other = attr(TCA_BPF_NAME, c"other".to_bytes_with_nul());
+        let dump = [
+            filter(1, TC_PROTOCOL, c"flower", 0, &flower),
+            filter(2, TC_PROTOCOL, c"bpf", 0, &bpf),
+            filter(3, TC_PROTOCOL, c"bpf", 0, &other),
+            filter(3, TC_PROTOCOL, c"bpf", 1, &bpf),
+            filter(4, ETH_P_IP, c"bpf", 0, &bpf),
+            dump_message(NLMSG_DONE as u16, 0, &0i32.to_ne_bytes()),
+        ]
+        .concat();
+
+        let (sock, _kernel) = dump_socket(&dump);
+        let filters = netlink_find_filter_with_name(
+            &sock,
+            NonZeroU32::MIN,
+            TcHandle::from(TC_H_INGRESS),
+            name,
+        )
+        .unwrap()
+        .map(|filter| filter.map(|filter| (filter.priority, filter.handle)))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+        assert_eq!(filters, [(2, HANDLE.into())]);
     }
 
     #[rstest]
