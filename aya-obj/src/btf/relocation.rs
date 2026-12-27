@@ -13,8 +13,8 @@ use object::SectionIndex;
 use crate::{
     Function, Object,
     btf::{
-        Array, Btf, BtfArray, BtfError, BtfKind, BtfType, MAX_SPEC_LEN, Member, Type, Union,
-        Variant, fields_are_compatible, flavorless_name, types_are_compatible,
+        Array, Btf, BtfArray, BtfError, BtfKind, BtfType, MAX_SPEC_LEN, Member, Type, Variant,
+        fields_are_compatible, flavorless_name, types_are_compatible,
     },
     generated::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_LD, BPF_LDX, BPF_ST,
@@ -615,7 +615,7 @@ type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Type<'a>>>;
 fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
     let mut names = CandidatesByName::new();
     for ty in target_btf.iter_types() {
-        if ty.ty().kind() != kind {
+        if ty.ty().relocation_kind() != kind {
             continue;
         }
         let name = ty.name()?;
@@ -659,50 +659,25 @@ impl<'target> TargetCandidates<'target> {
             Entry::Occupied(entry) => return Ok(entry.into_mut()),
             Entry::Vacant(entry) => entry,
         };
-        let mut candidates = Vec::new();
         let local_name = local.name()?;
         let local_name = flavorless_name(&local_name);
-        let local_kind = local.ty().kind();
         // Like libbpf. Anonymous types have nothing in common:
         // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/relo_core.c#L1367-L1372
         if local_name.is_empty() {
             return Err(RelocationError::AnonymousType {
-                type_kind: local_kind,
+                type_kind: local.ty().kind(),
                 type_id: local.id(),
             });
         }
-
-        // When we downgrade an ENUM64 to a UNION we still want to match the enum
-        // definition recorded in the target BTF. If the sanitized type has a
-        // fallback, allow ENUM64 candidates through the kind check.
-        //
-        // Note that we do not sanitize the target BTF so the kinds will not
-        // naturally match!
-        let allow_enum_match = matches!(
-            local.ty(),
-            BtfType::Union(Union {
-                enum64_fallback: Some(_),
-                ..
-            })
-        );
-
-        let enum_kind = allow_enum_match.then_some(BtfKind::Enum64);
-        for kind in iter::once(local_kind).chain(enum_kind) {
-            let names = match by_name.entry(kind as u32) {
-                Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => {
-                    let index = index_candidates(btf, kind)?;
-                    entry.insert(index)
-                }
-            };
-            if let Some(matches) = names.get(local_name) {
-                candidates.extend(matches.iter().copied());
+        let kind = local.ty().relocation_kind();
+        let names = match by_name.entry(kind as u32) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let index = index_candidates(btf, kind)?;
+                entry.insert(index)
             }
-        }
-        if allow_enum_match {
-            candidates.sort_unstable_by_key(|ty| ty.id());
-        }
-
+        };
+        let candidates = names.get(local_name).cloned().unwrap_or_default();
         Ok(entry.insert(candidates))
     }
 }
@@ -1594,7 +1569,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        btf::{BtfEnum, BtfEnum64, BtfMember, Enum, Enum64, Int, IntEncoding, Ptr, Struct},
+        btf::{BtfEnum, BtfEnum64, BtfMember, Enum, Enum64, Int, IntEncoding, Ptr, Struct, Union},
         generated::{BPF_MEM, bpf_core_relo_kind::*},
     };
 
@@ -2314,14 +2289,57 @@ mod tests {
         btf.add_type(BtfType::Enum64(Enum64::new(name, signed, variants.into())))
     }
 
+    #[derive(Clone, Copy)]
+    enum TestEnum {
+        Enum32,
+        Enum64,
+        Sanitized,
+    }
+
+    impl TestEnum {
+        fn add(self, btf: &mut Btf, signed: bool, variants: [(&str, u32); 2]) -> u32 {
+            match self {
+                Self::Enum32 => add_enum(btf, signed, variants),
+                Self::Enum64 | Self::Sanitized => {
+                    let variants = variants.map(|(name, value)| (name, value.into()));
+                    add_enum64(btf, signed, variants)
+                }
+            }
+        }
+
+        fn is_wide(self) -> bool {
+            match self {
+                Self::Enum32 => false,
+                Self::Enum64 | Self::Sanitized => true,
+            }
+        }
+
+        fn sanitize(self, btf: &mut Btf) {
+            match self {
+                Self::Enum32 | Self::Enum64 => {}
+                // Kernels before 6.0 don't support ENUM64, so it is replaced before loading.
+                Self::Sanitized => {
+                    btf.fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_feature| false)
+                        .unwrap();
+                    assert!(!btf.types().any(|ty| matches!(ty, BtfType::Enum64(_))));
+                }
+            }
+        }
+    }
+
     #[rstest]
     #[case::unsigned(false, 0)]
     #[case::signed(true, -1)]
-    fn enum_value(#[case] signed: bool, #[case] high: i32) {
+    fn enum_value(
+        #[case] signed: bool,
+        #[case] high: i32,
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+    ) {
         let mut target_btf = Btf::new();
         let _type_id = add_enum(&mut target_btf, signed, [("a", 1), ("b", u32::MAX - 1)]);
         let mut local_btf = Btf::new();
-        let type_id = add_enum(&mut local_btf, signed, [("b", 7), ("c", 8)]);
+        let type_id = local.add(&mut local_btf, signed, [("b", 7), ("c", 8)]);
+        local.sanitize(&mut local_btf);
         let instructions = relocate(
             local_btf,
             &target_btf,
@@ -2334,22 +2352,122 @@ mod tests {
         assert_eq!(instructions, [(LD_IMM64, 0, -2), (0, 0, high)]);
     }
 
-    #[test]
-    fn enum64_value() {
+    #[rstest]
+    fn enum_exists(
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+        #[values(TestEnum::Enum32, TestEnum::Enum64)] target: TestEnum,
+    ) {
+        let mut target_btf = Btf::new();
+        let _type_id = target.add(&mut target_btf, false, [("a", 1), ("b", 2)]);
+        let mut local_btf = Btf::new();
+        let type_id = local.add(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        local.sanitize(&mut local_btf);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_TYPE_EXISTS,
+            type_id,
+            "0",
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, 1)]);
+    }
+
+    // An enum has no fields, also if it was replaced with a union.
+    #[rstest]
+    fn field_of_enum(#[values(TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum) {
+        let mut local_btf = Btf::new();
+        let type_id = local.add(&mut local_btf, false, [("a", 1), ("b", 2)]);
+        local.sanitize(&mut local_btf);
+        let error = relocate(
+            local_btf,
+            &Btf::new(),
+            BPF_CORE_FIELD_EXISTS,
+            type_id,
+            "0:0",
+            [BPF_ALU64],
+        )
+        .unwrap_err();
+        assert_matches!(error, RelocationError::InvalidRelocationKindForType { error, .. } => {
+            assert_eq!(error, "field relocation on a type that doesn't have fields");
+        });
+    }
+
+    // Another member with the type of the field moves it. A load can't change its size.
+    #[rstest]
+    fn enum_field(
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+        #[values(TestEnum::Enum32, TestEnum::Enum64)] target: TestEnum,
+        #[values(false, true)] is_load: bool,
+    ) {
+        let mut target_btf = Btf::new();
+        let field = target.add(&mut target_btf, false, [("a", 1), ("b", 2)]);
+        let _type_id = add_struct(
+            &mut target_btf,
+            "record",
+            16,
+            [
+                TestMember("other", field, 0, 0),
+                TestMember("field", field, 64, 0),
+            ],
+        );
+        let mut local_btf = Btf::new();
+        let field = local.add(&mut local_btf, false, [("a", 1), ("b", 2)]);
+        let type_id = add_struct(
+            &mut local_btf,
+            "record",
+            8,
+            [TestMember("field", field, 0, 0)],
+        );
+        local.sanitize(&mut local_btf);
+        let code = match (is_load, local.is_wide()) {
+            (false, _) => BPF_ALU64,
+            (true, false) => BPF_LDX | BPF_MEM | BPF_W,
+            (true, true) => BPF_LDX | BPF_MEM | BPF_DW,
+        };
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [code],
+        )
+        .unwrap();
+        let expected = if !is_load {
+            (code, 0, 8)
+        } else if local.is_wide() == target.is_wide() {
+            (code, 8, 0)
+        } else {
+            POISON
+        };
+        assert_eq!(instructions, [expected]);
+    }
+
+    #[rstest]
+    #[case::present("0", [(LD_IMM64, 0, 2), (0, 0, 3)])]
+    #[case::missing("1", [POISON, POISON])]
+    fn enum64_value(
+        #[case] access: &str,
+        #[case] expected: [(u32, i16, i32); 2],
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+    ) {
         let mut target_btf = Btf::new();
         let _type_id = add_enum64(&mut target_btf, false, [("a", 1), ("b", (3 << 32) | 2)]);
         let mut local_btf = Btf::new();
-        let type_id = add_enum64(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        let type_id = local.add(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        local.sanitize(&mut local_btf);
         let instructions = relocate(
             local_btf,
             &target_btf,
             BPF_CORE_ENUMVAL_VALUE,
             type_id,
-            "0",
+            access,
             [LD_IMM64, 0],
         )
         .unwrap();
-        assert_eq!(instructions, [(LD_IMM64, 0, 2), (0, 0, 3)]);
+        assert_eq!(instructions, expected);
     }
 
     // Only a 64-bit load has a 64-bit immediate. The others extend theirs with zeros or the sign.
@@ -2386,11 +2504,17 @@ mod tests {
     #[rstest]
     #[case::present("0", 1)]
     #[case::missing("1", 0)]
-    fn enum_variant_exists(#[case] access: &str, #[case] expected: i32) {
+    fn enum_variant_exists(
+        #[case] access: &str,
+        #[case] expected: i32,
+        #[values(TestEnum::Enum32, TestEnum::Enum64, TestEnum::Sanitized)] local: TestEnum,
+        #[values(TestEnum::Enum32, TestEnum::Enum64)] target: TestEnum,
+    ) {
         let mut target_btf = Btf::new();
-        let _type_id = add_enum(&mut target_btf, false, [("a", 1), ("b", 2)]);
+        let _type_id = target.add(&mut target_btf, false, [("a", 1), ("b", 2)]);
         let mut local_btf = Btf::new();
-        let type_id = add_enum(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        let type_id = local.add(&mut local_btf, false, [("b", 7), ("c", 8)]);
+        local.sanitize(&mut local_btf);
         let instructions = relocate(
             local_btf,
             &target_btf,
@@ -2439,30 +2563,6 @@ mod tests {
         let instructions =
             relocate(local_btf, &Btf::new(), kind, type_id, "0", [BPF_ALU64]).unwrap();
         assert_eq!(instructions, [(BPF_ALU64, 0, 0)]);
-    }
-
-    // Kernels before 6.0 don't support ENUM64, so it is replaced before loading.
-    #[rstest]
-    #[case::value(BPF_CORE_ENUMVAL_VALUE, "0", [(LD_IMM64, 0, 2), (0, 0, 3)])]
-    #[case::missing_value(BPF_CORE_ENUMVAL_VALUE, "1", [POISON, POISON])]
-    #[case::exists(BPF_CORE_ENUMVAL_EXISTS, "0", [(LD_IMM64, 0, 1), (0, 0, 0)])]
-    #[case::missing(BPF_CORE_ENUMVAL_EXISTS, "1", [(LD_IMM64, 0, 0), (0, 0, 0)])]
-    fn sanitized_enum64(
-        #[case] kind: u32,
-        #[case] access: &str,
-        #[case] expected: [(u32, i16, i32); 2],
-    ) {
-        let mut target_btf = Btf::new();
-        let _type_id = add_enum64(&mut target_btf, false, [("a", 1), ("b", (3 << 32) | 2)]);
-        let mut local_btf = Btf::new();
-        let type_id = add_enum64(&mut local_btf, false, [("b", 7), ("c", 8)]);
-        local_btf
-            .fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_feature| false)
-            .unwrap();
-        assert_matches!(local_btf.type_by_id(type_id).unwrap(), BtfType::Union(_));
-        let instructions =
-            relocate(local_btf, &target_btf, kind, type_id, access, [LD_IMM64, 0]).unwrap();
-        assert_eq!(instructions, expected);
     }
 
     // No 64-bit load contains the field with 48 bits.
