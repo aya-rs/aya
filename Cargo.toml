@@ -58,7 +58,7 @@ edition = "2024"
 homepage = "https://aya-rs.dev"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/aya-rs/aya"
-rust-version = "1.98.0"
+rust-version = "1.101.0"
 
 # NOTE(vadorovsky): Neither cargo-udeps nor cargo-machete are able to detect
 # unused crates defined in this section. It would be nice to teach either of
@@ -102,7 +102,6 @@ rstest = { version = "0.29.0", default-features = false }
 rustc_version = { version = "0.4.1", default-features = false }
 rustdoc-json = { version = "0.9.0", default-features = false }
 rustup-toolchain = { version = "0.1.5", default-features = false }
-rustversion = { version = "1.0.0", default-features = false }
 scopeguard = { version = "1.2.0", default-features = false }
 syn = { version = "3", default-features = false }
 tar = { version = "0.4.44", default-features = false }

@@ -20,4 +20,3 @@ aya-ebpf-macros = { version = "^0.4.0", path = "../../aya-ebpf-macros" }
 
 [build-dependencies]
 aya-build = { version = "^0.2.1", path = "../../aya-build" }
-rustversion = { workspace = true }
