@@ -767,7 +767,6 @@ impl Btf {
                     // `ty` is borrowed from `types` and we use that borrow
                     // below, so we must not borrow it again in the
                     // get_or_init closure.
-                    let is_signed = ty.is_signed();
                     let Enum64 {
                         name_offset,
                         size,
@@ -777,7 +776,6 @@ impl Btf {
                     let (name_offset, size, variants) = (*name_offset, *size, mem::take(variants));
 
                     let fallback = Enum64Fallback {
-                        signed: is_signed,
                         variants: variants
                             .iter()
                             .copied()

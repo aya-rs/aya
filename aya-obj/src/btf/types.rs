@@ -657,6 +657,12 @@ impl Struct {
     }
 }
 
+/// A variant of any kind of enum, with its value extended to 64 bits.
+pub(crate) struct Variant {
+    pub(crate) name_offset: u32,
+    pub(crate) value: u64,
+}
+
 /// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant
 /// after the type is rewritten into a UNION.
 #[derive(Clone, Debug)]
@@ -669,7 +675,6 @@ pub(crate) struct Enum64VariantFallback {
 /// `ENUM64` during CO-RE relocation.
 #[derive(Clone, Debug)]
 pub(crate) struct Enum64Fallback {
-    pub(crate) signed: bool,
     pub(crate) variants: Vec<Enum64VariantFallback>,
 }
 
@@ -1416,6 +1421,61 @@ impl BtfType {
             Self::DataSec(t) => t.kind(),
             Self::DeclTag(t) => t.kind(),
             Self::TypeTag(t) => t.kind(),
+        }
+    }
+
+    /// Returns `None` if this isn't an enum.
+    pub(crate) fn variants(&self) -> Option<Box<dyn ExactSizeIterator<Item = Variant> + '_>> {
+        match self {
+            Self::Enum(ty) => Some(Box::new(ty.variants.iter().map(
+                |BtfEnum { name_offset, value }| Variant {
+                    name_offset: *name_offset,
+                    value: if ty.is_signed() {
+                        *value as i32 as u64
+                    } else {
+                        u64::from(*value)
+                    },
+                },
+            ))),
+            Self::Enum64(ty) => Some(Box::new(ty.variants.iter().map(
+                |BtfEnum64 {
+                     name_offset,
+                     value_low,
+                     value_high,
+                 }| Variant {
+                    name_offset: *name_offset,
+                    value: (u64::from(*value_high) << 32) | u64::from(*value_low),
+                },
+            ))),
+            Self::Union(Union {
+                enum64_fallback, ..
+            }) => {
+                // Sanitizing turns an ENUM64 into a UNION. The fallback has the original variants.
+                let Enum64Fallback { variants } = enum64_fallback.as_ref()?;
+                Some(Box::new(variants.iter().map(
+                    |Enum64VariantFallback { name_offset, value }| Variant {
+                        name_offset: *name_offset,
+                        value: *value,
+                    },
+                )))
+            }
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::Array(_)
+            | Self::Struct(_)
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => None,
         }
     }
 
