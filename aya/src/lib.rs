@@ -29,6 +29,10 @@
 //!   compiled headers, and not even a C toolchain; a release build completes in a matter
 //!   of seconds.
 //!
+//! Aya supports the longterm (LTS) Linux kernels that have not reached
+//! [end of life](https://www.kernel.org/category/releases.html). Support for older
+//! kernels is best effort.
+//!
 //! [tokio]: https://docs.rs/tokio
 //! [async-std]: https://docs.rs/async-std
 
