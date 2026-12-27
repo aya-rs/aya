@@ -1991,13 +1991,18 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_ksym_without_elf_symbol() {
+    #[rstest]
+    #[case::no_symbol(false)]
+    #[case::local_symbol(true)]
+    fn test_ksym_without_elf_symbol(#[case] local: bool) {
         use crate::btf::{DataSec, Var, VarLinkage};
 
         let mut obj = fake_obj();
+        if local {
+            fake_sym(&mut obj, 0, 0, "init_task", 0);
+        }
         let btf = obj.btf.insert(Btf::new());
-        // Declare init_task in .ksyms without a corresponding ELF symbol.
+        // Declare init_task in .ksyms without an undefined ELF symbol.
         let name = btf.add_string("init_task");
         let var = btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Extern)));
         let section = btf.add_string(".ksyms");

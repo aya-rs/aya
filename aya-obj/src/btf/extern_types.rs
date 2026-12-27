@@ -142,6 +142,10 @@ impl Object<'_> {
 
         let mut symbols_by_name = HashMap::new();
         for symbol in self.symbol_table.values() {
+            // A local symbol may have the same name.
+            if !symbol.is_extern() {
+                continue;
+            }
             let Symbol {
                 index: _,
                 section_index: _,
