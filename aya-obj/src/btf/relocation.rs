@@ -3,7 +3,6 @@ use std::{
     collections::{BTreeMap, hash_map::Entry},
     format,
     num::ParseIntError,
-    ops::Bound::Included,
     ptr,
     string::ToString as _,
 };
@@ -54,19 +53,6 @@ enum RelocationError {
     InvalidAccessString {
         /// The access string
         access_str: String,
-    },
-
-    /// Invalid instruction index referenced by relocation
-    #[error(
-        "invalid instruction index #{index} referenced by relocation #{relocation_number}, the program contains {num_instructions} instructions"
-    )]
-    InvalidInstructionIndex {
-        /// The invalid instruction index
-        index: usize,
-        /// Number of instructions in the program
-        num_instructions: usize,
-        /// The relocation number
-        relocation_number: usize,
     },
 
     /// Multiple candidate target types found with different memory layouts
@@ -266,34 +252,32 @@ impl Object<'_> {
     }
 }
 
-fn is_relocation_inside_function(
-    section_index: SectionIndex,
-    func: &Function,
-    rel: &Relocation,
-) -> bool {
-    if section_index.0 != func.section_index.0 {
-        return false;
-    }
-
-    let ins_offset = rel.ins_offset / size_of::<bpf_insn>();
-    let func_offset = func.section_offset / size_of::<bpf_insn>();
-    let func_size = func.instructions.len();
-
-    (func_offset..func_offset + func_size).contains(&ins_offset)
-}
-
-fn function_by_relocation<'a>(
-    section_index: SectionIndex,
-    functions: &'a mut BTreeMap<(usize, u64), Function>,
-    rel: &Relocation,
-) -> Option<&'a mut Function> {
+/// Finds the instruction at an offset in a section. Returns its index in its function, the
+/// instruction, and the ones after it.
+fn locate(
+    functions: &mut BTreeMap<(usize, u64), Function>,
+    SectionIndex(section_index): SectionIndex,
+    ins_offset: usize,
+) -> Option<(usize, &mut bpf_insn, &mut [bpf_insn])> {
+    // Functions are keyed by address, instructions are located by their offset in the section.
+    let (&(_, first_address), first) = functions
+        .range((section_index, 0)..=(section_index, u64::MAX))
+        .next()?;
+    let section_address = first_address.checked_sub(first.section_offset as u64)?;
+    let address = section_address.checked_add(ins_offset as u64)?;
     functions
-        .range_mut((
-            Included(&(section_index.0, 0)),
-            Included(&(section_index.0, u64::MAX)),
-        ))
-        .map(|(_, func)| func)
-        .find(|func| is_relocation_inside_function(section_index, func, rel))
+        .range_mut((section_index, 0)..=(section_index, address))
+        .rev()
+        .find_map(|(_, function)| {
+            let offset = ins_offset.checked_sub(function.section_offset)?;
+            if !offset.is_multiple_of(size_of::<bpf_insn>()) {
+                return None;
+            }
+            let index = offset / size_of::<bpf_insn>();
+            let instructions = function.instructions.get_mut(index..)?;
+            let (ins, rest) = instructions.split_first_mut()?;
+            Some((index, ins, rest))
+        })
 }
 
 fn relocate_btf_functions<'target>(
@@ -305,31 +289,16 @@ fn relocate_btf_functions<'target>(
     kind_indexes: &mut CandidateIndexes<'target>,
     candidates_cache: &mut HashMap<u32, Vec<Candidate<'target>>>,
 ) -> Result<(), RelocationError> {
-    let mut last_function_opt: Option<&mut Function> = None;
-
     for rel in relos {
         let Relocation {
             kind,
             ins_offset,
             type_id,
             access_str_offset,
-            number,
+            number: _,
         } = *rel;
-        let function = match last_function_opt.take() {
-            Some(func) if is_relocation_inside_function(section_index, func, rel) => func,
-            _ => function_by_relocation(section_index, functions, rel)
-                .ok_or(RelocationError::FunctionNotFound)?,
-        };
-
-        let instructions = &mut function.instructions;
-        let ins_index = (ins_offset - function.section_offset) / size_of::<bpf_insn>();
-        if ins_index >= instructions.len() {
-            return Err(RelocationError::InvalidInstructionIndex {
-                index: ins_index,
-                num_instructions: instructions.len(),
-                relocation_number: number,
-            });
-        }
+        let (ins_index, ins, rest) = locate(functions, section_index, ins_offset)
+            .ok_or(RelocationError::FunctionNotFound)?;
 
         let local_ty = local_btf.type_by_id(type_id)?;
         let local_name = &*local_btf.type_name(local_ty)?;
@@ -397,9 +366,7 @@ fn relocate_btf_functions<'target>(
             target_comp_rel
         };
 
-        comp_rel.apply(function, rel, local_btf, target_btf)?;
-
-        last_function_opt = Some(function);
+        comp_rel.apply(ins_index, ins, rest, rel, local_btf, target_btf)?;
     }
 
     Ok(())
@@ -1007,22 +974,21 @@ impl ComputedRelocation {
 
     fn apply(
         &self,
-        function: &mut Function,
+        ins_index: usize,
+        ins: &mut bpf_insn,
+        rest: &mut [bpf_insn],
         rel: &Relocation,
         local_btf: &Btf,
         target_btf: &Btf,
     ) -> Result<(), RelocationError> {
-        let instructions = &mut function.instructions;
-        let num_instructions = instructions.len();
-        let ins_index = (rel.ins_offset - function.section_offset) / size_of::<bpf_insn>();
-        let ins =
-            instructions
-                .get_mut(ins_index)
-                .ok_or(RelocationError::InvalidInstructionIndex {
-                    index: rel.ins_offset,
-                    num_instructions,
-                    relocation_number: rel.number,
-                })?;
+        // The second half of a 64-bit load.
+        let next = rest
+            .first_mut()
+            .ok_or_else(|| RelocationError::InvalidInstruction {
+                relocation_number: rel.number,
+                index: ins_index,
+                error: "the program ends in the middle of the instruction".into(),
+            });
 
         let Some(target) = self.target.as_ref() else {
             let is_ld_imm64 = ins.code == (BPF_LD | BPF_DW) as u8;
@@ -1030,15 +996,8 @@ impl ComputedRelocation {
             poison_insn(ins);
 
             if is_ld_imm64 {
-                let next_ins = instructions.get_mut(ins_index + 1).ok_or(
-                    RelocationError::InvalidInstructionIndex {
-                        index: (ins_index + 1) * size_of::<bpf_insn>(),
-                        num_instructions,
-                        relocation_number: rel.number,
-                    },
-                )?;
-
-                poison_insn(next_ins);
+                let next = next?;
+                poison_insn(next);
             }
 
             return Ok(());
@@ -1115,15 +1074,8 @@ impl ComputedRelocation {
             }
             BPF_LD => {
                 ins.imm = target_value as i32;
-                let next_ins = instructions.get_mut(ins_index + 1).ok_or(
-                    RelocationError::InvalidInstructionIndex {
-                        index: ins_index + 1,
-                        num_instructions,
-                        relocation_number: rel.number,
-                    },
-                )?;
-
-                next_ins.imm = (target_value >> 32) as i32;
+                let next = next?;
+                next.imm = (target_value >> 32) as i32;
             }
             class => {
                 return Err(RelocationError::InvalidInstruction {
@@ -2040,5 +1992,30 @@ mod tests {
                 RelocationError::ConflictingCandidates { .. }
             ),
         }
+    }
+
+    #[rstest]
+    #[case::first(16, Some((0, 0)))]
+    #[case::last(24, Some((1, 1)))]
+    #[case::unaligned(20, None)]
+    #[case::before(8, None)]
+    #[case::after(32, None)]
+    #[case::unaligned_function(100, Some((0, 10)))]
+    // Rounded down, this is the first instruction of the unaligned function.
+    #[case::before_unaligned_function(96, None)]
+    fn locate_instruction(#[case] ins_offset: usize, #[case] expected: Option<(usize, i32)>) {
+        let ins = |imm| bpf_insn {
+            code: 0,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm,
+        };
+        let mut functions = BTreeMap::from([
+            ((1, 1016), function(16, vec![ins(0), ins(1)])),
+            ((1, 1100), function(100, vec![ins(10)])),
+            ((2, 0), function(0, vec![ins(20); 100])),
+        ]);
+        let found = locate(&mut functions, SectionIndex(1), ins_offset);
+        assert_eq!(found.map(|(index, ins, _rest)| (index, ins.imm)), expected);
     }
 }
