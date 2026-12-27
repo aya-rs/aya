@@ -133,6 +133,10 @@ fn kprobe_preserves_cookies() {
 fn multi_link_or_expect_unsupported(
     result: Result<KProbeLinkId, ProgramError>,
 ) -> Option<KProbeLinkId> {
+    if option_env!("AYA_REQUIRE_KPROBE_MULTI").is_some() {
+        return Some(result.expect("this VM kernel must support multi-kprobes"));
+    }
+
     match result {
         Ok(id) => Some(id),
         Err(error) => {
