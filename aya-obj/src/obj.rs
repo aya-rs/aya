@@ -2401,7 +2401,7 @@ mod tests {
         for map in obj.maps.values() {
             assert_matches!(map, Map::Legacy(m) => {
                 assert_eq!(&m.def, def);
-            })
+            });
         }
     }
 

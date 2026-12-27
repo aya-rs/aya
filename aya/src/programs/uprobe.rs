@@ -826,7 +826,8 @@ fn resolve_pending_offsets(
                 symbol,
                 additional: _,
             } => Some(*symbol),
-        }) {
+        })
+    {
         let symbol_error = |fallback_symbol: &str, error: ResolveSymbolError| {
             let symbol = match &error {
                 ResolveSymbolError::Unknown(symbol)
