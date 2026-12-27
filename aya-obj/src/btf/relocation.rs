@@ -13,8 +13,8 @@ use object::SectionIndex;
 use crate::{
     Function, Object,
     btf::{
-        Array, Btf, BtfError, BtfKind, BtfMember, BtfType, IntEncoding, MAX_SPEC_LEN, Struct,
-        Union, fields_are_compatible, types_are_compatible,
+        Array, Btf, BtfError, BtfKind, BtfMember, BtfType, IntEncoding, MAX_SPEC_LEN, Struct, Type,
+        Union, fields_are_compatible, flavorless_name, types_are_compatible,
     },
     generated::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_K, BPF_LD, BPF_LDX,
@@ -351,11 +351,7 @@ fn relocate_btf_functions<'target>(
 
             let mut matches = Vec::new();
             for candidate in candidates.iter() {
-                let Candidate {
-                    name,
-                    btf: _,
-                    type_id: _,
-                } = candidate;
+                let Candidate { name, ty: _ } = candidate;
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
                     let comp_rel =
                         ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
@@ -409,10 +405,6 @@ fn relocate_btf_functions<'target>(
     Ok(())
 }
 
-fn flavorless_name(name: &str) -> &str {
-    name.split_once("___").map_or(name, |x| x.0)
-}
-
 // Whether an array access may go past the declared element count.
 fn is_flex_array(btf: &Btf, array_len: u32, parent: &Accessor) -> Result<bool, BtfError> {
     // A zero-length array is a flexible array member, whose real length is only known at runtime,
@@ -437,20 +429,16 @@ type CandidateIndexes<'a> = HashMap<u32, CandidatesByName<'a>>;
 
 fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
     let mut names = CandidatesByName::new();
-    for (type_id, ty) in target_btf.types().enumerate() {
-        if ty.kind() != kind {
+    for ty in target_btf.iter_types() {
+        if ty.ty().kind() != kind {
             continue;
         }
-        let name = target_btf.type_name(ty)?;
+        let name = ty.name()?;
         let key = match &name {
             Cow::Borrowed(name) => Cow::Borrowed(flavorless_name(name)),
             Cow::Owned(name) => Cow::Owned(flavorless_name(name).to_owned()),
         };
-        names.entry(key).or_default().push(Candidate {
-            name,
-            btf: target_btf,
-            type_id: type_id as u32,
-        });
+        names.entry(key).or_default().push(Candidate { name, ty });
     }
     Ok(names)
 }
@@ -493,13 +481,7 @@ fn find_candidates<'target>(
         }
     }
     if allow_enum_match {
-        candidates.sort_unstable_by_key(
-            |Candidate {
-                 name: _,
-                 btf: _,
-                 type_id,
-             }| *type_id,
-        );
+        candidates.sort_unstable_by_key(|Candidate { name: _, ty }| ty.id());
     }
 
     Ok(candidates)
@@ -509,10 +491,12 @@ fn match_candidate<'target>(
     local_spec: &AccessSpec<'_>,
     candidate: &'target Candidate<'_>,
 ) -> Result<Option<AccessSpec<'target>>, RelocationError> {
-    let Candidate { name, btf, type_id } = candidate;
+    let Candidate { name, ty } = candidate;
+    let btf = ty.btf();
+    let type_id = ty.id();
     let mut target_spec = AccessSpec {
         btf,
-        root_type_id: *type_id,
+        root_type_id: type_id,
         relocation: local_spec.relocation,
         parts: Vec::new(),
         accessors: Vec::new(),
@@ -524,14 +508,12 @@ fn match_candidate<'target>(
         | RelocationKind::TypeIdTarget
         | RelocationKind::TypeExists
         | RelocationKind::TypeSize => {
-            if types_are_compatible(local_spec.btf, local_spec.root_type_id, btf, *type_id)? {
-                Ok(Some(target_spec))
-            } else {
-                Ok(None)
-            }
+            let local = local_spec.btf.get(local_spec.root_type_id)?;
+            let compatible = types_are_compatible(local, *ty)?;
+            Ok(compatible.then_some(target_spec))
         }
         RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => {
-            let target_id = btf.resolve_type(*type_id)?;
+            let target_id = btf.resolve_type(type_id)?;
 
             let match_enum = |iterator: &mut dyn Iterator<Item = u32>| {
                 // the first accessor is guaranteed to have a name by construction
@@ -577,19 +559,14 @@ fn match_candidate<'target>(
         | RelocationKind::FieldSigned
         | RelocationKind::FieldLShift64
         | RelocationKind::FieldRShift64 => {
-            let mut target_id = *type_id;
+            let mut target_id = type_id;
             for accessor in &local_spec.accessors {
                 target_id = btf.resolve_type(target_id)?;
 
                 if accessor.name.is_some() {
-                    if let Some(next_id) = match_member(
-                        local_spec.btf,
-                        local_spec,
-                        accessor,
-                        btf,
-                        target_id,
-                        &mut target_spec,
-                    )? {
+                    if let Some(next_id) =
+                        match_member(local_spec.btf, accessor, btf, target_id, &mut target_spec)?
+                    {
                         target_id = next_id;
                     } else {
                         return Ok(None);
@@ -631,7 +608,6 @@ fn match_candidate<'target>(
 
 fn match_member<'target>(
     local_btf: &Btf,
-    local_spec: &AccessSpec<'_>,
     local_accessor: &Accessor,
     target_btf: &'target Btf,
     target_id: u32,
@@ -671,7 +647,6 @@ fn match_member<'target>(
         if target_name.is_empty() {
             let ret = match_member(
                 local_btf,
-                local_spec,
                 local_accessor,
                 target_btf,
                 target_member.btf_type,
@@ -683,12 +658,10 @@ fn match_member<'target>(
                 return Ok(ret);
             }
         } else if local_name == target_name {
-            if fields_are_compatible(
-                local_spec.btf,
-                local_member.btf_type,
-                target_btf,
-                target_member.btf_type,
-            )? {
+            let local = local_btf.get(local_member.btf_type)?;
+            let target = target_btf.get(target_member.btf_type)?;
+            let compatible = fields_are_compatible(local, target)?;
+            if compatible {
                 target_spec.bit_offset += bit_offset;
                 target_spec.parts.push(index);
                 target_spec.accessors.push(Accessor {
@@ -976,8 +949,7 @@ fn access_path<'a>(
 #[derive(Clone, Debug)]
 struct Candidate<'a> {
     name: Cow<'a, str>,
-    btf: &'a Btf,
-    type_id: u32,
+    ty: Type<'a>,
 }
 
 #[derive(Debug)]

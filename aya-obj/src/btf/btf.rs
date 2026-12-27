@@ -255,6 +255,40 @@ fn add_type(header: &mut btf_header, types: &mut BtfTypes, btf_type: BtfType) ->
     type_id as u32
 }
 
+/// A type together with the BTF that its ids refer to. Only a [`Btf`] can create one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Type<'a> {
+    btf: &'a Btf,
+    id: u32,
+    ty: &'a BtfType,
+}
+
+impl<'a> Type<'a> {
+    pub(crate) const fn btf(self) -> &'a Btf {
+        self.btf
+    }
+
+    pub(crate) const fn id(self) -> u32 {
+        self.id
+    }
+
+    pub(crate) const fn ty(self) -> &'a BtfType {
+        self.ty
+    }
+
+    /// Skips modifiers and typedefs.
+    pub(crate) fn resolve(self) -> Result<Self, BtfError> {
+        let Self { btf, id, ty } = self;
+        let (id, ty) = btf.types.resolve(id, ty)?;
+        Ok(Self { btf, id, ty })
+    }
+
+    pub(crate) fn name(self) -> Result<Cow<'a, str>, BtfError> {
+        let Self { btf, id: _, ty } = self;
+        btf.type_name(ty)
+    }
+}
+
 impl Btf {
     /// Creates a new empty instance with its header initialized
     pub fn new() -> Self {
@@ -283,6 +317,14 @@ impl Btf {
 
     pub(crate) fn types(&self) -> impl Iterator<Item = &BtfType> {
         self.types.types.iter()
+    }
+
+    pub(crate) fn iter_types(&self) -> impl Iterator<Item = Type<'_>> {
+        self.types().enumerate().map(|(id, ty)| Type {
+            btf: self,
+            id: id as u32,
+            ty,
+        })
     }
 
     /// Adds a string to BTF metadata, returning an offset
@@ -392,6 +434,11 @@ impl Btf {
 
     pub(crate) fn type_by_id(&self, type_id: u32) -> Result<&BtfType, BtfError> {
         self.types.type_by_id(type_id)
+    }
+
+    pub(crate) fn get(&self, id: u32) -> Result<Type<'_>, BtfError> {
+        let ty = self.type_by_id(id)?;
+        Ok(Type { btf: self, id, ty })
     }
 
     pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<u32, BtfError> {
@@ -1300,28 +1347,43 @@ impl BtfTypes {
     }
 
     pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<u32, BtfError> {
-        let mut type_id = root_type_id;
-        for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
-            let ty = self.type_by_id(type_id)?;
+        let ty = self.type_by_id(root_type_id)?;
+        let (type_id, _ty) = self.resolve(root_type_id, ty)?;
+        Ok(type_id)
+    }
 
-            match ty {
-                BtfType::Volatile(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::Const(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::Restrict(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::Typedef(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::TypeTag(ty) => {
-                    type_id = ty.btf_type;
-                }
-                _ => return Ok(type_id),
-            }
+    /// Skips modifiers and typedefs, starting at a type and its id.
+    fn resolve<'a>(
+        &'a self,
+        root_type_id: u32,
+        root: &'a BtfType,
+    ) -> Result<(u32, &'a BtfType), BtfError> {
+        let mut type_id = root_type_id;
+        let mut ty = root;
+        for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
+            type_id = match ty {
+                BtfType::Volatile(ty) => ty.btf_type,
+                BtfType::Const(ty) => ty.btf_type,
+                BtfType::Restrict(ty) => ty.btf_type,
+                BtfType::Typedef(ty) => ty.btf_type,
+                BtfType::TypeTag(ty) => ty.btf_type,
+                BtfType::Unknown
+                | BtfType::Fwd(_)
+                | BtfType::Ptr(_)
+                | BtfType::Func(_)
+                | BtfType::Int(_)
+                | BtfType::Float(_)
+                | BtfType::Enum(_)
+                | BtfType::Enum64(_)
+                | BtfType::Array(_)
+                | BtfType::Struct(_)
+                | BtfType::Union(_)
+                | BtfType::FuncProto(_)
+                | BtfType::Var(_)
+                | BtfType::DataSec(_)
+                | BtfType::DeclTag(_) => return Ok((type_id, ty)),
+            };
+            ty = self.type_by_id(type_id)?;
         }
 
         Err(BtfError::MaximumTypeDepthReached {
