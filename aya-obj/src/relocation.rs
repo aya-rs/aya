@@ -1069,7 +1069,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1109,7 +1108,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1154,7 +1152,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1191,7 +1188,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1236,7 +1232,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 

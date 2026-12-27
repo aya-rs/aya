@@ -3,7 +3,7 @@ use std::borrow::Cow;
 
 use crate::{
     Object,
-    btf::{Btf, BtfError, BtfType, Type, types_are_compatible},
+    btf::{Btf, BtfError, BtfType, Type, flavorless_name, types_are_compatible},
     util::{HashMap, HashSet},
 };
 
@@ -55,12 +55,7 @@ impl Object<'_> {
                 .collect();
             let requested: HashSet<_> = typed_externs
                 .iter()
-                .flat_map(|(name, desc, _type_id)| {
-                    [
-                        name.as_str(),
-                        desc.essential_name.as_deref().unwrap_or(name),
-                    ]
-                })
+                .flat_map(|(name, _desc, _type_id)| [name.as_str(), flavorless_name(name)])
                 .collect();
             if requested.is_empty() {
                 return Ok(());
@@ -86,7 +81,7 @@ impl Object<'_> {
                 let local_type = obj_btf.get(type_id)?;
                 let result = match btf_type {
                     BtfType::Func(_) => {
-                        let lookup_name = extern_desc.essential_name.as_deref().unwrap_or(name);
+                        let lookup_name = flavorless_name(name);
                         let kernel_function = functions.get(lookup_name).copied();
                         let result = resolve_extern(local_type, kernel_btf, kernel_function)?;
                         result.map_err(|error| {
@@ -380,18 +375,15 @@ pub(crate) struct ExternDesc {
 
     /// For ksym: resolved type ID (after skipping modifiers/typedefs).
     pub(crate) type_id: Option<u32>,
-
-    /// For names with flavors: stripped essential name.
-    pub(crate) essential_name: Option<String>,
 }
 
 impl ExternDesc {
-    pub(crate) fn new(name: String, extern_type: ExternType, btf_id: u32, is_weak: bool) -> Self {
-        // Extract essential name by stripping the BPF CO-RE flavor suffix.
-        // Given `some_struct_name___with_flavor`, the triple-underscore and
-        // everything after it is ignored during relocation matching.
-        let essential_name = name.split_once("___").map(|(name, _)| name.to_string());
-
+    pub(crate) const fn new(
+        name: String,
+        extern_type: ExternType,
+        btf_id: u32,
+        is_weak: bool,
+    ) -> Self {
         Self {
             name,
             extern_type,
@@ -401,7 +393,6 @@ impl ExternDesc {
             kernel_btf_id: None,
             ksym_addr: None,
             type_id: None,
-            essential_name,
         }
     }
 }
