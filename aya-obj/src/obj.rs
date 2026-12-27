@@ -30,7 +30,7 @@ use crate::{
         CgroupSkbAttachType, CgroupSockAddrAttachType, CgroupSockAttachType,
         CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, XdpAttachType,
     },
-    relocation::{INS_SIZE, Relocation, Symbol},
+    relocation::{ExternBinding, INS_SIZE, Relocation, Symbol},
     util::HashMap,
 };
 
@@ -532,7 +532,7 @@ impl<'a> Object<'a> {
                     size: symbol.size(),
                     is_definition: symbol.is_definition(),
                     kind: symbol.kind(),
-                    is_weak: symbol.is_weak(),
+                    extern_binding: ExternBinding::of(&symbol),
                 };
                 bpf_obj.symbol_table.insert(index, sym);
                 if let Some(section_idx) = symbol.section().index() {
@@ -789,7 +789,7 @@ impl<'a> Object<'a> {
             size,
             is_definition: _,
             kind: _,
-            is_weak: _,
+            extern_binding: _,
         } = symbol;
         let range =
             symbol_range(*address, *size, *section_address, data.len()).ok_or_else(|| {
@@ -851,7 +851,7 @@ impl<'a> Object<'a> {
                 size: _,
                 is_definition,
                 kind,
-                is_weak: _,
+                extern_binding: _,
             } = sym;
             if *is_definition && *kind == SymbolKind::Text && *section_index == Some(section_number)
             {
@@ -888,7 +888,7 @@ impl<'a> Object<'a> {
                 size,
                 is_definition: _,
                 kind: _,
-                is_weak: _,
+                extern_binding: _,
             } = sym;
             let range = symbol_range(address, *size, *section_address, data.len())
                 .filter(|range| !range.is_empty())
@@ -1030,7 +1030,7 @@ impl<'a> Object<'a> {
                 size,
                 is_definition: _,
                 kind: _,
-                is_weak: _,
+                extern_binding: _,
             } = sym;
             let name = name
                 .as_ref()
@@ -1882,6 +1882,13 @@ fn get_func_and_line_info(
 #[cfg(test)]
 mod tests {
     use assert_matches::assert_matches;
+    use object::{
+        elf::{
+            STB_GLOBAL, STB_GNU_UNIQUE, STB_WEAK, STT_FUNC, STT_HIPROC, STT_NOTYPE, SymbolBind,
+            SymbolType,
+        },
+        write::SymbolSection,
+    };
     use rstest::rstest;
 
     use super::*;
@@ -1931,7 +1938,7 @@ mod tests {
                 size,
                 is_definition: false,
                 kind: SymbolKind::Text,
-                is_weak: false,
+                extern_binding: None,
             },
         );
         obj.symbols_by_section
@@ -1991,13 +1998,111 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_ksym_without_elf_symbol() {
+    #[rstest]
+    #[case::strong(
+        SymbolSection::Undefined,
+        STB_GLOBAL,
+        STT_NOTYPE,
+        Some(ExternBinding::Strong)
+    )]
+    #[case::weak(
+        SymbolSection::Undefined,
+        STB_WEAK,
+        STT_NOTYPE,
+        Some(ExternBinding::Weak)
+    )]
+    #[case::absolute(SymbolSection::Absolute, STB_GLOBAL, STT_NOTYPE, None)]
+    #[case::other_binding(SymbolSection::Undefined, STB_GNU_UNIQUE, STT_NOTYPE, None)]
+    #[case::function(SymbolSection::Undefined, STB_GLOBAL, STT_FUNC, None)]
+    // `object` has no `SymbolKind` for this type.
+    #[case::other_type(SymbolSection::Undefined, STB_GLOBAL, SymbolType(STT_HIPROC), None)]
+    fn test_extern_symbol(
+        #[case] section: SymbolSection,
+        #[case] binding: SymbolBind,
+        #[case] symbol_type: SymbolType,
+        #[case] expected: Option<ExternBinding>,
+    ) {
+        use object::{
+            Architecture, BinaryFormat, SymbolFlags, SymbolScope,
+            elf::{STV_DEFAULT, SymbolInfo},
+            write,
+        };
+
+        let mut elf = write::Object::new(BinaryFormat::Elf, Architecture::Bpf, Endianness::Little);
+        let _id = elf.add_symbol(write::Symbol {
+            name: b"init_task".to_vec(),
+            value: 0,
+            size: 0,
+            // The flags override these.
+            kind: SymbolKind::Unknown,
+            scope: SymbolScope::Dynamic,
+            weak: false,
+            section,
+            flags: SymbolFlags::Elf {
+                st_info: SymbolInfo::new(binding, symbol_type),
+                st_other: STV_DEFAULT.into(),
+            },
+        });
+        let data = elf.write().unwrap();
+
+        let obj = Object::parse(&data).unwrap();
+        let externs: Vec<_> = obj
+            .symbol_table
+            .values()
+            .filter_map(Symbol::as_extern)
+            .collect();
+        assert_eq!(
+            externs,
+            Vec::from_iter(expected.map(|binding| ("init_task", binding)))
+        );
+    }
+
+    #[rstest]
+    fn test_conflicting_extern_symbols(
+        #[values(
+            [ExternBinding::Strong, ExternBinding::Weak],
+            [ExternBinding::Weak, ExternBinding::Strong]
+        )]
+        bindings: [ExternBinding; 2],
+    ) {
+        use crate::btf::DataSec;
+
+        let mut obj = fake_obj();
+        for (index, binding) in bindings.into_iter().enumerate() {
+            let symbol = Symbol {
+                index,
+                section_index: None,
+                name: Some("init_task".to_owned()),
+                address: 0,
+                size: 0,
+                is_definition: false,
+                kind: SymbolKind::Unknown,
+                extern_binding: Some(binding),
+            };
+            assert_matches!(obj.symbol_table.insert(index, symbol), None);
+        }
+        let btf = obj.btf.insert(Btf::new());
+        let section = btf.add_string(".ksyms");
+        btf.add_type(BtfType::DataSec(DataSec::new(section, Vec::new(), 0)));
+
+        assert_matches!(
+            obj.collect_ksyms_from_btf(),
+            Err(BtfError::ConflictingSymbolBindings { name }) => assert_eq!(name, "init_task")
+        );
+    }
+
+    #[rstest]
+    #[case::no_symbol(false)]
+    #[case::local_symbol(true)]
+    fn test_ksym_without_elf_symbol(#[case] local: bool) {
         use crate::btf::{DataSec, Var, VarLinkage};
 
         let mut obj = fake_obj();
+        if local {
+            fake_sym(&mut obj, 0, 0, "init_task", 0);
+        }
         let btf = obj.btf.insert(Btf::new());
-        // Declare init_task in .ksyms without a corresponding ELF symbol.
+        // Declare init_task in .ksyms without an undefined ELF symbol.
         let name = btf.add_string("init_task");
         let var = btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Extern)));
         let section = btf.add_string(".ksyms");
@@ -3212,7 +3317,7 @@ mod tests {
             size: replacement.len() as u64,
             is_definition: true,
             kind: SymbolKind::Data,
-            is_weak: false,
+            extern_binding: None,
         };
         obj.symbol_table.insert(symbol.index, symbol);
         obj.parse_section(section).unwrap();
