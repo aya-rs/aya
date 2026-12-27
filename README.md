@@ -95,6 +95,12 @@ let cgroup = File::open("/sys/fs/cgroup/unified")?;
 ingress.attach(cgroup, CgroupSkbAttachType::Ingress, CgroupAttachMode::AllowOverride)?;
 ```
 
+## Supported Kernels
+
+Aya supports all Linux kernels that have not reached
+[end of life](https://www.kernel.org/category/releases.html). Support for older
+kernels is best effort.
+
 ## Contributing
 
 Please see the [contributing guide](https://github.com/aya-rs/aya/blob/main/CONTRIBUTING.md).
