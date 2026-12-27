@@ -183,6 +183,8 @@ impl SocketFilter {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
+    /// Requires procfs, to check what is pinned there.
+    ///
     /// `SocketFilter` does not use link-style attachments, so this only
     /// restores access to the pinned program itself.
     ///
@@ -361,6 +363,8 @@ impl ReusePortSocketFilter {
     }
 
     /// Creates a program from a pinned entry on a bpffs.
+    ///
+    /// Requires procfs, to check what is pinned there.
     ///
     /// `ReusePortSocketFilter` does not use link-style attachments, so this
     /// only restores access to the pinned program itself.

@@ -1,4 +1,8 @@
-use std::{cell::RefCell, ffi::c_void, io, ptr};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    io, ptr,
+};
 
 use super::{SysResult, Syscall};
 
@@ -8,6 +12,10 @@ type SyscallFn = unsafe fn(Syscall<'_>) -> SysResult;
 thread_local! {
     pub(crate) static TEST_SYSCALL: RefCell<SyscallFn> = RefCell::new(test_syscall);
     pub(crate) static TEST_MMAP_RET: RefCell<*mut c_void> = const { RefCell::new(ptr::null_mut()) };
+    // Mocked file descriptors have no entry in procfs, so a test that opens a
+    // pin sets the name of the file or the errno.
+    pub(crate) static TEST_FD_LINK: Cell<Option<Result<&'static str, i32>>> =
+        const { Cell::new(None) };
 }
 
 #[cfg(test)]

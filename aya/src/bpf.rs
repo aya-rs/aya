@@ -258,6 +258,9 @@ impl<'a> EbpfLoader<'a> {
     /// Note that if a path is provided for a specific map via [`EbpfLoader::map_pin_path`],
     /// it will take precedence over this path.
     ///
+    /// Reusing a map that is already pinned requires procfs, to check what is
+    /// pinned at its path.
+    ///
     /// # Example
     ///
     /// ```no_run
@@ -356,6 +359,9 @@ impl<'a> EbpfLoader<'a> {
     ///
     /// Each call to this function with the same name overwrites the path to the
     /// pinned map; last one wins.
+    ///
+    /// Reusing a map that is already pinned requires procfs, to check what is
+    /// pinned at its path.
     ///
     /// # Example
     ///

@@ -2,7 +2,7 @@
 use std::{
     convert::Infallible,
     ffi::CString,
-    io,
+    fs, io,
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd},
     path::{Path, PathBuf},
 };
@@ -21,7 +21,7 @@ use crate::{
     pin::PinError,
     programs::{MultiProgLink, MultiProgram, ProgramError, ProgramFd, ProgramId},
     sys::{
-        SyscallError, bpf_get_object, bpf_link_get_info_by_fd, bpf_pin_object, bpf_prog_attach,
+        PinnedObject, SyscallError, bpf_link_get_info_by_fd, bpf_pin_object, bpf_prog_attach,
         bpf_prog_detach,
     },
 };
@@ -355,18 +355,25 @@ impl PinnedLink {
     }
 
     /// Creates a [`crate::programs::links::PinnedLink`] from a valid path on bpffs.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LinkError::NotALink`] if a map or program is pinned at the path.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, LinkError> {
         use std::os::unix::ffi::OsStrExt as _;
 
         // TODO: avoid this unwrap by adding a new error variant.
         let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string)?;
+        let object = PinnedObject::open(&path_string)?;
+        let fd = object.into_link()?;
         Ok(Self::new(path.as_ref().to_path_buf(), FdLink::new(fd)))
     }
 
     /// Removes the pinned link from the filesystem and returns an [`FdLink`].
     pub fn unpin(self) -> Result<FdLink, io::Error> {
-        std::fs::remove_file(self.path)?;
+        fs::remove_file(self.path)?;
         Ok(self.inner)
     }
 }
@@ -619,6 +626,10 @@ pub enum LinkError {
     /// Invalid link.
     #[error("Invalid link")]
     InvalidLink,
+
+    /// A map or program is pinned where a link was expected.
+    #[error("the pinned object is not a link")]
+    NotALink,
 
     /// The kernel type of this link is not understood by Aya.
     /// Please open an issue on GitHub if you encounter this error.

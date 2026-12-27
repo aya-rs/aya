@@ -17,7 +17,7 @@ use super::{
 use crate::{
     kernel_features::{FEATURES, Feature},
     sys::{
-        bpf_get_object, bpf_prog_get_fd_by_id, bpf_prog_get_info_by_fd,
+        PinnedObject, bpf_prog_get_fd_by_id, bpf_prog_get_info_by_fd,
         feature_probe::{is_prog_info_license_supported, is_prog_info_map_ids_supported},
         iter_prog_ids,
     },
@@ -221,12 +221,19 @@ impl ProgramInfo {
     /// Loads a program from a pinned path in bpffs.
     ///
     /// Uses kernel v4.4 and v4.13 features.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProgramError::NotAProgram`] if a map or link is pinned at the path.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
         use std::os::unix::ffi::OsStrExt as _;
 
         // TODO: avoid this unwrap by adding a new error variant.
         let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
-        let fd = bpf_get_object(&path_string)?;
+        let object = PinnedObject::open(&path_string)?;
+        let fd = object.into_program()?;
 
         Self::new_from_fd(fd.as_fd())
     }
