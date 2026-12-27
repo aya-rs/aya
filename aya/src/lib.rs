@@ -59,8 +59,9 @@ pub use programs::{
     TestRunResult,
 };
 
-// See https://github.com/rust-lang/rust/pull/124210; this structure exists to avoid crashing the
-// process when we try to close a fake file descriptor.
+// This structure exists to avoid crashing the process when we try to close a fake file descriptor.
+//
+// https://github.com/rust-lang/rust/blob/69d1f356e/library/std/src/sys/fs/unix.rs#L1009-L1018
 #[derive(Debug)]
 struct MockableFd {
     #[cfg(not(test))]

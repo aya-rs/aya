@@ -41,7 +41,7 @@ actions:
     platform_properties:
       recycle-runner: false
     # With little memory, Bazel cancels repository fetches, which can end the
-    # build: https://github.com/bazelbuild/bazel/pull/34057.
+    # build: https://github.com/bazelbuild/bazel/pull/33236.
     resource_requests: *bazel_test_resources
     steps:
       - run: bb detect nondeterminism --bazel_command='build --config=remote_amd64 //...'
