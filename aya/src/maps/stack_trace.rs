@@ -57,7 +57,7 @@ use crate::{
 ///         println!(
 ///             "{:#x} {}",
 ///             frame.ip,
-///             sym
+///             sym.to_string_lossy()
 ///         );
 ///     } else {
 ///         println!(
