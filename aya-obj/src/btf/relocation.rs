@@ -168,6 +168,9 @@ enum FieldError {
         actual: u64,
     },
 
+    #[error("it is at byte {local}, but the instruction accesses byte {actual}")]
+    UnexpectedOffset { local: u64, actual: i16 },
+
     #[error("no instruction accesses {0} bytes")]
     InvalidAccessSize(u64),
 
@@ -584,7 +587,7 @@ fn relocate_access(
     targets: &mut TargetCandidates<'_>,
 ) -> Result<Option<Operand>, RelocationError> {
     let path = FieldPath::parse(rel, local, access_str)?;
-    let access = Access::new(path.field).map_err(|error| path.error(Side::Local, error))?;
+    let access = Access::new(actual, path.field).map_err(|error| path.error(Side::Local, error))?;
     let candidates = targets.find(local)?;
     let result = agree(local, candidates, |ty| {
         let result = path.find(ty).and_then(|field| {
@@ -1196,13 +1199,22 @@ enum Access<'a> {
 }
 
 impl<'a> Access<'a> {
-    fn new(local: Field<'a>) -> Result<Self, FieldError> {
+    /// Fails if the `actual` access isn't one to the field.
+    fn new(actual: MemoryAccess, local: Field<'a>) -> Result<Self, FieldError> {
         match local.place {
+            // Clang chooses which bytes to access.
             Place::Bitfield { width } => Ok(Self::Bitfield {
                 bit_offset: local.bit_offset,
                 width,
             }),
             Place::Element | Place::Member { trailing: _ } => {
+                let offset = local.value(FieldKind::ByteOffset)?;
+                if u64::try_from(actual.offset) != Ok(offset) {
+                    return Err(FieldError::UnexpectedOffset {
+                        local: offset,
+                        actual: actual.offset,
+                    });
+                }
                 // Like libbpf [1], assume that an access to an array is to one of its elements. Clang
                 // emits the same relocation for `*p->array` and for a copy of the array's first bytes.
                 //
@@ -1332,6 +1344,7 @@ fn bitfield_access_offset(
     target: Field<'_>,
 ) -> Result<Option<u64>, FieldError> {
     let MemoryAccess {
+        offset: _,
         bytes: access_bytes,
         is_store,
     } = actual;
@@ -1375,6 +1388,7 @@ fn bitfield_access_offset(
 /// What a load or store does.
 #[derive(Clone, Copy)]
 struct MemoryAccess {
+    offset: i16,
     bytes: u64,
     is_store: bool,
 }
@@ -1383,6 +1397,7 @@ impl MemoryAccess {
     fn new(ins: bpf_insn) -> Self {
         let code = u32::from(ins.code);
         Self {
+            offset: ins.off,
             bytes: match (code & BPF_B != 0, code & BPF_H != 0) {
                 (false, false) => 4,
                 (false, true) => 2,
@@ -1560,18 +1575,31 @@ mod tests {
     // Applies one relocation to the first of the instructions, which are given by their opcodes.
     // Returns the opcode, offset and immediate of each.
     fn relocate<const N: usize>(
-        mut local_btf: Btf,
+        local_btf: Btf,
         target_btf: &Btf,
         kind: u32,
         type_id: u32,
         access: &str,
         codes: [u32; N],
     ) -> Result<[(u32, i16, i32); N], RelocationError> {
+        let instructions = codes.map(|code| (code, 0));
+        relocate_at(local_btf, target_btf, kind, type_id, access, instructions)
+    }
+
+    // Like `relocate`, for instructions with the given offsets.
+    fn relocate_at<const N: usize>(
+        mut local_btf: Btf,
+        target_btf: &Btf,
+        kind: u32,
+        type_id: u32,
+        access: &str,
+        instructions: [(u32, i16); N],
+    ) -> Result<[(u32, i16, i32); N], RelocationError> {
         let access_str_offset = local_btf.add_string(access);
-        let instructions = codes.map(|code| bpf_insn {
+        let instructions = instructions.map(|(code, off)| bpf_insn {
             code: code as u8,
             _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
-            off: 0,
+            off,
             imm: 0,
         });
         let relocation = Relocation {
@@ -1606,20 +1634,29 @@ mod tests {
     #[case::store(BPF_STX | BPF_MEM)]
     #[case::store_immediate(BPF_ST | BPF_MEM)]
     fn field_access(#[case] code: u32) {
-        let mut target_btf = Btf::new();
-        let _type_id = add_record(&mut target_btf, 8, 64, 0);
-        let mut local_btf = Btf::new();
-        let type_id = add_record(&mut local_btf, 4, 32, 0);
-        let instructions = relocate(
-            local_btf,
-            &target_btf,
-            BPF_CORE_FIELD_BYTE_OFFSET,
-            type_id,
-            "0:0",
-            [code | BPF_W],
-        )
-        .unwrap();
-        assert_eq!(instructions, [(code | BPF_DW, 8, 0)]);
+        let relocate = |offset| {
+            let mut target_btf = Btf::new();
+            let _type_id = add_record(&mut target_btf, 8, 64, 0);
+            let mut local_btf = Btf::new();
+            let type_id = add_record(&mut local_btf, 4, 32, 0);
+            relocate_at(
+                local_btf,
+                &target_btf,
+                BPF_CORE_FIELD_BYTE_OFFSET,
+                type_id,
+                "0:0",
+                [(code | BPF_W, offset)],
+            )
+        };
+        assert_eq!(relocate(4).unwrap(), [(code | BPF_DW, 8, 0)]);
+        for offset in [0, -4] {
+            assert_eq!(
+                relocate(offset).unwrap_err().to_string(),
+                format!(
+                    "invalid field `record.field` in the local type: it is at byte 4, but the instruction accesses byte {offset}"
+                )
+            );
+        }
     }
 
     #[test]
@@ -1845,13 +1882,19 @@ mod tests {
         let mut local_btf = Btf::new();
         let type_id = add_record(&mut local_btf, local_size, local_offset, local_width);
         let code = class | BPF_MEM | size;
-        let instructions = relocate(
+        // Only the offset of an ordinary field is checked.
+        let offset = if local_width == 0 {
+            local_offset / 8
+        } else {
+            0
+        };
+        let instructions = relocate_at(
             local_btf,
             &target_btf,
             BPF_CORE_FIELD_BYTE_OFFSET,
             type_id,
             "0:0",
-            [code],
+            [(code, offset as i16)],
         )
         .unwrap();
         let expected = expected.map_or(POISON, |offset| (code, offset, 0));
@@ -1967,12 +2010,13 @@ mod tests {
 
     // `int field[3]` became `long field[target_len]`.
     #[rstest]
-    #[case::present("0:0:2", 3, (BPF_LDX | BPF_MEM | BPF_DW, 3 * 8, 0))]
-    #[case::too_short("0:0:2", 2, POISON)]
+    #[case::present("0:0:2", 8, 3, (BPF_LDX | BPF_MEM | BPF_DW, 3 * 8, 0))]
+    #[case::too_short("0:0:2", 8, 2, POISON)]
     // A zero-length array is only flexible if it is the last member.
-    #[case::zero_length("0:0:0", 0, POISON)]
+    #[case::zero_length("0:0:0", 0, 0, POISON)]
     fn array_access(
         #[case] access: &str,
+        #[case] offset: i16,
         #[case] target_len: u32,
         #[case] expected: (u32, i16, i32),
     ) {
@@ -1993,13 +2037,13 @@ mod tests {
         let _type_id = add_array(&mut target_btf, 8, 64, target_len);
         let mut local_btf = Btf::new();
         let type_id = add_array(&mut local_btf, 4, 0, 3);
-        let instructions = relocate(
+        let instructions = relocate_at(
             local_btf,
             &target_btf,
             BPF_CORE_FIELD_BYTE_OFFSET,
             type_id,
             access,
-            [BPF_LDX | BPF_MEM | BPF_W],
+            [(BPF_LDX | BPF_MEM | BPF_W, offset)],
         )
         .unwrap();
         assert_eq!(instructions, [expected]);
