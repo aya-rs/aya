@@ -1,11 +1,14 @@
 #![expect(clippy::unused_self, reason = "these APIs are horrible")]
 #![expect(missing_docs, reason = "TODO")]
 
-use std::{fmt::Display, ptr};
+use std::{fmt::Display, num::NonZeroU32, ptr};
 
 use object::{Endian as _, Endianness};
 
-use crate::btf::{BtfError, MAX_RESOLVE_DEPTH, Type};
+use crate::{
+    btf::{BtfError, MAX_RESOLVE_DEPTH, Type},
+    generated::BTF_INT_SIGNED,
+};
 
 #[derive(Clone, Debug)]
 pub enum BtfType {
@@ -378,8 +381,14 @@ impl Int {
         }
     }
 
+    // TODO: Remove directive this when this crate is pub
+    #[cfg(test)]
     pub(crate) fn encoding(&self) -> IntEncoding {
         ((self.data & 0x0f000000) >> 24).into()
+    }
+
+    pub(crate) const fn is_signed(&self) -> bool {
+        (self.data >> 24) & BTF_INT_SIGNED != 0
     }
 
     pub(crate) const fn offset(&self) -> u32 {
@@ -637,24 +646,18 @@ impl Struct {
         self.info |= 1 << 31;
         self
     }
+}
 
-    pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> usize {
-        let k_flag = self.info >> 31 == 1;
-        let bit_offset = if k_flag {
-            member.offset & 0xFFFFFF
-        } else {
-            member.offset
-        };
-
-        bit_offset as usize
-    }
-
-    pub(crate) const fn member_bit_field_size(&self, member: &BtfMember) -> usize {
-        let k_flag = (self.info >> 31) == 1;
-        let size = if k_flag { member.offset >> 24 } else { 0 };
-
-        size as usize
-    }
+/// A decoded member of a struct or union.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Member {
+    pub(crate) name_offset: u32,
+    pub(crate) type_id: u32,
+    pub(crate) bit_offset: u32,
+    /// `None` if this isn't a bitfield.
+    pub(crate) bit_width: Option<NonZeroU32>,
+    /// Whether this is the last member of a struct.
+    pub(crate) trailing: bool,
 }
 
 /// A variant of any kind of enum, with its value extended to 64 bits.
@@ -744,24 +747,6 @@ impl Union {
 
     pub(crate) const fn type_info_size(&self) -> usize {
         size_of::<Fwd>() + size_of::<BtfMember>() * self.members.len()
-    }
-
-    pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> usize {
-        let k_flag = self.info >> 31 == 1;
-        let bit_offset = if k_flag {
-            member.offset & 0xFFFFFF
-        } else {
-            member.offset
-        };
-
-        bit_offset as usize
-    }
-
-    pub(crate) const fn member_bit_field_size(&self, member: &BtfMember) -> usize {
-        let k_flag = (self.info >> 31) == 1;
-        let size = if k_flag { member.offset >> 24 } else { 0 };
-
-        size as usize
     }
 }
 
@@ -1483,27 +1468,86 @@ impl BtfType {
         matches!(self, Self::Struct(_) | Self::Union(_))
     }
 
-    pub(crate) fn members(&self) -> Option<impl Iterator<Item = &BtfMember>> {
-        match self {
-            Self::Struct(t) => Some(t.members.iter()),
-            Self::Union(t) => Some(t.members.iter()),
-            _ => None,
-        }
+    /// Returns `None` if this isn't a struct or union.
+    pub(crate) fn members(&self) -> Option<impl ExactSizeIterator<Item = Member>> {
+        let (members, info, is_struct) = match self {
+            Self::Struct(Struct {
+                name_offset: _,
+                info,
+                size: _,
+                members,
+            }) => (members, *info, true),
+            Self::Union(Union {
+                name_offset: _,
+                info,
+                size: _,
+                members,
+                enum64_fallback: _,
+            }) => (members, *info, false),
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::Enum(_)
+            | Self::Enum64(_)
+            | Self::Array(_)
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => return None,
+        };
+        let has_bitfields = info >> 31 == 1;
+        let len = members.len();
+        Some(members.iter().enumerate().map(move |(index, member)| {
+            let BtfMember {
+                name_offset,
+                btf_type,
+                offset,
+            } = member;
+            let (bit_offset, bit_width) = if has_bitfields {
+                (offset & 0xFFFFFF, NonZeroU32::new(offset >> 24))
+            } else {
+                (*offset, None)
+            };
+            Member {
+                name_offset: *name_offset,
+                type_id: *btf_type,
+                bit_offset,
+                bit_width,
+                trailing: is_struct && index + 1 == len,
+            }
+        }))
     }
 
-    pub(crate) const fn member_bit_field_size(&self, member: &BtfMember) -> Option<usize> {
+    pub(crate) const fn is_signed(&self) -> bool {
         match self {
-            Self::Struct(t) => Some(t.member_bit_field_size(member)),
-            Self::Union(t) => Some(t.member_bit_field_size(member)),
-            _ => None,
-        }
-    }
-
-    pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> Option<usize> {
-        match self {
-            Self::Struct(t) => Some(t.member_bit_offset(member)),
-            Self::Union(t) => Some(t.member_bit_offset(member)),
-            _ => None,
+            Self::Int(ty) => ty.is_signed(),
+            Self::Enum(ty) => ty.is_signed(),
+            Self::Enum64(ty) => ty.is_signed(),
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Float(_)
+            | Self::Array(_)
+            | Self::Struct(_)
+            | Self::Union(_)
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => false,
         }
     }
 
