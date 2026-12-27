@@ -20,7 +20,7 @@ use crate::TCX;
 /// silently cleared on program replacement.
 #[test_log::test]
 fn netlink_attach_to_link_preserves_classid() {
-    let _netns = NetNsGuard::new().unwrap();
+    let netns = NetNsGuard::new().unwrap();
 
     qdisc_add_clsact(c"lo").unwrap();
 
@@ -51,6 +51,12 @@ fn netlink_attach_to_link_preserves_classid() {
     let new_link = prog.take_link(new_link_id).unwrap();
     assert_eq!(new_link.parent().unwrap(), TcHandle::new(0xffff, 0xfff2));
     assert_eq!(new_link.classid().unwrap(), Some(classid));
+    assert_eq!(
+        netns
+            .loopback_filter_classid(TcAttachType::Ingress.into(), c"tcx_next")
+            .unwrap(),
+        Some(classid)
+    );
 }
 
 /// Verify that [`TcHandle::AUTO_ASSIGN`] triggers kernel allocation: the

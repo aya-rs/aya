@@ -299,6 +299,8 @@ pub(crate) fn netlink_qdisc_detach(
 pub(crate) struct BpfFilter {
     pub(crate) priority: u16,
     pub(crate) handle: TcHandle,
+    #[cfg(feature = "test-helpers")]
+    pub(crate) classid: Option<TcHandle>,
 }
 
 /// Returns the filter in `message` if [`netlink_qdisc_attach`] could have created
@@ -342,16 +344,35 @@ fn matching_bpf_filter(
     };
 
     let mut filter_name = None;
+    #[cfg(feature = "test-helpers")]
+    let mut classid = None;
     for option in NlAttrsIterator::new(options) {
         let NlAttr { header, data } = option?;
-        if u32::from(header.nla_type & NLA_TYPE_MASK as u16) == TCA_BPF_NAME {
-            let data = CStr::from_bytes_with_nul(data).map_err(NlAttrError::from)?;
-            filter_name = Some(data);
+        match u32::from(header.nla_type & NLA_TYPE_MASK as u16) {
+            TCA_BPF_NAME => {
+                let data = CStr::from_bytes_with_nul(data).map_err(NlAttrError::from)?;
+                filter_name = Some(data);
+            }
+            #[cfg(feature = "test-helpers")]
+            aya_obj::generated::TCA_BPF_CLASSID => {
+                let data =
+                    data.try_into()
+                        .map_err(|std::array::TryFromSliceError { .. }| {
+                            NlAttrError::BufferLength {
+                                size: data.len(),
+                                expected: size_of::<u32>(),
+                            }
+                        })?;
+                classid = Some(u32::from_ne_bytes(data).into());
+            }
+            _ => {}
         }
     }
     Ok((filter_name == Some(name)).then(|| BpfFilter {
         priority: (tc_msg.tcm_info >> 16) as u16,
         handle: tc_msg.tcm_handle.into(),
+        #[cfg(feature = "test-helpers")]
+        classid,
     }))
 }
 
