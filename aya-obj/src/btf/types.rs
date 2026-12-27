@@ -657,20 +657,10 @@ impl Struct {
     }
 }
 
-/// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant
-/// after the type is rewritten into a UNION.
-#[derive(Clone, Debug)]
-pub(crate) struct Enum64VariantFallback {
+/// A variant of any kind of enum, with its value extended to 64 bits.
+pub(crate) struct Variant {
     pub(crate) name_offset: u32,
     pub(crate) value: u64,
-}
-
-/// Aggregate of the metadata we need to faithfully reconstruct a downgraded
-/// `ENUM64` during CO-RE relocation.
-#[derive(Clone, Debug)]
-pub(crate) struct Enum64Fallback {
-    pub(crate) signed: bool,
-    pub(crate) variants: Vec<Enum64VariantFallback>,
 }
 
 #[repr(C)]
@@ -680,7 +670,9 @@ pub struct Union {
     info: u32,
     pub(crate) size: u32,
     pub(crate) members: Vec<BtfMember>,
-    pub(crate) enum64_fallback: Option<Enum64Fallback>,
+    /// The original variants, if sanitizing replaced an ENUM64 with this. The members are only
+    /// placeholders then.
+    pub(crate) enum64_fallback: Option<Vec<BtfEnum64>>,
 }
 
 impl Union {
@@ -688,7 +680,7 @@ impl Union {
         name_offset: u32,
         size: u32,
         members: Vec<BtfMember>,
-        enum64_fallback: Option<Enum64Fallback>,
+        enum64_fallback: Option<Vec<BtfEnum64>>,
     ) -> Self {
         let mut info = (BtfKind::Union as u32) << 24;
         info |= (members.len() as u32) & 0xFFFF;
@@ -1416,6 +1408,57 @@ impl BtfType {
             Self::DataSec(t) => t.kind(),
             Self::DeclTag(t) => t.kind(),
             Self::TypeTag(t) => t.kind(),
+        }
+    }
+
+    /// Returns `None` if this isn't an enum.
+    pub(crate) fn variants(&self) -> Option<Box<dyn ExactSizeIterator<Item = Variant> + '_>> {
+        match self {
+            Self::Enum(ty) => Some(Box::new(ty.variants.iter().map(
+                |BtfEnum { name_offset, value }| Variant {
+                    name_offset: *name_offset,
+                    value: if ty.is_signed() {
+                        *value as i32 as u64
+                    } else {
+                        u64::from(*value)
+                    },
+                },
+            ))),
+            Self::Enum64(Enum64 { variants, .. })
+            | Self::Union(Union {
+                enum64_fallback: Some(variants),
+                ..
+            }) => Some(Box::new(variants.iter().map(
+                |BtfEnum64 {
+                     name_offset,
+                     value_low,
+                     value_high,
+                 }| Variant {
+                    name_offset: *name_offset,
+                    value: (u64::from(*value_high) << 32) | u64::from(*value_low),
+                },
+            ))),
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::Array(_)
+            | Self::Struct(_)
+            | Self::Union(Union {
+                enum64_fallback: None,
+                ..
+            })
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => None,
         }
     }
 
