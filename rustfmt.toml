@@ -1,4 +1,5 @@
 group_imports = "StdExternalCrate"
 imports_granularity = "Crate"
 reorder_imports = true
+style_edition = "2027"
 unstable_features = true

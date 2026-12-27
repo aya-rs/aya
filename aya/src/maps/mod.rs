@@ -1305,7 +1305,9 @@ impl<T: Pod> PerCpuValues<T> {
         let mem_ptr = mem.as_mut_ptr();
         let value_size = size_of::<T>().next_multiple_of(8);
         for (i, value) in self.values.iter().enumerate() {
-            unsafe { ptr::write_unaligned(mem_ptr.byte_add(i * value_size).cast(), *value) }
+            unsafe {
+                ptr::write_unaligned(mem_ptr.byte_add(i * value_size).cast(), *value);
+            };
         }
 
         Ok(mem)

@@ -1280,7 +1280,7 @@ impl BtfTypes {
         let mut buf = vec![];
         for t in self.types.iter().skip(1) {
             let b = t.to_bytes();
-            buf.extend(b)
+            buf.extend(b);
         }
         buf
     }

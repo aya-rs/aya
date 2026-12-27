@@ -71,7 +71,7 @@ impl FuncSecInfo {
         let mut buf = vec![];
         for l in &self.func_info {
             // Safety: bpf_func_info is POD
-            buf.put(unsafe { bytes_of::<bpf_func_info>(l) })
+            buf.put(unsafe { bytes_of::<bpf_func_info>(l) });
         }
         buf
     }
@@ -174,7 +174,7 @@ impl LineSecInfo {
         let mut buf = vec![];
         for l in &self.line_info {
             // Safety: bpf_func_info is POD
-            buf.put(unsafe { bytes_of::<bpf_line_info>(l) })
+            buf.put(unsafe { bytes_of::<bpf_line_info>(l) });
         }
         buf
     }

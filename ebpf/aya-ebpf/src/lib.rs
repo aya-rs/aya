@@ -85,7 +85,9 @@ mod intrinsics {
         #[expect(clippy::cast_sign_loss, reason = "architecture-specific")]
         let b = c as u8;
         for i in 0..n {
-            unsafe { *s.add(i) = b }
+            unsafe {
+                *s.add(i) = b;
+            };
         }
     }
 
@@ -109,14 +111,18 @@ mod intrinsics {
     #[inline(always)]
     unsafe fn copy_forward(dest: *mut u8, src: *mut u8, n: usize) {
         for i in 0..n {
-            unsafe { *dest.add(i) = *src.add(i) }
+            unsafe {
+                *dest.add(i) = *src.add(i);
+            };
         }
     }
 
     #[inline(always)]
     unsafe fn copy_backward(dest: *mut u8, src: *mut u8, n: usize) {
         for i in (0..n).rev() {
-            unsafe { *dest.add(i) = *src.add(i) }
+            unsafe {
+                *dest.add(i) = *src.add(i);
+            };
         }
     }
 }

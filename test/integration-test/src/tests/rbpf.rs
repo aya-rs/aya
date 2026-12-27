@@ -74,7 +74,7 @@ fn use_map_with_rbpf() {
 
         unsafe {
             MULTIMAP_MAPS[map_id] = ptr::from_mut(&mut map_instances[map_id]);
-        }
+        };
     }
 
     let text_sections = object
