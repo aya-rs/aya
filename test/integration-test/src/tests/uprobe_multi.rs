@@ -59,6 +59,40 @@ fn tracefs_cleanup(#[values(1, 2)] count: usize) {
     );
 }
 
+#[rstest]
+fn tracefs_rolls_back_at_first_requested_cookie(#[values(0, 7)] cookie: u64) {
+    let mut bpf = Ebpf::load(crate::TEST).unwrap();
+    let program: &mut UProbe = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
+    program.load().unwrap();
+    let points = [
+        UProbeAttachPoint {
+            location: UProbeAttachLocation::Symbol(PROG_A),
+            cookie: None,
+        },
+        UProbeAttachPoint {
+            location: UProbeAttachLocation::Symbol(PROG_B),
+            cookie: Some(cookie),
+        },
+    ];
+
+    // The second point fails, so the first must leave no tracefs event behind.
+    super::check_tracefs_cleanup(
+        "uprobe",
+        0,
+        || program.attach(points, "/proc/self/exe", UProbeScope::CallingProcess),
+        |result| {
+            assert_matches!(
+                result,
+                Err(ProgramError::UProbeError(UProbeError::LegacyPerfAttachPointError {
+                    index: 1,
+                    attach_error,
+                    ..
+                })) => assert_matches!(*attach_error, ProgramError::AttachCookieNotSupported)
+            );
+        },
+    );
+}
+
 fn load_uprobe_multi() -> Option<Ebpf> {
     let loaded = EbpfLoader::new()
         .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
