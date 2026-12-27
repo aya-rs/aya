@@ -1,4 +1,4 @@
-# [![Aya](assets/logo.svg)](https://aya-rs.dev)
+# [![Aya](https://github.com/aya-rs/aya/raw/main/assets/logo.svg)](https://aya-rs.dev)
 
 [![Crates.io][crates-badge]][crates-url]
 ![License][license-badge]
