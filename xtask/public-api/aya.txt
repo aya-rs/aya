@@ -3471,7 +3471,7 @@ pub fn aya::programs::kprobe::KProbe::section_name(&self) -> core::option::Optio
 pub fn aya::programs::kprobe::KProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::kprobe::KProbe
-pub unsafe fn aya::programs::kprobe::KProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::kprobe::KProbe
 pub fn aya::programs::kprobe::KProbe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for aya::programs::kprobe::KProbe
@@ -5910,7 +5910,7 @@ pub fn aya::programs::uprobe::UProbe::section_name(&self) -> core::option::Optio
 pub fn aya::programs::uprobe::UProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::uprobe::UProbe
-pub unsafe fn aya::programs::uprobe::UProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::uprobe::UProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::uprobe::UProbe
 pub fn aya::programs::uprobe::UProbe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for aya::programs::uprobe::UProbe
@@ -7340,7 +7340,7 @@ pub fn aya::programs::kprobe::KProbe::section_name(&self) -> core::option::Optio
 pub fn aya::programs::kprobe::KProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::kprobe::KProbe
-pub unsafe fn aya::programs::kprobe::KProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::kprobe::KProbe
 pub fn aya::programs::kprobe::KProbe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for aya::programs::kprobe::KProbe
@@ -8115,7 +8115,7 @@ pub fn aya::programs::uprobe::UProbe::section_name(&self) -> core::option::Optio
 pub fn aya::programs::uprobe::UProbe::unload(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::unpin(&mut self) -> core::result::Result<(), core::io::error::Error>
 impl aya::programs::uprobe::UProbe
-pub unsafe fn aya::programs::uprobe::UProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
+pub fn aya::programs::uprobe::UProbe::from_program_info(aya::programs::ProgramInfo, alloc::borrow::Cow<'static, str>, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 impl core::fmt::Debug for aya::programs::uprobe::UProbe
 pub fn aya::programs::uprobe::UProbe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for aya::programs::uprobe::UProbe

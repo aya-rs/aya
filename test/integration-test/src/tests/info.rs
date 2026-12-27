@@ -12,7 +12,7 @@ use aya::{
     Ebpf,
     maps::{Array, HashMap, IterableMap as _, MapError, MapType, loaded_maps},
     programs::{
-        ProgramError, ProgramType, SocketFilter, TracePoint, UProbe, loaded_programs,
+        ProbeKind, ProgramError, ProgramType, SocketFilter, TracePoint, UProbe, loaded_programs,
         uprobe::UProbeScope,
     },
     sys::{SyscallError, is_map_supported, is_program_supported},
@@ -61,10 +61,7 @@ fn test_loaded_programs() {
         }
     };
 
-    let mut p: UProbe = unsafe {
-        UProbe::from_program_info(info, "test_uprobe".into(), aya::programs::ProbeKind::Entry)
-            .unwrap()
-    };
+    let mut p = UProbe::from_program_info(info, "test_uprobe".into(), ProbeKind::Entry).unwrap();
 
     // Ensure we can perform basic operations on the re-created program.
     let res = p
