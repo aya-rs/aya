@@ -1,6 +1,6 @@
 use aya::{
     EbpfLoader,
-    maps::{Array, MapType, PerCpuArray, PerCpuValues},
+    maps::{Array, PerCpuArray, PerCpuValues},
     programs::{UProbe, uprobe::UProbeScope},
     util::nr_cpus,
 };
@@ -55,12 +55,7 @@ fn per_cpu_array_basic(
     #[case] get_ptr_mut_prog: &str,
     #[case] set_prog: &str,
 ) {
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new().load(crate::PER_CPU_ARRAY),
-        &[MapType::PerCpuArray],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new().load(crate::PER_CPU_ARRAY).unwrap();
 
     for (prog_name, symbol) in [
         (get_prog, "trigger_get"),

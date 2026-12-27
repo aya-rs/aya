@@ -56,7 +56,7 @@ fn bloom_filter_basic(
         EbpfLoader::new()
             .default_map_pin_directory(directory.path())
             .load(crate::BLOOM_FILTER),
-        &[MapType::BloomFilter],
+        MapType::BloomFilter,
     ) else {
         return;
     };

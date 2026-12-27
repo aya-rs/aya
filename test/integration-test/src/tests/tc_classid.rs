@@ -11,15 +11,6 @@ const PKT_V4_SIZE: usize = 14 + 20 + 20;
 // so this asserts the store reached the field.
 #[test_log::test]
 fn tc_classid_set() {
-    let kernel_version = aya::util::KernelVersion::current().unwrap();
-    // BPF_PROG_TEST_RUN was introduced in v4.12 (1cf1cae963c2, "bpf: introduce
-    // BPF_PROG_TEST_RUN command") with support for sched_cls (used here) and
-    // sched_act program types. On kernels before v4.12 the syscall command does
-    // not exist and the bpf(2) call returns EINVAL.
-    if kernel_version < aya::util::KernelVersion::new(4, 12, 0) {
-        return;
-    }
-
     let mut bpf = Ebpf::load(crate::TC_CLASSID).unwrap();
     let prog: &mut SchedClassifier = bpf.program_mut("set_classid").unwrap().try_into().unwrap();
     prog.load().unwrap();

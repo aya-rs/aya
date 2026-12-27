@@ -8,8 +8,8 @@ use std::{
 use aya::{
     Ebpf, EbpfLoader,
     maps::{Array, MapType, SockHash, SockMap},
-    programs::{ProgramType, SkLookup},
-    sys::{is_map_supported, is_program_supported},
+    programs::SkLookup,
+    sys::is_map_supported,
     test_helpers::NetNsGuard,
 };
 use libc::ENOENT;
@@ -71,10 +71,6 @@ fn redirect_sk_lookup(
         eprintln!("skipping test - {:?} not supported", kind.map_type());
         return;
     }
-    if !is_program_supported(ProgramType::SkLookup).unwrap() {
-        eprintln!("skipping test - sk_lookup not supported");
-        return;
-    }
 
     let netns = NetNsGuard::new().unwrap();
 
@@ -122,10 +118,6 @@ fn redirect_sk_lookup_miss_propagates_enoent(
 ) {
     if !is_map_supported(kind.map_type()).unwrap() {
         eprintln!("skipping test - {:?} not supported", kind.map_type());
-        return;
-    }
-    if !is_program_supported(ProgramType::SkLookup).unwrap() {
-        eprintln!("skipping test - sk_lookup not supported");
         return;
     }
 

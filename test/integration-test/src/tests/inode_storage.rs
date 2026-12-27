@@ -6,7 +6,6 @@ use aya::{
     maps::{Array, InodeStorage, MapError, MapType},
     programs::{Lsm, LsmAttachType, ProgramError, ProgramType},
     sys::{SyscallError, is_map_supported, is_program_supported},
-    util::KernelVersion,
 };
 use integration_common::local_storage::SENTINEL;
 use test_log::test;
@@ -16,20 +15,16 @@ use super::is_bpf_lsm_active;
 #[test]
 fn inode_storage() {
     let config = procfs::kernel_config().unwrap();
-    let available = KernelVersion::current().unwrap() >= KernelVersion::new(5, 10, 0)
-        && matches!(
-            config.get("CONFIG_BPF_LSM"),
-            Some(procfs::ConfigSetting::Yes)
-        );
+    let available = matches!(
+        config.get("CONFIG_BPF_LSM"),
+        Some(procfs::ConfigSetting::Yes)
+    );
     // The configured BPF LSM may still be disabled at boot. Only query securityfs where
     // BPF LSM is available; configurations without it may not expose securityfs at all.
     let active = available && is_bpf_lsm_active();
     let supported = is_map_supported(MapType::InodeStorage).unwrap();
     if !available {
-        assert!(
-            !supported,
-            "inode storage requires Linux 5.10 and CONFIG_BPF_LSM=y"
-        );
+        assert!(!supported, "inode storage requires CONFIG_BPF_LSM=y");
     } else if active {
         assert!(supported, "an initialized BPF LSM supports inode storage");
     }
