@@ -514,6 +514,8 @@ impl UProbe {
 
     /// Creates a program handle from a pinned entry on bpffs.
     ///
+    /// Requires procfs, to check what is pinned there.
+    ///
     /// Existing links are not populated. To work with existing links, use
     /// [`crate::programs::links::PinnedLink`].
     ///

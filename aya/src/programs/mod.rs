@@ -131,7 +131,7 @@ pub use crate::programs::{
 use crate::{
     VerifierLogLevel,
     maps::MapError,
-    pin::PinError,
+    pin::{PinError, PinnedObjectError},
     programs::{
         links::{
             FdLink, FdLinkId, LinkError, LinkInfo, Links, ProgAttachLink, define_link_wrapper,
@@ -142,10 +142,11 @@ use crate::{
         },
     },
     sys::{
-        EbpfLoadProgramAttrs, NetlinkError, ProgQueryTarget, SyscallError, bpf_btf_get_fd_by_id,
-        bpf_get_object, bpf_link_get_fd_by_id, bpf_load_program, bpf_pin_object,
-        bpf_prog_get_fd_by_id, bpf_prog_query, bpf_prog_test_run, bpf_prog_test_run_raw_tp,
-        bpf_prog_test_run_tracing, iter_link_ids, retry_with_verifier_logs,
+        EbpfLoadProgramAttrs, NetlinkError, PinnedKind, ProgQueryTarget, SyscallError,
+        bpf_btf_get_fd_by_id, bpf_get_object, bpf_link_get_fd_by_id, bpf_load_program,
+        bpf_pin_object, bpf_prog_get_fd_by_id, bpf_prog_query, bpf_prog_test_run,
+        bpf_prog_test_run_raw_tp, bpf_prog_test_run_tracing, iter_link_ids,
+        retry_with_verifier_logs,
     },
     util::KernelVersion,
 };
@@ -253,6 +254,10 @@ pub enum ProgramError {
     /// The program is not of the expected type.
     #[error("unexpected program type")]
     UnexpectedProgramType,
+
+    /// The object pinned at the path could not be used.
+    #[error(transparent)]
+    PinnedObjectError(#[from] PinnedObjectError),
 
     /// A map error occurred while loading or attaching a program.
     #[error(transparent)]
@@ -776,6 +781,7 @@ impl<T: Link> ProgramData<T> {
         // TODO: avoid this unwrap by adding a new error variant.
         let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
         let fd = bpf_get_object(&path_string)?;
+        PinnedKind::Program.check(fd.as_fd())?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
         let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
@@ -1359,6 +1365,8 @@ macro_rules! impl_from_pin {
         $(
             impl $struct_name {
                 /// Creates a program from a pinned entry on a bpffs.
+                ///
+                /// Requires procfs, to check what is pinned there.
                 ///
                 /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
                 ///

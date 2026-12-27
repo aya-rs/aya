@@ -1327,6 +1327,7 @@ pub aya::maps::MapError::OutOfBounds::max_entries: u32
 pub aya::maps::MapError::PinError
 pub aya::maps::MapError::PinError::error: aya::pin::PinError
 pub aya::maps::MapError::PinError::name: core::option::Option<alloc::string::String>
+pub aya::maps::MapError::PinnedObjectError(aya::pin::PinnedObjectError)
 pub aya::maps::MapError::ProgIdNotSupported
 pub aya::maps::MapError::ProgramNotLoaded
 pub aya::maps::MapError::SyscallError(aya::sys::SyscallError)
@@ -1342,6 +1343,8 @@ impl core::convert::From<aya::maps::MapError> for aya::maps::xdp::XdpMapError
 pub fn aya::maps::xdp::XdpMapError::from(aya::maps::MapError) -> Self
 impl core::convert::From<aya::maps::MapError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya::maps::MapError) -> Self
+impl core::convert::From<aya::pin::PinnedObjectError> for aya::maps::MapError
+pub fn aya::maps::MapError::from(aya::pin::PinnedObjectError) -> Self
 impl core::convert::From<aya::sys::SyscallError> for aya::maps::MapError
 pub fn aya::maps::MapError::from(aya::sys::SyscallError) -> Self
 impl core::convert::From<aya_obj::obj::InvalidTypeBinding<u32>> for aya::maps::MapError
@@ -2403,6 +2406,30 @@ impl core::marker::Unpin for aya::pin::PinError where https://github.com/rust-la
 impl core::marker::UnsafeUnpin for aya::pin::PinError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::pin::PinError
 impl !core::panic::unwind_safe::UnwindSafe for aya::pin::PinError
+pub enum aya::pin::PinnedObjectError
+pub aya::pin::PinnedObjectError::ReadKind(core::io::error::Error)
+pub aya::pin::PinnedObjectError::UnexpectedKind(std::path::PathBuf)
+impl core::convert::From<aya::pin::PinnedObjectError> for aya::maps::MapError
+pub fn aya::maps::MapError::from(aya::pin::PinnedObjectError) -> Self
+impl core::convert::From<aya::pin::PinnedObjectError> for aya::programs::ProgramError
+pub fn aya::programs::ProgramError::from(aya::pin::PinnedObjectError) -> Self
+impl core::convert::From<aya::pin::PinnedObjectError> for aya::programs::links::LinkError
+pub fn aya::programs::links::LinkError::from(aya::pin::PinnedObjectError) -> Self
+impl core::error::Error for aya::pin::PinnedObjectError
+pub fn aya::pin::PinnedObjectError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for aya::pin::PinnedObjectError
+pub fn aya::pin::PinnedObjectError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for aya::pin::PinnedObjectError
+pub fn aya::pin::PinnedObjectError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for aya::pin::PinnedObjectError
+impl core::marker::Freeze for aya::pin::PinnedObjectError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze
+impl core::marker::Move for aya::pin::PinnedObjectError
+impl core::marker::Send for aya::pin::PinnedObjectError where core::io::error::repr::Repr: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
+impl core::marker::Sync for aya::pin::PinnedObjectError where core::io::error::repr::Repr: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for aya::pin::PinnedObjectError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::pin::PinnedObjectError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin
+impl !core::panic::unwind_safe::RefUnwindSafe for aya::pin::PinnedObjectError
+impl !core::panic::unwind_safe::UnwindSafe for aya::pin::PinnedObjectError
 pub mod aya::programs
 pub use aya::programs::CgroupSkbAttachType
 pub use aya::programs::CgroupSockAddrAttachType
@@ -3559,8 +3586,11 @@ impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::CgroupAtt
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::links::CgroupAttachMode
 pub enum aya::programs::links::LinkError
 pub aya::programs::links::LinkError::InvalidLink
+pub aya::programs::links::LinkError::PinnedObjectError(aya::pin::PinnedObjectError)
 pub aya::programs::links::LinkError::SyscallError(aya::sys::SyscallError)
 pub aya::programs::links::LinkError::UnknownLinkType(u32)
+impl core::convert::From<aya::pin::PinnedObjectError> for aya::programs::links::LinkError
+pub fn aya::programs::links::LinkError::from(aya::pin::PinnedObjectError) -> Self
 impl core::convert::From<aya::programs::links::LinkError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya::programs::links::LinkError) -> Self
 impl core::convert::From<aya::sys::SyscallError> for aya::programs::links::LinkError
@@ -3572,12 +3602,12 @@ pub fn aya::programs::links::LinkError::fmt(&self, &mut core::fmt::Formatter<'_>
 impl core::fmt::Display for aya::programs::links::LinkError
 pub fn aya::programs::links::LinkError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::links::LinkError
-impl core::marker::Freeze for aya::programs::links::LinkError where &'static str: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze
+impl core::marker::Freeze for aya::programs::links::LinkError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, &'static str: core::marker::Freeze
 impl core::marker::Move for aya::programs::links::LinkError
-impl core::marker::Send for aya::programs::links::LinkError where &'static str: core::marker::Send, core::io::error::repr::Repr: core::marker::Send
-impl core::marker::Sync for aya::programs::links::LinkError where core::io::error::repr::Repr: core::marker::Sync
-impl core::marker::Unpin for aya::programs::links::LinkError where &'static str: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
-impl core::marker::UnsafeUnpin for aya::programs::links::LinkError where &'static str: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin
+impl core::marker::Send for aya::programs::links::LinkError where core::io::error::repr::Repr: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send, &'static str: core::marker::Send
+impl core::marker::Sync for aya::programs::links::LinkError where core::io::error::repr::Repr: core::marker::Sync, alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for aya::programs::links::LinkError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static core::io::error::SimpleMessage: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya::programs::links::LinkError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<core::io::error::ErrorData<core::io::error::CustomOwner>>: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::programs::links::LinkError
 impl !core::panic::unwind_safe::UnwindSafe for aya::programs::links::LinkError
 #[non_exhaustive] pub enum aya::programs::links::LinkType
@@ -6479,6 +6509,7 @@ pub aya::programs::ProgramError::MapError(aya::maps::MapError)
 pub aya::programs::ProgramError::NetlinkError(aya::sys::NetlinkError)
 pub aya::programs::ProgramError::NotAttached
 pub aya::programs::ProgramError::NotLoaded
+pub aya::programs::ProgramError::PinnedObjectError(aya::pin::PinnedObjectError)
 pub aya::programs::ProgramError::SkReuseportError(aya::programs::sk_reuseport::SkReuseportError)
 pub aya::programs::ProgramError::SocketFilterError(aya::programs::socket_filter::SocketFilterError)
 pub aya::programs::ProgramError::SyscallError(aya::sys::SyscallError)
@@ -6491,6 +6522,8 @@ pub aya::programs::ProgramError::UnknownInterface::name: alloc::ffi::c_str::CStr
 pub aya::programs::ProgramError::XdpError(aya::programs::xdp::XdpError)
 impl core::convert::From<aya::maps::MapError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya::maps::MapError) -> Self
+impl core::convert::From<aya::pin::PinnedObjectError> for aya::programs::ProgramError
+pub fn aya::programs::ProgramError::from(aya::pin::PinnedObjectError) -> Self
 impl core::convert::From<aya::programs::ProgramError> for aya::EbpfError
 pub fn aya::EbpfError::from(aya::programs::ProgramError) -> Self
 impl core::convert::From<aya::programs::extension::ExtensionError> for aya::programs::ProgramError

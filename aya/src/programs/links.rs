@@ -18,11 +18,11 @@ use hashbrown::hash_set::{Entry, HashSet};
 use thiserror::Error;
 
 use crate::{
-    pin::PinError,
+    pin::{PinError, PinnedObjectError},
     programs::{MultiProgLink, MultiProgram, ProgramError, ProgramFd, ProgramId},
     sys::{
-        SyscallError, bpf_get_object, bpf_link_get_info_by_fd, bpf_pin_object, bpf_prog_attach,
-        bpf_prog_detach,
+        PinnedKind, SyscallError, bpf_get_object, bpf_link_get_info_by_fd, bpf_pin_object,
+        bpf_prog_attach, bpf_prog_detach,
     },
 };
 
@@ -355,12 +355,19 @@ impl PinnedLink {
     }
 
     /// Creates a [`crate::programs::links::PinnedLink`] from a valid path on bpffs.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PinnedObjectError::UnexpectedKind`] if a map or program is pinned at the path.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, LinkError> {
         use std::os::unix::ffi::OsStrExt as _;
 
         // TODO: avoid this unwrap by adding a new error variant.
         let path_string = CString::new(path.as_ref().as_os_str().as_bytes()).unwrap();
         let fd = bpf_get_object(&path_string)?;
+        PinnedKind::Link.check(fd.as_fd())?;
         Ok(Self::new(path.as_ref().to_path_buf(), FdLink::new(fd)))
     }
 
@@ -619,6 +626,10 @@ pub enum LinkError {
     /// Invalid link.
     #[error("Invalid link")]
     InvalidLink,
+
+    /// The object pinned at the path could not be used.
+    #[error(transparent)]
+    PinnedObjectError(#[from] PinnedObjectError),
 
     /// The kernel type of this link is not understood by Aya.
     /// Please open an issue on GitHub if you encounter this error.
