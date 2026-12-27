@@ -815,6 +815,14 @@ impl<'a> Field<'a> {
         Ok(Element::Found(element))
     }
 
+    /// Returns the first element of an array, recursively, or the field if it isn't one.
+    fn innermost_element(mut self) -> Result<Self, FieldError> {
+        while let BtfType::Array(Array { array, .. }) = self.ty.ty {
+            self = self.child(array.element_type, 0, 0, Place::Element)?;
+        }
+        Ok(self)
+    }
+
     /// Finds the member with the name, also in anonymous members. Returns `None` if there is none
     /// with a type that is compatible with the local one.
     ///
@@ -1129,7 +1137,7 @@ struct Candidate<'a> {
 /// What a load or store accesses in the local type.
 enum Access<'a> {
     Bitfield,
-    /// A field with the type and its size in bytes.
+    /// A field, or the elements of an array, with the type and its size in bytes.
     Ordinary {
         ty: Type<'a>,
         size: u64,
@@ -1141,6 +1149,7 @@ impl<'a> Access<'a> {
         match local.place {
             Place::Bitfield { width: _ } => Ok(Self::Bitfield),
             Place::Element | Place::Member { trailing: _ } => {
+                let local = local.innermost_element()?;
                 let size = local.value(FieldKind::ByteSize)?;
                 Ok(Self::Ordinary { ty: local.ty, size })
             }
@@ -1171,6 +1180,7 @@ impl Operand {
                 (*ty, *size)
             }
         };
+        let target = target.innermost_element()?;
         let target_size = target.value(FieldKind::ByteSize)?;
         if local_size == target_size {
             return Ok(Self { offset, size: None });
@@ -1487,6 +1497,38 @@ mod tests {
         let instructions =
             relocate(local_btf, &target_btf, kind, type_id, "0:0", [BPF_ALU64]).unwrap();
         assert_eq!(instructions, [(BPF_ALU64, 0, expected)]);
+    }
+
+    // `int field[3][2]` became `target_size field[5][2]`.
+    #[rstest]
+    #[case::same_element(4, BPF_W)]
+    #[case::larger_element(8, BPF_DW)]
+    fn resized_array(#[case] target_size: u32, #[case] expected: u32) {
+        let add_array = |btf: &mut Btf, element_size, bit_offset, len| {
+            let element = add_int(btf, element_size, IntEncoding::None);
+            let row = btf.add_type(BtfType::Array(Array::new(0, element, element, 2)));
+            let array = btf.add_type(BtfType::Array(Array::new(0, row, element, len)));
+            add_struct(
+                btf,
+                "record",
+                88,
+                [TestMember("field", array, bit_offset, 0)],
+            )
+        };
+        let mut target_btf = Btf::new();
+        let _type_id = add_array(&mut target_btf, target_size, 64, 5);
+        let mut local_btf = Btf::new();
+        let type_id = add_array(&mut local_btf, 4, 0, 3);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_LDX | BPF_MEM | expected, 8, 0)]);
     }
 
     // They have the same offset, but need loads of different sizes.
