@@ -323,7 +323,10 @@ fn parse_kernel_symbols(reader: impl BufRead) -> Result<BTreeMap<u64, String>, i
         .map(|line| {
             let line = line?;
             (|| {
-                let mut parts = line.splitn(4, ' ');
+                // The name of a module follows its symbols, after a tab [1].
+                //
+                // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/kallsyms.c#L740-L741
+                let mut parts = line.splitn(4, [' ', '\t']);
                 let addr = parts.next()?;
                 let _kind = parts.next()?;
                 let name = parts.next()?;
@@ -633,11 +636,11 @@ mod tests {
     #[test]
     fn test_parse_kernel_symbols() {
         let data = "0000000000002000 A irq_stack_backing_store\n\
-                          0000000000006000 A cpu_tss_rw [foo bar]\n"
+                          0000000000006000 t nf_ct_get\t[nf_conntrack]\n"
             .as_bytes();
         let syms = parse_kernel_symbols(&mut BufReader::new(data)).unwrap();
         assert_eq!(syms.keys().collect::<Vec<_>>(), vec![&0x2000, &0x6000]);
         assert_eq!(syms[&0x2000u64].as_str(), "irq_stack_backing_store");
-        assert_eq!(syms[&0x6000u64].as_str(), "cpu_tss_rw");
+        assert_eq!(syms[&0x6000u64].as_str(), "nf_ct_get");
     }
 }
