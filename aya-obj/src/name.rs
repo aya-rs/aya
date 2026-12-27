@@ -8,11 +8,17 @@ use std::{
 };
 
 /// Removes the suffix that distinguishes the flavors of a type.
+///
+/// The suffix starts at the last three underscores that have another character
+/// on each side, as in libbpf [1].
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/lib/bpf/libbpf.c#L5614-L5636
 pub(crate) fn flavorless_name(name: &[u8]) -> &[u8] {
-    const SEPARATOR: &[u8] = b"___";
-    name.windows(SEPARATOR.len())
-        .position(|window| window == SEPARATOR)
-        .map_or(name, |end| &name[..end])
+    name.windows(5)
+        .rposition(|window| {
+            matches!(window, [before, b'_', b'_', b'_', after] if *before != b'_' && *after != b'_')
+        })
+        .map_or(name, |before| &name[..=before])
 }
 
 /// Returns `name` escaped, for errors.
@@ -83,8 +89,22 @@ impl Borrow<[u8]> for Name {
 
 #[cfg(test)]
 mod tests {
-    use super::Name;
+    use rstest::rstest;
+
+    use super::{Name, flavorless_name};
     use crate::util::HashMap;
+
+    #[rstest]
+    #[case::none(b"foo", b"foo")]
+    #[case::one(b"foo___v2", b"foo")]
+    #[case::last(b"foo___bar___v2", b"foo___bar")]
+    #[case::four_underscores(b"foo____bar", b"foo____bar")]
+    #[case::no_name(b"___v2", b"___v2")]
+    #[case::no_flavor(b"foo___", b"foo___")]
+    #[case::shortest(b"a___b", b"a")]
+    fn flavorless(#[case] name: &[u8], #[case] expected: &[u8]) {
+        assert_eq!(flavorless_name(name), expected);
+    }
 
     #[test]
     fn map_lookup_by_bytes() {
