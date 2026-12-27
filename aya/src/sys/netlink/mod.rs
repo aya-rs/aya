@@ -12,10 +12,11 @@ use aya_obj::generated::{
     nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
 };
 use libc::{
-    AF_NETLINK, AF_UNSPEC, ETH_P_ALL, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE, NLA_ALIGNTO,
-    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_ECHO, NLM_F_EXCL,
-    NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK,
-    UIO_MAXIOV, iovec, nlattr, nlmsghdr, recv, setsockopt, socket, writev,
+    AF_NETLINK, AF_UNSPEC, ETH_P_ALL, MSG_PEEK, MSG_TRUNC, NETLINK_CAP_ACK, NETLINK_EXT_ACK,
+    NETLINK_ROUTE, NLA_ALIGNTO, NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP,
+    NLM_F_DUMP_INTR, NLM_F_ECHO, NLM_F_EXCL, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR,
+    RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK, UIO_MAXIOV, iovec, nlattr, nlmsghdr, recv, setsockopt,
+    socket, writev,
 };
 use thiserror::Error;
 
@@ -440,17 +441,54 @@ impl NetlinkSocket {
         Ok(())
     }
 
-    fn recv(&self) -> impl Iterator<Item = Result<NetlinkMessage, NetlinkErrorInternal>> {
+    /// Replaces the contents of `buf` with the next datagram.
+    fn recv_datagram(&self, buf: &mut Vec<u8>) -> io::Result<()> {
         let Self { sock } = self;
-        let mut scratch = [0u8; 4096];
-        let mut len = 0;
+        // MSG_TRUNC returns the length of the whole datagram, even if it is longer
+        // than the buffer.
+        let recv = |buf: &mut [u8], flags| {
+            loop {
+                // SAFETY: the kernel writes at most `buf.len()` bytes to `buf`.
+                let len = unsafe {
+                    recv(
+                        sock.as_raw_fd(),
+                        buf.as_mut_ptr().cast(),
+                        buf.len(),
+                        MSG_TRUNC | flags,
+                    )
+                };
+                let len = usize::try_from(len)
+                    .map_err(|std::num::TryFromIntError { .. }| io::Error::last_os_error());
+                match len {
+                    Ok(len) => return Ok(len),
+                    Err(error) => {
+                        if error.kind() != io::ErrorKind::Interrupted {
+                            return Err(error);
+                        }
+                    }
+                }
+            }
+        };
+        let expected = recv(&mut [], MSG_PEEK)?;
+        buf.resize(expected, 0);
+        let len = recv(buf, 0)?;
+        if len != expected {
+            return Err(io::Error::other(format!(
+                "received a netlink datagram of {len} bytes, expected {expected}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn recv(&self) -> impl Iterator<Item = Result<NetlinkMessage, NetlinkErrorInternal>> {
+        let mut datagram = Vec::new();
         let mut offset = 0;
         let mut multipart = true;
         iter::from_fn(move || {
             (|| {
                 loop {
-                    while offset < len {
-                        let message = NetlinkMessage::read(&scratch[offset..len])?;
+                    while offset < datagram.len() {
+                        let message = NetlinkMessage::read(&datagram[offset..])?;
                         offset += (message.header.nlmsg_len as usize)
                             .next_multiple_of(NLA_ALIGNTO as usize);
                         multipart = message.header.nlmsg_flags & NLM_F_MULTI as u16 != 0;
@@ -489,23 +527,10 @@ impl NetlinkSocket {
                     if !multipart {
                         return Ok(None);
                     }
-                    let recv_len = unsafe {
-                        recv(
-                            sock.as_raw_fd(),
-                            scratch.as_mut_ptr().cast(),
-                            scratch.len(),
-                            0,
-                        )
-                    };
-                    let recv_len = usize::try_from(recv_len).map_err(
-                        |std::num::TryFromIntError { .. }| {
-                            NetlinkErrorInternal::IoError(io::Error::last_os_error())
-                        },
-                    )?;
-                    if recv_len == 0 {
+                    self.recv_datagram(&mut datagram)?;
+                    if datagram.is_empty() {
                         return Ok(None);
                     }
-                    len = recv_len;
                     offset = 0;
                 }
             })()
@@ -644,8 +669,8 @@ pub(crate) enum NlAttrError {
 #[cfg(test)]
 mod tests {
     use std::{
-        io::{Read as _, Write as _},
-        os::unix::net::UnixStream,
+        io::Read as _,
+        os::unix::net::{UnixDatagram, UnixStream},
     };
 
     use assert_matches::assert_matches;
@@ -690,9 +715,9 @@ mod tests {
     }
 
     /// Returns a socket that receives `dump`.
-    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixStream) {
-        let (sock, mut kernel) = UnixStream::pair().unwrap();
-        kernel.write_all(dump).unwrap();
+    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixDatagram) {
+        let (sock, kernel) = UnixDatagram::pair().unwrap();
+        assert_eq!(kernel.send(dump).unwrap(), dump.len());
         (NetlinkSocket { sock: sock.into() }, kernel)
     }
 
@@ -707,6 +732,7 @@ mod tests {
     #[case::failed(NLMSG_DONE, 0, &(-libc::EINTR).to_ne_bytes(), io::ErrorKind::Interrupted)]
     #[case::truncated(NLMSG_DONE, 0, &[], io::ErrorKind::Other)]
     #[case::positive(NLMSG_DONE, 0, &1i32.to_ne_bytes(), io::ErrorKind::Other)]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
     fn test_recv_failed_dump(
         #[case] nlmsg_type: i32,
         #[case] flags: i32,
@@ -733,6 +759,24 @@ mod tests {
                 assert_eq!(error.kind(), expected);
             }
         );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_recv_large_datagram() {
+        const PAYLOAD_LEN: usize = 12 * 1024;
+        let dump = [
+            dump_message(RTM_NEWTFILTER, 0, &[0; PAYLOAD_LEN]),
+            dump_message(NLMSG_DONE as u16, 0, &0i32.to_ne_bytes()),
+        ]
+        .concat();
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let payload_lens: Vec<_> = sock
+            .recv()
+            .map(|message| message.unwrap().data.len())
+            .collect();
+        assert_eq!(payload_lens, [PAYLOAD_LEN]);
     }
 
     #[test]
