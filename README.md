@@ -1,4 +1,4 @@
-# [![Aya](assets/logo.svg)](https://aya-rs.dev)
+# [![Aya](https://github.com/aya-rs/aya/raw/main/assets/logo.svg)](https://aya-rs.dev)
 
 [![Crates.io][crates-badge]][crates-url]
 ![License][license-badge]
@@ -84,7 +84,8 @@ use aya::programs::{CgroupSkb, CgroupSkbAttachType, CgroupAttachMode};
 let mut ebpf = Ebpf::load_file("ebpf.o")?;
 
 // get the `ingress_filter` program compiled into `ebpf.o`.
-let ingress: &mut CgroupSkb = ebpf.program_mut("ingress_filter")?.try_into()?;
+let program = ebpf.program_mut("ingress_filter").expect("missing ingress_filter");
+let ingress: &mut CgroupSkb = program.try_into()?;
 
 // load the program into the kernel
 ingress.load()?;
