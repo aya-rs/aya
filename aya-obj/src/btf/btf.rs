@@ -507,48 +507,55 @@ impl Btf {
                     ptr.name_offset = 0;
                 }
                 // Sanitize VAR if they are not supported.
-                BtfType::Var(v) if !features.is_supported(BtfFeature::DataSec) => {
-                    *t = BtfType::Int(Int::new(v.name_offset, 1, IntEncoding::None, 0));
+                BtfType::Var(v) => {
+                    if !features.is_supported(BtfFeature::DataSec) {
+                        *t = BtfType::Int(Int::new(v.name_offset, 1, IntEncoding::None, 0));
+                    }
                 }
-                // Sanitize DATASEC if they are not supported.
-                BtfType::DataSec(d) if !features.is_supported(BtfFeature::DataSec) => {
-                    debug!("{kind}: not supported. replacing with STRUCT");
+                BtfType::DataSec(d) => {
+                    // Sanitize DATASEC if they are not supported.
+                    if !features.is_supported(BtfFeature::DataSec) {
+                        debug!("{kind}: not supported. replacing with STRUCT");
 
-                    // STRUCT aren't allowed to have "." in their name, fixup this if needed.
-                    let mut name_offset = d.name_offset;
-                    let name = self.string_at(name_offset)?;
+                        // STRUCT aren't allowed to have "." in their name, fixup this if needed.
+                        let mut name_offset = d.name_offset;
+                        let name = self.string_at(name_offset)?;
 
-                    // Handle any "." characters in struct names.
-                    // Example: ".maps"
-                    let fixed_name = name.replace('.', "_");
-                    if fixed_name != name {
-                        name_offset = self.add_string(&fixed_name);
+                        // Handle any "." characters in struct names.
+                        // Example: ".maps"
+                        let fixed_name = name.replace('.', "_");
+                        if fixed_name != name {
+                            name_offset = self.add_string(&fixed_name);
+                        }
+
+                        let entries = mem::take(&mut d.entries);
+
+                        let members = entries
+                            .iter()
+                            .map(|e| {
+                                let mt = types.type_by_id(e.btf_type).unwrap();
+                                BtfMember {
+                                    name_offset: mt.name_offset(),
+                                    btf_type: e.btf_type,
+                                    offset: e.offset * 8,
+                                }
+                            })
+                            .collect();
+
+                        // Must reborrow here because we borrow `types` immutably above.
+                        let t = &mut types.types[i];
+                        *t = BtfType::Struct(Struct::new(
+                            name_offset,
+                            members,
+                            entries.len() as u32,
+                        ));
+                        continue;
                     }
 
-                    let entries = mem::take(&mut d.entries);
-
-                    let members = entries
-                        .iter()
-                        .map(|e| {
-                            let mt = types.type_by_id(e.btf_type).unwrap();
-                            BtfMember {
-                                name_offset: mt.name_offset(),
-                                btf_type: e.btf_type,
-                                offset: e.offset * 8,
-                            }
-                        })
-                        .collect();
-
-                    // Must reborrow here because we borrow `types` immutably above.
-                    let t = &mut types.types[i];
-                    *t = BtfType::Struct(Struct::new(name_offset, members, entries.len() as u32));
-                }
-                // Fixup DATASEC.
-                //
-                // DATASEC sizes aren't always set by LLVM so we need to fix them
-                // here before loading the btf to the kernel.
-                BtfType::DataSec(d) if features.is_supported(BtfFeature::DataSec) => {
-                    // Start DataSec Fixups
+                    // Fixup DATASEC.
+                    //
+                    // DATASEC sizes aren't always set by LLVM so we need to fix them
+                    // here before loading the btf to the kernel.
                     let name = self.string_at(d.name_offset)?;
                     let name = name.into_owned();
 
@@ -663,27 +670,28 @@ impl Btf {
                         *t = BtfType::DataSec(fixed_section);
                     }
                 }
-                // Fixup FUNC_PROTO.
-                BtfType::FuncProto(ty) if features.is_supported(BtfFeature::Func) => {
-                    for (i, param) in ty.params.iter_mut().enumerate() {
-                        if param.name_offset == 0 && param.btf_type != 0 {
-                            param.name_offset = self.add_string(&format!("param{i}"));
+                BtfType::FuncProto(ty) => {
+                    if features.is_supported(BtfFeature::Func) {
+                        // Fixup FUNC_PROTO.
+                        for (i, param) in ty.params.iter_mut().enumerate() {
+                            if param.name_offset == 0 && param.btf_type != 0 {
+                                param.name_offset = self.add_string(&format!("param{i}"));
+                            }
                         }
+                    } else {
+                        // Sanitize FUNC_PROTO.
+                        debug!("{kind}: not supported. replacing with ENUM");
+                        let members: Vec<BtfEnum> = ty
+                            .params
+                            .iter()
+                            .map(|p| BtfEnum {
+                                name_offset: p.name_offset,
+                                value: p.btf_type,
+                            })
+                            .collect();
+                        let enum_type = BtfType::Enum(Enum::new(ty.name_offset, false, members));
+                        *t = enum_type;
                     }
-                }
-                // Sanitize FUNC_PROTO.
-                BtfType::FuncProto(ty) if !features.is_supported(BtfFeature::Func) => {
-                    debug!("{kind}: not supported. replacing with ENUM");
-                    let members: Vec<BtfEnum> = ty
-                        .params
-                        .iter()
-                        .map(|p| BtfEnum {
-                            name_offset: p.name_offset,
-                            value: p.btf_type,
-                        })
-                        .collect();
-                    let enum_type = BtfType::Enum(Enum::new(ty.name_offset, false, members));
-                    *t = enum_type;
                 }
                 // Sanitize FUNC.
                 BtfType::Func(ty) => {
@@ -710,29 +718,39 @@ impl Btf {
                     }
                 }
                 // Sanitize FLOAT.
-                BtfType::Float(ty) if !features.is_supported(BtfFeature::Float) => {
-                    debug!("{kind}: not supported. replacing with STRUCT");
-                    *t = BtfType::Struct(Struct::new(0, vec![], ty.size));
+                BtfType::Float(ty) => {
+                    if !features.is_supported(BtfFeature::Float) {
+                        debug!("{kind}: not supported. replacing with STRUCT");
+                        *t = BtfType::Struct(Struct::new(0, vec![], ty.size));
+                    }
                 }
                 // Sanitize DECL_TAG.
-                BtfType::DeclTag(ty) if !features.is_supported(BtfFeature::DeclTag) => {
-                    debug!("{kind}: not supported. replacing with INT");
-                    *t = BtfType::Int(Int::new(ty.name_offset, 1, IntEncoding::None, 0));
+                BtfType::DeclTag(ty) => {
+                    if !features.is_supported(BtfFeature::DeclTag) {
+                        debug!("{kind}: not supported. replacing with INT");
+                        *t = BtfType::Int(Int::new(ty.name_offset, 1, IntEncoding::None, 0));
+                    }
                 }
                 // Sanitize TYPE_TAG.
-                BtfType::TypeTag(ty) if !features.is_supported(BtfFeature::TypeTag) => {
-                    debug!("{kind}: not supported. replacing with CONST");
-                    *t = BtfType::Const(Const::new(ty.btf_type));
+                BtfType::TypeTag(ty) => {
+                    if !features.is_supported(BtfFeature::TypeTag) {
+                        debug!("{kind}: not supported. replacing with CONST");
+                        *t = BtfType::Const(Const::new(ty.btf_type));
+                    }
                 }
                 // Sanitize Signed ENUMs.
-                BtfType::Enum(ty)
-                    if !features.is_supported(BtfFeature::Enum64) && ty.is_signed() =>
-                {
-                    debug!("{kind}: signed ENUMs not supported. Marking as unsigned");
-                    ty.set_signed(false);
+                BtfType::Enum(ty) => {
+                    if !features.is_supported(BtfFeature::Enum64) && ty.is_signed() {
+                        debug!("{kind}: signed ENUMs not supported. Marking as unsigned");
+                        ty.set_signed(false);
+                    }
                 }
                 // Sanitize ENUM64.
-                BtfType::Enum64(ty) if !features.is_supported(BtfFeature::Enum64) => {
+                BtfType::Enum64(ty) => {
+                    if features.is_supported(BtfFeature::Enum64) {
+                        continue;
+                    }
+
                     // Kernels before 6.0 do not support ENUM64. See
                     // https://github.com/torvalds/linux/commit/6089fb325.
                     debug!("{kind}: not supported. replacing with UNION");
@@ -791,7 +809,16 @@ impl Btf {
                     *t = BtfType::Union(Union::new(name_offset, size, members, Some(fallback)));
                 }
                 // The type does not need fixing up or sanitization.
-                _ => {}
+                BtfType::Unknown
+                | BtfType::Fwd(_)
+                | BtfType::Const(_)
+                | BtfType::Volatile(_)
+                | BtfType::Restrict(_)
+                | BtfType::Typedef(_)
+                | BtfType::Int(_)
+                | BtfType::Struct(_)
+                | BtfType::Union(_)
+                | BtfType::Array(_) => {}
             }
         }
         self.types = types;
