@@ -322,23 +322,41 @@ fn parse_kernel_symbols(reader: impl BufRead) -> Result<BTreeMap<u64, String>, i
         .lines()
         .map(|line| {
             let line = line?;
-            (|| {
-                let mut parts = line.splitn(4, ' ');
-                let addr = parts.next()?;
-                let _kind = parts.next()?;
-                let name = parts.next()?;
-                // TODO(https://github.com/rust-lang/rust-clippy/issues/14112): Remove this
-                // allowance when the lint behaves more sensibly.
-                #[expect(clippy::manual_ok_err, reason = "type ascription")]
-                let addr = match u64::from_str_radix(addr, 16) {
-                    Ok(addr) => Some(addr),
-                    Err(ParseIntError { .. }) => None,
-                }?;
-                Some((addr, name.to_owned()))
-            })()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, line.clone()))
+            parse_kernel_symbol(&line)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, line.clone()))
         })
         .collect()
+}
+
+/// Parses a line of `/proc/kallsyms`.
+///
+/// Its format is `<address> <type> <name>`, followed by `\t[<module>]` if the symbol belongs to a
+/// module [1].
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/kallsyms.c#L740-L744
+fn parse_kernel_symbol(line: &str) -> Option<(u64, String)> {
+    let (addr, line) = line.split_once(' ')?;
+    let (kind, symbol) = line.split_once(' ')?;
+    let [_kind] = kind.as_bytes() else {
+        return None;
+    };
+    let name = match symbol.split_once('\t') {
+        Some((name, module)) => {
+            let module = module.strip_prefix('[')?;
+            let _module = module.strip_suffix(']')?;
+            name
+        }
+        None => symbol,
+    };
+    // TODO(https://github.com/rust-lang/rust-clippy/issues/14112): Remove this
+    // allowance when the lint behaves more sensibly.
+    #[expect(clippy::manual_ok_err, reason = "type ascription")]
+    let addr = match u64::from_str_radix(addr, 16) {
+        Ok(addr) => Some(addr),
+        Err(ParseIntError { .. }) => None,
+    };
+    let addr = addr?;
+    Some((addr, name.to_owned()))
 }
 
 /// Returns the prefix used by syscalls.
@@ -633,11 +651,25 @@ mod tests {
     #[test]
     fn test_parse_kernel_symbols() {
         let data = "0000000000002000 A irq_stack_backing_store\n\
-                          0000000000006000 A cpu_tss_rw [foo bar]\n"
+                          0000000000006000 t nf_ct_get\t[nf_conntrack]\n"
             .as_bytes();
         let syms = parse_kernel_symbols(&mut BufReader::new(data)).unwrap();
         assert_eq!(syms.keys().collect::<Vec<_>>(), vec![&0x2000, &0x6000]);
         assert_eq!(syms[&0x2000u64].as_str(), "irq_stack_backing_store");
-        assert_eq!(syms[&0x6000u64].as_str(), "cpu_tss_rw");
+        assert_eq!(syms[&0x6000u64].as_str(), "nf_ct_get");
+    }
+
+    #[rstest]
+    #[case::empty("")]
+    #[case::no_type("0000000000002000")]
+    #[case::no_name("0000000000002000 A")]
+    #[case::bad_address("xyz A foo")]
+    #[case::long_type("0000000000002000 AB foo")]
+    #[case::tab_after_address("0000000000002000\tA foo")]
+    #[case::tab_after_type("0000000000002000 A\tfoo")]
+    #[case::module_without_brackets("0000000000002000 t foo\tbar")]
+    #[case::text_after_module("0000000000002000 t foo\t[bar] baz")]
+    fn test_parse_invalid_kernel_symbol(#[case] line: &str) {
+        assert_matches!(parse_kernel_symbol(line), None);
     }
 }
