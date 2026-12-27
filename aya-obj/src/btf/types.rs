@@ -656,7 +656,7 @@ pub(crate) struct Member {
     pub(crate) bit_offset: u32,
     /// `None` if this isn't a bitfield.
     pub(crate) bit_width: Option<NonZeroU32>,
-    /// Whether this is the last member of a struct.
+    /// Whether this is the last member.
     pub(crate) trailing: bool,
 }
 
@@ -1453,20 +1453,20 @@ impl BtfType {
 
     /// Returns `None` if this isn't a struct or union.
     pub(crate) fn members(&self) -> Option<impl ExactSizeIterator<Item = Member>> {
-        let (members, info, is_struct) = match self {
+        let (members, info) = match self {
             Self::Struct(Struct {
                 name_offset: _,
                 info,
                 size: _,
                 members,
-            }) => (members, *info, true),
+            }) => (members, *info),
             Self::Union(Union {
                 name_offset: _,
                 info,
                 size: _,
                 members,
                 enum64_fallback: _,
-            }) => (members, *info, false),
+            }) => (members, *info),
             Self::Unknown
             | Self::Fwd(_)
             | Self::Const(_)
@@ -1504,7 +1504,7 @@ impl BtfType {
                 type_id: *btf_type,
                 bit_offset,
                 bit_width,
-                trailing: is_struct && index + 1 == len,
+                trailing: index + 1 == len,
             }
         }))
     }
