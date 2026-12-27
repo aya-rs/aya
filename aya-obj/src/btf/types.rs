@@ -957,7 +957,7 @@ pub struct DataSecEntry {
 #[derive(Clone, Debug)]
 pub struct DataSec {
     pub(crate) name_offset: u32,
-    info: u32,
+    pub(super) info: u32,
     pub(crate) size: u32,
     pub(crate) entries: Vec<DataSecEntry>,
 }
