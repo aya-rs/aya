@@ -1063,7 +1063,6 @@ mod test {
                 is_weak: true,
                 resolution: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1101,7 +1100,6 @@ mod test {
                 is_weak: false,
                 resolution: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1144,7 +1142,6 @@ mod test {
                 is_weak: true,
                 resolution: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1179,7 +1176,6 @@ mod test {
                 is_weak: true,
                 resolution: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1222,7 +1218,6 @@ mod test {
                 is_weak: true,
                 resolution: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
