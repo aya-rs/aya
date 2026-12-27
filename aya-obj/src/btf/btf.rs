@@ -513,12 +513,20 @@ impl Btf {
                     }
                 }
                 BtfType::DataSec(d) => {
+                    let old_size = d.type_info_size();
+                    let DataSec {
+                        name_offset,
+                        info: _,
+                        size,
+                        entries,
+                    } = d;
+
                     // Sanitize DATASEC if they are not supported.
                     if !features.is_supported(BtfFeature::DataSec) {
                         debug!("{kind}: not supported. replacing with STRUCT");
 
                         // STRUCT aren't allowed to have "." in their name, fixup this if needed.
-                        let mut name_offset = d.name_offset;
+                        let mut name_offset = *name_offset;
                         let name = self.string_at(name_offset)?;
 
                         // Handle any "." characters in struct names.
@@ -528,18 +536,24 @@ impl Btf {
                             name_offset = self.add_string(&fixed_name);
                         }
 
-                        let entries = mem::take(&mut d.entries);
+                        let entries = mem::take(entries);
 
                         let members = entries
                             .iter()
-                            .map(|e| {
-                                let mt = types.type_by_id(e.btf_type).unwrap();
-                                BtfMember {
-                                    name_offset: mt.name_offset(),
-                                    btf_type: e.btf_type,
-                                    offset: e.offset * 8,
-                                }
-                            })
+                            .map(
+                                |&DataSecEntry {
+                                     btf_type,
+                                     offset,
+                                     size: _,
+                                 }| {
+                                    let mt = types.type_by_id(btf_type).unwrap();
+                                    BtfMember {
+                                        name_offset: mt.name_offset(),
+                                        btf_type,
+                                        offset: offset * 8,
+                                    }
+                                },
+                            )
                             .collect();
 
                         // Must reborrow here because we borrow `types` immutably above.
@@ -556,38 +570,36 @@ impl Btf {
                     //
                     // DATASEC sizes aren't always set by LLVM so we need to fix them
                     // here before loading the btf to the kernel.
-                    let name = self.string_at(d.name_offset)?;
+                    let name = self.string_at(*name_offset)?;
                     let name = name.into_owned();
 
                     // Handle any "/" characters in section names.
                     // Example: "maps/hashmap"
                     let fixed_name = name.replace('/', ".");
                     if fixed_name != name {
-                        d.name_offset = self.add_string(&fixed_name);
+                        *name_offset = self.add_string(&fixed_name);
                     }
 
                     // There are some cases when the compiler does indeed populate the size.
-                    if d.size > 0 {
+                    if *size > 0 {
                         debug!("{kind} {name}: size fixup not required");
                     } else {
                         // We need to get the size of the section from the ELF file.
                         // Fortunately, we cached these when parsing it initially
                         // and we can this up by name in section_infos.
-                        let Some((_, size)) = section_infos.get(&name) else {
+                        let Some((_, section_size)) = section_infos.get(&name) else {
                             return Err(BtfError::UnknownSectionSize { section_name: name });
                         };
-                        debug!("{kind} {name}: fixup size to {size}");
-                        d.size = *size as u32;
+                        debug!("{kind} {name}: fixup size to {section_size}");
+                        let mut section_size = *section_size as u32;
 
                         // The Vec<btf_var_secinfo> contains BTF_KIND_VAR sections
                         // that need to have their offsets adjusted. To do this,
                         // we need to get the offset from the ELF file.
                         // This was also cached during initial parsing and
                         // we can query by name in symbol_offsets.
-                        let old_size = d.type_info_size();
-                        let mut entries = mem::take(&mut d.entries);
-                        let mut section_size = d.size;
-                        let name_offset = d.name_offset;
+                        let mut entries = mem::take(entries);
+                        let name_offset = *name_offset;
 
                         // For a DATASEC with zero entries, inject a filler in either case:
                         // 1. Its section size is zero. The kernel rejects zero-sized DATASECs,
@@ -638,20 +650,26 @@ impl Btf {
                             }
                         }
 
-                        for e in &mut entries {
-                            if let BtfType::Var(var) = types.type_by_id(e.btf_type)? {
+                        for DataSecEntry {
+                            btf_type,
+                            offset,
+                            size: _,
+                        } in &mut entries
+                        {
+                            if let BtfType::Var(var) = types.type_by_id(*btf_type)? {
                                 let var_name = self.string_at(var.name_offset)?;
                                 if var.linkage == VarLinkage::Static {
                                     debug!("{kind} {name}: VAR {var_name}: fixup not required");
                                     continue;
                                 }
 
-                                let Some(offset) = symbol_offsets.get(var_name.as_ref()) else {
+                                let Some(symbol_offset) = symbol_offsets.get(var_name.as_ref())
+                                else {
                                     return Err(BtfError::SymbolOffsetNotFound {
                                         symbol_name: var_name.into_owned(),
                                     });
                                 };
-                                e.offset = *offset as u32;
+                                *offset = *symbol_offset as u32;
                                 debug!("{kind} {name}: VAR {var_name}: fixup offset {offset}");
                             } else {
                                 return Err(BtfError::InvalidDatasec);
