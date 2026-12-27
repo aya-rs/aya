@@ -1,8 +1,8 @@
 use std::{
     borrow::{Cow, ToOwned as _},
     collections::{BTreeMap, hash_map::Entry},
-    format,
-    num::{ParseIntError, TryFromIntError},
+    fmt, format, iter,
+    num::{NonZeroU32, NonZeroU64, ParseIntError, TryFromIntError},
     ptr,
     string::ToString as _,
 };
@@ -12,14 +12,14 @@ use object::SectionIndex;
 use crate::{
     Function, Object,
     btf::{
-        Array, Btf, BtfError, BtfKind, BtfType, MAX_SPEC_LEN, Member, Type, Union, Variant,
-        fields_are_compatible, flavorless_name, types_are_compatible,
+        Array, Btf, BtfArray, BtfError, BtfKind, BtfType, MAX_SPEC_LEN, Member, Type, Union,
+        Variant, fields_are_compatible, flavorless_name, types_are_compatible,
     },
     generated::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_LD, BPF_LDX, BPF_ST,
         BPF_STX, BPF_W, BPF_X, bpf_core_relo, bpf_core_relo_kind, bpf_insn,
     },
-    util::HashMap,
+    util::{HashMap, HashSet},
 };
 
 /// The error type returned by [`Object::relocate_btf`].
@@ -62,13 +62,6 @@ enum RelocationError {
         candidates: Vec<String>,
     },
 
-    /// Maximum nesting level reached evaluating candidate type
-    #[error("maximum nesting level reached evaluating candidate type `{}`", err_type_name(.type_name))]
-    MaximumNestingLevelReached {
-        /// The type name
-        type_name: Option<String>,
-    },
-
     /// Invalid access string
     #[error(
         "invalid access string `{spec}` at `{access_path}`: {error} (index {index}, length {len})"
@@ -79,7 +72,7 @@ enum RelocationError {
         /// The access string
         spec: String,
         /// The index
-        index: usize,
+        index: u32,
         /// The number of elements in the indexed container
         len: usize,
         /// The error message
@@ -114,10 +107,12 @@ enum RelocationError {
         error: Cow<'static, str>,
     },
 
-    #[error("relocation #{relocation_number} can't change the access to a field: {error}")]
-    InvalidAccess {
-        relocation_number: usize,
-        error: Cow<'static, str>,
+    #[error("invalid field `{path}` in the {side} type: {error}")]
+    InvalidField {
+        /// The path to the field in the local type
+        path: String,
+        side: Side,
+        error: FieldError,
     },
 
     /// BTF error
@@ -125,9 +120,61 @@ enum RelocationError {
     BtfError(#[from] BtfError),
 }
 
-#[expect(clippy::ref_option, reason = "more ergonomic here")]
-fn err_type_name(name: &Option<String>) -> &str {
-    name.as_deref().unwrap_or("[unknown name]")
+#[derive(Clone, Copy, Debug)]
+enum Side {
+    Local,
+    Target,
+}
+
+impl fmt::Display for Side {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Local => "local",
+            Self::Target => "target",
+        })
+    }
+}
+
+#[derive(thiserror::Error, Debug)]
+enum FieldError {
+    #[error("it is nested too deeply")]
+    TooDeep,
+
+    #[error("its offset overflows 64 bits")]
+    OffsetOverflow,
+
+    #[error("it isn't a bitfield, but starts within a byte")]
+    Unaligned,
+
+    #[error("its type `{0:?}` has no size")]
+    Unsized(BtfKind),
+
+    #[error("it doesn't fit into 64 bits")]
+    TooWide,
+
+    #[error("an array element has no sign or shifts")]
+    ArrayElement,
+
+    #[error("it is a bitfield in only one of the local and target types")]
+    OnlyOneBitfield,
+
+    #[error("its type changes from {local} to {target}, which needs another conversion")]
+    IncompatibleTypes { local: String, target: String },
+
+    #[error(
+        "its size changes from {local} to {target} bytes, but the instruction accesses {actual}"
+    )]
+    UnexpectedAccess {
+        local: u64,
+        target: u64,
+        actual: u64,
+    },
+
+    #[error("no instruction accesses {0} bytes")]
+    InvalidAccessSize(u64),
+
+    #[error(transparent)]
+    Btf(#[from] BtfError),
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -368,7 +415,7 @@ fn agree<'target, T: PartialEq>(
     Ok(agreed)
 }
 
-fn parse_access(access_str: &str) -> Result<Vec<usize>, RelocationError> {
+fn parse_access(access_str: &str) -> Result<Vec<u32>, RelocationError> {
     access_str
         .split(':')
         .map(str::parse)
@@ -453,9 +500,9 @@ fn relocate_variant(
         name_offset,
         value: _,
     } = variants
-        .nth(index)
+        .nth(index as usize)
         .ok_or_else(|| RelocationError::InvalidAccessIndex {
-            access_path: access_path(resolved, []),
+            access_path: type_label(resolved),
             spec: access_str.to_owned(),
             index,
             len,
@@ -501,15 +548,17 @@ fn relocate_field(
     access_str: &str,
     targets: &mut TargetCandidates<'_>,
 ) -> Result<Option<u64>, RelocationError> {
-    let local_spec = AccessSpec::new(local, access_str, rel)?;
-    let _local_value = local_spec.value(rel, kind)?;
+    let path = FieldPath::parse(rel, local, access_str)?;
     let candidates = targets.find(local)?;
-    let result = agree(local, candidates, |candidate| {
-        let Some(spec) = match_candidate(&local_spec, candidate)? else {
-            return Ok(None);
-        };
-        let FieldValue { value, access: _ } = spec.value(rel, kind)?;
-        Ok(Some((spec.bit_offset, value)))
+    let result = agree(local, candidates, |Candidate { name: _, ty }| {
+        let result = path.find(*ty).and_then(|field| {
+            let Some(field) = field else {
+                return Ok(None);
+            };
+            let value = field.value(kind)?;
+            Ok(Some((field.bit_offset, value)))
+        });
+        result.map_err(|error| path.error(Side::Target, error))
     })?;
     Ok(match result {
         Some((_bit_offset, value)) => Some(value),
@@ -527,39 +576,25 @@ fn relocate_field(
 /// Relocates a load or store of `size` bytes. Returns `None` if the target doesn't have the field.
 fn relocate_access(
     rel: &Relocation,
-    size: u32,
+    size: u64,
     local: Type<'_>,
     access_str: &str,
     targets: &mut TargetCandidates<'_>,
 ) -> Result<Option<Operand>, RelocationError> {
-    let local_spec = AccessSpec::new(local, access_str, rel)?;
-    let local_value = local_spec.value(rel, FieldKind::ByteOffset)?;
+    let path = FieldPath::parse(rel, local, access_str)?;
+    let access = Access::new(path.field).map_err(|error| path.error(Side::Local, error))?;
     let candidates = targets.find(local)?;
-    let result = agree(local, candidates, |candidate| {
-        let Some(spec) = match_candidate(&local_spec, candidate)? else {
-            return Ok(None);
-        };
-        let target_value = spec.value(rel, FieldKind::ByteOffset)?;
-        let operand = Operand::new(size, &local_value, &target_value).map_err(|error| {
-            RelocationError::InvalidAccess {
-                relocation_number: rel.number,
-                error,
-            }
-        })?;
-        Ok(Some((spec.bit_offset, operand)))
+    let result = agree(local, candidates, |Candidate { name: _, ty }| {
+        let result = path.find(*ty).and_then(|field| {
+            let Some(field) = field else {
+                return Ok(None);
+            };
+            let operand = Operand::new(size, &access, field)?;
+            Ok(Some((field.bit_offset, operand)))
+        });
+        result.map_err(|error| path.error(Side::Target, error))
     })?;
     Ok(result.map(|(_bit_offset, operand)| operand))
-}
-
-// Whether an array access may go past the declared element count.
-const fn is_flex_array(array_len: u32, parent: &Accessor<'_>) -> bool {
-    // A zero-length array is a flexible array member, whose real length is only known at runtime,
-    // when it is the last field of its parent struct; anywhere else it holds no elements at all.
-    array_len == 0
-        && match parent {
-            Accessor::Element { ty: _, index: _ } => false,
-            Accessor::Member { name: _, member } => member.trailing,
-        }
 }
 
 type CandidatesByName<'a> = HashMap<Cow<'a, str>, Vec<Candidate<'a>>>;
@@ -634,7 +669,7 @@ impl<'target> TargetCandidates<'target> {
         );
 
         let enum_kind = allow_enum_match.then_some(BtfKind::Enum64);
-        for kind in std::iter::once(local_kind).chain(enum_kind) {
+        for kind in iter::once(local_kind).chain(enum_kind) {
             let names = match by_name.entry(kind as u32) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => {
@@ -659,350 +694,431 @@ impl<'target> TargetCandidates<'target> {
     }
 }
 
-fn match_candidate<'target>(
-    local_spec: &AccessSpec<'_>,
-    candidate: &Candidate<'target>,
-) -> Result<Option<AccessSpec<'target>>, RelocationError> {
-    let Candidate { name, ty } = candidate;
-    let mut target_spec = AccessSpec {
-        root: *ty,
-        depth: 0,
-        accessors: Vec::new(),
-        bit_offset: 0,
-    };
-
-    let mut target = *ty;
-    for accessor in &local_spec.accessors {
-        let index = match accessor {
-            Accessor::Member { name, member } => {
-                let found =
-                    match_member(local_spec.root.btf, name, member, target, &mut target_spec)?;
-                let Some(found) = found else {
-                    return Ok(None);
-                };
-                target = found;
-                continue;
-            }
-            Accessor::Element { ty: _, index } => *index,
-        };
-
-        target = target.resolve()?;
-        // The root has no parent; subsequent unnamed accessors index arrays.
-        if let Some(parent) = target_spec.accessors.last() {
-            let BtfType::Array(Array { array, .. }) = target.ty else {
-                return Ok(None);
-            };
-            if !is_flex_array(array.len, parent) && index >= array.len as usize {
-                return Ok(None);
-            }
-            target = target.btf.get(array.element_type)?;
-            target = target.resolve()?;
-        }
-
-        if target_spec.depth == MAX_SPEC_LEN {
-            return Err(RelocationError::MaximumNestingLevelReached {
-                type_name: Some(name.to_string()),
-            });
-        }
-
-        let size = target.btf.type_size(target.id)?;
-        target_spec.bit_offset += index * size * 8;
-        target_spec.depth += 1;
-        target_spec
-            .accessors
-            .push(Accessor::Element { ty: target, index });
-    }
-    Ok(Some(target_spec))
-}
-
-/// Finds the member with the name of the local one, if the types are compatible. Returns its type.
-fn match_member<'target>(
-    local_btf: &Btf,
-    local_name: &str,
-    local_member: &Member,
-    target: Type<'target>,
-    target_spec: &mut AccessSpec<'target>,
-) -> Result<Option<Type<'target>>, RelocationError> {
-    let Type { btf, id: _, ty } = target.resolve()?;
-    let Some(members) = ty.members() else {
-        // not a fields type, no match
-        return Ok(None);
-    };
-
-    for member in members {
-        if target_spec.depth == MAX_SPEC_LEN {
-            let Type { btf, id: _, ty } = target_spec.root;
-            return Err(RelocationError::MaximumNestingLevelReached {
-                type_name: btf.err_type_name(ty),
-            });
-        }
-
-        let Member {
-            name_offset,
-            type_id,
-            bit_offset,
-            bit_width: _,
-            trailing: _,
-        } = member;
-        let name = btf.string_at(name_offset)?;
-
-        if name.is_empty() {
-            let target = btf.get(type_id)?;
-            let found = match_member(local_btf, local_name, local_member, target, target_spec)?;
-            if found.is_some() {
-                target_spec.bit_offset += bit_offset as usize;
-                target_spec.depth += 1;
-                return Ok(found);
-            }
-        } else if local_name == name {
-            let local = local_btf.get(local_member.type_id)?;
-            let target = btf.get(type_id)?;
-            let compatible = fields_are_compatible(local, target)?;
-            if !compatible {
-                return Ok(None);
-            }
-            target_spec.bit_offset += bit_offset as usize;
-            target_spec.depth += 1;
-            target_spec
-                .accessors
-                .push(Accessor::Member { name, member });
-            return Ok(Some(target));
-        }
-    }
-
-    Ok(None)
-}
-
 /// A field, reached from a root type.
-#[derive(Debug)]
-struct AccessSpec<'a> {
-    root: Type<'a>,
-    /// The number of steps, including anonymous members.
+#[derive(Clone, Copy, Debug)]
+struct Field<'a> {
+    /// The type, without modifiers and typedefs.
+    ty: Type<'a>,
+    /// The offset from the start of the root.
+    bit_offset: u64,
+    /// The number of steps from the root, including anonymous members.
     depth: usize,
-    accessors: Vec<Accessor<'a>>,
-    bit_offset: usize,
+    place: Place,
 }
 
-impl<'a> AccessSpec<'a> {
-    fn new(root: Type<'a>, spec: &str, relocation: &Relocation) -> Result<Self, RelocationError> {
-        let parts = parse_access(spec)?;
-        let resolved_root = root.resolve()?;
-        let Type {
-            btf,
-            id: mut type_id,
-            ty: _,
-        } = resolved_root;
+/// What contains a field.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// An array, or the pointer to the root.
+    Element,
+    /// A struct or union.
+    Member { trailing: bool },
+    /// A struct or union, in a part of its type's bits.
+    Bitfield { width: NonZeroU32 },
+}
 
-        let [index, path @ ..] = &*parts else {
-            return Err(RelocationError::InvalidAccessString {
-                access_str: spec.to_owned(),
-            });
+enum Element<'a> {
+    Found(Field<'a>),
+    OutOfBounds { len: u32 },
+    NotAnArray,
+}
+
+/// A load that contains a field.
+struct Load {
+    /// The offset in bytes.
+    offset: u64,
+    bytes: u64,
+    /// The position of the field in the load, in bits.
+    shift: u64,
+}
+
+impl<'a> Field<'a> {
+    fn root(root: Type<'a>, index: u32) -> Result<Self, FieldError> {
+        let Type { btf, id, ty: _ } = root;
+        let pointer = Self {
+            ty: root,
+            bit_offset: 0,
+            depth: 0,
+            place: Place::Element,
         };
-        // Keep the current accessor separate so array accesses always have a parent.
-        let mut accessor = Accessor::Element {
-            ty: resolved_root,
-            index: *index,
-        };
-        let mut accessors = Vec::new();
-        let size = btf.type_size(type_id)?;
-        let mut bit_offset = index * size * 8;
-        for index in path.iter().copied() {
-            let parent = btf.get(type_id)?;
-            let parent = parent.resolve()?;
-            let invalid_index =
-                |accessors: &[_], accessor, len, error| RelocationError::InvalidAccessIndex {
-                    access_path: access_path(resolved_root, accessors.iter().chain([accessor])),
-                    spec: spec.to_owned(),
-                    index,
-                    len,
-                    error,
-                };
+        let size = btf.type_size(id)?;
+        pointer.child(id, index, size as u64 * 8, Place::Element)
+    }
 
-            let next_accessor = if let Some(mut members) = parent.ty.members() {
-                let len = members.len();
-                let member = members.nth(index).ok_or_else(|| {
-                    invalid_index(
-                        &accessors,
-                        &accessor,
-                        len,
-                        "out of bounds struct or union access",
-                    )
-                })?;
-                bit_offset += member.bit_offset as usize;
-                type_id = member.type_id;
-                let name = btf.string_at(member.name_offset)?;
-                if name.is_empty() {
-                    continue;
-                }
-                Accessor::Member { name, member }
-            } else if let BtfType::Array(Array { array, .. }) = parent.ty {
-                let len = array.len as usize;
-                if !is_flex_array(array.len, &accessor) && index >= len {
-                    return Err(invalid_index(
-                        &accessors,
-                        &accessor,
-                        len,
-                        "array index out of bounds",
-                    ));
-                }
-                let ty = btf.get(array.element_type)?;
-                let ty = ty.resolve()?;
-                type_id = ty.id;
-                let size = btf.type_size(type_id)?;
-                bit_offset += index * size * 8;
-                Accessor::Element { ty, index }
-            } else {
-                return Err(RelocationError::InvalidRelocationKindForType {
-                    relocation_number: relocation.number,
-                    relocation_kind: format!("{:?}", relocation.kind),
-                    type_kind: format!("{:?}", parent.ty.kind()),
-                    error: "field relocation on a type that doesn't have fields",
-                });
-            };
-            accessors.push(accessor);
-            accessor = next_accessor;
-        }
-        accessors.push(accessor);
-
-        Ok(Self {
-            root,
-            depth: parts.len(),
-            accessors,
+    /// Returns the field after `count` items of `bits` bits. This is the only way to nest fields.
+    fn child(self, type_id: u32, count: u32, bits: u64, place: Place) -> Result<Self, FieldError> {
+        let Self {
+            ty: Type { btf, id: _, ty: _ },
             bit_offset,
+            depth,
+            place: _,
+        } = self;
+        if depth == MAX_SPEC_LEN {
+            return Err(FieldError::TooDeep);
+        }
+        let bit_offset = bits
+            .checked_mul(count.into())
+            .and_then(|bits| bits.checked_add(bit_offset))
+            .ok_or(FieldError::OffsetOverflow)?;
+        let ty = btf.get(type_id)?;
+        let ty = ty.resolve()?;
+        Ok(Self {
+            ty,
+            bit_offset,
+            depth: depth + 1,
+            place,
         })
     }
 
-    fn value(&self, rel: &Relocation, kind: FieldKind) -> Result<FieldValue<'a>, RelocationError> {
-        let Self {
-            root: Type { btf, id: _, ty: _ },
-            depth: _,
-            accessors,
-            bit_offset,
-        } = self;
-        if matches!(kind, FieldKind::Exists) {
-            return Ok(FieldValue::constant(1));
-        }
-        let member = match accessors.last().unwrap() {
-            Accessor::Member { name: _, member } => member,
-            Accessor::Element { ty, index: _ } => {
-                let size = btf.type_size(ty.id)?;
-                return match kind {
-                    FieldKind::ByteOffset => Ok(FieldValue {
-                        value: (bit_offset / 8) as u64,
-                        access: Some(Access {
-                            ty: *ty,
-                            size: size as u32,
-                        }),
-                    }),
-                    FieldKind::ByteSize => Ok(FieldValue::constant(size as u64)),
-                    FieldKind::Exists
-                    | FieldKind::Signed
-                    | FieldKind::LShift64
-                    | FieldKind::RShift64 => Err(RelocationError::InvalidRelocationKindForType {
-                        relocation_number: rel.number,
-                        relocation_kind: format!("{:?}", rel.kind),
-                        type_kind: format!("{:?}", ty.ty.kind()),
-                        error: "invalid relocation kind for array type",
-                    }),
-                };
-            }
-        };
+    fn member(self, member: Member) -> Result<Self, FieldError> {
         let Member {
             name_offset: _,
             type_id,
-            bit_offset: _,
+            bit_offset,
             bit_width,
-            trailing: _,
+            trailing,
         } = member;
+        let place = match bit_width {
+            Some(width) => Place::Bitfield { width },
+            None => Place::Member { trailing },
+        };
+        self.child(type_id, 1, bit_offset.into(), place)
+    }
 
-        let bit_off = *bit_offset as u32;
-        let member_ty = btf.get(*type_id)?;
-        let member_ty = member_ty.resolve()?;
-
-        let mut byte_size;
-        let mut byte_off;
-        let bit_size;
-        if let Some(bit_width) = bit_width {
-            bit_size = bit_width.get();
-            // find out the smallest int size to load the bitfield
-            byte_size = member_ty.ty.size().unwrap();
-            byte_off = bit_off / 8 / byte_size * byte_size;
-            while bit_off + bit_size - byte_off * 8 > byte_size * 8 {
-                if byte_size >= 8 {
-                    // the bitfield is larger than 8 bytes!?
-                    return Err(BtfError::InvalidTypeInfo.into());
-                }
-                byte_size *= 2;
-                byte_off = bit_off / 8 / byte_size * byte_size;
-            }
-        } else {
-            byte_size = btf.type_size(member_ty.id)? as u32;
-            bit_size = byte_size * 8;
-            byte_off = bit_off / 8;
+    fn element(self, index: u32) -> Result<Element<'a>, FieldError> {
+        let Self {
+            ty: Type { btf, id: _, ty },
+            bit_offset: _,
+            depth: _,
+            place,
+        } = self;
+        let BtfType::Array(Array { array, .. }) = ty else {
+            return Ok(Element::NotAnArray);
+        };
+        let BtfArray {
+            element_type,
+            index_type: _,
+            len,
+        } = *array;
+        // The real length of a flexible array member is only known at runtime. A zero-length array
+        // anywhere else than at the end of a struct has no elements.
+        let is_flexible = len == 0
+            && match place {
+                Place::Member { trailing } => trailing,
+                Place::Element | Place::Bitfield { width: _ } => false,
+            };
+        if !is_flexible && index >= len {
+            return Ok(Element::OutOfBounds { len });
         }
+        let size = btf.type_size(element_type)?;
+        let element = self.child(element_type, index, size as u64 * 8, Place::Element)?;
+        Ok(Element::Found(element))
+    }
 
-        Ok(match kind {
-            FieldKind::ByteOffset => FieldValue {
-                value: u64::from(byte_off),
-                access: bit_width.is_none().then_some(Access {
-                    ty: member_ty,
-                    size: byte_size,
-                }),
-            },
-            FieldKind::ByteSize => FieldValue::constant(u64::from(byte_size)),
-            FieldKind::Exists => FieldValue::constant(1),
-            FieldKind::Signed => FieldValue::constant(u64::from(member_ty.ty.is_signed())),
-            FieldKind::LShift64 => FieldValue::constant(cfg_select! {
-                target_endian = "little" => 64 - u64::from(bit_off + bit_size - byte_off * 8),
-                target_endian = "big" => u64::from((8 - byte_size) * 8 + (bit_off - byte_off * 8)),
-            }),
-            FieldKind::RShift64 => FieldValue::constant(64 - u64::from(bit_size)),
+    /// Finds the member with the name, also in anonymous members. Returns `None` if there is none
+    /// with a type that is compatible with the local one.
+    ///
+    /// `searched` holds the types that were already searched without success. Malformed BTF can repeat
+    /// an anonymous type on each level, and searching it every time would take exponential time.
+    fn find_member(
+        self,
+        name: &str,
+        local: Type<'_>,
+        searched: &mut HashSet<u32>,
+    ) -> Result<Option<Self>, FieldError> {
+        let Self {
+            ty: Type { btf, id, ty },
+            bit_offset: _,
+            depth: _,
+            place: _,
+        } = self;
+        let Some(members) = ty.members() else {
+            return Ok(None);
+        };
+        for member in members {
+            let member_name = btf.string_at(member.name_offset)?;
+            if member_name.is_empty() {
+                let anonymous = self.member(member)?;
+                if searched.contains(&anonymous.ty.id) {
+                    continue;
+                }
+                let found = anonymous.find_member(name, local, searched)?;
+                if found.is_some() {
+                    return Ok(found);
+                }
+            } else if member_name == name {
+                let target = btf.get(member.type_id)?;
+                let compatible = fields_are_compatible(local, target)?;
+                if !compatible {
+                    return Ok(None);
+                }
+                let field = self.member(member)?;
+                return Ok(Some(field));
+            }
+        }
+        let _new: bool = searched.insert(id);
+        Ok(None)
+    }
+
+    /// The load that contains the field. For a bitfield, this is the smallest aligned one that is at
+    /// least as large as its type, which can be another one than the compiler's.
+    fn load(self) -> Result<Load, FieldError> {
+        let Self {
+            ty: Type { btf, id, ty },
+            bit_offset,
+            depth: _,
+            place,
+        } = self;
+        let width = match place {
+            Place::Element | Place::Member { trailing: _ } => {
+                if !bit_offset.is_multiple_of(8) {
+                    return Err(FieldError::Unaligned);
+                }
+                let size = btf.type_size(id)?;
+                return Ok(Load {
+                    offset: bit_offset / 8,
+                    bytes: size as u64,
+                    shift: 0,
+                });
+            }
+            Place::Bitfield { width } => NonZeroU64::from(width).get(),
+        };
+        let size = ty
+            .size()
+            .filter(|size| *size != 0)
+            .ok_or_else(|| FieldError::Unsized(ty.kind()))?;
+        iter::successors(Some(u64::from(size)), |bytes| {
+            (*bytes < 8).then_some(bytes * 2)
         })
+        .find_map(|bytes| {
+            let shift = bit_offset % (bytes * 8);
+            (shift + width <= bytes * 8).then_some(Load {
+                offset: (bit_offset - shift) / 8,
+                bytes,
+                shift,
+            })
+        })
+        .ok_or(FieldError::TooWide)
+    }
+
+    /// The number of bits, if the field isn't an array element.
+    fn width(self) -> Result<u64, FieldError> {
+        let Self {
+            ty: Type { btf, id, ty: _ },
+            bit_offset: _,
+            depth: _,
+            place,
+        } = self;
+        match place {
+            Place::Element => Err(FieldError::ArrayElement),
+            Place::Member { trailing: _ } => {
+                let size = btf.type_size(id)?;
+                Ok(size as u64 * 8)
+            }
+            Place::Bitfield { width } => Ok(width.get().into()),
+        }
+    }
+
+    fn value(self, kind: FieldKind) -> Result<u64, FieldError> {
+        match kind {
+            FieldKind::Exists => Ok(1),
+            FieldKind::ByteOffset => {
+                let Load {
+                    offset,
+                    bytes: _,
+                    shift: _,
+                } = self.load()?;
+                Ok(offset)
+            }
+            FieldKind::ByteSize => {
+                let Load {
+                    offset: _,
+                    bytes,
+                    shift: _,
+                } = self.load()?;
+                Ok(bytes)
+            }
+            FieldKind::Signed => match self.place {
+                Place::Element => Err(FieldError::ArrayElement),
+                Place::Member { trailing: _ } | Place::Bitfield { width: _ } => {
+                    Ok(self.ty.ty.is_signed().into())
+                }
+            },
+            // The shifts move the field to the top of a 64-bit register, and then to the bottom.
+            FieldKind::LShift64 => {
+                let width = self.width()?;
+                let load = self.load()?;
+                // The bits of the register up to the end of the field.
+                let end = if cfg!(target_endian = "little") {
+                    load.shift + width
+                } else {
+                    load.bytes * 8 - load.shift
+                };
+                64u64.checked_sub(end).ok_or(FieldError::TooWide)
+            }
+            FieldKind::RShift64 => {
+                let width = self.width()?;
+                64u64.checked_sub(width).ok_or(FieldError::TooWide)
+            }
+        }
     }
 }
 
 /// A step on the way to a field. Anonymous members are not steps, since they can move.
 #[derive(Debug)]
-enum Accessor<'a> {
-    /// An element of an array, or of the root.
-    Element {
-        ty: Type<'a>,
-        index: usize,
-    },
-    Member {
-        name: Cow<'a, str>,
-        member: Member,
-    },
+enum Step<'a> {
+    Element(u32),
+    Member { name: Cow<'a, str>, ty: Type<'a> },
 }
 
-fn access_path<'a>(
-    Type {
-        btf,
-        id: type_id,
-        ty,
-    }: Type<'_>,
-    accessors: impl IntoIterator<Item = &'a Accessor<'a>>,
-) -> String {
-    let mut path = btf
-        .err_type_name(ty)
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| format!("<{:?} #{type_id}>", ty.kind()));
-    for (position, accessor) in accessors.into_iter().enumerate() {
-        match accessor {
-            Accessor::Member { name, member: _ } => {
-                path.push('.');
-                path.push_str(name);
-            }
-            Accessor::Element { ty: _, index } => {
-                if position != 0 || *index != 0 {
-                    path.push('[');
-                    path.push_str(&index.to_string());
-                    path.push(']');
+/// The path to a field in the local type.
+#[derive(Debug)]
+struct FieldPath<'a> {
+    root: Type<'a>,
+    /// The index of the root, if the program accesses an array of them.
+    index: u32,
+    steps: Vec<Step<'a>>,
+    field: Field<'a>,
+}
+
+impl<'a> FieldPath<'a> {
+    fn parse(rel: &Relocation, root: Type<'a>, access_str: &str) -> Result<Self, RelocationError> {
+        let invalid_access = || RelocationError::InvalidAccessString {
+            access_str: access_str.to_owned(),
+        };
+        let access = parse_access(access_str)?;
+        let [index, indexes @ ..] = &*access else {
+            return Err(invalid_access());
+        };
+        let root = root.resolve()?;
+        let field = Field::root(root, *index).map_err(|error| RelocationError::InvalidField {
+            path: type_label(root),
+            side: Side::Local,
+            error,
+        })?;
+        let mut path = Self {
+            root,
+            index: *index,
+            steps: Vec::new(),
+            field,
+        };
+        let mut is_anonymous = false;
+        for index in indexes.iter().copied() {
+            let invalid_index = |len, error| RelocationError::InvalidAccessIndex {
+                access_path: path.to_string(),
+                spec: access_str.to_owned(),
+                index,
+                len,
+                error,
+            };
+            let Type { btf, id: _, ty } = path.field.ty;
+            if let Some(mut members) = ty.members() {
+                let len = members.len();
+                let member = members
+                    .nth(index as usize)
+                    .ok_or_else(|| invalid_index(len, "out of bounds struct or union access"))?;
+                let field = path.field.member(member);
+                path.field = field.map_err(|error| path.error(Side::Local, error))?;
+                let name = btf.string_at(member.name_offset)?;
+                is_anonymous = name.is_empty();
+                if !is_anonymous {
+                    let ty = btf.get(member.type_id)?;
+                    path.steps.push(Step::Member { name, ty });
                 }
+            } else {
+                let element = path.field.element(index);
+                let element = element.map_err(|error| path.error(Side::Local, error))?;
+                path.field = match element {
+                    Element::Found(field) => field,
+                    Element::OutOfBounds { len } => {
+                        return Err(invalid_index(len as usize, "array index out of bounds"));
+                    }
+                    Element::NotAnArray => {
+                        return Err(RelocationError::InvalidRelocationKindForType {
+                            relocation_number: rel.number,
+                            relocation_kind: format!("{:?}", rel.kind),
+                            type_kind: format!("{:?}", ty.kind()),
+                            error: "field relocation on a type that doesn't have fields",
+                        });
+                    }
+                };
+                is_anonymous = false;
+                path.steps.push(Step::Element(index));
             }
         }
+        if is_anonymous {
+            return Err(invalid_access());
+        }
+        Ok(path)
     }
-    path
+
+    /// Finds the field in a target type.
+    fn find<'target>(&self, root: Type<'target>) -> Result<Option<Field<'target>>, FieldError> {
+        let Self {
+            root: _,
+            index,
+            steps,
+            field: _,
+        } = self;
+        let root = root.resolve()?;
+        let mut field = Field::root(root, *index)?;
+        for step in steps {
+            field = match step {
+                Step::Element(index) => {
+                    let element = field.element(*index)?;
+                    match element {
+                        Element::Found(field) => field,
+                        Element::OutOfBounds { len: _ } | Element::NotAnArray => return Ok(None),
+                    }
+                }
+                Step::Member { name, ty } => {
+                    let member = field.find_member(name, *ty, &mut HashSet::new())?;
+                    let Some(member) = member else {
+                        return Ok(None);
+                    };
+                    member
+                }
+            };
+        }
+        Ok(Some(field))
+    }
+
+    fn error(&self, side: Side, error: FieldError) -> RelocationError {
+        RelocationError::InvalidField {
+            path: self.to_string(),
+            side,
+            error,
+        }
+    }
+}
+
+impl fmt::Display for FieldPath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            root,
+            index,
+            steps,
+            field: _,
+        } = self;
+        f.write_str(&type_label(*root))?;
+        if *index != 0 {
+            write!(f, "[{index}]")?;
+        }
+        for step in steps {
+            match step {
+                Step::Element(index) => write!(f, "[{index}]")?,
+                Step::Member { name, ty: _ } => write!(f, ".{name}")?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The name of a type for an error.
+fn type_label(Type { btf, id, ty }: Type<'_>) -> String {
+    btf.err_type_name(ty)
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("<{:?} #{id}>", ty.kind()))
 }
 
 #[derive(Clone, Debug)]
@@ -1011,25 +1127,24 @@ struct Candidate<'a> {
     ty: Type<'a>,
 }
 
-/// The load or store of a field.
-#[derive(Debug)]
-struct Access<'a> {
-    ty: Type<'a>,
-    size: u32,
+/// What a load or store accesses in the local type.
+enum Access<'a> {
+    Bitfield,
+    /// A field with the type and its size in bytes.
+    Ordinary {
+        ty: Type<'a>,
+        size: u64,
+    },
 }
 
-#[derive(Debug)]
-struct FieldValue<'a> {
-    value: u64,
-    /// `None` if this isn't an offset, or if it is the offset of a bitfield.
-    access: Option<Access<'a>>,
-}
-
-impl FieldValue<'_> {
-    const fn constant(value: u64) -> Self {
-        Self {
-            value,
-            access: None,
+impl<'a> Access<'a> {
+    fn new(local: Field<'a>) -> Result<Self, FieldError> {
+        match local.place {
+            Place::Bitfield { width: _ } => Ok(Self::Bitfield),
+            Place::Element | Place::Member { trailing: _ } => {
+                let size = local.value(FieldKind::ByteSize)?;
+                Ok(Self::Ordinary { ty: local.ty, size })
+            }
         }
     }
 }
@@ -1043,65 +1158,49 @@ struct Operand {
 }
 
 impl Operand {
-    fn new(
-        size: u32,
-        local: &FieldValue<'_>,
-        target: &FieldValue<'_>,
-    ) -> Result<Self, Cow<'static, str>> {
-        let FieldValue {
-            value: _,
-            access: local_access,
-        } = local;
-        let FieldValue {
-            value: offset,
-            access: target_access,
-        } = target;
-        let offset = *offset;
-        let (local, target) = match (local_access, target_access) {
-            (Some(local), Some(target)) => (local, target),
-            (None, None) => return Ok(Self { offset, size: None }),
-            (Some(_), None) | (None, Some(_)) => {
-                return Err("it is a bitfield in only one of the local and target types".into());
+    fn new(actual: u64, local: &Access<'_>, target: Field<'_>) -> Result<Self, FieldError> {
+        let offset = target.value(FieldKind::ByteOffset)?;
+        let (local, local_size) = match (local, target.place) {
+            (Access::Bitfield, Place::Bitfield { width: _ }) => {
+                return Ok(Self { offset, size: None });
+            }
+            (Access::Bitfield, Place::Element | Place::Member { trailing: _ })
+            | (Access::Ordinary { ty: _, size: _ }, Place::Bitfield { width: _ }) => {
+                return Err(FieldError::OnlyOneBitfield);
+            }
+            (Access::Ordinary { ty, size }, Place::Element | Place::Member { trailing: _ }) => {
+                (*ty, *size)
             }
         };
-        let Access {
-            ty: local_type,
-            size: local_size,
-        } = local;
-        let Access {
-            ty: target_type,
-            size: target_size,
-        } = target;
+        let target_size = target.value(FieldKind::ByteSize)?;
         if local_size == target_size {
             return Ok(Self { offset, size: None });
         }
-        match (local_type.ty, target_type.ty) {
+        match (local.ty, target.ty.ty) {
             (BtfType::Ptr(_), BtfType::Ptr(_)) => {}
             (BtfType::Int(local), BtfType::Int(target))
                 if !local.is_signed() && !target.is_signed() => {}
             _ => {
-                return Err(format!(
-                    "original type {} has size {} but target type {} has size {}",
-                    err_type_name(&local_type.btf.err_type_name(local_type.ty)),
-                    local_size,
-                    err_type_name(&target_type.btf.err_type_name(target_type.ty)),
-                    target_size,
-                )
-                .into());
+                let describe = |ty, size| format!("`{}` with {size} bytes", type_label(ty));
+                return Err(FieldError::IncompatibleTypes {
+                    local: describe(local, local_size),
+                    target: describe(target.ty, target_size),
+                });
             }
         }
-        if size != *local_size {
-            return Err(format!(
-                "its size changes from {local_size} to {target_size} bytes, but the instruction accesses {size}"
-            )
-            .into());
+        if actual != local_size {
+            return Err(FieldError::UnexpectedAccess {
+                local: local_size,
+                target: target_size,
+                actual,
+            });
         }
         let size = match target_size {
             8 => BPF_DW,
             4 => BPF_W,
             2 => BPF_H,
             1 => BPF_B,
-            size => return Err(format!("invalid target size {size}").into()),
+            size => return Err(FieldError::InvalidAccessSize(size)),
         };
         Ok(Self {
             offset,
@@ -1111,7 +1210,7 @@ impl Operand {
 }
 
 /// The number of bytes that a load or store accesses.
-const fn access_size(code: u32) -> u32 {
+const fn access_size(code: u32) -> u64 {
     match (code & BPF_B != 0, code & BPF_H != 0) {
         (false, false) => 4,
         (false, true) => 2,
@@ -1365,7 +1464,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "relocation #7 can't change the access to a field: original type  has size 4 but target type  has size 8"
+            "invalid field `record.field` in the target type: its type changes from `<Int #1>` with 4 bytes to `<Int #1>` with 8 bytes, which needs another conversion"
         );
     }
 
@@ -1431,7 +1530,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "relocation #7 can't change the access to a field: its size changes from 4 to 8 bytes, but the instruction accesses 1"
+            "invalid field `record.field` in the target type: its size changes from 4 to 8 bytes, but the instruction accesses 1"
         );
     }
 
@@ -1827,7 +1926,189 @@ mod tests {
             [BPF_ALU64],
         )
         .unwrap_err();
-        assert_matches!(error, RelocationError::BtfError(BtfError::InvalidTypeInfo));
+        assert_eq!(
+            error.to_string(),
+            "invalid field `record.field` in the target type: it doesn't fit into 64 bits"
+        );
+    }
+
+    #[rstest]
+    #[case::unaligned(
+        (4, 33, 0),
+        BPF_CORE_FIELD_BYTE_OFFSET,
+        "it isn't a bitfield, but starts within a byte"
+    )]
+    #[case::unsized_bitfield((0, 0, 4), BPF_CORE_FIELD_BYTE_SIZE, "its type `Int` has no size")]
+    #[case::wide_left_shift(
+        (16, 0, 0),
+        BPF_CORE_FIELD_LSHIFT_U64,
+        "it doesn't fit into 64 bits"
+    )]
+    #[case::wide_right_shift(
+        (16, 0, 0),
+        BPF_CORE_FIELD_RSHIFT_U64,
+        "it doesn't fit into 64 bits"
+    )]
+    fn invalid_target_field(
+        #[case] (base_size, bit_offset, bit_width): (u32, u32, u32),
+        #[case] kind: u32,
+        #[case] expected: &str,
+    ) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, base_size, bit_offset, bit_width);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 4);
+        let error =
+            relocate(local_btf, &target_btf, kind, type_id, "0:0", [BPF_ALU64]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("invalid field `record.field` in the target type: {expected}")
+        );
+    }
+
+    #[test]
+    fn invalid_local_field() {
+        let mut target_btf = Btf::new();
+        let _type_id = add_record(&mut target_btf, 4, 0, 0);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 33, 0);
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_LDX | BPF_MEM | BPF_W],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid field `record.field` in the local type: it isn't a bitfield, but starts within a byte"
+        );
+    }
+
+    #[test]
+    fn field_offset_overflow() {
+        let mut local_btf = Btf::new();
+        let type_id = add_struct(&mut local_btf, "record", u32::MAX, []);
+        let error = relocate(
+            local_btf,
+            &Btf::new(),
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            &u32::MAX.to_string(),
+            [BPF_ALU64],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid field `record` in the local type: its offset overflows 64 bits"
+        );
+    }
+
+    #[test]
+    fn sign_of_array_element() {
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let target_btf = local_btf.clone();
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_SIGNED,
+            type_id,
+            "0",
+            [BPF_ALU64],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid field `record` in the target type: an array element has no sign or shifts"
+        );
+    }
+
+    // Without the types that were already searched, this would search 2^40 members.
+    #[test]
+    fn repeated_anonymous_members() {
+        let mut target_btf = Btf::new();
+        let mut inner = add_struct(&mut target_btf, "", 0, []);
+        for _ in 0..40 {
+            inner = add_struct(
+                &mut target_btf,
+                "",
+                0,
+                [TestMember("", inner, 0, 0), TestMember("", inner, 0, 0)],
+            );
+        }
+        let _type_id = add_struct(&mut target_btf, "record", 0, [TestMember("", inner, 0, 0)]);
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_EXISTS,
+            type_id,
+            "0:0",
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, 0)]);
+    }
+
+    // The target's `struct record` contains itself.
+    #[test]
+    fn recursive_anonymous_member() {
+        let mut target_btf = Btf::new();
+        let type_id = target_btf.types().count() as u32;
+        assert_eq!(
+            add_struct(
+                &mut target_btf,
+                "record",
+                16,
+                [TestMember("", type_id, 0, 0)]
+            ),
+            type_id
+        );
+        let mut local_btf = Btf::new();
+        let type_id = add_record(&mut local_btf, 4, 0, 0);
+        let error = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_EXISTS,
+            type_id,
+            "0:0",
+            [BPF_ALU64],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid field `record.field` in the target type: it is nested too deeply"
+        );
+    }
+
+    #[test]
+    fn access_to_anonymous_member() {
+        let mut local_btf = Btf::new();
+        let int = add_int(&mut local_btf, 4, IntEncoding::None);
+        let anonymous = add_struct(&mut local_btf, "", 4, [TestMember("field", int, 0, 0)]);
+        let type_id = add_struct(
+            &mut local_btf,
+            "record",
+            4,
+            [TestMember("", anonymous, 0, 0)],
+        );
+        let error = relocate(
+            local_btf,
+            &Btf::new(),
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:0",
+            [BPF_ALU64],
+        )
+        .unwrap_err();
+        assert_matches!(
+            error,
+            RelocationError::InvalidAccessString { access_str } => assert_eq!(access_str, "0:0")
+        );
     }
 
     #[test]
@@ -1969,7 +2250,7 @@ mod tests {
         assert_eq!(relocate(BPF_ALU64).unwrap(), [(BPF_ALU64, 0, 4)]);
         assert_eq!(
             relocate(BPF_LDX | BPF_MEM | BPF_W).unwrap_err().to_string(),
-            "relocation #7 can't change the access to a field: it is a bitfield in only one of the local and target types"
+            "invalid field `record.field` in the target type: it is a bitfield in only one of the local and target types"
         );
     }
 }
