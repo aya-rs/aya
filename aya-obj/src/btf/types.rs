@@ -1447,10 +1447,6 @@ impl BtfType {
         }
     }
 
-    pub(crate) const fn is_composite(&self) -> bool {
-        matches!(self, Self::Struct(_) | Self::Union(_))
-    }
-
     /// Returns `None` if this isn't a struct or union.
     pub(crate) fn members(&self) -> Option<impl ExactSizeIterator<Item = Member>> {
         let (members, info) = match self {
@@ -1465,7 +1461,7 @@ impl BtfType {
                 info,
                 size: _,
                 members,
-                enum64_fallback: _,
+                enum64_fallback: None,
             }) => (members, *info),
             Self::Unknown
             | Self::Fwd(_)
@@ -1479,6 +1475,10 @@ impl BtfType {
             | Self::Float(_)
             | Self::Enum(_)
             | Self::Enum64(_)
+            | Self::Union(Union {
+                enum64_fallback: Some(_),
+                ..
+            })
             | Self::Array(_)
             | Self::FuncProto(_)
             | Self::Var(_)
@@ -1534,15 +1534,21 @@ impl BtfType {
         }
     }
 
-    pub(crate) fn is_compatible(&self, other: &Self) -> bool {
-        if self.kind() == other.kind() {
-            return true;
+    /// The kind that a relocation compares. The size of an enum can change, and sanitizing turns an
+    /// ENUM64 into a UNION.
+    pub(crate) const fn relocation_kind(&self) -> BtfKind {
+        match self {
+            Self::Enum64(_)
+            | Self::Union(Union {
+                enum64_fallback: Some(_),
+                ..
+            }) => BtfKind::Enum,
+            ty => ty.kind(),
         }
+    }
 
-        matches!(
-            (self.kind(), other.kind()),
-            (BtfKind::Enum, BtfKind::Enum64) | (BtfKind::Enum64, BtfKind::Enum)
-        )
+    pub(crate) fn is_compatible(&self, other: &Self) -> bool {
+        self.relocation_kind() == other.relocation_kind()
     }
 }
 
@@ -1671,8 +1677,13 @@ pub(crate) fn fields_are_compatible(
         target = target.resolve()?;
 
         match local.ty() {
-            BtfType::Struct(_) | BtfType::Union(_) => return Ok(target.ty().is_composite()),
-            BtfType::Fwd(_) | BtfType::Enum(_) | BtfType::Enum64(_) => {
+            BtfType::Fwd(_)
+            | BtfType::Enum(_)
+            | BtfType::Enum64(_)
+            | BtfType::Union(Union {
+                enum64_fallback: Some(_),
+                ..
+            }) => {
                 if !local.ty().is_compatible(target.ty()) {
                     return Ok(false);
                 }
@@ -1683,6 +1694,11 @@ pub(crate) fn fields_are_compatible(
                     || target_name.is_empty()
                     || flavorless_name(&local_name) == flavorless_name(&target_name));
             }
+            BtfType::Struct(_)
+            | BtfType::Union(Union {
+                enum64_fallback: None,
+                ..
+            }) => return Ok(target.ty().members().is_some()),
             BtfType::Int(local) => {
                 let BtfType::Int(target) = target.ty() else {
                     return Ok(false);
