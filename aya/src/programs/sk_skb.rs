@@ -111,6 +111,8 @@ impl SkSkb {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
+    /// Requires procfs, to check what is pinned there.
+    ///
     /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in

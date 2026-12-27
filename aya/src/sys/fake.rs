@@ -1,4 +1,10 @@
-use std::{cell::RefCell, ffi::c_void, io, ptr};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    io,
+    path::PathBuf,
+    ptr,
+};
 
 use super::{SysResult, Syscall};
 
@@ -8,6 +14,9 @@ type SyscallFn = unsafe fn(Syscall<'_>) -> SysResult;
 thread_local! {
     pub(crate) static TEST_SYSCALL: RefCell<SyscallFn> = RefCell::new(test_syscall);
     pub(crate) static TEST_MMAP_RET: RefCell<*mut c_void> = const { RefCell::new(ptr::null_mut()) };
+    // Mocked file descriptors have no entry in procfs.
+    pub(crate) static TEST_FD_LINK: Cell<fn() -> io::Result<PathBuf>> =
+        const { Cell::new(|| Ok(PathBuf::from("anon_inode:bpf-map"))) };
 }
 
 #[cfg(test)]

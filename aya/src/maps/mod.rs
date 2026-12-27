@@ -70,8 +70,8 @@ use crate::{
     PinningType, Pod,
     pin::PinError,
     sys::{
-        SyscallError, bpf_create_map, bpf_get_object, bpf_map_freeze, bpf_map_get_fd_by_id,
-        bpf_map_get_next_key, bpf_map_update_elem_ptr, bpf_pin_object,
+        PinnedObject, SyscallError, bpf_create_map, bpf_get_object, bpf_map_freeze,
+        bpf_map_get_fd_by_id, bpf_map_get_next_key, bpf_map_update_elem_ptr, bpf_pin_object,
     },
     util::nr_cpus,
 };
@@ -263,6 +263,10 @@ pub enum MapError {
         #[source]
         error: PinError,
     },
+
+    /// A program or link is pinned where a map was expected.
+    #[error("the pinned object is not a map")]
+    NotAMap,
 
     /// Program IDs are not supported
     #[error("program ids are not supported by the current kernel")]
@@ -961,6 +965,9 @@ impl MapData {
                 return Ok(map);
             }
         };
+        let PinnedObject::Map(fd) = PinnedObject::from_fd(fd)? else {
+            return Err(MapError::NotAMap);
+        };
         let MapInfo(info) = MapInfo::new_from_fd(fd.as_fd())?;
         let map_type = obj.map_type();
         let mut max_entries = obj.max_entries();
@@ -1036,6 +1043,12 @@ impl MapData {
     }
 
     /// Loads a map from a pinned path in bpffs.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MapError::NotAMap`] if a program or link is pinned at the path.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, MapError> {
         use std::os::unix::ffi::OsStrExt as _;
 
@@ -1049,7 +1062,9 @@ impl MapData {
                 },
             })?;
 
-        let fd = bpf_get_object(&path_string)?;
+        let PinnedObject::Map(fd) = PinnedObject::open(&path_string)? else {
+            return Err(MapError::NotAMap);
+        };
 
         Self::from_fd_inner(fd)
     }
@@ -1390,7 +1405,7 @@ mod test_utils {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::Cell, ffi::c_char, os::fd::AsRawFd as _};
+    use std::{cell::Cell, ffi::c_char, os::fd::AsRawFd as _, path::PathBuf};
 
     use assert_matches::assert_matches;
     use aya_obj::generated::{bpf_cmd, bpf_map_info};
@@ -1398,7 +1413,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::sys::{Syscall, override_syscall};
+    use crate::sys::{Syscall, TEST_FD_LINK, override_syscall};
 
     fn new_obj_map() -> aya_obj::Map {
         test_utils::new_obj_map::<u32>(bpf_map_type::BPF_MAP_TYPE_HASH)
@@ -1664,6 +1679,36 @@ mod tests {
             MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
             Err(MapError::SyscallError(SyscallError { call: "bpf_obj_get", io_error })) => {
                 assert_eq!(io_error.raw_os_error(), Some(libc::EACCES));
+            }
+        );
+    }
+
+    #[rstest]
+    #[case::program("anon_inode:bpf-prog")]
+    #[case::link("anon_inode:bpf-link")]
+    fn test_reuse_pinned_other_object(#[case] file: &'static str) {
+        thread_local! {
+            static FILE: Cell<&'static str> = const { Cell::new("") };
+        }
+        FILE.set(file);
+        mock_pinned_map(pinned_map_info());
+        TEST_FD_LINK.set(|| Ok(PathBuf::from(FILE.get())));
+        assert_matches!(
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            Err(MapError::NotAMap)
+        );
+    }
+
+    // Without procfs, the kind is unknown. That must not look like a missing
+    // pin, for which a new map is created.
+    #[test]
+    fn test_reuse_pinned_map_without_procfs() {
+        mock_pinned_map(pinned_map_info());
+        TEST_FD_LINK.set(|| Err(io::Error::from_raw_os_error(libc::ENOENT)));
+        assert_matches!(
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            Err(MapError::SyscallError(SyscallError { call: "readlink", io_error })) => {
+                assert_eq!(io_error.raw_os_error(), Some(libc::ENOENT));
             }
         );
     }
