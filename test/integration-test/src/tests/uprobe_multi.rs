@@ -231,9 +231,7 @@ fn restored_single_attaches_to_multiple_points() {
         }
         prog.info().unwrap()
     };
-    // SAFETY: The program above was loaded from a single uprobe entry section.
-    let mut prog =
-        unsafe { UProbe::from_program_info(info, UPROBE_SINGLE.into(), ProbeKind::Entry) }.unwrap();
+    let mut prog = UProbe::from_program_info(info, UPROBE_SINGLE.into(), ProbeKind::Entry).unwrap();
 
     const COOKIE_A: u64 = 0x33;
     const COOKIE_B: u64 = 0x44;

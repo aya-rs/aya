@@ -203,9 +203,7 @@ fn kprobe_multi_triggers() {
     );
 
     let info = prog.info().unwrap();
-    // SAFETY: `info` comes from the entry probe loaded from `kprobe.multi` above.
-    let mut restored =
-        unsafe { KProbe::from_program_info(info, name.into(), ProbeKind::Entry) }.unwrap();
+    let mut restored = KProbe::from_program_info(info, name.into(), ProbeKind::Entry).unwrap();
     assert_matches!(
         restored.attach([KProbeAttachPoint {
             function: c"vfs_read",
@@ -294,10 +292,8 @@ fn kprobe_restored_single_attaches_to_multiple_functions() {
         prog.info().unwrap()
     };
 
-    // SAFETY: `info` comes from the entry probe loaded from `kprobe` above.
     let mut prog =
-        unsafe { KProbe::from_program_info(info, "test_kprobe_trigger".into(), ProbeKind::Entry) }
-            .unwrap();
+        KProbe::from_program_info(info, "test_kprobe_trigger".into(), ProbeKind::Entry).unwrap();
     let points = [c"vfs_read", c"vfs_write"];
     let link_id = prog.attach(points).unwrap();
 
