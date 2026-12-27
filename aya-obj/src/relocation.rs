@@ -1,15 +1,12 @@
 //! Program relocation handling.
 
-use std::{
-    borrow::ToOwned as _,
-    collections::{BTreeMap, hash_map::Entry},
-};
+use std::collections::{BTreeMap, hash_map::Entry};
 
 use log::debug;
 use object::{SectionIndex, SymbolKind};
 
 use crate::{
-    EbpfSectionKind,
+    EbpfSectionKind, Name,
     extern_types::ExternDesc,
     generated::{
         BPF_CALL, BPF_DW, BPF_IMM, BPF_JMP, BPF_K, BPF_LD, BPF_PSEUDO_BTF_ID, BPF_PSEUDO_CALL,
@@ -46,15 +43,16 @@ pub enum RelocationError {
     },
 
     /// Section not found
-    #[error("section `{section_index}` not found, referenced by symbol `{}` #{symbol_index}",
-            .symbol_name.clone().unwrap_or_default())]
+    #[error(
+        "section `{section_index}` not found, referenced by symbol `{symbol_name}` #{symbol_index}"
+    )]
     SectionNotFound {
         /// The section index
         section_index: usize,
         /// The symbol index
         symbol_index: usize,
         /// The symbol name
-        symbol_name: Option<String>,
+        symbol_name: String,
     },
 
     /// Unknown function
@@ -121,7 +119,7 @@ pub(crate) struct Relocation {
 pub(crate) struct Symbol {
     pub(crate) index: usize,
     pub(crate) section_index: Option<usize>,
-    pub(crate) name: Option<String>,
+    pub(crate) name: Name,
     pub(crate) address: u64,
     pub(crate) size: u64,
     pub(crate) is_definition: bool,
@@ -132,26 +130,23 @@ pub(crate) struct Symbol {
 impl Symbol {
     /// Returns true if this symbol is an extern (undefined) symbol
     pub(crate) fn is_extern(&self) -> bool {
-        self.section_index.is_none()
-            && self.name.is_some()
-            && !self.is_definition
-            && self.kind == SymbolKind::Unknown
+        self.section_index.is_none() && !self.is_definition && self.kind == SymbolKind::Unknown
     }
 }
 
 impl Object<'_> {
     /// Relocates the map references
-    pub fn relocate_maps<'a, I: Iterator<Item = (&'a str, RawFd, &'a Map)>>(
+    pub fn relocate_maps<'a, I: Iterator<Item = (RawFd, &'a Map)>>(
         &mut self,
         maps: I,
         text_sections: &HashSet<usize>,
     ) -> Result<(), EbpfRelocationError> {
         let mut maps_by_section = HashMap::new();
         let mut maps_by_symbol = HashMap::new();
-        for (name, fd, map) in maps {
-            maps_by_section.insert(map.section_index(), (name, fd, map));
+        for (fd, map) in maps {
+            maps_by_section.insert(map.section_index(), (fd, map));
             if let Some(index) = map.symbol_index() {
-                maps_by_symbol.insert(index, (name, fd, map));
+                maps_by_symbol.insert(index, (fd, map));
             }
         }
 
@@ -166,7 +161,7 @@ impl Object<'_> {
                     text_sections,
                 )
                 .map_err(|error| EbpfRelocationError {
-                    function: function.name.clone(),
+                    function: function.name.to_string(),
                     error,
                 })?;
             }
@@ -197,7 +192,7 @@ impl Object<'_> {
                     &self.symbol_table,
                 )
                 .map_err(|error| EbpfRelocationError {
-                    function: function.name.clone(),
+                    function: function.name.to_string(),
                     error,
                 })?;
             }
@@ -223,7 +218,7 @@ impl Object<'_> {
                 self.functions
                     .get(&program.function_key())
                     .ok_or_else(|| EbpfRelocationError {
-                        function: name.clone(),
+                        function: name.to_string(),
                         error: RelocationError::UnknownProgram {
                             section_index: program.section_index,
                             address: program.address,
@@ -233,7 +228,7 @@ impl Object<'_> {
             let func = linker
                 .link(func_orig)
                 .map_err(|error| EbpfRelocationError {
-                    function: name.to_owned(),
+                    function: name.to_string(),
                     error,
                 })?;
 
@@ -247,7 +242,7 @@ impl Object<'_> {
 fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
     fun: &mut Function,
     relocations: I,
-    externs: &HashMap<String, ExternDesc>,
+    externs: &HashMap<Name, ExternDesc>,
     symbol_table: &HashMap<usize, Symbol>,
 ) -> Result<(), RelocationError> {
     let section_offset = fun.section_offset;
@@ -280,12 +275,12 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
             continue;
         }
 
-        let extern_name = sym.name.as_ref().expect("extern symbol must have a name");
+        let extern_name = &sym.name;
         let extern_desc =
             externs
                 .get(extern_name)
                 .ok_or_else(|| RelocationError::ExternNotFound {
-                    name: extern_name.clone(),
+                    name: extern_name.to_string(),
                 })?;
 
         let ins = &mut instructions[ins_index];
@@ -309,7 +304,7 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 poison_kfunc_call(ins, rel.symbol_index);
             } else {
                 return Err(RelocationError::UnresolvableSymbol {
-                    name: extern_name.clone(),
+                    name: extern_name.to_string(),
                 });
             }
             None
@@ -343,7 +338,7 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 // strong symbol not found anywhere
                 _ => {
                     return Err(RelocationError::UnresolvableSymbol {
-                        name: extern_name.clone(),
+                        name: extern_name.to_string(),
                     });
                 }
             })
@@ -377,8 +372,8 @@ fn poison_kfunc_call(ins: &mut bpf_insn, ext_idx: usize) {
 fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
     fun: &mut Function,
     relocations: I,
-    maps_by_section: &HashMap<usize, (&str, RawFd, &Map)>,
-    maps_by_symbol: &HashMap<usize, (&str, RawFd, &Map)>,
+    maps_by_section: &HashMap<usize, (RawFd, &Map)>,
+    maps_by_symbol: &HashMap<usize, (RawFd, &Map)>,
     symbol_table: &HashMap<usize, Symbol>,
     text_sections: &HashSet<usize>,
 ) -> Result<(), RelocationError> {
@@ -445,7 +440,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             continue;
         }
 
-        let (fd, map) = if let Some((_, fd, map)) = maps_by_symbol.get(&symbol_index) {
+        let (fd, map) = if let Some((fd, map)) = maps_by_symbol.get(&symbol_index) {
             debug!(
                 "relocating map by symbol index {:?}, kind {:?} at insn {ins_index} in section {}",
                 map.symbol_index(),
@@ -455,11 +450,11 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             debug_assert_eq!(map.symbol_index().unwrap(), symbol_index);
             (fd, map)
         } else {
-            let Some((_, fd, map)) = maps_by_section.get(&section_index) else {
+            let Some((fd, map)) = maps_by_section.get(&section_index) else {
                 debug!("failed relocating map by section index {section_index}");
                 return Err(RelocationError::SectionNotFound {
                     symbol_index,
-                    symbol_name: symbol_name.clone(),
+                    symbol_name: symbol_name.to_string(),
                     section_index,
                 });
             };
@@ -563,7 +558,9 @@ impl<'a> FunctionLinker<'a> {
             line_info_rec_size: _,
         } = fun;
         if func_info.func_info.is_empty() != program.func_info.func_info.is_empty() {
-            return Err(RelocationError::FunctionInfoMismatch { name: name.clone() });
+            return Err(RelocationError::FunctionInfoMismatch {
+                name: name.to_string(),
+            });
         }
         let start_ins = match linked_functions.entry((*section_index, *address)) {
             Entry::Occupied(entry) => return Ok((*entry.get(), false)),
@@ -701,7 +698,7 @@ impl<'a> FunctionLinker<'a> {
                     .get(&(callee_section_index, callee_address))
                     .ok_or_else(|| RelocationError::UnknownFunction {
                         address: callee_address,
-                        caller_name: caller_name.clone(),
+                        caller_name: caller_name.to_string(),
                     })?;
 
                 debug!("callee is `{}`", callee.name);
@@ -782,7 +779,7 @@ fn insn_is_call(ins: bpf_insn) -> bool {
 
 #[cfg(test)]
 mod test {
-    use std::string::ToString as _;
+    use std::ffi::CString;
 
     use super::*;
     use crate::{
@@ -794,7 +791,7 @@ mod test {
         Symbol {
             index,
             section_index: Some(section_index),
-            name: Some(name.to_string()),
+            name: CString::new(name).unwrap().into(),
             address,
             size,
             is_definition: false,
@@ -807,7 +804,7 @@ mod test {
         Symbol {
             index,
             section_index: None,
-            name: Some(name.to_string()),
+            name: CString::new(name).unwrap().into(),
             address: 0,
             size: 0,
             is_definition: false,
@@ -844,7 +841,7 @@ mod test {
     fn fake_func(name: &str, instructions: Vec<bpf_insn>) -> Function {
         Function {
             address: Default::default(),
-            name: name.to_string(),
+            name: CString::new(name).unwrap().into(),
             section_index: SectionIndex(0),
             section_offset: Default::default(),
             instructions,
@@ -905,7 +902,7 @@ mod test {
         let maps_by_section = HashMap::new();
 
         let map = fake_legacy_map(1);
-        let maps_by_symbol = HashMap::from([(1, ("test_map", 1, &map))]);
+        let maps_by_symbol = HashMap::from([(1, (1, &map))]);
 
         relocate_maps(
             &mut fun,
@@ -946,10 +943,7 @@ mod test {
 
         let map_1 = fake_legacy_map(1);
         let map_2 = fake_legacy_map(2);
-        let maps_by_symbol = HashMap::from([
-            (1, ("test_map_1", 1, &map_1)),
-            (2, ("test_map_2", 2, &map_2)),
-        ]);
+        let maps_by_symbol = HashMap::from([(1, (1, &map_1)), (2, (2, &map_2))]);
 
         relocate_maps(
             &mut fun,
@@ -982,7 +976,7 @@ mod test {
         let maps_by_section = HashMap::new();
 
         let map = fake_btf_map(1);
-        let maps_by_symbol = HashMap::from([(1, ("test_map", 1, &map))]);
+        let maps_by_symbol = HashMap::from([(1, (1, &map))]);
 
         relocate_maps(
             &mut fun,
@@ -1023,10 +1017,7 @@ mod test {
 
         let map_1 = fake_btf_map(1);
         let map_2 = fake_btf_map(2);
-        let maps_by_symbol = HashMap::from([
-            (1, ("test_map_1", 1, &map_1)),
-            (2, ("test_map_2", 2, &map_2)),
-        ]);
+        let maps_by_symbol = HashMap::from([(1, (1, &map_1)), (2, (2, &map_2))]);
 
         relocate_maps(
             &mut fun,
@@ -1059,9 +1050,8 @@ mod test {
         }];
 
         let externs = HashMap::from([(
-            "missing_kfunc".to_string(),
+            c"missing_kfunc".into(),
             ExternDesc {
-                name: "missing_kfunc".to_string(),
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
@@ -1069,7 +1059,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1099,9 +1088,8 @@ mod test {
         }];
 
         let externs = HashMap::from([(
-            "missing_kfunc".to_string(),
+            c"missing_kfunc".into(),
             ExternDesc {
-                name: "missing_kfunc".to_string(),
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: false,
@@ -1109,7 +1097,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1144,9 +1131,8 @@ mod test {
         }];
 
         let externs = HashMap::from([(
-            "missing_var".to_string(),
+            c"missing_var".into(),
             ExternDesc {
-                name: "missing_var".to_string(),
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
@@ -1154,7 +1140,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1181,9 +1166,8 @@ mod test {
         }];
 
         let externs = HashMap::from([(
-            "missing_var".to_string(),
+            c"missing_var".into(),
             ExternDesc {
-                name: "missing_var".to_string(),
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
@@ -1191,7 +1175,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1226,9 +1209,8 @@ mod test {
         }];
 
         let externs = HashMap::from([(
-            "missing_var".to_string(),
+            c"missing_var".into(),
             ExternDesc {
-                name: "missing_var".to_string(),
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
@@ -1236,7 +1218,6 @@ mod test {
                 kernel_btf_id: None,
                 ksym_addr: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
