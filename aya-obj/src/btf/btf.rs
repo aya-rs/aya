@@ -156,6 +156,13 @@ pub enum BtfError {
         name: String,
     },
 
+    /// A BTF extern has both a weak and a strong ELF symbol.
+    #[error("ELF symbol `{name}` is both weak and strong")]
+    ConflictingSymbolBindings {
+        /// The name of the symbols.
+        name: String,
+    },
+
     /// Inner map definition cannot be pinned.
     #[error("BTF map `{name}`: inner map definition cannot be pinned")]
     InnerMapCannotBePinned {

@@ -6,7 +6,10 @@ use std::{
 };
 
 use log::debug;
-use object::{SectionIndex, SymbolKind};
+use object::{
+    ObjectSymbol, SectionIndex, SymbolFlags, SymbolKind,
+    elf::{STB_GLOBAL, STB_WEAK, STT_NOTYPE},
+};
 
 use crate::{
     EbpfSectionKind,
@@ -126,16 +129,47 @@ pub(crate) struct Symbol {
     pub(crate) size: u64,
     pub(crate) is_definition: bool,
     pub(crate) kind: SymbolKind,
-    pub(crate) is_weak: bool,
+    /// Only for a symbol that refers to a function or variable of the kernel.
+    pub(crate) extern_binding: Option<ExternBinding>,
 }
 
 impl Symbol {
-    /// Returns true if this symbol is an extern (undefined) symbol
-    pub(crate) fn is_extern(&self) -> bool {
-        self.section_index.is_none()
-            && self.name.is_some()
-            && !self.is_definition
-            && self.kind == SymbolKind::Unknown
+    /// Returns the name and binding if this symbol is an extern.
+    pub(crate) fn as_extern(&self) -> Option<(&str, ExternBinding)> {
+        self.name.as_deref().zip(self.extern_binding)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExternBinding {
+    Strong,
+    /// The program can be loaded without the symbol.
+    Weak,
+}
+
+impl ExternBinding {
+    /// Returns the binding if the symbol is an extern by libbpf's condition [1].
+    ///
+    /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/lib/bpf/libbpf.c#L4001-L4008
+    pub(crate) fn of<'data>(symbol: &impl ObjectSymbol<'data>) -> Option<Self> {
+        if !symbol.is_undefined() {
+            return None;
+        }
+        let SymbolFlags::Elf {
+            st_info,
+            st_other: _,
+        } = symbol.flags()
+        else {
+            return None;
+        };
+        if st_info.st_type() != STT_NOTYPE {
+            return None;
+        }
+        match st_info.st_bind() {
+            STB_GLOBAL => Some(Self::Strong),
+            STB_WEAK => Some(Self::Weak),
+            _ => None,
+        }
     }
 }
 
@@ -279,16 +313,14 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
             })?;
 
         // Only process extern symbols
-        if !sym.is_extern() {
+        let Some((extern_name, _binding)) = sym.as_extern() else {
             continue;
-        }
-
-        let extern_name = sym.name.as_ref().expect("extern symbol must have a name");
+        };
         let extern_desc =
             externs
                 .get(extern_name)
                 .ok_or_else(|| RelocationError::ExternNotFound {
-                    name: extern_name.clone(),
+                    name: extern_name.to_owned(),
                 })?;
 
         let ins = &mut instructions[ins_index];
@@ -310,7 +342,7 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 None if extern_desc.is_weak => poison_kfunc_call(ins, rel.symbol_index),
                 None | Some(ExternResolution::Address(_)) => {
                     return Err(RelocationError::UnresolvableSymbol {
-                        name: extern_name.clone(),
+                        name: extern_name.to_owned(),
                     });
                 }
             }
@@ -345,7 +377,7 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 // strong symbol not found anywhere
                 None => {
                     return Err(RelocationError::UnresolvableSymbol {
-                        name: extern_name.clone(),
+                        name: extern_name.to_owned(),
                     });
                 }
             })
@@ -435,7 +467,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             size: _,
             is_definition: _,
             kind: _,
-            is_weak: _,
+            extern_binding: _,
         } = sym;
         let Some(section_index) = *section_index else {
             // this is not a map relocation
@@ -623,7 +655,7 @@ impl<'a> FunctionLinker<'a> {
                              symbol_index,
                          }| {
                             let symbol = symbol_table.get(&symbol_index)?;
-                            if symbol.is_extern() {
+                            if symbol.as_extern().is_some() {
                                 return None;
                             }
                             let &Symbol {
@@ -634,7 +666,7 @@ impl<'a> FunctionLinker<'a> {
                                 size: _,
                                 is_definition: _,
                                 kind,
-                                is_weak: _,
+                                extern_binding: _,
                             } = symbol;
                             let is_text = kind == SymbolKind::Text
                                 || section_index.is_some_and(|section_index| {
@@ -801,7 +833,7 @@ mod test {
             size,
             is_definition: false,
             kind: SymbolKind::Data,
-            is_weak: false,
+            extern_binding: None,
         }
     }
 
@@ -814,7 +846,11 @@ mod test {
             size: 0,
             is_definition: false,
             kind: SymbolKind::Unknown,
-            is_weak,
+            extern_binding: Some(if is_weak {
+                ExternBinding::Weak
+            } else {
+                ExternBinding::Strong
+            }),
         }
     }
 
