@@ -531,6 +531,12 @@ impl<'a> Object<'a> {
                     address: symbol.address(),
                     size: symbol.size(),
                     is_definition: symbol.is_definition(),
+                    // This is libbpf's condition [1].
+                    //
+                    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/lib/bpf/libbpf.c#L4001-L4008
+                    is_extern: symbol.is_undefined()
+                        && symbol.is_global()
+                        && symbol.kind() == SymbolKind::Unknown,
                     kind: symbol.kind(),
                     is_weak: symbol.is_weak(),
                 };
@@ -788,6 +794,7 @@ impl<'a> Object<'a> {
             address,
             size,
             is_definition: _,
+            is_extern: _,
             kind: _,
             is_weak: _,
         } = symbol;
@@ -850,6 +857,7 @@ impl<'a> Object<'a> {
                 address,
                 size: _,
                 is_definition,
+                is_extern: _,
                 kind,
                 is_weak: _,
             } = sym;
@@ -887,6 +895,7 @@ impl<'a> Object<'a> {
                 address: _,
                 size,
                 is_definition: _,
+                is_extern: _,
                 kind: _,
                 is_weak: _,
             } = sym;
@@ -1029,6 +1038,7 @@ impl<'a> Object<'a> {
                 address,
                 size,
                 is_definition: _,
+                is_extern: _,
                 kind: _,
                 is_weak: _,
             } = sym;
@@ -1882,6 +1892,7 @@ fn get_func_and_line_info(
 #[cfg(test)]
 mod tests {
     use assert_matches::assert_matches;
+    use object::write::SymbolSection;
     use rstest::rstest;
 
     use super::*;
@@ -1930,6 +1941,7 @@ mod tests {
                 address,
                 size,
                 is_definition: false,
+                is_extern: false,
                 kind: SymbolKind::Text,
                 is_weak: false,
             },
@@ -1991,13 +2003,50 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_ksym_without_elf_symbol() {
+    #[rstest]
+    #[case::undefined(SymbolSection::Undefined, SymbolKind::Unknown, Some("init_task"))]
+    #[case::absolute(SymbolSection::Absolute, SymbolKind::Label, None)]
+    fn test_extern_symbol(
+        #[case] section: SymbolSection,
+        #[case] kind: SymbolKind,
+        #[case] expected: Option<&str>,
+    ) {
+        use object::{Architecture, BinaryFormat, SymbolFlags, SymbolScope, write};
+
+        let mut elf = write::Object::new(BinaryFormat::Elf, Architecture::Bpf, Endianness::Little);
+        let _id = elf.add_symbol(write::Symbol {
+            name: b"init_task".to_vec(),
+            value: 0,
+            size: 0,
+            kind,
+            scope: SymbolScope::Dynamic,
+            weak: false,
+            section,
+            flags: SymbolFlags::None,
+        });
+        let data = elf.write().unwrap();
+
+        let obj = Object::parse(&data).unwrap();
+        let names: Vec<_> = obj
+            .symbol_table
+            .values()
+            .filter_map(Symbol::extern_name)
+            .collect();
+        assert_eq!(names, Vec::from_iter(expected));
+    }
+
+    #[rstest]
+    #[case::no_symbol(false)]
+    #[case::local_symbol(true)]
+    fn test_ksym_without_elf_symbol(#[case] local: bool) {
         use crate::btf::{DataSec, Var, VarLinkage};
 
         let mut obj = fake_obj();
+        if local {
+            fake_sym(&mut obj, 0, 0, "init_task", 0);
+        }
         let btf = obj.btf.insert(Btf::new());
-        // Declare init_task in .ksyms without a corresponding ELF symbol.
+        // Declare init_task in .ksyms without an undefined ELF symbol.
         let name = btf.add_string("init_task");
         let var = btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Extern)));
         let section = btf.add_string(".ksyms");
@@ -3211,6 +3260,7 @@ mod tests {
             address: 1,
             size: replacement.len() as u64,
             is_definition: true,
+            is_extern: false,
             kind: SymbolKind::Data,
             is_weak: false,
         };

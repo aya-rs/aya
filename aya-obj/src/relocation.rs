@@ -125,17 +125,16 @@ pub(crate) struct Symbol {
     pub(crate) address: u64,
     pub(crate) size: u64,
     pub(crate) is_definition: bool,
+    /// Whether this refers to a function or variable of the kernel.
+    pub(crate) is_extern: bool,
     pub(crate) kind: SymbolKind,
     pub(crate) is_weak: bool,
 }
 
 impl Symbol {
-    /// Returns true if this symbol is an extern (undefined) symbol
-    pub(crate) fn is_extern(&self) -> bool {
-        self.section_index.is_none()
-            && self.name.is_some()
-            && !self.is_definition
-            && self.kind == SymbolKind::Unknown
+    /// Returns the name if this symbol is an extern.
+    pub(crate) fn extern_name(&self) -> Option<&str> {
+        self.name.as_deref().filter(|_name| self.is_extern)
     }
 }
 
@@ -279,16 +278,14 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
             })?;
 
         // Only process extern symbols
-        if !sym.is_extern() {
+        let Some(extern_name) = sym.extern_name() else {
             continue;
-        }
-
-        let extern_name = sym.name.as_ref().expect("extern symbol must have a name");
+        };
         let extern_desc =
             externs
                 .get(extern_name)
                 .ok_or_else(|| RelocationError::ExternNotFound {
-                    name: extern_name.clone(),
+                    name: extern_name.to_owned(),
                 })?;
 
         let ins = &mut instructions[ins_index];
@@ -310,7 +307,7 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 None if extern_desc.is_weak => poison_kfunc_call(ins, rel.symbol_index),
                 None | Some(ExternResolution::Address(_)) => {
                     return Err(RelocationError::UnresolvableSymbol {
-                        name: extern_name.clone(),
+                        name: extern_name.to_owned(),
                     });
                 }
             }
@@ -345,7 +342,7 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 // strong symbol not found anywhere
                 None => {
                     return Err(RelocationError::UnresolvableSymbol {
-                        name: extern_name.clone(),
+                        name: extern_name.to_owned(),
                     });
                 }
             })
@@ -434,6 +431,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             address,
             size: _,
             is_definition: _,
+            is_extern: _,
             kind: _,
             is_weak: _,
         } = sym;
@@ -623,7 +621,7 @@ impl<'a> FunctionLinker<'a> {
                              symbol_index,
                          }| {
                             let symbol = symbol_table.get(&symbol_index)?;
-                            if symbol.is_extern() {
+                            if symbol.extern_name().is_some() {
                                 return None;
                             }
                             let &Symbol {
@@ -633,6 +631,7 @@ impl<'a> FunctionLinker<'a> {
                                 address,
                                 size: _,
                                 is_definition: _,
+                                is_extern: _,
                                 kind,
                                 is_weak: _,
                             } = symbol;
@@ -800,6 +799,7 @@ mod test {
             address,
             size,
             is_definition: false,
+            is_extern: false,
             kind: SymbolKind::Data,
             is_weak: false,
         }
@@ -813,6 +813,7 @@ mod test {
             address: 0,
             size: 0,
             is_definition: false,
+            is_extern: true,
             kind: SymbolKind::Unknown,
             is_weak,
         }
