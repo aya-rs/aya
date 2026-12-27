@@ -3,10 +3,12 @@ use std::{
     ffi::OsStr,
     fmt::{self, Write},
     io,
+    os::fd::BorrowedFd,
     path::{Path, PathBuf},
 };
 
 use aya_obj::generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE};
+use libc::EOPNOTSUPP;
 use thiserror::Error;
 
 use crate::{
@@ -120,6 +122,43 @@ impl Probe for KProbe {
     const PMU: &'static str = "kprobe";
 
     type Error = KProbeError;
+
+    fn is_multi(fd: BorrowedFd<'_>) -> Result<bool, ProgramError> {
+        use crate::sys::{SyscallError, perf_rejects_kprobe_multi, probe_kprobe_multi_link_fd};
+
+        let io_error = match probe_kprobe_multi_link_fd(fd) {
+            Ok(is_multi) => return Ok(is_multi),
+            Err(io_error) => io_error,
+        };
+        if io_error.raw_os_error() == Some(EOPNOTSUPP) {
+            // On 32-bit kernels, the multi-link check can return EOPNOTSUPP
+            // before checking the mode [1]. On 32-bit targets, require perf
+            // to reject a known multi program before proceeding. Kernels
+            // such as 6.0.0 and 6.1.0 lack this check [2], so even restored
+            // single programs can fail on first attach. The check was
+            // backported to the 6.1 LTS series.
+            //
+            // On 64-bit kernels, EOPNOTSUPP means FPROBE is disabled [3].
+            // If perf accepts a multi program, its bpf_get_attach_cookie
+            // and bpf_get_func_ip helpers return zero. Skip the rejection
+            // check to keep restored single programs working on older kernels.
+            //
+            // [1]: https://github.com/torvalds/linux/blob/adc218676/kernel/trace/bpf_trace.c#L2918-L2923
+            // [2]: https://github.com/torvalds/linux/commit/db8eae6bc
+            // [3]: https://github.com/torvalds/linux/blob/adc218676/kernel/trace/bpf_trace.c#L3050-L3063
+            if cfg!(target_pointer_width = "64") {
+                return Ok(false);
+            }
+            let rejects_multi = perf_rejects_kprobe_multi()?;
+            if rejects_multi {
+                return Ok(false);
+            }
+        }
+        Err(ProgramError::SyscallError(SyscallError {
+            call: "bpf_link_create",
+            io_error,
+        }))
+    }
 
     fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>) {
         let KProbeAttachTarget { function, offset } = target;

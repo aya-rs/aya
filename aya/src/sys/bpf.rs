@@ -18,17 +18,17 @@ use aya_obj::{
         VarLinkage,
     },
     generated::{
-        BPF_ALU64, BPF_DW, BPF_EXIT, BPF_F_REPLACE, BPF_F_TEST_RUN_ON_CPU,
-        BPF_F_UPROBE_MULTI_RETURN, BPF_F_XDP_DEV_BOUND_ONLY, BPF_IMM, BPF_JMP, BPF_K, BPF_LD,
-        BPF_MEM, BPF_MOV, BPF_PSEUDO_MAP_VALUE, BPF_ST, bpf_attach_type, bpf_attr,
-        bpf_attr__bindgen_ty_7, bpf_btf_info, bpf_cmd, bpf_insn, bpf_link_info, bpf_map_info,
-        bpf_map_type, bpf_prog_info, bpf_prog_type, bpf_stats_type,
+        BPF_ALU64, BPF_DW, BPF_EXIT, BPF_F_KPROBE_MULTI_RETURN, BPF_F_REPLACE,
+        BPF_F_TEST_RUN_ON_CPU, BPF_F_UPROBE_MULTI_RETURN, BPF_F_XDP_DEV_BOUND_ONLY, BPF_IMM,
+        BPF_JMP, BPF_K, BPF_LD, BPF_MEM, BPF_MOV, BPF_PSEUDO_MAP_VALUE, BPF_ST, bpf_attach_type,
+        bpf_attr, bpf_attr__bindgen_ty_7, bpf_btf_info, bpf_cmd, bpf_insn, bpf_link_info,
+        bpf_map_info, bpf_map_type, bpf_prog_info, bpf_prog_type, bpf_stats_type,
     },
     maps::{LegacyMap, bpf_map_def},
 };
 use libc::{
-    E2BIG, EBADF, EINVAL, ENOENT, ENOMEM, ENOSPC, EOPNOTSUPP, EPERM, RLIM_INFINITY, RLIMIT_MEMLOCK,
-    getrlimit, rlim_t, rlimit, setrlimit,
+    E2BIG, EBADF, EFAULT, EINVAL, ENOENT, ENOMEM, ENOSPC, EOPNOTSUPP, EPERM, RLIM_INFINITY,
+    RLIMIT_MEMLOCK, getrlimit, rlim_t, rlimit, setrlimit,
 };
 use log::warn;
 
@@ -511,6 +511,16 @@ pub(crate) enum BpfLinkCreateArgs<'a> {
     PerfEvent {
         bpf_cookie: u64,
     },
+    // since kernel 5.18
+    KProbeMulti {
+        // The kernel's copy_user_syms() reads each address as an unsigned long [1].
+        // Use u64 entries so 32-bit userspace matches the 64-bit kernel's layout.
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L2313-L2334
+        symbols: &'a [u64],
+        cookies: Option<&'a [u64]>,
+        flags: u32,
+    },
     // since kernel 6.6
     Tcx(&'a LinkRef),
     // since kernel 6.6
@@ -522,6 +532,10 @@ pub(crate) enum BpfLinkCreateArgs<'a> {
         pid: u32,
         flags: u32,
     },
+}
+
+fn multi_probe_count(len: usize) -> io::Result<u32> {
+    u32::try_from(len).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
 // since kernel 5.7
@@ -560,6 +574,18 @@ pub(crate) fn bpf_link_create(
             BpfLinkCreateArgs::PerfEvent { bpf_cookie } => {
                 attr.link_create.__bindgen_anon_3.perf_event.bpf_cookie = bpf_cookie;
             }
+            BpfLinkCreateArgs::KProbeMulti {
+                symbols,
+                cookies,
+                flags,
+            } => {
+                let multi = unsafe { &mut attr.link_create.__bindgen_anon_3.kprobe_multi };
+                multi.syms = symbols.as_ptr().expose_provenance() as u64;
+                multi.cnt = multi_probe_count(symbols.len())?;
+                multi.cookies =
+                    cookies.map_or_default(|slice| slice.as_ptr().expose_provenance() as u64);
+                multi.flags = flags;
+            }
             BpfLinkCreateArgs::Tcx(link_ref) => match link_ref {
                 LinkRef::Fd(fd) => {
                     attr.link_create
@@ -590,7 +616,7 @@ pub(crate) fn bpf_link_create(
                 let multi = unsafe { &mut attr.link_create.__bindgen_anon_3.uprobe_multi };
                 multi.path = path.as_ptr().expose_provenance() as u64;
                 multi.offsets = offsets.as_ptr().expose_provenance() as u64;
-                multi.cnt = offsets.len() as u32;
+                multi.cnt = multi_probe_count(offsets.len())?;
                 multi.flags = flags;
                 multi.pid = pid;
                 multi.ref_ctr_offsets = ref_ctr_offsets
@@ -608,6 +634,30 @@ pub(crate) fn bpf_link_create(
     with_raised_rlimit_retry(
         || unsafe { fd_sys_bpf(bpf_cmd::BPF_LINK_CREATE, &mut attr) },
         &[EPERM, ENOMEM],
+    )
+}
+
+pub(crate) fn bpf_link_create_kprobe_multi(
+    prog_fd: BorrowedFd<'_>,
+    symbols: &[u64],
+    cookies: Option<&[u64]>,
+    retprobe: bool,
+) -> io::Result<crate::MockableFd> {
+    let args = BpfLinkCreateArgs::KProbeMulti {
+        symbols,
+        cookies,
+        flags: if retprobe {
+            BPF_F_KPROBE_MULTI_RETURN
+        } else {
+            0
+        },
+    };
+    bpf_link_create(
+        prog_fd,
+        LinkTarget::None,
+        bpf_attach_type::BPF_TRACE_KPROBE_MULTI,
+        0,
+        Some(args),
     )
 }
 
@@ -1254,6 +1304,52 @@ pub(crate) fn probe_perf_link_fd(fd: BorrowedFd<'_>) -> io::Result<bool> {
         Some(EINVAL) => Ok(false),
         _ => Err(error),
     }
+}
+
+pub(crate) fn probe_kprobe_multi_link_fd(fd: BorrowedFd<'_>) -> io::Result<bool> {
+    // An empty symbol list and a mismatched `expected_attach_type` both
+    // yield EINVAL [1]. Pass a valid one-element array with `u64::MAX` as
+    // the symbol name pointer. Only a program loaded for
+    // `BPF_TRACE_KPROBE_MULTI` reaches `strncpy_from_user` [2], which
+    // fails with EFAULT before the kernel can attach anything.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2678-L2729
+    // [2]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2484-L2493
+    let Err(error) = bpf_link_create_kprobe_multi(fd, &[u64::MAX], None, false) else {
+        // The kernel must abort link creation if copying the name fails [1].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2727-L2729
+        return Err(io::Error::other(
+            "unexpected multi-kprobe link for an invalid symbol pointer",
+        ));
+    };
+
+    match error.raw_os_error() {
+        Some(EFAULT) => Ok(true),
+        Some(EINVAL) => Ok(false),
+        _ => Err(error),
+    }
+}
+
+pub(crate) fn perf_rejects_kprobe_multi() -> Result<bool, SyscallError> {
+    with_trivial_prog(ProgramType::KProbe, |attr| {
+        // On 32-bit kernels, multi-link creation can fail before checking the
+        // program type. Load a known multi-kprobe to test perf's rejection
+        // directly, including on kernels that backported the check [1].
+        //
+        // [1]: https://github.com/torvalds/linux/commit/db8eae6bc
+        let u = unsafe { &mut attr.__bindgen_anon_3 };
+        u.expected_attach_type = bpf_attach_type::BPF_TRACE_KPROBE_MULTI as u32;
+        let fd = bpf_prog_load(attr).map_err(|io_error| SyscallError {
+            call: "bpf_prog_load",
+            io_error,
+        })?;
+        let accepts = probe_perf_link_fd(fd.as_fd()).map_err(|io_error| SyscallError {
+            call: "bpf_link_create",
+            io_error,
+        })?;
+        Ok(!accepts)
+    })
 }
 
 pub(crate) fn probe_perf_link() -> io::Result<bool> {
@@ -1938,6 +2034,63 @@ mod tests {
         });
         let error = probe_perf_link().unwrap_err();
         assert_eq!(error.raw_os_error(), Some(EIO));
+    }
+
+    #[test]
+    fn multi_probe_count_checks_u32_bounds() {
+        let max = u32::MAX as usize;
+        assert_eq!(multi_probe_count(max).unwrap(), u32::MAX);
+
+        #[cfg(target_pointer_width = "64")]
+        for len in [max + 1, max + 2] {
+            let error = multi_probe_count(len).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        }
+    }
+
+    #[test]
+    fn perf_rejection_requires_a_multi_kprobe_program() {
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_PROG_LOAD,
+                attr,
+            } => {
+                let load = unsafe { &attr.__bindgen_anon_3 };
+                assert_eq!(load.prog_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE as u32);
+                assert_eq!(
+                    load.expected_attach_type,
+                    bpf_attach_type::BPF_TRACE_KPROBE_MULTI as u32
+                );
+                Ok(crate::MockableFd::mock_signed_fd().into())
+            }
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_LINK_CREATE,
+                attr,
+            } => {
+                assert_eq!(
+                    unsafe { attr.link_create.attach_type },
+                    bpf_attach_type::BPF_PERF_EVENT as u32
+                );
+                Err((-1, io::Error::from_raw_os_error(EINVAL)))
+            }
+            _ => panic!("unexpected syscall: {call:?}"),
+        });
+        assert!(perf_rejects_kprobe_multi().unwrap());
+
+        // Before the perf attach-type check, even multi programs reached
+        // the invalid target fd. That response cannot establish single mode.
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_PROG_LOAD,
+                ..
+            } => Ok(crate::MockableFd::mock_signed_fd().into()),
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_LINK_CREATE,
+                ..
+            } => Err((-1, io::Error::from_raw_os_error(EBADF))),
+            _ => panic!("unexpected syscall: {call:?}"),
+        });
+        assert!(!perf_rejects_kprobe_multi().unwrap());
     }
 
     #[test]
