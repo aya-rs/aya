@@ -17,8 +17,12 @@ impl Object<'_> {
 
     /// Resolves extern kernel symbols through kernel `BTF` and `kallsyms`.
     pub fn resolve_externs(&mut self, kernel_btf: Option<&Btf>) -> Result<(), KsymsError> {
-        if self.btf.is_none() {
+        let Some(obj_btf) = self.btf.as_mut() else {
             return Ok(());
+        };
+        // Another kernel can lack a weak symbol that an earlier one had.
+        for ext in obj_btf.externs.externs.values_mut() {
+            ext.resolution = None;
         }
 
         if let Some(kernel_btf) = kernel_btf {
@@ -135,8 +139,7 @@ impl Object<'_> {
 
         for (name, kernel_btf_id) in resolutions {
             if let Some(ext) = obj_mut.externs.get_mut(&name) {
-                ext.kernel_btf_id = Some(kernel_btf_id);
-                ext.is_resolved = true;
+                ext.resolution = Some(ExternResolution::BtfId(kernel_btf_id));
             }
         }
 
@@ -151,15 +154,6 @@ impl Object<'_> {
             let file = std::fs::File::open("/proc/kallsyms")?;
             let reader = std::io::BufReader::new(file);
             self.resolve_kallsyms_from_reader(reader, &unresolved)?;
-        }
-
-        // Set unresolved weak ksyms to address 0 so they appear as null pointers.
-        if let Some(obj_btf) = self.btf.as_mut() {
-            for ext in obj_btf.externs.externs.values_mut() {
-                if ext.extern_type == ExternType::Ksym && !ext.is_resolved && ext.is_weak {
-                    ext.ksym_addr = Some(0);
-                }
-            }
         }
 
         Ok(())
@@ -181,6 +175,8 @@ impl Object<'_> {
             .expect("resolve_kallsyms_from_reader called without local BTF");
 
         let unresolved: HashSet<_> = unresolved.iter().map(AsRef::as_ref).collect();
+        // Only stored if all symbols can be resolved, so that an error doesn't leave some of them.
+        let mut addresses = HashMap::new();
 
         for line in reader.lines() {
             let line = line?;
@@ -191,9 +187,9 @@ impl Object<'_> {
                 continue;
             };
 
-            if !unresolved.contains(sym_name) {
+            let Some(&name) = unresolved.get(sym_name) else {
                 continue;
-            }
+            };
 
             let addr = u64::from_str_radix(addr_str, 16).map_err(|_err| {
                 KsymsError::KallsymsParseError(format!("invalid address: {addr_str}"))
@@ -202,30 +198,29 @@ impl Object<'_> {
                 continue;
             }
 
-            if let Some(ext) = obj_btf.externs.get_mut(sym_name) {
-                if ext.is_resolved {
-                    if let Some(existing_addr) = ext.ksym_addr
-                        && existing_addr != addr
-                    {
-                        return Err(KsymsError::AmbiguousResolution {
-                            name: sym_name.to_string(),
-                            first_addr: existing_addr,
-                            second_addr: addr,
-                        });
-                    }
-                    continue;
-                }
-
-                ext.ksym_addr = Some(addr);
-                ext.is_resolved = true;
+            if let Some(first_addr) = addresses.insert(name, addr)
+                && first_addr != addr
+            {
+                return Err(KsymsError::AmbiguousResolution {
+                    name: name.to_owned(),
+                    first_addr,
+                    second_addr: addr,
+                });
             }
         }
 
         // Reject unresolved strong typeless ksyms after the kallsyms pass.
         // Typed ksyms fail earlier during BTF resolution.
         for (name, ext) in obj_btf.externs.iter() {
-            if ext.extern_type == ExternType::Ksym && !ext.is_resolved && !ext.is_weak {
+            let is_resolved = ext.resolution.is_some() || addresses.contains_key(name.as_str());
+            if ext.extern_type == ExternType::Ksym && !is_resolved && !ext.is_weak {
                 return Err(KsymsError::VariableNotFound { name: name.clone() });
+            }
+        }
+
+        for (name, addr) in addresses {
+            if let Some(ext) = obj_btf.externs.get_mut(name) {
+                ext.resolution = Some(ExternResolution::Address(addr));
             }
         }
 
@@ -243,7 +238,9 @@ impl Object<'_> {
             .externs
             .iter()
             .filter(|(_, ext)| {
-                ext.extern_type == ExternType::Ksym && !ext.is_resolved && ext.type_id.is_none()
+                ext.extern_type == ExternType::Ksym
+                    && ext.resolution.is_none()
+                    && ext.type_id.is_none()
             })
             .map(|(name, _)| name.clone())
             .collect()
@@ -363,6 +360,15 @@ pub(crate) enum ExternType {
     Ksym,
 }
 
+/// What an extern refers to in the kernel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExternResolution {
+    /// The id of a function or variable in the kernel's BTF.
+    BtfId(u32),
+    /// The address of a typeless variable.
+    Address(u64),
+}
+
 /// Descriptor for an extern symbol.
 #[derive(Debug, Clone)]
 pub(crate) struct ExternDesc {
@@ -378,14 +384,8 @@ pub(crate) struct ExternDesc {
     /// Whether this is a weak symbol.
     pub(crate) is_weak: bool,
 
-    /// Whether extern has been resolved.
-    pub(crate) is_resolved: bool,
-
-    /// For ksym: kernel BTF ID (after resolution).
-    pub(crate) kernel_btf_id: Option<u32>,
-
-    /// For ksym variables: resolved kernel address.
-    pub(crate) ksym_addr: Option<u64>,
+    /// The kernel's symbol, or `None` if it wasn't resolved or the kernel doesn't have it.
+    pub(crate) resolution: Option<ExternResolution>,
 
     /// For ksym: resolved type ID (after skipping modifiers/typedefs).
     pub(crate) type_id: Option<u32>,
@@ -406,9 +406,7 @@ impl ExternDesc {
             extern_type,
             btf_id,
             is_weak,
-            is_resolved: false,
-            kernel_btf_id: None,
-            ksym_addr: None,
+            resolution: None,
             type_id: None,
             essential_name,
         }
@@ -478,10 +476,11 @@ impl ExternCollection {
 mod tests {
     use std::collections::BTreeMap;
 
+    use assert_matches::assert_matches;
     use object::Endianness;
     use rstest::rstest;
 
-    use super::{ExternCollection, ExternDesc, ExternType, KsymsError};
+    use super::{ExternCollection, ExternDesc, ExternResolution, ExternType, KsymsError};
     use crate::{
         Object,
         btf::{
@@ -596,8 +595,7 @@ mod tests {
         object.resolve_externs(None).unwrap();
 
         let ext = &object.btf.as_ref().unwrap().externs.externs["typed"];
-        assert!(!ext.is_resolved);
-        assert_eq!(ext.ksym_addr, Some(0));
+        assert_eq!(ext.resolution, None);
     }
 
     #[test]
@@ -650,8 +648,43 @@ mod tests {
         object.resolve_typed_externs(&kernel_btf).unwrap();
 
         let ext = &object.btf.as_ref().unwrap().externs.externs["foo"];
-        assert!(ext.is_resolved);
-        assert_eq!(ext.kernel_btf_id, Some(kernel_var_id));
+        assert_eq!(ext.resolution, Some(ExternResolution::BtfId(kernel_var_id)));
+    }
+
+    #[test]
+    fn resolve_externs_for_another_kernel() {
+        let mut local_btf = Btf::new();
+        let local_int_id = add_int(&mut local_btf, "int");
+        let local_var_id = add_var(&mut local_btf, "foo", local_int_id);
+
+        let mut externs = ExternCollection::new();
+        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, true);
+        ext.type_id = Some(local_int_id);
+        externs.insert(ext.name.clone(), ext);
+
+        let mut object = object_with_btf_and_externs(local_btf, externs);
+
+        let mut kernel_btf = Btf::new();
+        let kernel_int_id = add_int(&mut kernel_btf, "int");
+        let kernel_var_id = add_var(&mut kernel_btf, "foo", kernel_int_id);
+
+        let other_kernel_btf = Btf::new();
+        for (kernel_btf, expected) in [
+            (
+                Some(&kernel_btf),
+                Some(ExternResolution::BtfId(kernel_var_id)),
+            ),
+            (Some(&other_kernel_btf), None),
+            (
+                Some(&kernel_btf),
+                Some(ExternResolution::BtfId(kernel_var_id)),
+            ),
+            (None, None),
+        ] {
+            object.resolve_externs(kernel_btf).unwrap();
+            let ext = &object.btf.as_ref().unwrap().externs.externs["foo"];
+            assert_eq!(ext.resolution, expected);
+        }
     }
 
     #[rstest]
@@ -705,7 +738,7 @@ mod tests {
         if is_weak {
             result.unwrap();
             let ext = &object.btf.as_ref().unwrap().externs.externs["bar"];
-            assert!(!ext.is_resolved);
+            assert_eq!(ext.resolution, None);
         } else {
             assert!(matches!(
                 result,
@@ -735,16 +768,6 @@ mod tests {
                     .collect::<Vec<_>>()
                     .join("\n");
                 self.resolve_kallsyms_from_reader(std::io::Cursor::new(text), unresolved)
-            }
-
-            fn finalize_weak_typeless_ksyms_for_test(&mut self) {
-                if let Some(obj_btf) = self.btf.as_mut() {
-                    for ext in obj_btf.externs.externs.values_mut() {
-                        if ext.extern_type == ExternType::Ksym && !ext.is_resolved && ext.is_weak {
-                            ext.ksym_addr = Some(0);
-                        }
-                    }
-                }
             }
         }
 
@@ -779,23 +802,20 @@ mod tests {
                 String::from("3000 D other"),
                 String::from("2000 D init_task"),
             ];
-            let unresolved = vec![String::from("init_task")];
-
-            let err = object
-                .resolve_kallsyms_from_lines(&lines, &unresolved)
-                .unwrap_err();
-
-            match err {
-                KsymsError::AmbiguousResolution {
-                    name,
-                    first_addr,
-                    second_addr,
-                } => {
-                    assert_eq!(name, "init_task");
-                    assert_eq!(first_addr, 0x1000);
-                    assert_eq!(second_addr, 0x2000);
-                }
-                other => panic!("expected AmbiguousResolution, got {other:?}"),
+            // The first attempt must not leave an address behind that the second one accepts.
+            for _ in 0..2 {
+                let unresolved = object.unresolved_typeless_ksym_vars();
+                let err = object
+                    .resolve_kallsyms_from_lines(&lines, &unresolved)
+                    .unwrap_err();
+                assert_matches!(
+                    err,
+                    KsymsError::AmbiguousResolution {
+                        name,
+                        first_addr: 0x1000,
+                        second_addr: 0x2000,
+                    } if name == "init_task"
+                );
             }
         }
 
@@ -839,21 +859,6 @@ mod tests {
                 err,
                 KsymsError::VariableNotFound { name } if name == "init_task"
             ));
-        }
-
-        #[test]
-        fn resolve_typeless_externs_sets_weak_ksym_addr_to_zero() {
-            let mut externs = ExternCollection::new();
-            let ext = ExternDesc::new("missing".into(), ExternType::Ksym, 1, true);
-            externs.insert(ext.name.clone(), ext);
-
-            let mut object = object_with_externs(externs);
-
-            object.finalize_weak_typeless_ksyms_for_test();
-
-            let ext = &object.btf.as_ref().unwrap().externs.externs["missing"];
-            assert_eq!(ext.ksym_addr, Some(0));
-            assert!(!ext.is_resolved);
         }
     }
 }
