@@ -1,11 +1,11 @@
 #![expect(clippy::unused_self, reason = "these APIs are horrible")]
 #![expect(missing_docs, reason = "TODO")]
 
-use std::{fmt::Display, ptr, string::ToString as _};
+use std::{fmt::Display, ptr};
 
 use object::{Endian as _, Endianness};
 
-use crate::btf::{Btf, BtfError, MAX_RESOLVE_DEPTH};
+use crate::btf::{BtfError, MAX_RESOLVE_DEPTH, Type};
 
 #[derive(Clone, Debug)]
 pub enum BtfType {
@@ -1467,131 +1467,156 @@ const fn type_vlen(info: u32) -> usize {
     (info & 0xFFFF) as usize
 }
 
-pub(crate) fn types_are_compatible(
-    local_btf: &Btf,
-    root_local_id: u32,
-    target_btf: &Btf,
-    root_target_id: u32,
-) -> Result<bool, BtfError> {
-    let mut local_id = root_local_id;
-    let mut target_id = root_target_id;
-    let local_ty = local_btf.type_by_id(local_id)?;
-    let target_ty = target_btf.type_by_id(target_id)?;
+/// Strips the suffix that lets a program declare several versions of a type.
+pub(crate) fn flavorless_name(name: &str) -> &str {
+    name.split_once("___").map_or(name, |(name, _flavor)| name)
+}
 
-    if !local_ty.is_compatible(target_ty) {
-        return Ok(false);
-    }
+const fn int_offsets_are_zero(local: &Int, target: &Int) -> bool {
+    local.offset() == 0 && target.offset() == 0
+}
 
-    for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
-        local_id = local_btf.resolve_type(local_id)?;
-        target_id = target_btf.resolve_type(target_id)?;
-        let local_ty = local_btf.type_by_id(local_id)?;
-        let target_ty = target_btf.type_by_id(target_id)?;
+/// Whether a relocation of the local type can use the target type.
+pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<bool, BtfError> {
+    fn compare(
+        local: Type<'_>,
+        target: Type<'_>,
+        remaining_depth: usize,
+    ) -> Result<bool, BtfError> {
+        let Some(remaining_depth) = remaining_depth.checked_sub(1) else {
+            return Err(BtfError::MaximumTypeDepthReached { type_id: local.id });
+        };
+        let Type {
+            btf: local_btf,
+            id: _,
+            ty: local,
+        } = local.resolve()?;
+        let Type {
+            btf: target_btf,
+            id: _,
+            ty: target,
+        } = target.resolve()?;
+        let compare_nested = |local_id, target_id| {
+            let local = local_btf.get(local_id)?;
+            let target = target_btf.get(target_id)?;
+            compare(local, target, remaining_depth)
+        };
 
-        if !local_ty.is_compatible(target_ty) {
-            return Ok(false);
-        }
-
-        match local_ty {
+        match local {
             BtfType::Unknown
             | BtfType::Struct(_)
             | BtfType::Union(_)
             | BtfType::Enum(_)
             | BtfType::Enum64(_)
             | BtfType::Fwd(_)
-            | BtfType::Float(_) => return Ok(true),
+            | BtfType::Float(_) => Ok(local.is_compatible(target)),
             BtfType::Int(local) => {
-                if let BtfType::Int(target) = target_ty {
-                    return Ok(local.offset() == 0 && target.offset() == 0);
-                }
+                let BtfType::Int(target) = target else {
+                    return Ok(false);
+                };
+                Ok(int_offsets_are_zero(local, target))
             }
             BtfType::Ptr(local) => {
-                if let BtfType::Ptr(target) = target_ty {
-                    local_id = local.btf_type;
-                    target_id = target.btf_type;
-                }
+                let BtfType::Ptr(target) = target else {
+                    return Ok(false);
+                };
+                compare_nested(local.btf_type, target.btf_type)
             }
             BtfType::Array(Array { array: local, .. }) => {
-                if let BtfType::Array(Array { array: target, .. }) = target_ty {
-                    local_id = local.element_type;
-                    target_id = target.element_type;
-                }
+                let BtfType::Array(Array { array: target, .. }) = target else {
+                    return Ok(false);
+                };
+                compare_nested(local.element_type, target.element_type)
             }
             BtfType::FuncProto(local) => {
-                if let BtfType::FuncProto(target) = target_ty {
-                    if local.params.len() != target.params.len() {
+                let BtfType::FuncProto(target) = target else {
+                    return Ok(false);
+                };
+                if local.params.len() != target.params.len() {
+                    return Ok(false);
+                }
+                for (local, target) in local.params.iter().zip(&target.params) {
+                    let compatible = compare_nested(local.btf_type, target.btf_type)?;
+                    if !compatible {
                         return Ok(false);
                     }
-
-                    for (l_param, t_param) in local.params.iter().zip(target.params.iter()) {
-                        let local_id = local_btf.resolve_type(l_param.btf_type)?;
-                        let target_id = target_btf.resolve_type(t_param.btf_type)?;
-                        if !types_are_compatible(local_btf, local_id, target_btf, target_id)? {
-                            return Ok(false);
-                        }
-                    }
-
-                    local_id = local.return_type;
-                    target_id = target.return_type;
                 }
+                compare_nested(local.return_type, target.return_type)
             }
-            #[expect(clippy::unreachable, reason = "unexpected type")]
-            local_ty => unreachable!("unexpected type {:?}", local_ty),
+            // Not the type of a value, or skipped by `resolve`.
+            BtfType::Func(_)
+            | BtfType::Var(_)
+            | BtfType::DataSec(_)
+            | BtfType::DeclTag(_)
+            | BtfType::Const(_)
+            | BtfType::Volatile(_)
+            | BtfType::Restrict(_)
+            | BtfType::Typedef(_)
+            | BtfType::TypeTag(_) => Ok(false),
         }
     }
 
-    Err(BtfError::MaximumTypeDepthReached { type_id: local_id })
+    if !local.ty.is_compatible(target.ty) {
+        return Ok(false);
+    }
+    compare(local, target, MAX_RESOLVE_DEPTH)
 }
 
+/// Whether a relocation of a field of the local type can use a field of the target type.
 pub(crate) fn fields_are_compatible(
-    local_btf: &Btf,
-    mut local_id: u32,
-    target_btf: &Btf,
-    mut target_id: u32,
+    mut local: Type<'_>,
+    mut target: Type<'_>,
 ) -> Result<bool, BtfError> {
     for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
-        local_id = local_btf.resolve_type(local_id)?;
-        target_id = target_btf.resolve_type(target_id)?;
-        let local_ty = local_btf.type_by_id(local_id)?;
-        let target_ty = target_btf.type_by_id(target_id)?;
+        local = local.resolve()?;
+        target = target.resolve()?;
 
-        if local_ty.is_composite() && target_ty.is_composite() {
-            return Ok(true);
-        }
-
-        if !local_ty.is_compatible(target_ty) {
-            return Ok(false);
-        }
-
-        match local_ty {
+        match local.ty {
+            BtfType::Struct(_) | BtfType::Union(_) => return Ok(target.ty.is_composite()),
             BtfType::Fwd(_) | BtfType::Enum(_) | BtfType::Enum64(_) => {
-                let flavorless_name =
-                    |name: &str| name.split_once("___").map_or(name, |x| x.0).to_string();
-
-                let local_name = flavorless_name(&local_btf.type_name(local_ty)?);
-                let target_name = flavorless_name(&target_btf.type_name(target_ty)?);
-
-                return Ok(local_name == target_name);
+                if !local.ty.is_compatible(target.ty) {
+                    return Ok(false);
+                }
+                let local_name = local.name()?;
+                let target_name = target.name()?;
+                return Ok(flavorless_name(&local_name) == flavorless_name(&target_name));
             }
             BtfType::Int(local) => {
-                if let BtfType::Int(target) = target_ty {
-                    return Ok(local.offset() == 0 && target.offset() == 0);
-                }
+                let BtfType::Int(target) = target.ty else {
+                    return Ok(false);
+                };
+                return Ok(int_offsets_are_zero(local, target));
             }
-            BtfType::Float(_) => return Ok(true),
-            BtfType::Ptr(_) => return Ok(true),
-            BtfType::Array(Array { array: local, .. }) => {
-                if let BtfType::Array(Array { array: target, .. }) = target_ty {
-                    local_id = local.element_type;
-                    target_id = target.element_type;
-                }
+            BtfType::Float(_) | BtfType::Ptr(_) => return Ok(local.ty.is_compatible(target.ty)),
+            BtfType::Array(Array {
+                array: local_array, ..
+            }) => {
+                let BtfType::Array(Array {
+                    array: target_array,
+                    ..
+                }) = target.ty
+                else {
+                    return Ok(false);
+                };
+                local = local.btf.get(local_array.element_type)?;
+                target = target.btf.get(target_array.element_type)?;
             }
-            #[expect(clippy::unreachable, reason = "unexpected type")]
-            local_ty => unreachable!("unexpected type {:?}", local_ty),
+            // Not the type of a field, or skipped by `resolve`.
+            BtfType::Unknown
+            | BtfType::Func(_)
+            | BtfType::FuncProto(_)
+            | BtfType::Var(_)
+            | BtfType::DataSec(_)
+            | BtfType::DeclTag(_)
+            | BtfType::Const(_)
+            | BtfType::Volatile(_)
+            | BtfType::Restrict(_)
+            | BtfType::Typedef(_)
+            | BtfType::TypeTag(_) => return Ok(false),
         }
     }
 
-    Err(BtfError::MaximumTypeDepthReached { type_id: local_id })
+    Err(BtfError::MaximumTypeDepthReached { type_id: local.id })
 }
 
 const fn bytes_of<T>(val: &T) -> &[u8] {
@@ -1607,6 +1632,7 @@ mod tests {
     use assert_matches::assert_matches;
 
     use super::*;
+    use crate::btf::Btf;
 
     #[test]
     fn test_read_btf_type_int() {
@@ -1864,10 +1890,41 @@ mod tests {
         let name_offset = btf.add_string("widgets");
         let array_type = btf.add_type(BtfType::Array(Array::new(name_offset, u64t, u32t, 16)));
 
-        assert!(types_are_compatible(&btf, u32t, &btf, u32t).unwrap());
+        let compatible = |local, target| {
+            types_are_compatible(btf.get(local).unwrap(), btf.get(target).unwrap()).unwrap()
+        };
+        assert!(compatible(u32t, u32t));
         // int types are compatible if offsets match. size and encoding aren't compared
-        assert!(types_are_compatible(&btf, u32t, &btf, u64t).unwrap());
-        assert!(types_are_compatible(&btf, array_type, &btf, array_type).unwrap());
+        assert!(compatible(u32t, u64t));
+        assert!(compatible(array_type, array_type));
+    }
+
+    #[test]
+    fn functions_are_incompatible() {
+        let mut btf = Btf::new();
+        let prototype = btf.add_type(BtfType::FuncProto(FuncProto::new(vec![], 0)));
+        let function = btf.add_type(BtfType::Func(Func::new(0, prototype, FuncLinkage::Global)));
+        let function = btf.get(function).unwrap();
+        assert!(!types_are_compatible(function, function).unwrap());
+        assert!(!fields_are_compatible(function, function).unwrap());
+    }
+
+    #[test]
+    fn recursive_prototype() {
+        let mut btf = Btf::new();
+        // A prototype whose parameter is the prototype itself. Ids are sequential.
+        let id = btf.add_type(BtfType::Unknown) + 1;
+        let param = BtfParam {
+            name_offset: 0,
+            btf_type: id,
+        };
+        let added = btf.add_type(BtfType::FuncProto(FuncProto::new(vec![param], 0)));
+        assert_eq!(added, id);
+        let prototype = btf.get(id).unwrap();
+        assert_matches!(
+            types_are_compatible(prototype, prototype),
+            Err(BtfError::MaximumTypeDepthReached { type_id }) if type_id == id
+        );
     }
 
     #[test]
