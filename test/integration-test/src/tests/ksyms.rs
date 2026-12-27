@@ -9,7 +9,6 @@ use aya::{
     Btf, Ebpf, EbpfError, EbpfLoader,
     maps::{Array, MapData},
     programs::BtfTracePoint,
-    util::KernelVersion,
 };
 use aya_obj::KsymsError;
 use test_log::test;
@@ -108,12 +107,6 @@ mod output_keys_strong {
 /// Tests: strong ksym (`bpf_prog_active`), `bpf_this_cpu_ptr`, `bpf_per_cpu_ptr`.
 #[test]
 fn ksyms_typed_strong() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 10, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, typed ksyms require kernel >= 5.10");
-        return;
-    }
-
     let btf = Btf::from_sys_fs().unwrap();
 
     if !btf_has_percpu_datasec(&btf) {
@@ -196,12 +189,6 @@ fn ksyms_typed_strong() {
 /// Tests: weak nonexistent typed ksym = 0, kfunc resolution.
 #[test]
 fn ksyms_typed_weak() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 10, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, typed ksyms require kernel >= 5.10");
-        return;
-    }
-
     let btf = Btf::from_sys_fs().unwrap();
     let mut bpf = EbpfLoader::new().btf(&btf).load(crate::KSYMS).unwrap();
     seed_output(&mut bpf, "output");
@@ -251,14 +238,6 @@ fn ksyms_typed_weak() {
 /// Tests: `init_task` address + kallsyms cross-check, weak nonexistent = 0.
 #[test]
 fn ksyms_typeless() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 10, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, typeless ksyms require kernel >= 5.10"
-        );
-        return;
-    }
-
     let kallsyms_ok = kallsyms_available();
     let expected_addr = if kallsyms_ok {
         kallsyms_find("init_task")
@@ -312,12 +291,6 @@ fn ksyms_typeless() {
 
 #[test]
 fn ksyms_typed_missing_var_fails_at_load() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 10, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, typed ksyms require kernel >= 5.10");
-        return;
-    }
-
     let err = Ebpf::load(crate::KSYMS_TYPED_MISSING_VAR).unwrap_err();
     match err {
         EbpfError::KsymsError(KsymsError::VariableNotFound { name }) => {
@@ -329,12 +302,6 @@ fn ksyms_typed_missing_var_fails_at_load() {
 
 #[test]
 fn ksyms_typed_missing_kfunc_fails_at_load() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 10, 0) {
-        eprintln!("skipping test on kernel {kernel_version:?}, typed ksyms require kernel >= 5.10");
-        return;
-    }
-
     let err = Ebpf::load(crate::KSYMS_TYPED_MISSING_KFUNC).unwrap_err();
     match err {
         EbpfError::KsymsError(KsymsError::FunctionNotFound { name }) => {
@@ -346,13 +313,6 @@ fn ksyms_typed_missing_kfunc_fails_at_load() {
 
 #[test]
 fn ksyms_typeless_missing_fails_at_load() {
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 10, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, typeless ksyms require kernel >= 5.10"
-        );
-        return;
-    }
     if !kallsyms_available() {
         eprintln!("skipping test, kallsyms not available");
         return;
