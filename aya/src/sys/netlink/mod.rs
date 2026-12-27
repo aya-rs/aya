@@ -12,10 +12,10 @@ use aya_obj::generated::{
     nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
 };
 use libc::{
-    AF_NETLINK, AF_UNSPEC, ETH_P_ALL, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE, NLA_ALIGNTO,
-    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_ECHO, NLM_F_EXCL,
-    NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK,
-    UIO_MAXIOV, iovec, nlattr, nlmsghdr, recv, setsockopt, socket, writev,
+    AF_NETLINK, AF_UNSPEC, ETH_P_ALL, MSG_TRUNC, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE,
+    NLA_ALIGNTO, NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_ECHO,
+    NLM_F_EXCL, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW,
+    SOL_NETLINK, UIO_MAXIOV, iovec, nlattr, nlmsghdr, recv, setsockopt, socket, writev,
 };
 use thiserror::Error;
 
@@ -41,6 +41,12 @@ pub(crate) use veth::{assign as netlink_assign_veth, create as netlink_create_ve
 const NLMSG_HDR_LEN: usize = size_of::<nlmsghdr>();
 const NLMSG_HDR_ALIGN_LEN: usize = NLMSG_HDR_LEN.next_multiple_of(NLA_ALIGNTO as usize);
 const NLA_HDR_LEN: usize = size_of::<nlattr>();
+
+/// The most that the kernel sends in one datagram, whatever the page size [1].
+/// It only sends more to sockets that have received into a larger buffer.
+///
+/// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/netlink.h#L266-L276
+const RECV_BUFFER_LEN: usize = 8192;
 
 /// `CLS_BPF_NAME_LEN` from the Linux kernel, plus the trailing NUL.
 /// The kernel's `NLA_NUL_STRING` limit excludes the terminator.
@@ -439,7 +445,7 @@ impl NetlinkSocket {
 
     fn recv(&self) -> impl Iterator<Item = Result<NetlinkMessage, NetlinkErrorInternal>> {
         let Self { sock } = self;
-        let mut scratch = [0u8; 4096];
+        let mut scratch = [0u8; RECV_BUFFER_LEN];
         let mut len = 0;
         let mut offset = 0;
         let mut multipart = true;
@@ -490,12 +496,14 @@ impl NetlinkSocket {
                     if !multipart {
                         return Ok(None);
                     }
+                    // MSG_TRUNC returns the length of the whole datagram, even if it is
+                    // longer than the buffer.
                     let recv_len = unsafe {
                         recv(
                             sock.as_raw_fd(),
                             scratch.as_mut_ptr().cast(),
                             scratch.len(),
-                            0,
+                            MSG_TRUNC,
                         )
                     };
                     let recv_len = usize::try_from(recv_len).map_err(
@@ -505,6 +513,10 @@ impl NetlinkSocket {
                     )?;
                     if recv_len == 0 {
                         return Ok(None);
+                    }
+                    if recv_len > scratch.len() {
+                        let error = io::Error::other("netlink datagram larger than the buffer");
+                        return Err(NetlinkErrorInternal::IoError(error));
                     }
                     len = recv_len;
                     offset = 0;
@@ -645,8 +657,8 @@ pub(crate) enum NlAttrError {
 #[cfg(test)]
 mod tests {
     use std::{
-        io::{Read as _, Write as _},
-        os::unix::net::UnixStream,
+        io::Read as _,
+        os::unix::net::{UnixDatagram, UnixStream},
     };
 
     use assert_matches::assert_matches;
@@ -691,9 +703,9 @@ mod tests {
     }
 
     /// Returns a socket that receives `dump`.
-    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixStream) {
-        let (sock, mut kernel) = UnixStream::pair().unwrap();
-        kernel.write_all(dump).unwrap();
+    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixDatagram) {
+        let (sock, kernel) = UnixDatagram::pair().unwrap();
+        assert_eq!(kernel.send(dump).unwrap(), dump.len());
         (NetlinkSocket { sock: sock.into() }, kernel)
     }
 
@@ -709,6 +721,7 @@ mod tests {
     #[case::inconsistent(NLMSG_DONE, NLM_F_DUMP_INTR, &0i32.to_ne_bytes(), io::ErrorKind::Interrupted)]
     #[case::truncated(NLMSG_DONE, 0, &[], io::ErrorKind::Other)]
     #[case::positive(NLMSG_DONE, 0, &1i32.to_ne_bytes(), io::ErrorKind::Other)]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
     fn test_recv_failed_dump(
         #[case] nlmsg_type: i32,
         #[case] flags: i32,
@@ -735,6 +748,25 @@ mod tests {
                 assert_eq!(error.kind(), expected);
             }
         );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_recv_large_datagram() {
+        // The first message fills the buffer, so what is received looks complete.
+        let dump = [
+            dump_message(RTM_NEWTFILTER, 0, &[0; RECV_BUFFER_LEN - NLMSG_HDR_LEN]),
+            dump_message(NLMSG_DONE as u16, 0, &0i32.to_ne_bytes()),
+        ]
+        .concat();
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let mut messages = sock
+            .recv()
+            .map(|message| message.map(|message| message.header.nlmsg_type));
+        assert_matches!(messages.next(), Some(Err(NetlinkErrorInternal::IoError(error))) => {
+            assert_eq!(error.to_string(), "netlink datagram larger than the buffer");
+        });
     }
 
     #[test]
