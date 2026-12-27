@@ -190,6 +190,8 @@ impl SkReuseport {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
+    /// Requires procfs, to check what is pinned there.
+    ///
     /// `SkReuseport` does not use link-style attachments, so this only
     /// restores access to the pinned program itself.
     ///

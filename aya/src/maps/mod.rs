@@ -68,10 +68,10 @@ use thiserror::Error;
 
 use crate::{
     PinningType, Pod,
-    pin::PinError,
+    pin::{PinError, PinnedObjectError},
     sys::{
-        SyscallError, bpf_create_map, bpf_get_object, bpf_map_freeze, bpf_map_get_fd_by_id,
-        bpf_map_get_next_key, bpf_map_update_elem_ptr, bpf_pin_object,
+        PinnedKind, SyscallError, bpf_create_map, bpf_get_object, bpf_map_freeze,
+        bpf_map_get_fd_by_id, bpf_map_get_next_key, bpf_map_update_elem_ptr, bpf_pin_object,
     },
     util::nr_cpus,
 };
@@ -263,6 +263,10 @@ pub enum MapError {
         #[source]
         error: PinError,
     },
+
+    /// The object pinned at the path could not be used.
+    #[error(transparent)]
+    PinnedObjectError(#[from] PinnedObjectError),
 
     /// Program IDs are not supported
     #[error("program ids are not supported by the current kernel")]
@@ -961,6 +965,7 @@ impl MapData {
                 return Ok(map);
             }
         };
+        PinnedKind::Map.check(fd.as_fd())?;
         let MapInfo(info) = MapInfo::new_from_fd(fd.as_fd())?;
         let map_type = obj.map_type();
         let mut max_entries = obj.max_entries();
@@ -1036,6 +1041,12 @@ impl MapData {
     }
 
     /// Loads a map from a pinned path in bpffs.
+    ///
+    /// Requires procfs, to check what is pinned at the path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PinnedObjectError::UnexpectedKind`] if a program or link is pinned at the path.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, MapError> {
         use std::os::unix::ffi::OsStrExt as _;
 
@@ -1050,6 +1061,7 @@ impl MapData {
             })?;
 
         let fd = bpf_get_object(&path_string)?;
+        PinnedKind::Map.check(fd.as_fd())?;
 
         Self::from_fd_inner(fd)
     }
@@ -1398,7 +1410,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::sys::{Syscall, override_syscall};
+    use crate::sys::{Syscall, TEST_FD_LINK, override_syscall};
 
     fn new_obj_map() -> aya_obj::Map {
         test_utils::new_obj_map::<u32>(bpf_map_type::BPF_MAP_TYPE_HASH)
@@ -1433,6 +1445,7 @@ mod tests {
 
     fn mock_pinned_map(info: bpf_map_info) {
         PINNED_MAP_INFO.set(Some(info));
+        TEST_FD_LINK.set(Some(Ok("anon_inode:bpf-map")));
         override_syscall(|call| match call {
             Syscall::Ebpf {
                 cmd: bpf_cmd::BPF_OBJ_GET,
@@ -1547,6 +1560,7 @@ mod tests {
 
     #[test]
     fn test_reuse_pinned_map_info_error() {
+        TEST_FD_LINK.set(Some(Ok("anon_inode:bpf-map")));
         override_syscall(|call| match call {
             Syscall::Ebpf {
                 cmd: bpf_cmd::BPF_OBJ_GET,
@@ -1664,6 +1678,34 @@ mod tests {
             MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
             Err(MapError::SyscallError(SyscallError { call: "bpf_obj_get", io_error })) => {
                 assert_eq!(io_error.raw_os_error(), Some(libc::EACCES));
+            }
+        );
+    }
+
+    #[rstest]
+    #[case::program("anon_inode:bpf-prog")]
+    #[case::link("anon_inode:bpf-link")]
+    fn test_reuse_pinned_other_object(#[case] file: &'static str) {
+        mock_pinned_map(pinned_map_info());
+        TEST_FD_LINK.set(Some(Ok(file)));
+        assert_matches!(
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            Err(MapError::PinnedObjectError(PinnedObjectError::UnexpectedKind(kind))) => {
+                assert_eq!(kind.as_os_str(), file);
+            }
+        );
+    }
+
+    // Without procfs, the kind is unknown. That must not look like a missing
+    // pin, for which a new map is created.
+    #[test]
+    fn test_reuse_pinned_map_without_procfs() {
+        mock_pinned_map(pinned_map_info());
+        TEST_FD_LINK.set(Some(Err(libc::ENOENT)));
+        assert_matches!(
+            MapData::create_pinned_by_name("/pin/foo", new_obj_map(), "foo", None, None),
+            Err(MapError::PinnedObjectError(PinnedObjectError::ReadKind(io_error))) => {
+                assert_eq!(io_error.raw_os_error(), Some(libc::ENOENT));
             }
         );
     }
