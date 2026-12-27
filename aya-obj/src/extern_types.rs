@@ -100,8 +100,11 @@ impl Object<'_> {
                 let error_name = || lookup_name.to_string();
                 let kernel_btf_id = match (symbol_match, kind) {
                     (SymbolMatch::Found(id), _) => id,
-                    // Null in the program.
-                    (SymbolMatch::Missing | SymbolMatch::Incompatible, _)
+                    // Null in the program. Like libbpf, don't extend this to variables of another
+                    // type:
+                    // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/libbpf.c#L9853-L9940
+                    (SymbolMatch::Missing, _)
+                    | (SymbolMatch::Incompatible, SymbolKind::Function)
                         if extern_desc.is_weak =>
                     {
                         continue;
@@ -476,6 +479,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use object::Endianness;
+    use rstest::rstest;
 
     use super::{ExternCollection, ExternDesc, ExternType, KsymsError};
     use crate::{
@@ -650,14 +654,14 @@ mod tests {
         assert_eq!(ext.kernel_btf_id, Some(kernel_var_id));
     }
 
-    #[test]
-    fn resolve_extern_variable_incompatible_type() {
+    #[rstest]
+    fn resolve_extern_variable_incompatible_type(#[values(false, true)] is_weak: bool) {
         let mut local_btf = Btf::new();
         let local_int_id = add_int(&mut local_btf, "int");
         let local_var_id = add_var(&mut local_btf, "foo", local_int_id);
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, false);
+        let mut ext = ExternDesc::new("foo".into(), ExternType::Ksym, local_var_id, is_weak);
         ext.type_id = Some(local_int_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -674,15 +678,15 @@ mod tests {
         assert!(matches!(err, KsymsError::IncompatibleVariableType { name } if name == "foo"));
     }
 
-    #[test]
-    fn resolve_extern_function_incompatible_signature() {
+    #[rstest]
+    fn resolve_extern_function_incompatible_signature(#[values(false, true)] is_weak: bool) {
         let mut local_btf = Btf::new();
         let local_int_id = add_int(&mut local_btf, "int");
         let local_proto_id = add_func_proto(&mut local_btf, local_int_id, vec![]);
         let local_func_id = add_func(&mut local_btf, "bar", local_proto_id);
 
         let mut externs = ExternCollection::new();
-        let mut ext = ExternDesc::new("bar".into(), ExternType::Ksym, local_func_id, false);
+        let mut ext = ExternDesc::new("bar".into(), ExternType::Ksym, local_func_id, is_weak);
         ext.type_id = Some(local_proto_id);
         externs.insert(ext.name.clone(), ext);
 
@@ -697,8 +701,17 @@ mod tests {
         let kernel_proto_id = add_func_proto(&mut kernel_btf, kernel_int_id, vec![kernel_param]);
         add_func(&mut kernel_btf, "bar", kernel_proto_id);
 
-        let err = object.resolve_typed_externs(&kernel_btf).unwrap_err();
-        assert!(matches!(err, KsymsError::IncompatibleFunctionSignature { name } if name == "bar"));
+        let result = object.resolve_typed_externs(&kernel_btf);
+        if is_weak {
+            result.unwrap();
+            let ext = &object.btf.as_ref().unwrap().externs.externs["bar"];
+            assert!(!ext.is_resolved);
+        } else {
+            assert!(matches!(
+                result,
+                Err(KsymsError::IncompatibleFunctionSignature { name }) if name == "bar"
+            ));
+        }
     }
 
     mod kallsyms_tests {
