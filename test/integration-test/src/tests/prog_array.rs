@@ -1,6 +1,6 @@
 use aya::{
     EbpfLoader,
-    maps::{Array, MapType, ProgramArray},
+    maps::{Array, ProgramArray},
     programs::{UProbe, uprobe::UProbeScope},
 };
 use integration_common::prog_array::{
@@ -25,12 +25,7 @@ extern "C" fn trigger_tail_call_success() {
 #[case::btf("RESULT", "tail_call_empty")]
 #[test_attr(test_log::test)]
 fn tail_call_empty(#[case] result_map: &str, #[case] entry_prog: &str) {
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new().load(crate::PROG_ARRAY),
-        &[MapType::ProgramArray],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new().load(crate::PROG_ARRAY).unwrap();
 
     let prog: &mut UProbe = bpf
         .program_mut(entry_prog)
@@ -72,12 +67,7 @@ fn tail_call_success(
     #[case] entry_prog: &str,
     #[case] target_prog: &str,
 ) {
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new().load(crate::PROG_ARRAY),
-        &[MapType::ProgramArray],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new().load(crate::PROG_ARRAY).unwrap();
 
     {
         let target: &mut UProbe = bpf

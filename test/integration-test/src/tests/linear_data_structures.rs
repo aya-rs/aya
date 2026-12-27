@@ -1,6 +1,6 @@
 use aya::{
     EbpfLoader,
-    maps::{Array, MapType},
+    maps::Array,
     programs::{UProbe, uprobe::UProbeScope},
 };
 use integration_common::{
@@ -48,12 +48,9 @@ macro_rules! define_linear_ds_host_test {
         #[test_log::test]
         fn $test_fn() {
             // The ELF defines both stacks and queues, including their legacy variants.
-            let Some(mut bpf) = super::map_load_or_expect_unsupported(
-                EbpfLoader::new().load(crate::LINEAR_DATA_STRUCTURES),
-                &[MapType::Stack, MapType::Queue],
-            ) else {
-                return;
-            };
+            let mut bpf = EbpfLoader::new()
+                .load(crate::LINEAR_DATA_STRUCTURES)
+                .unwrap();
             for (prog_name, symbol) in [
                 ($push_prog, stringify!($push_fn)),
                 ($peek_prog, stringify!($peek_fn)),
