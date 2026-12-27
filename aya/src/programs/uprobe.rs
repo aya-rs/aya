@@ -229,13 +229,14 @@ enum ResolvedPoints {
         offset: u64,
         cookie: Option<u64>,
     },
-    // Keep these as separate arrays to match the uprobe_multi kernel ABI,
-    // which takes offsets and cookies separately. This is private internal
-    // state, so keeping the arrays aligned is controlled here and avoids
-    // splitting a point-oriented representation before link_create.
+    // The uprobe_multi ABI takes separate offset and cookie arrays. Keeping
+    // them separate here lets link_create use the offsets directly.
+    // Per-point attachment distinguishes None from Some(0), so fill in
+    // zeros only when building the native multi-link cookie array.
     Many {
         offsets: Vec<u64>,
-        cookies: Option<Vec<u64>>,
+        // Empty if no point requested a cookie, otherwise aligned with offsets.
+        cookies: Vec<Option<u64>>,
     },
 }
 
@@ -245,23 +246,10 @@ enum PendingOffset<'a> {
 }
 
 impl ResolvedPoints {
-    fn offsets(&self) -> &[u64] {
+    fn as_slices(&self) -> (&[u64], &[Option<u64>]) {
         match self {
-            Self::One { offset, cookie: _ } => slice::from_ref(offset),
-            Self::Many {
-                offsets,
-                cookies: _,
-            } => offsets,
-        }
-    }
-
-    fn cookies(&self) -> Option<&[u64]> {
-        match self {
-            Self::One { offset: _, cookie } => cookie.as_ref().map(slice::from_ref),
-            Self::Many {
-                offsets: _,
-                cookies,
-            } => cookies.as_deref(),
+            Self::One { offset, cookie } => (slice::from_ref(offset), slice::from_ref(cookie)),
+            Self::Many { offsets, cookies } => (offsets, cookies),
         }
     }
 }
@@ -307,10 +295,7 @@ where
     // Preserve caller order across mixed absolute and symbolic locations so the resolved offsets
     // remain aligned with cookies.
     let mut pending_offsets = Vec::with_capacity(lower);
-    // `bpf_link_create()` expects either no cookie array at all or a full `u64`
-    // array aligned with the requested attach points (`cnt == offsets.len()`).
-    // Once any point has a cookie, fill in `0` for points that do not.
-    let mut cookies: Option<Vec<u64>> = None;
+    let mut cookies = Vec::new();
     for UProbeAttachPoint { location, cookie } in points {
         let index = pending_offsets.len();
         let offset = match location {
@@ -325,15 +310,10 @@ where
         };
 
         pending_offsets.push(offset);
-        match (&mut cookies, cookie) {
-            (Some(values), Some(cookie)) => values.push(cookie),
-            (Some(values), None) => values.push(0),
-            (slot @ None, Some(cookie)) => {
-                let mut values = vec![0; index];
-                values.push(cookie);
-                *slot = Some(values);
-            }
-            (None, None) => {}
+        // Backfill earlier points only when we see the first cookie.
+        if cookie.is_some() || !cookies.is_empty() {
+            cookies.resize(index, None);
+            cookies.push(cookie);
         }
     }
 
@@ -560,9 +540,7 @@ impl UProbe {
                         attach_error: Box::new(attach_error),
                     })
                 };
-                let first_cookie = cookies
-                    .as_ref()
-                    .and_then(|cookies| cookies.first().copied());
+                let first_cookie = cookies.first().copied().flatten();
                 let first_link = probe::attach_impl::<Self>(
                     prog_fd,
                     ProbeEventArgs {
@@ -579,9 +557,7 @@ impl UProbe {
                 let mut links = ManyProbeLinks::from_first_link(first_link, offsets.len());
 
                 for (index, offset) in offsets.iter().copied().enumerate().skip(1) {
-                    let cookie = cookies
-                        .as_ref()
-                        .and_then(|cookies| cookies.get(index).copied());
+                    let cookie = cookies.get(index).copied().flatten();
                     match links.attach_point::<Self>(
                         prog_fd,
                         ProbeEventArgs {
@@ -622,14 +598,17 @@ impl UProbe {
             ProgramError::IOError(io::Error::new(io::ErrorKind::InvalidInput, error))
         })?;
 
-        let link = try_attach_uprobe_multi_link(
-            prog_fd,
-            &path_cstr,
-            resolved.offsets(),
-            pid,
-            *kind,
-            resolved.cookies(),
-        )?;
+        let (offsets, cookies) = resolved.as_slices();
+        let mut batch = None;
+        let cookies = if let [cookie] = cookies {
+            cookie.as_ref().map(slice::from_ref)
+        } else {
+            for (index, &cookie) in cookies.iter().enumerate() {
+                probe::push_cookie(&mut batch, index, cookie);
+            }
+            batch.as_deref()
+        };
+        let link = try_attach_uprobe_multi_link(prog_fd, &path_cstr, offsets, pid, *kind, cookies)?;
         data.links
             .insert(UProbeLink::from(ProbeLinkInner::from(link)))
     }
@@ -1588,50 +1567,22 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_resolve_points_one_preserves_cookie() {
-        let mut points = iter::once(UProbeAttachPoint {
-            location: UProbeAttachLocation::AbsoluteOffset(0x42),
-            cookie: Some(0x42),
-        });
+    #[rstest]
+    #[case::single(&[0x42], &[Some(7)])]
+    #[case::batch(&[0x10, 0x11, 0x22, 0x33], &[None, Some(0), Some(7), None])]
+    fn resolve_points_preserves_cookies(#[case] offsets: &[u64], #[case] cookies: &[Option<u64>]) {
+        let mut points = offsets
+            .iter()
+            .zip(cookies)
+            .map(|(&offset, &cookie)| UProbeAttachPoint {
+                location: UProbeAttachLocation::AbsoluteOffset(offset),
+                cookie,
+            });
         let first = points.next().unwrap();
         let (resolved, target_file) =
             resolve_points(Path::new("/proc/self/exe"), first, points).unwrap();
         assert!(target_file.is_none());
-        match resolved {
-            ResolvedPoints::One {
-                offset: 0x42,
-                cookie: Some(0x42),
-            } => {}
-            ResolvedPoints::One { .. } => panic!("unexpected points"),
-            ResolvedPoints::Many { .. } => panic!("unexpected points"),
-        }
-    }
-
-    #[test]
-    fn test_resolve_points_many_fills_missing_cookies_with_zero() {
-        let mut points = [
-            UProbeAttachPoint {
-                location: UProbeAttachLocation::AbsoluteOffset(0x11),
-                cookie: Some(0x22),
-            },
-            UProbeAttachPoint {
-                location: UProbeAttachLocation::AbsoluteOffset(0x33),
-                cookie: None,
-            },
-        ]
-        .into_iter();
-        let first = points.next().unwrap();
-        let (resolved, target_file) =
-            resolve_points(Path::new("/proc/self/exe"), first, points).unwrap();
-        assert!(target_file.is_none());
-        match resolved {
-            ResolvedPoints::Many { offsets, cookies } => {
-                assert_eq!(offsets, vec![0x11, 0x33]);
-                assert_eq!(cookies, Some(vec![0x22, 0]));
-            }
-            ResolvedPoints::One { .. } => panic!("unexpected points"),
-        }
+        assert_eq!(resolved.as_slices(), (offsets, cookies));
     }
 
     fn create_elf_with_text_symbols(
@@ -1681,13 +1632,9 @@ mod tests {
         let first = points.next().unwrap();
         let (resolved, target_file) = resolve_points(&path, first, points).unwrap();
         assert!(target_file.is_some());
-        match resolved {
-            ResolvedPoints::Many { offsets, cookies } => {
-                assert_eq!(offsets, vec![0x14, 0x88, 0x24, 0x18]);
-                assert_eq!(cookies, None);
-            }
-            ResolvedPoints::One { .. } => panic!("unexpected points"),
-        }
+        let (offsets, cookies) = resolved.as_slices();
+        assert_eq!(offsets, &[0x14, 0x88, 0x24, 0x18]);
+        assert_eq!(cookies, &[]);
     }
 
     #[test]

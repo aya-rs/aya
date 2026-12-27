@@ -99,6 +99,22 @@ pub(crate) enum ManyProbeLinks {
     PerfLink(Vec<PerfLink>),
 }
 
+/// Build the optional parallel cookie array required by the multi-probe ABI.
+pub(crate) fn push_cookie(cookies: &mut Option<Vec<u64>>, index: usize, cookie: Option<u64>) {
+    // `bpf_link_create()` expects either no cookie array or a full `u64` array
+    // aligned with the attachment points. Once any point has a cookie, fill in
+    // `0` for points that do not.
+    match (cookies, cookie) {
+        (Some(values), cookie) => values.push(cookie.unwrap_or_default()),
+        (slot @ None, Some(cookie)) => {
+            let mut values = vec![0; index];
+            values.push(cookie);
+            *slot = Some(values);
+        }
+        (None, None) => {}
+    }
+}
+
 impl ManyProbeLinks {
     pub(crate) fn from_first_link(first: PerfLinkInner, capacity: usize) -> Self {
         match first {
@@ -641,6 +657,21 @@ mod tests {
                 assert_eq!(io_error.raw_os_error(), Some(libc::EPERM));
             });
         }
+    }
+
+    #[rstest]
+    #[case::absent([None, None, None], None)]
+    #[case::explicit_zero([None, Some(0), None], Some(vec![0, 0, 0]))]
+    #[case::backfilled([None, Some(17), None], Some(vec![0, 17, 0]))]
+    fn cookies_preserve_point_order(
+        #[case] input: [Option<u64>; 3],
+        #[case] expected: Option<Vec<u64>>,
+    ) {
+        let mut cookies = None;
+        for (index, cookie) in input.into_iter().enumerate() {
+            push_cookie(&mut cookies, index, cookie);
+        }
+        assert_eq!(cookies, expected);
     }
 
     type SyscallFn = unsafe fn(Syscall<'_>) -> SysResult;
