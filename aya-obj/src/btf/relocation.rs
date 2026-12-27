@@ -576,7 +576,7 @@ fn relocate_field<'local, 'target>(
 // Whether an array access may go past the declared element count.
 const fn is_flex_array(array_len: u32, parent: &Accessor<'_>) -> bool {
     // A zero-length array is a flexible array member, whose real length is only known at runtime,
-    // when it is the last field of its parent struct; anywhere else it holds no elements at all.
+    // when it is the last field of its parent; anywhere else it holds no elements at all.
     array_len == 0
         && match parent {
             Accessor::Element { ty: _, index: _ } => false,
@@ -1427,7 +1427,7 @@ mod tests {
     #[rstest]
     #[case::present("0:0:2", 3, (BPF_LDX | BPF_MEM | BPF_DW, 3 * 8, 0))]
     #[case::too_short("0:0:2", 2, POISON)]
-    // A zero-length array is only flexible at the end of a struct.
+    // A zero-length array is only flexible if it is the last member.
     #[case::zero_length("0:0:0", 0, POISON)]
     fn array_access(
         #[case] access: &str,
@@ -1461,6 +1461,37 @@ mod tests {
         )
         .unwrap();
         assert_eq!(instructions, [expected]);
+    }
+
+    #[test]
+    fn flexible_array_in_union() {
+        let add_union = |btf: &mut Btf| {
+            let int = add_int(btf, 4, IntEncoding::None);
+            let array = btf.add_type(BtfType::Array(Array::new(0, int, int, 0)));
+            let members = members(
+                btf,
+                [
+                    TestMember("other", int, 0, 0),
+                    TestMember("field", array, 0, 0),
+                ],
+            );
+            let name = btf.add_string("record");
+            btf.add_type(BtfType::Union(Union::new(name, 4, members, None)))
+        };
+        let mut target_btf = Btf::new();
+        let _type_id = add_union(&mut target_btf);
+        let mut local_btf = Btf::new();
+        let type_id = add_union(&mut local_btf);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            type_id,
+            "0:1:2",
+            [BPF_ALU64],
+        )
+        .unwrap();
+        assert_eq!(instructions, [(BPF_ALU64, 0, 8)]);
     }
 
     // A field can move into and out of anonymous structs.
