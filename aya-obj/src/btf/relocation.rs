@@ -384,6 +384,16 @@ fn relocate_btf_functions(
             }
         };
 
+        let value = value.filter(|value| {
+            let fits = site.can_hold(*value);
+            if !fits {
+                warn!(
+                    "poisoning instruction #{index} of relocation #{number}, because the value \
+                     {value:#x} doesn't fit into its 32-bit immediate"
+                );
+            }
+            fits
+        });
         site.write(value).map_err(invalid_instruction)?;
     }
 
@@ -1463,6 +1473,23 @@ impl<'a> Site<'a> {
         }
     }
 
+    /// Whether the instruction can produce the value. For a load or store, [`Self::write`] returns
+    /// an error instead.
+    fn can_hold(&self, value: u64) -> bool {
+        match self {
+            Self::Immediate(ins) => {
+                let imm = value as i32;
+                let extended = if u32::from(ins.code) & 0x07 == BPF_ALU64 {
+                    i64::from(imm) as u64
+                } else {
+                    u64::from(imm as u32)
+                };
+                extended == value
+            }
+            Self::Memory(_) | Self::Wide(_, _) => true,
+        }
+    }
+
     /// Writes a value, or poisons the instruction if there is none.
     fn write(self, value: Option<u64>) -> Result<(), Cow<'static, str>> {
         match self {
@@ -2244,6 +2271,37 @@ mod tests {
         )
         .unwrap();
         assert_eq!(instructions, [(LD_IMM64, 0, 2), (0, 0, 3)]);
+    }
+
+    // Only a 64-bit load has a 64-bit immediate. The others extend theirs with zeros or the sign.
+    #[rstest]
+    #[case::zero_extended(BPF_ALU, 0x8000_0000, [(BPF_ALU, 0, i32::MIN), (0, 0, 0)])]
+    #[case::not_sign_extended(BPF_ALU64, 0x8000_0000, [POISON, (0, 0, 0)])]
+    #[case::sign_extended(BPF_ALU64, u64::MAX, [(BPF_ALU64, 0, -1), (0, 0, 0)])]
+    #[case::not_zero_extended(BPF_ALU, u64::MAX, [POISON, (0, 0, 0)])]
+    #[case::too_wide(BPF_ALU, 1 << 32, [POISON, (0, 0, 0)])]
+    #[case::too_wide_signed(BPF_ALU64, 1 << 32, [POISON, (0, 0, 0)])]
+    #[case::high_bit(LD_IMM64, 0x8000_0000, [(LD_IMM64, 0, i32::MIN), (0, 0, 0)])]
+    #[case::wide(LD_IMM64, 1 << 32, [(LD_IMM64, 0, 0), (0, 0, 1)])]
+    fn extended_immediate(
+        #[case] code: u32,
+        #[case] value: u64,
+        #[case] expected: [(u32, i16, i32); 2],
+    ) {
+        let mut target_btf = Btf::new();
+        let _type_id = add_enum64(&mut target_btf, false, [("a", value), ("b", 0)]);
+        let mut local_btf = Btf::new();
+        let type_id = add_enum64(&mut local_btf, false, [("a", 1), ("b", 0)]);
+        let instructions = relocate(
+            local_btf,
+            &target_btf,
+            BPF_CORE_ENUMVAL_VALUE,
+            type_id,
+            "0",
+            [code, 0],
+        )
+        .unwrap();
+        assert_eq!(instructions, expected);
     }
 
     #[rstest]
