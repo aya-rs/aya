@@ -292,6 +292,8 @@ pub(crate) fn netlink_qdisc_detach(
 pub(crate) struct BpfFilter {
     pub(crate) priority: u16,
     pub(crate) handle: TcHandle,
+    #[cfg(feature = "test-helpers")]
+    pub(crate) classid: Option<TcHandle>,
 }
 
 /// Stores the value of an attribute that a message contains at most once.
@@ -344,17 +346,37 @@ fn matching_bpf_filter(
     };
 
     let mut filter_name = None;
+    #[cfg(feature = "test-helpers")]
+    let mut classid = None;
     for option in NlAttrsIterator::new(options) {
         let NlAttr { header, data } = option?;
         let nla_type = u32::from(header.nla_type & NLA_TYPE_MASK as u16);
-        if nla_type == TCA_BPF_NAME {
-            let data = CStr::from_bytes_with_nul(data).map_err(NlAttrError::from)?;
-            set_once(&mut filter_name, data, nla_type)?;
+        match nla_type {
+            TCA_BPF_NAME => {
+                let data = CStr::from_bytes_with_nul(data).map_err(NlAttrError::from)?;
+                set_once(&mut filter_name, data, nla_type)?;
+            }
+            #[cfg(feature = "test-helpers")]
+            aya_obj::generated::TCA_BPF_CLASSID => {
+                let data =
+                    data.try_into()
+                        .map_err(|std::array::TryFromSliceError { .. }| {
+                            NlAttrError::BufferLength {
+                                size: data.len(),
+                                expected: size_of::<u32>(),
+                            }
+                        })?;
+                let data = u32::from_ne_bytes(data).into();
+                set_once(&mut classid, data, nla_type)?;
+            }
+            _ => {}
         }
     }
     Ok((filter_name == Some(name)).then(|| BpfFilter {
         priority: (tc_msg.tcm_info >> 16) as u16,
         handle: tc_msg.tcm_handle.into(),
+        #[cfg(feature = "test-helpers")]
+        classid,
     }))
 }
 

@@ -778,7 +778,13 @@ pub fn qdisc_detach_program<'a>(
         )));
     }
 
-    for BpfFilter { priority, handle } in filter_info {
+    for BpfFilter {
+        priority,
+        handle,
+        #[cfg(feature = "test-helpers")]
+            classid: _,
+    } in filter_info
+    {
         netlink_qdisc_detach(if_index, parent, priority, handle)?;
     }
 
