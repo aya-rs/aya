@@ -248,7 +248,7 @@ impl ProgramInfo {
 /// #
 /// for p in loaded_programs() {
 ///     match p {
-///         Ok(program) => println!("{}", String::from_utf8_lossy(program.name())),
+///         Ok(program) => println!("{}", program.name().escape_ascii()),
 ///         Err(e) => println!("error iterating programs: {:?}", e),
 ///     }
 /// }

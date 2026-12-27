@@ -77,8 +77,8 @@ fn run_scope_child() {
         .arg("--ignored")
         .output()
         .unwrap();
-    let stdout = String::from_utf8_lossy(&stdout);
-    let stderr = String::from_utf8_lossy(&stderr);
+    let stdout = String::from_utf8(stdout).unwrap();
+    let stderr = String::from_utf8(stderr).unwrap();
     assert!(
         status.success(),
         "scope test child failed: {status}\nstdout: {stdout}\nstderr: {stderr}"
