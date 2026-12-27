@@ -1,6 +1,6 @@
 use aya::{
     EbpfLoader,
-    maps::{Array, MapType, StackTraceMap},
+    maps::{Array, StackTraceMap},
     programs::{UProbe, uprobe::UProbeScope},
 };
 use integration_common::Outcome;
@@ -23,14 +23,10 @@ fn record_stackid(#[case] stacks_map: &str, #[case] result_map: &str, #[case] pr
         .prefix("stack-trace-pin-")
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new()
-            .default_map_pin_directory(directory.path())
-            .load(crate::STACK_TRACE),
-        &[MapType::StackTrace],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new()
+        .default_map_pin_directory(directory.path())
+        .load(crate::STACK_TRACE)
+        .unwrap();
 
     let uprobe: &mut UProbe = bpf
         .program_mut(prog)

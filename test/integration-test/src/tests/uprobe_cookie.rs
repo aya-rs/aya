@@ -1,6 +1,6 @@
 use aya::{
     EbpfLoader,
-    maps::{MapType, ring_buf::RingBuf},
+    maps::ring_buf::RingBuf,
     programs::{
         UProbe,
         uprobe::{UProbeAttachPoint, UProbeScope},
@@ -14,14 +14,10 @@ fn test_uprobe_cookie() {
     // buffer on supported test systems, which is ample for the handful of `u64`
     // cookie records emitted by this test.
     const RING_BUF_BYTE_SIZE: u32 = 512;
-    let Some(mut bpf) = super::map_load_or_expect_unsupported(
-        EbpfLoader::new()
-            .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
-            .load(crate::UPROBE_COOKIE),
-        &[MapType::RingBuf],
-    ) else {
-        return;
-    };
+    let mut bpf = EbpfLoader::new()
+        .map_max_entries("RING_BUF", RING_BUF_BYTE_SIZE)
+        .load(crate::UPROBE_COOKIE)
+        .unwrap();
     let ring_buf = bpf.take_map("RING_BUF").unwrap();
     let mut ring_buf = RingBuf::try_from(ring_buf).unwrap();
     let prog: &mut UProbe = bpf
