@@ -8,6 +8,7 @@ use object::{Endian as _, Endianness};
 use crate::{
     btf::{BtfError, MAX_RESOLVE_DEPTH, Type},
     generated::BTF_INT_SIGNED,
+    util::HashSet,
 };
 
 #[derive(Clone, Debug)]
@@ -1582,10 +1583,15 @@ pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<
     // `nesting` limits prototypes in the parameters of other ones, separately from the steps to a
     // type, like libbpf:
     // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/relo_core.c#L145-L216
+    //
+    // `compared` holds the parameters that are compatible, by their ids and the nesting that was
+    // left. Prototypes can use each other several times, and comparing them every time would take
+    // exponential time.
     fn compare(
         mut local: Type<'_>,
         mut target: Type<'_>,
         nesting: usize,
+        compared: &mut HashSet<(u32, u32, usize)>,
     ) -> Result<bool, BtfError> {
         let Some(nesting) = nesting.checked_sub(1) else {
             return Err(BtfError::MaximumTypeDepthReached {
@@ -1632,12 +1638,17 @@ pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<
                     for (local_param, target_param) in
                         local_proto.params.iter().zip(&target_proto.params)
                     {
+                        let key = (local_param.btf_type, target_param.btf_type, nesting);
+                        if compared.contains(&key) {
+                            continue;
+                        }
                         let local = local.btf().get(local_param.btf_type)?;
                         let target = target.btf().get(target_param.btf_type)?;
-                        let compatible = compare(local, target, nesting)?;
+                        let compatible = compare(local, target, nesting, compared)?;
                         if !compatible {
                             return Ok(false);
                         }
+                        let _new: bool = compared.insert(key);
                     }
                     (local_proto.return_type, target_proto.return_type)
                 }
@@ -1664,7 +1675,7 @@ pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<
     if !local.ty().is_compatible(target.ty()) {
         return Ok(false);
     }
-    compare(local, target, MAX_RESOLVE_DEPTH)
+    compare(local, target, MAX_RESOLVE_DEPTH, &mut HashSet::new())
 }
 
 /// Whether a relocation of a field of the local type can use a field of the target type.
@@ -2064,6 +2075,22 @@ mod tests {
         assert!(!fields_are_compatible(function, function).unwrap());
     }
 
+    // Comparing every use of a prototype would take 2^30 steps.
+    #[test]
+    fn repeated_prototypes() {
+        let mut btf = Btf::new();
+        let mut inner = btf.add_type(BtfType::FuncProto(FuncProto::new(vec![], 0)));
+        for _ in 0..30 {
+            let params = [inner, inner].map(|btf_type| BtfParam {
+                name_offset: 0,
+                btf_type,
+            });
+            inner = btf.add_type(BtfType::FuncProto(FuncProto::new(params.into(), 0)));
+        }
+        let prototype = btf.get(inner).unwrap();
+        assert!(types_are_compatible(prototype, prototype).unwrap());
+    }
+
     fn add_pointers(btf: &mut Btf, count: usize, mut id: u32) -> u32 {
         for _ in 0..count {
             id = btf.add_type(BtfType::Ptr(Ptr::new(0, id)));
@@ -2097,6 +2124,59 @@ mod tests {
             types_are_compatible(longer, longer),
             Err(BtfError::MaximumTypeDepthReached { type_id }) if type_id == int
         );
+    }
+
+    // The first of two parameters is within a limit, the second isn't. The result must not depend on
+    // their order.
+    #[rstest]
+    #[case::steps(|btf: &mut Btf| {
+        let prototype = add_prototype(btf, &[], 0);
+        [1, MAX_RESOLVE_DEPTH - 1].map(|count| add_pointers(btf, count, prototype))
+    })]
+    #[case::nesting(|btf: &mut Btf| {
+        let mut param = 0;
+        [MAX_RESOLVE_DEPTH - 2, 1].map(|count| {
+            for _ in 0..count {
+                let prototype = add_prototype(btf, &[param], 0);
+                param = add_pointers(btf, 1, prototype);
+            }
+            param
+        })
+    })]
+    fn parameters_at_limit(
+        #[case] add_params: fn(&mut Btf) -> [u32; 2],
+        #[values(false, true)] reversed: bool,
+    ) {
+        let mut btf = Btf::new();
+        let mut params = add_params(&mut btf);
+        let first = add_prototype(&mut btf, &params[..1], 0);
+        let first = btf.get(first).unwrap();
+        assert!(types_are_compatible(first, first).unwrap());
+        if reversed {
+            params.reverse();
+        }
+        let prototype = add_prototype(&mut btf, &params, 0);
+        let prototype = btf.get(prototype).unwrap();
+        assert_matches!(
+            types_are_compatible(prototype, prototype),
+            Err(BtfError::MaximumTypeDepthReached { type_id: _ })
+        );
+    }
+
+    #[test]
+    fn repeated_parameter_with_other_type() {
+        let mut btf = Btf::new();
+        let int = btf.add_type(BtfType::Int(Int::new(0, 4, IntEncoding::None, 0)));
+        let [first, second] = [0, int].map(|return_type| {
+            let prototype = add_prototype(&mut btf, &[], return_type);
+            add_pointers(&mut btf, 1, prototype)
+        });
+        let same = add_prototype(&mut btf, &[first, first], 0);
+        let other = add_prototype(&mut btf, &[first, second], 0);
+        let same = btf.get(same).unwrap();
+        let other = btf.get(other).unwrap();
+        assert!(!types_are_compatible(same, other).unwrap());
+        assert!(!types_are_compatible(other, same).unwrap());
     }
 
     #[test]
