@@ -57,7 +57,7 @@ use crate::{
 ///         println!(
 ///             "{:#x} {}",
 ///             frame.ip,
-///             sym
+///             sym.to_bytes().escape_ascii()
 ///         );
 ///     } else {
 ///         println!(

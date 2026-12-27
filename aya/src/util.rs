@@ -2,7 +2,7 @@
 use std::{
     collections::BTreeMap,
     error::Error,
-    ffi::CStr,
+    ffi::{CStr, CString, NulError},
     fmt::Display,
     fs::{self, File},
     io::{self, BufRead, BufReader},
@@ -311,19 +311,23 @@ fn parse_cpu_ranges(data: &str) -> Result<Vec<u32>, io::Error> {
 
 /// Loads kernel symbols from `/proc/kallsyms`.
 ///
+/// Names of symbols are not always UTF-8. The name of a module is not part of the
+/// names of its symbols.
+///
 /// See [`crate::maps::StackTraceMap`] for an example on how to use this to resolve kernel addresses to symbols.
-pub fn kernel_symbols() -> Result<BTreeMap<u64, String>, io::Error> {
-    let mut reader = BufReader::new(File::open("/proc/kallsyms")?);
-    parse_kernel_symbols(&mut reader)
+pub fn kernel_symbols() -> Result<BTreeMap<u64, CString>, io::Error> {
+    let reader = BufReader::new(File::open("/proc/kallsyms")?);
+    parse_kernel_symbols(reader)
 }
 
-fn parse_kernel_symbols(reader: impl BufRead) -> Result<BTreeMap<u64, String>, io::Error> {
+fn parse_kernel_symbols(reader: impl BufRead) -> Result<BTreeMap<u64, CString>, io::Error> {
     reader
-        .lines()
+        .split(b'\n')
         .map(|line| {
             let line = line?;
-            parse_kernel_symbol(&line)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, line.clone()))
+            parse_kernel_symbol(&line).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, line.escape_ascii().to_string())
+            })
         })
         .collect()
 }
@@ -334,25 +338,33 @@ fn parse_kernel_symbols(reader: impl BufRead) -> Result<BTreeMap<u64, String>, i
 /// module [1].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/kallsyms.c#L740-L744
-fn parse_kernel_symbol(line: &str) -> Option<(u64, String)> {
-    let (addr, line) = line.split_once(' ')?;
-    let (kind, symbol) = line.split_once(' ')?;
-    let [_kind] = kind.as_bytes() else {
+fn parse_kernel_symbol(line: &[u8]) -> Option<(u64, CString)> {
+    let (addr, line) = line.split_once(|byte| *byte == b' ')?;
+    let (kind, symbol) = line.split_once(|byte| *byte == b' ')?;
+    let [_kind] = kind else {
         return None;
     };
-    let name = match symbol.split_once('\t') {
+    let name = match symbol.split_once(|byte| *byte == b'\t') {
         Some((name, module)) => {
-            let module = module.strip_prefix('[')?;
-            let _module = module.strip_suffix(']')?;
+            let module = module.strip_prefix(b"[")?;
+            let _module = module.strip_suffix(b"]")?;
             name
         }
         None => symbol,
+    };
+    let addr = match str::from_utf8(addr) {
+        Ok(addr) => addr,
+        Err(Utf8Error { .. }) => return None,
     };
     let addr = match u64::from_str_radix(addr, 16) {
         Ok(addr) => addr,
         Err(ParseIntError { .. }) => return None,
     };
-    Some((addr, name.to_owned()))
+    let name = match CString::new(name) {
+        Ok(name) => name,
+        Err(NulError { .. }) => return None,
+    };
+    Some((addr, name))
 }
 
 /// Returns the prefix used by syscalls.
@@ -390,7 +402,10 @@ pub fn syscall_prefix() -> Result<&'static str, io::Error> {
     let ksym = kernel_symbols()?;
     for p in PREFIXES {
         let prefixed_syscall = format!("{p}bpf");
-        if ksym.values().any(|el| *el == prefixed_syscall) {
+        if ksym
+            .values()
+            .any(|symbol| symbol.to_bytes() == prefixed_syscall.as_bytes())
+        {
             return Ok(p);
         }
     }
@@ -646,26 +661,32 @@ mod tests {
 
     #[test]
     fn test_parse_kernel_symbols() {
-        let data = "0000000000002000 A irq_stack_backing_store\n\
-                          0000000000006000 t nf_ct_get\t[nf_conntrack]\n"
-            .as_bytes();
-        let syms = parse_kernel_symbols(&mut BufReader::new(data)).unwrap();
-        assert_eq!(syms.keys().collect::<Vec<_>>(), vec![&0x2000, &0x6000]);
-        assert_eq!(syms[&0x2000u64].as_str(), "irq_stack_backing_store");
-        assert_eq!(syms[&0x6000u64].as_str(), "nf_ct_get");
+        let data = b"0000000000002000 A irq_stack_backing_store\n\
+                     0000000000006000 t nf_ct_get\t[nf_conntrack]\n\
+                     0000000000008000 t \xff\n";
+        let syms = parse_kernel_symbols(data.as_slice()).unwrap();
+        assert_eq!(
+            syms,
+            BTreeMap::from([
+                (0x2000, c"irq_stack_backing_store".to_owned()),
+                (0x6000, c"nf_ct_get".to_owned()),
+                (0x8000, c"\xff".to_owned()),
+            ])
+        );
     }
 
     #[rstest]
-    #[case::empty("")]
-    #[case::no_type("0000000000002000")]
-    #[case::no_name("0000000000002000 A")]
-    #[case::bad_address("xyz A foo")]
-    #[case::long_type("0000000000002000 AB foo")]
-    #[case::tab_after_address("0000000000002000\tA foo")]
-    #[case::tab_after_type("0000000000002000 A\tfoo")]
-    #[case::module_without_brackets("0000000000002000 t foo\tbar")]
-    #[case::text_after_module("0000000000002000 t foo\t[bar] baz")]
-    fn test_parse_invalid_kernel_symbol(#[case] line: &str) {
+    #[case::empty(b"")]
+    #[case::no_type(b"0000000000002000")]
+    #[case::no_name(b"0000000000002000 A")]
+    #[case::bad_address(b"xyz A foo")]
+    #[case::nul_in_name(b"0000000000002000 A foo\0bar")]
+    #[case::long_type(b"0000000000002000 AB foo")]
+    #[case::tab_after_address(b"0000000000002000\tA foo")]
+    #[case::tab_after_type(b"0000000000002000 A\tfoo")]
+    #[case::module_without_brackets(b"0000000000002000 t foo\tbar")]
+    #[case::text_after_module(b"0000000000002000 t foo\t[bar] baz")]
+    fn test_parse_invalid_kernel_symbol(#[case] line: &[u8]) {
         assert_matches!(parse_kernel_symbol(line), None);
     }
 }
