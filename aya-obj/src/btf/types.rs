@@ -1556,7 +1556,15 @@ const fn type_vlen(info: u32) -> usize {
 
 /// Strips the suffix that lets a program declare several versions of a type.
 pub(crate) fn flavorless_name(name: &str) -> &str {
-    name.split_once("___").map_or(name, |(name, _flavor)| name)
+    // Like in libbpf, it starts at the last run of exactly three underscores inside the name:
+    // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/libbpf.c#L5993-L6016
+    name.as_bytes()
+        .windows(5)
+        .rposition(|window| match window {
+            [before, b'_', b'_', b'_', after] => *before != b'_' && *after != b'_',
+            _ => false,
+        })
+        .map_or(name, |before| &name[..=before])
 }
 
 const fn int_offsets_are_zero(local: &Int, target: &Int) -> bool {
@@ -1725,6 +1733,7 @@ const fn bytes_of<T>(val: &T) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use assert_matches::assert_matches;
+    use rstest::rstest;
 
     use super::*;
     use crate::btf::Btf;
@@ -1992,6 +2001,20 @@ mod tests {
         // int types are compatible if offsets match. size and encoding aren't compared
         assert!(compatible(u32t, u64t));
         assert!(compatible(array_type, array_type));
+    }
+
+    #[rstest]
+    #[case::none("foo_bar", "foo_bar")]
+    #[case::flavor("foo___bar", "foo")]
+    #[case::last("foo___bar___v2", "foo___bar")]
+    #[case::four_underscores("foo____bar", "foo____bar")]
+    #[case::four_underscores_later("foo___bar____v2", "foo")]
+    #[case::prefix("___foo", "___foo")]
+    #[case::suffix("foo___", "foo___")]
+    #[case::not_ascii("\u{e4}___\u{f6}", "\u{e4}")]
+    #[case::empty("", "")]
+    fn name_without_flavor(#[case] name: &str, #[case] expected: &str) {
+        assert_eq!(flavorless_name(name), expected);
     }
 
     #[test]
