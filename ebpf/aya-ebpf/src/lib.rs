@@ -221,7 +221,35 @@ pub struct Global<T> {
 impl<T> Global<T> {
     /// Returns a new [`Global`] which may be overridden at load
     /// time by the loader.
+    ///
+    /// Aya stores each data section in a single array map element. The
+    /// kernel requires a nonzero element size, so a zero-sized global
+    /// cannot occupy a section on its own. Aya rejects zero-sized globals
+    /// at compile time even when they share a section.
+    ///
+    /// ```compile_fail,E0080
+    /// use aya_ebpf::Global;
+    ///
+    /// static BUF: Global<[u8; 0]> = Global::new([]);
+    /// ```
+    ///
+    /// The kernel guarantees eight-byte alignment for the map element, so
+    /// even a global at offset zero cannot rely on stricter alignment.
+    /// Declaring a global with greater alignment is a compile-time error.
+    ///
+    /// ```compile_fail,E0080
+    /// use aya_ebpf::Global;
+    ///
+    /// #[repr(align(16))]
+    /// struct Config(u64);
+    ///
+    /// static CONFIG: Global<Config> = Global::new(Config(0));
+    /// ```
     pub const fn new(value: T) -> Self {
+        const {
+            assert!(size_of::<T>() > 0);
+            assert!(align_of::<T>() <= 8);
+        }
         Self {
             value: MaybeUninit::new(value),
         }
