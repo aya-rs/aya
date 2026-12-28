@@ -74,6 +74,8 @@ aya_rust_crate(
     compile_data = [":bpf_out_dir"],
     crate_data = crate_data(),
     rustc_env = {
+        # Both VM kernels request CONFIG_FPROBE. Fail if native attachment regresses.
+        "AYA_REQUIRE_KPROBE_MULTI": "1",
         "OUT_DIR": "$(execpath :bpf_out_dir)",
     },
     test_binary = True,

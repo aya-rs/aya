@@ -29,7 +29,7 @@ fn bpf_strncmp() {
         // bpf_strncmp was added in 5.17:
         // https://github.com/torvalds/linux/commit/c5fb19937
         if !super::load_with_helper(
-            prog,
+            prog.load(),
             BpfHelper::BPF_FUNC_strncmp,
             KernelVersion::new(5, 17, 0),
         ) {

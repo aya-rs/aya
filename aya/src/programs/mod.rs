@@ -22,7 +22,7 @@
 //! program.load()?;
 //! // intercept_wakeups will be called every time try_to_wake_up() is called
 //! // inside the kernel
-//! program.attach("try_to_wake_up", 0)?;
+//! program.attach([c"try_to_wake_up"])?;
 //! # Ok::<(), aya::EbpfError>(())
 //! ```
 //!
@@ -92,6 +92,7 @@ use aya_obj::{
 };
 pub use info::{LsmAttachType, ProgramInfo, ProgramType, loaded_programs};
 use libc::ENOSPC;
+pub(crate) use probe::ProbeAttachMode;
 use tc::SchedClassifierLink;
 use thiserror::Error;
 
@@ -771,6 +772,14 @@ impl<T: Link> ProgramData<T> {
         path: P,
         verifier_log_level: VerifierLogLevel,
     ) -> Result<Self, ProgramError> {
+        Self::from_pinned_path_with_type(path, verifier_log_level, None)
+    }
+
+    fn from_pinned_path_with_type(
+        path: impl AsRef<Path>,
+        verifier_log_level: VerifierLogLevel,
+        expected_type: Option<ProgramType>,
+    ) -> Result<Self, ProgramError> {
         use std::os::unix::ffi::OsStrExt as _;
 
         // TODO: avoid this unwrap by adding a new error variant.
@@ -781,6 +790,9 @@ impl<T: Link> ProgramData<T> {
         })?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
+        if expected_type.is_some_and(|ty| info.program_type() != ty.into()) {
+            return Err(ProgramError::UnexpectedProgramType);
+        }
         let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
         Self::from_bpf_prog_info(name, fd, path.as_ref(), info.0, verifier_log_level)
     }
@@ -1504,12 +1516,12 @@ macro_rules! impl_from_prog_info {
 }
 
 impl_from_prog_info!(
-    unsafe KProbe kind : ProbeKind,
-    /// As with [`Self::from_pin`], this constructor starts in unknown mode
-    /// because it does not know whether the original program came from an
-    /// `uprobe` or `uprobe.multi` section. As a result, [`Self::attach`]
-    /// performs runtime mode selection.
-    unsafe UProbe kind : ProbeKind => { attach_mode: uprobe::AttachMode::Unknown },
+    /// `kind` selects whether to probe function entry or return.
+    /// As with [`Self::from_pin`], [`Self::attach`] determines the attachment mode on first use.
+    KProbe kind : ProbeKind => { attach_mode: None },
+    /// `kind` selects whether to probe function entry or return.
+    /// As with [`Self::from_pin`], [`Self::attach`] determines the attachment mode on first use.
+    UProbe kind : ProbeKind => { attach_mode: None },
     TracePoint,
     SocketFilter,
     ReusePortSocketFilter,
