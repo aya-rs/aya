@@ -317,10 +317,9 @@ jobs:
           # - Blacksmith macOS runners, which are VMs without
           #   Hypervisor.framework; QEMU's HVF fails with HV_UNSUPPORTED there.
           #
-          # macOS boots all six kernels faster than a 16 vCPU Blacksmith arm64
-          # runner (about 380s against 550s at 6 vCPUs), so this also covers
-          # macOS. xtask boots a VM per kernel and profile, so once the build
-          # finishes the 12 VMs take one of the 12 vCPUs each.
+          # With six kernels, the job took about 380s on a 6 vCPU macOS runner
+          # and 550s on a 16 vCPU Blacksmith arm64 runner. We use a larger macOS
+          # runner because xtask boots a VM per kernel and profile in parallel.
           - os: blacksmith-12vcpu-macos-latest
             kernel-arch: arm64
 
@@ -411,7 +410,7 @@ jobs:
           set -euxo pipefail
 
           cargo xtask integration-test vm --cache-dir test/.tmp \
-            --kernel-arch ${{ matrix.kernel-arch }} 5.10 5.15 6.1 6.6 6.12 6.18
+            --kernel-arch ${{ matrix.kernel-arch }} 5.10 5.15 6.1 6.6 6.12 6.18 7.3
 
       - name: Compute VM integration test cache key
         id: vm-cache-key
