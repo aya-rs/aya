@@ -473,10 +473,9 @@ impl Btf {
         Ok(Type { btf: self, id, ty })
     }
 
-    pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<u32, BtfError> {
+    pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<Type<'_>, BtfError> {
         let ty = self.get(root_type_id)?;
-        let ty = ty.resolve()?;
-        Ok(ty.id())
+        ty.resolve()
     }
 
     pub(crate) fn type_name(&self, ty: &BtfType) -> Result<Cow<'_, str>, BtfError> {
@@ -2438,10 +2437,8 @@ mod tests {
         assert!(u32_def != 0);
 
         let u32_base = btf.resolve_type(u32_def).unwrap();
-        assert!(u32_base != 0);
-
-        let u32_ty = btf.type_by_id(u32_base).unwrap();
-        assert_eq!(u32_ty.kind(), BtfKind::Int);
+        assert!(u32_base.id() != 0);
+        assert_eq!(u32_base.ty().kind(), BtfKind::Int);
     }
 
     #[test]

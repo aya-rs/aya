@@ -1490,21 +1490,12 @@ fn parse_version(data: &[u8], endianness: Endianness) -> Result<Option<u32>, Par
 // type_id should be a PTR to an ARRAY.
 // the value is encoded in the array nr_elems field.
 fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
-    let pty = match &btf.type_by_id(type_id)? {
-        BtfType::Ptr(pty) => pty,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let BtfType::Ptr(pty) = btf.type_by_id(type_id)? else {
+        return Err(BtfError::UnexpectedBtfType { type_id });
     };
-    let arr = match &btf.type_by_id(pty.btf_type)? {
-        BtfType::Array(Array { array, .. }) => array,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let type_id = pty.btf_type;
+    let BtfType::Array(Array { array: arr, .. }) = btf.type_by_id(type_id)? else {
+        return Err(BtfError::UnexpectedBtfType { type_id });
     };
     Ok(arr.len)
 }
@@ -1638,24 +1629,18 @@ fn parse_btf_map_def(
     btf: &Btf,
     info: &DataSecEntry,
 ) -> Result<(String, BtfMapDef, Option<BtfMapDef>), BtfError> {
-    let ty = match btf.type_by_id(info.btf_type)? {
-        BtfType::Var(var) => var,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let BtfType::Var(ty) = btf.type_by_id(info.btf_type)? else {
+        return Err(BtfError::UnexpectedBtfType {
+            type_id: info.btf_type,
+        });
     };
     let map_name = btf.string_at(ty.name_offset)?;
 
     let root_type = btf.resolve_type(ty.btf_type)?;
-    let s = match btf.type_by_id(root_type)? {
-        BtfType::Struct(s) => s,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let BtfType::Struct(s) = root_type.ty() else {
+        return Err(BtfError::UnexpectedBtfType {
+            type_id: root_type.id(),
+        });
     };
 
     let (map_def, inner_def) = parse_btf_map_struct(btf, s, &map_name, false)?;
@@ -1737,36 +1722,27 @@ fn parse_btf_map_struct(
                 }
                 // The inner map type is encoded as a zero-length array of pointers
                 // to the inner struct, matching libbpf's parse_btf_map_def().
-                let arr = match btf.type_by_id(m.btf_type)? {
-                    BtfType::Array(Array { array, .. }) => array,
-                    other => {
-                        return Err(BtfError::UnexpectedBtfType {
-                            type_id: other.btf_type().unwrap_or(0),
-                        });
-                    }
+                let BtfType::Array(Array { array: arr, .. }) = btf.type_by_id(m.btf_type)? else {
+                    return Err(BtfError::UnexpectedBtfType {
+                        type_id: m.btf_type,
+                    });
                 };
                 if arr.len != 0 {
                     return Err(BtfError::InvalidValuesSpec {
                         name: map_name.to_owned(),
                     });
                 }
-                let elem_type_id = btf.resolve_type(arr.element_type)?;
-                let ptr = match btf.type_by_id(elem_type_id)? {
-                    BtfType::Ptr(ptr) => ptr,
-                    other => {
-                        return Err(BtfError::UnexpectedBtfType {
-                            type_id: other.btf_type().unwrap_or(0),
-                        });
-                    }
+                let element = btf.resolve_type(arr.element_type)?;
+                let BtfType::Ptr(ptr) = element.ty() else {
+                    return Err(BtfError::UnexpectedBtfType {
+                        type_id: element.id(),
+                    });
                 };
-                let inner_struct_id = btf.resolve_type(ptr.btf_type)?;
-                let inner_s = match btf.type_by_id(inner_struct_id)? {
-                    BtfType::Struct(s) => s,
-                    other => {
-                        return Err(BtfError::UnexpectedBtfType {
-                            type_id: other.btf_type().unwrap_or(0),
-                        });
-                    }
+                let inner = btf.resolve_type(ptr.btf_type)?;
+                let BtfType::Struct(inner_s) = inner.ty() else {
+                    return Err(BtfError::UnexpectedBtfType {
+                        type_id: inner.id(),
+                    });
                 };
                 let (inner_def, _) = parse_btf_map_struct(btf, inner_s, map_name, true)?;
                 inner_map_def = Some(inner_def);
@@ -1971,6 +1947,41 @@ mod tests {
             assert_eq!(m.def.btf_key_type_id, 0);
             assert_eq!(m.def.btf_value_type_id, 7);
         });
+    }
+
+    #[test]
+    fn test_unexpected_btf_type() {
+        use crate::btf::{Int, IntEncoding, Ptr, Typedef, Var, VarLinkage};
+
+        let mut btf = Btf::new();
+        let int = btf.add_type(BtfType::Int(Int::new(0, 4, IntEncoding::None, 0)));
+        let pointer = btf.add_type(BtfType::Ptr(Ptr::new(0, int)));
+        let typedef = btf.add_type(BtfType::Typedef(Typedef::new(0, pointer)));
+        let var = btf.add_type(BtfType::Var(Var::new(0, typedef, VarLinkage::Global)));
+        let map_def = |btf_type| {
+            let entry = DataSecEntry {
+                btf_type,
+                offset: 0,
+                size: 0,
+            };
+            parse_btf_map_def(&btf, &entry).unwrap_err()
+        };
+
+        for (error, expected) in [
+            // This should be a pointer.
+            (get_map_field(&btf, int).unwrap_err(), int),
+            // This should point to an array.
+            (get_map_field(&btf, pointer).unwrap_err(), int),
+            // This should be a variable.
+            (map_def(typedef), typedef),
+            // The type of this should be a struct.
+            (map_def(var), pointer),
+        ] {
+            assert_matches!(
+                error,
+                BtfError::UnexpectedBtfType { type_id } => assert_eq!(type_id, expected)
+            );
+        }
     }
 
     #[test]
