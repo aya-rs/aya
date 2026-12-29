@@ -1,12 +1,13 @@
 //! Fentry programs.
 
 use aya_obj::{
+    SectionTarget,
     btf::{Btf, BtfKind},
     generated::{bpf_attach_type::BPF_TRACE_FENTRY, bpf_prog_type::BPF_PROG_TYPE_TRACING},
 };
 
 use crate::programs::{
-    FdLink, FdLinkId, ProgramData, ProgramError, ProgramType, define_link_wrapper,
+    AttachTarget, FdLink, FdLinkId, ProgramData, ProgramError, ProgramType, define_link_wrapper,
     load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
@@ -57,11 +58,25 @@ impl FEntry {
     /// Loads the program inside the kernel.
     ///
     /// Loads the program so it's executed when the kernel function `fn_name`
-    /// is entered. The `btf` argument must contain the BTF info for the
-    /// running kernel.
-    pub fn load(&mut self, fn_name: &str, btf: &Btf) -> Result<(), ProgramError> {
+    /// is entered. Pass [`AttachTarget::FromSection`] to infer the function
+    /// name from the ELF section name (for example `fentry/do_unlinkat`).
+    /// The `btf` argument must contain the BTF info for the running kernel.
+    pub fn load<'a>(
+        &mut self,
+        fn_name: impl Into<AttachTarget<&'a str>>,
+        btf: &Btf,
+    ) -> Result<(), ProgramError> {
         let Self { data } = self;
-        data.attach_btf_id = Some(btf.id_by_type_name_kind(fn_name, BtfKind::Func)?);
+        let btf_id = match fn_name.into() {
+            AttachTarget::Explicit(fn_name) => btf.id_by_type_name_kind(fn_name, BtfKind::Func)?,
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::FEntry(fn_name) => {
+                    btf.id_by_type_name_kind(fn_name, BtfKind::Func)?
+                }
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
+        data.attach_btf_id = Some(btf_id);
         load_program_with_attach_type(BPF_PROG_TYPE_TRACING, BPF_TRACE_FENTRY, data)
     }
 

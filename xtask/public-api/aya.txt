@@ -2408,6 +2408,7 @@ pub use aya::programs::CgroupSkbAttachType
 pub use aya::programs::CgroupSockAddrAttachType
 pub use aya::programs::CgroupSockAttachType
 pub use aya::programs::CgroupSockoptAttachType
+pub use aya::programs::SectionTargetError
 pub use aya::programs::SkReuseportAttachType
 pub use aya::programs::SkSkbKind
 pub mod aya::programs::cgroup_device
@@ -2958,8 +2959,8 @@ pub struct aya::programs::extension::Extension
 impl aya::programs::extension::Extension
 pub const aya::programs::extension::Extension::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::extension::Extension::attach(&mut self) -> core::result::Result<aya::programs::extension::ExtensionLinkId, aya::programs::ProgramError>
-pub fn aya::programs::extension::Extension::attach_to_program(&mut self, &aya::programs::ProgramFd, &str) -> core::result::Result<aya::programs::extension::ExtensionLinkId, aya::programs::ProgramError>
-pub fn aya::programs::extension::Extension::load(&mut self, aya::programs::ProgramFd, &str) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::extension::Extension::attach_to_program<'a>(&mut self, &aya::programs::ProgramFd, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>) -> core::result::Result<aya::programs::extension::ExtensionLinkId, aya::programs::ProgramError>
+pub fn aya::programs::extension::Extension::load<'a>(&mut self, aya::programs::ProgramFd, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::extension::Extension
 pub fn aya::programs::extension::Extension::detach(&mut self, aya::programs::extension::ExtensionLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::extension::Extension::take_link(&mut self, aya::programs::extension::ExtensionLinkId) -> core::result::Result<aya::programs::extension::ExtensionLink, aya::programs::ProgramError>
@@ -3048,7 +3049,7 @@ pub struct aya::programs::fentry::FEntry
 impl aya::programs::fentry::FEntry
 pub const aya::programs::fentry::FEntry::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::fentry::FEntry::attach(&mut self) -> core::result::Result<aya::programs::fentry::FEntryLinkId, aya::programs::ProgramError>
-pub fn aya::programs::fentry::FEntry::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::fentry::FEntry::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::fentry::FEntry
 pub fn aya::programs::fentry::FEntry::detach(&mut self, aya::programs::fentry::FEntryLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fentry::FEntry::take_link(&mut self, aya::programs::fentry::FEntryLinkId) -> core::result::Result<aya::programs::fentry::FEntryLink, aya::programs::ProgramError>
@@ -3137,7 +3138,7 @@ pub struct aya::programs::fexit::FExit
 impl aya::programs::fexit::FExit
 pub const aya::programs::fexit::FExit::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::fexit::FExit::attach(&mut self) -> core::result::Result<aya::programs::fexit::FExitLinkId, aya::programs::ProgramError>
-pub fn aya::programs::fexit::FExit::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::fexit::FExit::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::fexit::FExit
 pub fn aya::programs::fexit::FExit::detach(&mut self, aya::programs::fexit::FExitLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fexit::FExit::take_link(&mut self, aya::programs::fexit::FExitLinkId) -> core::result::Result<aya::programs::fexit::FExitLink, aya::programs::ProgramError>
@@ -3320,7 +3321,7 @@ pub struct aya::programs::iter::Iter
 impl aya::programs::iter::Iter
 pub const aya::programs::iter::Iter::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::iter::Iter::attach(&mut self) -> core::result::Result<aya::programs::iter::IterLinkId, aya::programs::ProgramError>
-pub fn aya::programs::iter::Iter::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::iter::Iter::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::iter::Iter
 pub fn aya::programs::iter::Iter::detach(&mut self, aya::programs::iter::IterLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::iter::Iter::take_link(&mut self, aya::programs::iter::IterLinkId) -> core::result::Result<aya::programs::iter::IterLink, aya::programs::ProgramError>
@@ -3447,7 +3448,7 @@ impl !core::panic::unwind_safe::UnwindSafe for aya::programs::kprobe::KProbeErro
 pub struct aya::programs::kprobe::KProbe
 impl aya::programs::kprobe::KProbe
 pub const aya::programs::kprobe::KProbe::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::kprobe::KProbe::attach<T: core::convert::AsRef<std::ffi::os_str::OsStr>>(&mut self, T, u64) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::attach<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<(alloc::borrow::Cow<'a, std::ffi::os_str::OsStr>, u64)>>) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::kprobe::KProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::kprobe::KProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
@@ -4103,7 +4104,7 @@ pub struct aya::programs::lsm::Lsm
 impl aya::programs::lsm::Lsm
 pub const aya::programs::lsm::Lsm::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::lsm::Lsm::attach(&mut self) -> core::result::Result<aya::programs::lsm::LsmLinkId, aya::programs::ProgramError>
-pub fn aya::programs::lsm::Lsm::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::lsm::Lsm::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::lsm::Lsm
 pub fn aya::programs::lsm::Lsm::detach(&mut self, aya::programs::lsm::LsmLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm::Lsm::take_link(&mut self, aya::programs::lsm::LsmLinkId) -> core::result::Result<aya::programs::lsm::LsmLink, aya::programs::ProgramError>
@@ -4192,7 +4193,7 @@ pub struct aya::programs::lsm_cgroup::LsmCgroup
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::attach<T: std::os::fd::owned::AsFd>(&mut self, T) -> core::result::Result<aya::programs::lsm_cgroup::LsmLinkId, aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
-pub fn aya::programs::lsm_cgroup::LsmCgroup::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::lsm_cgroup::LsmCgroup::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::detach(&mut self, aya::programs::lsm_cgroup::LsmLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::take_link(&mut self, aya::programs::lsm_cgroup::LsmLinkId) -> core::result::Result<aya::programs::lsm_cgroup::LsmLink, aya::programs::ProgramError>
@@ -4682,7 +4683,7 @@ pub mod aya::programs::raw_trace_point
 pub struct aya::programs::raw_trace_point::RawTracePoint
 impl aya::programs::raw_trace_point::RawTracePoint
 pub const aya::programs::raw_trace_point::RawTracePoint::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::raw_trace_point::RawTracePoint::attach(&mut self, &str) -> core::result::Result<aya::programs::raw_trace_point::RawTracePointLinkId, aya::programs::ProgramError>
+pub fn aya::programs::raw_trace_point::RawTracePoint::attach<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>) -> core::result::Result<aya::programs::raw_trace_point::RawTracePointLinkId, aya::programs::ProgramError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::raw_trace_point::RawTracePoint
 pub fn aya::programs::raw_trace_point::RawTracePoint::detach(&mut self, aya::programs::raw_trace_point::RawTracePointLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -5534,7 +5535,7 @@ pub struct aya::programs::tp_btf::BtfTracePoint
 impl aya::programs::tp_btf::BtfTracePoint
 pub const aya::programs::tp_btf::BtfTracePoint::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::tp_btf::BtfTracePoint::attach(&mut self) -> core::result::Result<aya::programs::tp_btf::BtfTracePointLinkId, aya::programs::ProgramError>
-pub fn aya::programs::tp_btf::BtfTracePoint::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::tp_btf::BtfTracePoint::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::tp_btf::BtfTracePoint
 pub fn aya::programs::tp_btf::BtfTracePoint::detach(&mut self, aya::programs::tp_btf::BtfTracePointLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tp_btf::BtfTracePoint::take_link(&mut self, aya::programs::tp_btf::BtfTracePointLinkId) -> core::result::Result<aya::programs::tp_btf::BtfTracePointLink, aya::programs::ProgramError>
@@ -5643,7 +5644,7 @@ impl !core::panic::unwind_safe::UnwindSafe for aya::programs::trace_point::Trace
 pub struct aya::programs::trace_point::TracePoint
 impl aya::programs::trace_point::TracePoint
 pub const aya::programs::trace_point::TracePoint::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::trace_point::TracePoint::attach(&mut self, &str, &str) -> core::result::Result<aya::programs::trace_point::TracePointLinkId, aya::programs::ProgramError>
+pub fn aya::programs::trace_point::TracePoint::attach<'a, 'b>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<(&'a str, &'b str)>>) -> core::result::Result<aya::programs::trace_point::TracePointLinkId, aya::programs::ProgramError>
 pub fn aya::programs::trace_point::TracePoint::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::trace_point::TracePoint
 pub fn aya::programs::trace_point::TracePoint::detach(&mut self, aya::programs::trace_point::TracePointLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -5862,7 +5863,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::uprobe::UProbeScope
 pub struct aya::programs::uprobe::UProbe
 impl aya::programs::uprobe::UProbe
 pub const aya::programs::uprobe::UProbe::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::uprobe::UProbe::attach<'a, T, I>(&mut self, I, T, aya::programs::uprobe::UProbeScope) -> core::result::Result<aya::programs::uprobe::UProbeLinkId, aya::programs::ProgramError> where T: core::convert::AsRef<std::path::Path>, I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::uprobe::UProbeAttachPoint<'a>>
+pub fn aya::programs::uprobe::UProbe::attach<'a, 'b>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<aya::programs::uprobe::UProbeAttachPoints<'a>>>, impl core::convert::Into<aya::programs::AttachTarget<alloc::borrow::Cow<'b, std::path::Path>>>, aya::programs::uprobe::UProbeScope) -> core::result::Result<aya::programs::uprobe::UProbeLinkId, aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::uprobe::UProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::uprobe::UProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
@@ -5918,6 +5919,22 @@ impl<'a> core::marker::Unpin for aya::programs::uprobe::UProbeAttachPoint<'a> wh
 impl<'a> core::marker::UnsafeUnpin for aya::programs::uprobe::UProbeAttachPoint<'a> where &'a str: core::marker::UnsafeUnpin
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::programs::uprobe::UProbeAttachPoint<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for aya::programs::uprobe::UProbeAttachPoint<'a> where &'a str: core::panic::unwind_safe::UnwindSafe
+pub struct aya::programs::uprobe::UProbeAttachPoints<'a>(_)
+impl<'a, I> core::convert::From<I> for aya::programs::uprobe::UProbeAttachPoints<'a> where I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::uprobe::UProbeAttachPoint<'a>>
+pub fn aya::programs::uprobe::UProbeAttachPoints<'a>::from(I) -> Self
+impl<'a> core::clone::Clone for aya::programs::uprobe::UProbeAttachPoints<'a>
+pub fn aya::programs::uprobe::UProbeAttachPoints<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for aya::programs::uprobe::UProbeAttachPoints<'a>
+pub fn aya::programs::uprobe::UProbeAttachPoints<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Forget for aya::programs::uprobe::UProbeAttachPoints<'a>
+impl<'a> core::marker::Freeze for aya::programs::uprobe::UProbeAttachPoints<'a> where &'a str: core::marker::Freeze, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<aya::programs::uprobe::UProbeAttachPoint<'a>>: core::marker::Freeze
+impl<'a> core::marker::Move for aya::programs::uprobe::UProbeAttachPoints<'a>
+impl<'a> core::marker::Send for aya::programs::uprobe::UProbeAttachPoints<'a> where &'a str: core::marker::Send, alloc::raw_vec::RawVecInner: core::marker::Send
+impl<'a> core::marker::Sync for aya::programs::uprobe::UProbeAttachPoints<'a> where alloc::raw_vec::RawVecInner: core::marker::Sync
+impl<'a> core::marker::Unpin for aya::programs::uprobe::UProbeAttachPoints<'a> where &'a str: core::marker::Unpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin
+impl<'a> core::marker::UnsafeUnpin for aya::programs::uprobe::UProbeAttachPoints<'a> where &'a str: core::marker::UnsafeUnpin, https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<aya::programs::uprobe::UProbeAttachPoint<'a>>: core::marker::UnsafeUnpin
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya::programs::uprobe::UProbeAttachPoints<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for aya::programs::uprobe::UProbeAttachPoints<'a> where &'a str: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe
 pub struct aya::programs::uprobe::UProbeLink(_)
 impl aya::programs::uprobe::UProbeLink
 pub fn aya::programs::uprobe::UProbeLink::into_fd_links(self) -> core::result::Result<alloc::vec::Vec<aya::programs::links::FdLink>, Self>
@@ -6115,6 +6132,53 @@ impl core::marker::Unpin for aya::programs::xdp::XdpLinkId where aya::programs::
 impl core::marker::UnsafeUnpin for aya::programs::xdp::XdpLinkId where aya::programs::links::FdLinkId: core::marker::UnsafeUnpin, NlLinkId: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::xdp::XdpLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::RefUnwindSafe, NlLinkId: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::xdp::XdpLinkId where aya::programs::links::FdLinkId: core::panic::unwind_safe::UnwindSafe, NlLinkId: core::panic::unwind_safe::UnwindSafe
+pub enum aya::programs::AttachTarget<T>
+pub aya::programs::AttachTarget::Explicit(T)
+pub aya::programs::AttachTarget::FromSection
+impl core::convert::From<(alloc::string::String, u64)> for aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>
+pub fn aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>::from((alloc::string::String, u64)) -> Self
+impl core::convert::From<(std::ffi::os_str::OsString, u64)> for aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>
+pub fn aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>::from((std::ffi::os_str::OsString, u64)) -> Self
+impl core::convert::From<alloc::string::String> for aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>
+pub fn aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>::from(alloc::string::String) -> Self
+impl core::convert::From<alloc::string::String> for aya::programs::AttachTarget<alloc::borrow::Cow<'static, std::path::Path>>
+pub fn aya::programs::AttachTarget<alloc::borrow::Cow<'static, std::path::Path>>::from(alloc::string::String) -> Self
+impl core::convert::From<std::ffi::os_str::OsString> for aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>
+pub fn aya::programs::AttachTarget<(alloc::borrow::Cow<'static, std::ffi::os_str::OsStr>, u64)>::from(std::ffi::os_str::OsString) -> Self
+impl core::convert::From<std::ffi::os_str::OsString> for aya::programs::AttachTarget<alloc::borrow::Cow<'static, std::path::Path>>
+pub fn aya::programs::AttachTarget<alloc::borrow::Cow<'static, std::path::Path>>::from(std::ffi::os_str::OsString) -> Self
+impl core::convert::From<std::path::PathBuf> for aya::programs::AttachTarget<alloc::borrow::Cow<'static, std::path::Path>>
+pub fn aya::programs::AttachTarget<alloc::borrow::Cow<'static, std::path::Path>>::from(std::path::PathBuf) -> Self
+impl<'a, 'b, C: core::convert::AsRef<str> + ?core::marker::Sized, N: core::convert::AsRef<str> + ?core::marker::Sized> core::convert::From<(&'a C, &'b N)> for aya::programs::AttachTarget<(&'a str, &'b str)>
+pub fn aya::programs::AttachTarget<(&'a str, &'b str)>::from((&'a C, &'b N)) -> Self
+impl<'a, I> core::convert::From<I> for aya::programs::AttachTarget<aya::programs::uprobe::UProbeAttachPoints<'a>> where I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::uprobe::UProbeAttachPoint<'a>>
+pub fn aya::programs::AttachTarget<aya::programs::uprobe::UProbeAttachPoints<'a>>::from(I) -> Self
+impl<'a, T: core::convert::AsRef<std::ffi::os_str::OsStr> + ?core::marker::Sized> core::convert::From<&'a T> for aya::programs::AttachTarget<(alloc::borrow::Cow<'a, std::ffi::os_str::OsStr>, u64)>
+pub fn aya::programs::AttachTarget<(alloc::borrow::Cow<'a, std::ffi::os_str::OsStr>, u64)>::from(&'a T) -> Self
+impl<'a, T: core::convert::AsRef<std::ffi::os_str::OsStr> + ?core::marker::Sized> core::convert::From<(&'a T, u64)> for aya::programs::AttachTarget<(alloc::borrow::Cow<'a, std::ffi::os_str::OsStr>, u64)>
+pub fn aya::programs::AttachTarget<(alloc::borrow::Cow<'a, std::ffi::os_str::OsStr>, u64)>::from((&'a T, u64)) -> Self
+impl<'a, T: core::convert::AsRef<std::path::Path> + ?core::marker::Sized> core::convert::From<&'a T> for aya::programs::AttachTarget<alloc::borrow::Cow<'a, std::path::Path>>
+pub fn aya::programs::AttachTarget<alloc::borrow::Cow<'a, std::path::Path>>::from(&'a T) -> Self
+impl<'a, T: core::convert::AsRef<str> + ?core::marker::Sized> core::convert::From<&'a T> for aya::programs::AttachTarget<&'a str>
+pub fn aya::programs::AttachTarget<&'a str>::from(&'a T) -> Self
+impl<T: core::clone::Clone> core::clone::Clone for aya::programs::AttachTarget<T>
+pub fn aya::programs::AttachTarget<T>::clone(&self) -> Self
+impl<T: core::cmp::Eq> core::cmp::Eq for aya::programs::AttachTarget<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for aya::programs::AttachTarget<T>
+pub fn aya::programs::AttachTarget<T>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for aya::programs::AttachTarget<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for aya::programs::AttachTarget<T>
+pub fn aya::programs::AttachTarget<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: core::marker::Copy> core::marker::Copy for aya::programs::AttachTarget<T>
+impl<T> core::marker::Forget for aya::programs::AttachTarget<T>
+impl<T> core::marker::Freeze for aya::programs::AttachTarget<T> where T: core::marker::Freeze
+impl<T> core::marker::Move for aya::programs::AttachTarget<T>
+impl<T> core::marker::Send for aya::programs::AttachTarget<T> where T: core::marker::Send
+impl<T> core::marker::Sync for aya::programs::AttachTarget<T> where T: core::marker::Sync
+impl<T> core::marker::Unpin for aya::programs::AttachTarget<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for aya::programs::AttachTarget<T> where T: core::marker::UnsafeUnpin
+impl<T> core::panic::unwind_safe::RefUnwindSafe for aya::programs::AttachTarget<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for aya::programs::AttachTarget<T> where T: core::panic::unwind_safe::UnwindSafe
 pub enum aya::programs::CgroupAttachMode
 pub aya::programs::CgroupAttachMode::AllowMultiple
 pub aya::programs::CgroupAttachMode::AllowOverride
@@ -6479,6 +6543,7 @@ pub aya::programs::ProgramError::MapError(aya::maps::MapError)
 pub aya::programs::ProgramError::NetlinkError(aya::sys::NetlinkError)
 pub aya::programs::ProgramError::NotAttached
 pub aya::programs::ProgramError::NotLoaded
+pub aya::programs::ProgramError::SectionTarget(aya_obj::section_target::SectionTargetError)
 pub aya::programs::ProgramError::SkReuseportError(aya::programs::sk_reuseport::SkReuseportError)
 pub aya::programs::ProgramError::SocketFilterError(aya::programs::socket_filter::SocketFilterError)
 pub aya::programs::ProgramError::SyscallError(aya::sys::SyscallError)
@@ -6517,6 +6582,8 @@ impl core::convert::From<aya::sys::SyscallError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya::sys::SyscallError) -> Self
 impl core::convert::From<aya_obj::btf::btf::BtfError> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(aya_obj::btf::btf::BtfError) -> Self
+impl core::convert::From<aya_obj::section_target::SectionTargetError> for aya::programs::ProgramError
+pub fn aya::programs::ProgramError::from(aya_obj::section_target::SectionTargetError) -> Self
 impl core::convert::From<core::io::error::Error> for aya::programs::ProgramError
 pub fn aya::programs::ProgramError::from(core::io::error::Error) -> Self
 impl core::convert::From<never> for aya::programs::ProgramError
@@ -6822,7 +6889,7 @@ pub struct aya::programs::BtfTracePoint
 impl aya::programs::tp_btf::BtfTracePoint
 pub const aya::programs::tp_btf::BtfTracePoint::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::tp_btf::BtfTracePoint::attach(&mut self) -> core::result::Result<aya::programs::tp_btf::BtfTracePointLinkId, aya::programs::ProgramError>
-pub fn aya::programs::tp_btf::BtfTracePoint::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::tp_btf::BtfTracePoint::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::tp_btf::BtfTracePoint
 pub fn aya::programs::tp_btf::BtfTracePoint::detach(&mut self, aya::programs::tp_btf::BtfTracePointLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tp_btf::BtfTracePoint::take_link(&mut self, aya::programs::tp_btf::BtfTracePointLinkId) -> core::result::Result<aya::programs::tp_btf::BtfTracePointLink, aya::programs::ProgramError>
@@ -7087,8 +7154,8 @@ pub struct aya::programs::Extension
 impl aya::programs::extension::Extension
 pub const aya::programs::extension::Extension::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::extension::Extension::attach(&mut self) -> core::result::Result<aya::programs::extension::ExtensionLinkId, aya::programs::ProgramError>
-pub fn aya::programs::extension::Extension::attach_to_program(&mut self, &aya::programs::ProgramFd, &str) -> core::result::Result<aya::programs::extension::ExtensionLinkId, aya::programs::ProgramError>
-pub fn aya::programs::extension::Extension::load(&mut self, aya::programs::ProgramFd, &str) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::extension::Extension::attach_to_program<'a>(&mut self, &aya::programs::ProgramFd, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>) -> core::result::Result<aya::programs::extension::ExtensionLinkId, aya::programs::ProgramError>
+pub fn aya::programs::extension::Extension::load<'a>(&mut self, aya::programs::ProgramFd, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::extension::Extension
 pub fn aya::programs::extension::Extension::detach(&mut self, aya::programs::extension::ExtensionLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::extension::Extension::take_link(&mut self, aya::programs::extension::ExtensionLinkId) -> core::result::Result<aya::programs::extension::ExtensionLink, aya::programs::ProgramError>
@@ -7126,7 +7193,7 @@ pub struct aya::programs::FEntry
 impl aya::programs::fentry::FEntry
 pub const aya::programs::fentry::FEntry::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::fentry::FEntry::attach(&mut self) -> core::result::Result<aya::programs::fentry::FEntryLinkId, aya::programs::ProgramError>
-pub fn aya::programs::fentry::FEntry::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::fentry::FEntry::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::fentry::FEntry
 pub fn aya::programs::fentry::FEntry::detach(&mut self, aya::programs::fentry::FEntryLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fentry::FEntry::take_link(&mut self, aya::programs::fentry::FEntryLinkId) -> core::result::Result<aya::programs::fentry::FEntryLink, aya::programs::ProgramError>
@@ -7164,7 +7231,7 @@ pub struct aya::programs::FExit
 impl aya::programs::fexit::FExit
 pub const aya::programs::fexit::FExit::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::fexit::FExit::attach(&mut self) -> core::result::Result<aya::programs::fexit::FExitLinkId, aya::programs::ProgramError>
-pub fn aya::programs::fexit::FExit::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::fexit::FExit::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::fexit::FExit
 pub fn aya::programs::fexit::FExit::detach(&mut self, aya::programs::fexit::FExitLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::fexit::FExit::take_link(&mut self, aya::programs::fexit::FExitLinkId) -> core::result::Result<aya::programs::fexit::FExitLink, aya::programs::ProgramError>
@@ -7246,7 +7313,7 @@ pub struct aya::programs::Iter
 impl aya::programs::iter::Iter
 pub const aya::programs::iter::Iter::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::iter::Iter::attach(&mut self) -> core::result::Result<aya::programs::iter::IterLinkId, aya::programs::ProgramError>
-pub fn aya::programs::iter::Iter::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::iter::Iter::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::iter::Iter
 pub fn aya::programs::iter::Iter::detach(&mut self, aya::programs::iter::IterLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::iter::Iter::take_link(&mut self, aya::programs::iter::IterLinkId) -> core::result::Result<aya::programs::iter::IterLink, aya::programs::ProgramError>
@@ -7283,7 +7350,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::iter::Iter where &'
 pub struct aya::programs::KProbe
 impl aya::programs::kprobe::KProbe
 pub const aya::programs::kprobe::KProbe::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::kprobe::KProbe::attach<T: core::convert::AsRef<std::ffi::os_str::OsStr>>(&mut self, T, u64) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
+pub fn aya::programs::kprobe::KProbe::attach<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<(alloc::borrow::Cow<'a, std::ffi::os_str::OsStr>, u64)>>) -> core::result::Result<aya::programs::kprobe::KProbeLinkId, aya::programs::ProgramError>
 pub fn aya::programs::kprobe::KProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::kprobe::KProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::kprobe::KProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
@@ -7383,7 +7450,7 @@ pub struct aya::programs::Lsm
 impl aya::programs::lsm::Lsm
 pub const aya::programs::lsm::Lsm::PROGRAM_TYPE: aya::programs::ProgramType
 pub fn aya::programs::lsm::Lsm::attach(&mut self) -> core::result::Result<aya::programs::lsm::LsmLinkId, aya::programs::ProgramError>
-pub fn aya::programs::lsm::Lsm::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::lsm::Lsm::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::lsm::Lsm
 pub fn aya::programs::lsm::Lsm::detach(&mut self, aya::programs::lsm::LsmLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm::Lsm::take_link(&mut self, aya::programs::lsm::LsmLinkId) -> core::result::Result<aya::programs::lsm::LsmLink, aya::programs::ProgramError>
@@ -7421,7 +7488,7 @@ pub struct aya::programs::LsmCgroup
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::attach<T: std::os::fd::owned::AsFd>(&mut self, T) -> core::result::Result<aya::programs::lsm_cgroup::LsmLinkId, aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
-pub fn aya::programs::lsm_cgroup::LsmCgroup::load(&mut self, &str, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
+pub fn aya::programs::lsm_cgroup::LsmCgroup::load<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>, &aya_obj::btf::btf::Btf) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::lsm_cgroup::LsmCgroup
 pub fn aya::programs::lsm_cgroup::LsmCgroup::detach(&mut self, aya::programs::lsm_cgroup::LsmLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::lsm_cgroup::LsmCgroup::take_link(&mut self, aya::programs::lsm_cgroup::LsmLinkId) -> core::result::Result<aya::programs::lsm_cgroup::LsmLink, aya::programs::ProgramError>
@@ -7551,7 +7618,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::ProgramInfo
 pub struct aya::programs::RawTracePoint
 impl aya::programs::raw_trace_point::RawTracePoint
 pub const aya::programs::raw_trace_point::RawTracePoint::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::raw_trace_point::RawTracePoint::attach(&mut self, &str) -> core::result::Result<aya::programs::raw_trace_point::RawTracePointLinkId, aya::programs::ProgramError>
+pub fn aya::programs::raw_trace_point::RawTracePoint::attach<'a>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<&'a str>>) -> core::result::Result<aya::programs::raw_trace_point::RawTracePointLinkId, aya::programs::ProgramError>
 pub fn aya::programs::raw_trace_point::RawTracePoint::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::raw_trace_point::RawTracePoint
 pub fn aya::programs::raw_trace_point::RawTracePoint::detach(&mut self, aya::programs::raw_trace_point::RawTracePointLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -8020,7 +8087,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::TestRunResult
 pub struct aya::programs::TracePoint
 impl aya::programs::trace_point::TracePoint
 pub const aya::programs::trace_point::TracePoint::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::trace_point::TracePoint::attach(&mut self, &str, &str) -> core::result::Result<aya::programs::trace_point::TracePointLinkId, aya::programs::ProgramError>
+pub fn aya::programs::trace_point::TracePoint::attach<'a, 'b>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<(&'a str, &'b str)>>) -> core::result::Result<aya::programs::trace_point::TracePointLinkId, aya::programs::ProgramError>
 pub fn aya::programs::trace_point::TracePoint::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
 impl aya::programs::trace_point::TracePoint
 pub fn aya::programs::trace_point::TracePoint::detach(&mut self, aya::programs::trace_point::TracePointLinkId) -> core::result::Result<(), aya::programs::ProgramError>
@@ -8058,7 +8125,7 @@ impl core::panic::unwind_safe::UnwindSafe for aya::programs::trace_point::TraceP
 pub struct aya::programs::UProbe
 impl aya::programs::uprobe::UProbe
 pub const aya::programs::uprobe::UProbe::PROGRAM_TYPE: aya::programs::ProgramType
-pub fn aya::programs::uprobe::UProbe::attach<'a, T, I>(&mut self, I, T, aya::programs::uprobe::UProbeScope) -> core::result::Result<aya::programs::uprobe::UProbeLinkId, aya::programs::ProgramError> where T: core::convert::AsRef<std::path::Path>, I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<aya::programs::uprobe::UProbeAttachPoint<'a>>
+pub fn aya::programs::uprobe::UProbe::attach<'a, 'b>(&mut self, impl core::convert::Into<aya::programs::AttachTarget<aya::programs::uprobe::UProbeAttachPoints<'a>>>, impl core::convert::Into<aya::programs::AttachTarget<alloc::borrow::Cow<'b, std::path::Path>>>, aya::programs::uprobe::UProbeScope) -> core::result::Result<aya::programs::uprobe::UProbeLinkId, aya::programs::ProgramError>
 pub fn aya::programs::uprobe::UProbe::from_pin<P: core::convert::AsRef<std::path::Path>>(P, aya::programs::ProbeKind) -> core::result::Result<Self, aya::programs::ProgramError>
 pub const fn aya::programs::uprobe::UProbe::kind(&self) -> aya::programs::ProbeKind
 pub fn aya::programs::uprobe::UProbe::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>

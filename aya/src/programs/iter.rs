@@ -5,6 +5,7 @@ use std::{
 };
 
 use aya_obj::{
+    SectionTarget,
     btf::{Btf, BtfKind},
     generated::{
         bpf_attach_type::BPF_TRACE_ITER, bpf_link_type::BPF_LINK_TYPE_ITER,
@@ -14,8 +15,8 @@ use aya_obj::{
 
 use crate::{
     programs::{
-        FdLink, LinkError, PerfLinkIdInner, PerfLinkInner, ProgramData, ProgramError, ProgramType,
-        define_link_wrapper, impl_try_from_fdlink, impl_try_into_fdlink,
+        AttachTarget, FdLink, LinkError, PerfLinkIdInner, PerfLinkInner, ProgramData, ProgramError,
+        ProgramType, define_link_wrapper, impl_try_from_fdlink, impl_try_into_fdlink,
         load_program_with_attach_type,
     },
     sys::{LinkTarget, SyscallError, bpf_create_iter, bpf_link_create},
@@ -65,9 +66,22 @@ impl Iter {
     pub const PROGRAM_TYPE: ProgramType = ProgramType::Tracing;
 
     /// Loads the program inside the kernel.
-    pub fn load(&mut self, iter_type: &str, btf: &Btf) -> Result<(), ProgramError> {
+    ///
+    /// Pass [`AttachTarget::FromSection`] to infer the iterator target from the
+    /// ELF section name (for example `iter/task`).
+    pub fn load<'a>(
+        &mut self,
+        iter_type: impl Into<AttachTarget<&'a str>>,
+        btf: &Btf,
+    ) -> Result<(), ProgramError> {
         let Self { data } = self;
-        let type_name = format!("bpf_iter_{iter_type}");
+        let type_name = match iter_type.into() {
+            AttachTarget::Explicit(iter_type) => format!("bpf_iter_{iter_type}"),
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::Iter(iter_type) => format!("bpf_iter_{iter_type}"),
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
         data.attach_btf_id = Some(btf.id_by_type_name_kind(type_name.as_str(), BtfKind::Func)?);
         load_program_with_attach_type(BPF_PROG_TYPE_TRACING, BPF_TRACE_ITER, data)
     }

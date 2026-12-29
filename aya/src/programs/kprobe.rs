@@ -1,19 +1,23 @@
 //! Kernel space probes.
 use std::{
-    ffi::OsStr,
+    borrow::Cow,
+    ffi::{OsStr, OsString},
     fmt::{self, Write},
     io,
     path::{Path, PathBuf},
 };
 
-use aya_obj::generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE};
+use aya_obj::{
+    SectionTarget,
+    generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE},
+};
 use thiserror::Error;
 
 use crate::{
     VerifierLogLevel,
     programs::{
-        ProgramData, ProgramError, ProgramType, define_link_wrapper, impl_try_from_fdlink,
-        impl_try_into_fdlink, load_program_without_attach_type,
+        AttachTarget, ProgramData, ProgramError, ProgramType, define_link_wrapper,
+        impl_try_from_fdlink, impl_try_into_fdlink, load_program_without_attach_type,
         perf_attach::{PerfLinkIdInner, PerfLinkInner},
         probe::{Probe, ProbeEventArgs, ProbeKind, attach},
     },
@@ -39,7 +43,7 @@ use crate::{
 ///
 /// let program: &mut KProbe = bpf.program_mut("intercept_wakeups").unwrap().try_into()?;
 /// program.load()?;
-/// program.attach("try_to_wake_up", 0)?;
+/// program.attach("try_to_wake_up")?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
@@ -72,26 +76,35 @@ impl KProbe {
 
     /// Attaches the program.
     ///
-    /// Attaches the probe to the given function name inside the kernel. If
-    /// `offset` is non-zero, it is added to the address of the target
-    /// function.
+    /// Attaches the probe to the given function name inside the kernel. Pass
+    /// `fn_name` for a zero offset, `(fn_name, offset)` for an explicit byte
+    /// offset, or [`AttachTarget::FromSection`] to infer both from the ELF
+    /// section name (for example `kprobe/vfs_read+8` or `kretprobe/vfs_read`).
     ///
     /// If the program is a `kprobe`, it is attached to the *start* address of the target function.
     /// Conversely if the program is a `kretprobe`, it is attached to the return address of the
     /// target function.
     ///
     /// The returned value can be used to detach from the given function, see [`KProbe::detach`].
-    pub fn attach<T: AsRef<OsStr>>(
+    pub fn attach<'a>(
         &mut self,
-        fn_name: T,
-        offset: u64,
+        target: impl Into<AttachTarget<(Cow<'a, OsStr>, u64)>>,
     ) -> Result<KProbeLinkId, ProgramError> {
         let Self { data, kind } = self;
+        let (function, offset) = match target.into() {
+            AttachTarget::Explicit(target) => target,
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::KProbe { function, offset } => {
+                    (Cow::Owned(OsString::from(function)), offset)
+                }
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
         attach::<Self, _>(
             data,
             ProbeEventArgs {
                 target: KProbeAttachTarget {
-                    function: fn_name.as_ref(),
+                    function: function.as_ref(),
                     offset,
                 },
                 kind: *kind,

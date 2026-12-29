@@ -3,6 +3,7 @@
 use std::os::fd::{AsFd as _, BorrowedFd};
 
 use aya_obj::{
+    SectionTarget,
     btf::BtfKind,
     generated::{bpf_attach_type::BPF_CGROUP_INET_INGRESS, bpf_prog_type::BPF_PROG_TYPE_EXT},
 };
@@ -12,8 +13,8 @@ use thiserror::Error;
 use crate::{
     Btf,
     programs::{
-        FdLink, FdLinkId, ProgramData, ProgramError, ProgramFd, ProgramType, define_link_wrapper,
-        load_program_without_attach_type,
+        AttachTarget, FdLink, FdLinkId, ProgramData, ProgramError, ProgramFd, ProgramType,
+        define_link_wrapper, load_program_without_attach_type,
     },
     sys::{self, BpfLinkCreateArgs, LinkTarget, SyscallError, bpf_link_create},
 };
@@ -74,10 +75,23 @@ impl Extension {
     /// and to enforce this constraint when programs are attached.
     ///
     /// The extension code will be loaded but inactive until it's attached.
+    /// Pass [`AttachTarget::FromSection`] to infer `func_name` from the ELF
+    /// section name (for example `freplace/function_to_replace`).
     /// There are no restrictions on what functions may be replaced, so you could replace
     /// the main entry point of your program with an extension.
-    pub fn load(&mut self, program: ProgramFd, func_name: &str) -> Result<(), ProgramError> {
+    pub fn load<'a>(
+        &mut self,
+        program: ProgramFd,
+        func_name: impl Into<AttachTarget<&'a str>>,
+    ) -> Result<(), ProgramError> {
         let Self { data } = self;
+        let func_name = match func_name.into() {
+            AttachTarget::Explicit(func_name) => func_name,
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::Extension(func_name) => func_name,
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
         let (btf_fd, btf_id) = get_btf_info(program.as_fd(), func_name)?;
 
         data.attach_btf_obj_fd = Some(btf_fd);
@@ -128,14 +142,23 @@ impl Extension {
     /// attach to an invalid program/function will result in an error.
     ///
     /// Once attached, the extension effectively replaces the original target function.
+    /// Pass [`AttachTarget::FromSection`] to infer `func_name` from the ELF
+    /// section name (for example `freplace/function_to_replace`).
     ///
     /// The returned value can be used to detach the extension and restore the
     /// original function, see [`Extension::detach`].
-    pub fn attach_to_program(
+    pub fn attach_to_program<'a>(
         &mut self,
         program: &ProgramFd,
-        func_name: &str,
+        func_name: impl Into<AttachTarget<&'a str>>,
     ) -> Result<ExtensionLinkId, ProgramError> {
+        let func_name = match func_name.into() {
+            AttachTarget::Explicit(func_name) => func_name,
+            AttachTarget::FromSection => match self.data.section_target()? {
+                SectionTarget::Extension(func_name) => func_name,
+                _ => return Err(self.data.unsupported_section_target()),
+            },
+        };
         let target_fd = program.as_fd();
         let (_, btf_id) = get_btf_info(target_fd, func_name)?;
         let prog_fd = self.fd()?;

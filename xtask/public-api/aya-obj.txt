@@ -5610,6 +5610,7 @@ pub aya_obj::obj::Program::section_index: usize
 pub aya_obj::obj::Program::section_name: alloc::borrow::Cow<'a, str>
 impl aya_obj::Program<'_>
 pub const fn aya_obj::Program<'_>::function_key(&self) -> (usize, u64)
+pub fn aya_obj::Program<'_>::section_target(&self) -> core::result::Result<core::option::Option<aya_obj::SectionTarget<'_>>, aya_obj::SectionTargetError>
 impl<'a> core::clone::Clone for aya_obj::Program<'a>
 pub fn aya_obj::Program<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for aya_obj::Program<'a>
@@ -6217,6 +6218,74 @@ impl core::marker::Unpin for aya_obj::ProgramSection
 impl core::marker::UnsafeUnpin for aya_obj::ProgramSection
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::ProgramSection
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::ProgramSection
+pub enum aya_obj::SectionTarget<'a>
+pub aya_obj::SectionTarget::BtfTracePoint(&'a str)
+pub aya_obj::SectionTarget::Extension(&'a str)
+pub aya_obj::SectionTarget::FEntry(&'a str)
+pub aya_obj::SectionTarget::FExit(&'a str)
+pub aya_obj::SectionTarget::Iter(&'a str)
+pub aya_obj::SectionTarget::KProbe
+pub aya_obj::SectionTarget::KProbe::function: &'a str
+pub aya_obj::SectionTarget::KProbe::offset: u64
+pub aya_obj::SectionTarget::Lsm(&'a str)
+pub aya_obj::SectionTarget::LsmCgroup(&'a str)
+pub aya_obj::SectionTarget::RawTracePoint(&'a str)
+pub aya_obj::SectionTarget::TracePoint
+pub aya_obj::SectionTarget::TracePoint::category: &'a str
+pub aya_obj::SectionTarget::TracePoint::name: &'a str
+pub aya_obj::SectionTarget::UProbe
+pub aya_obj::SectionTarget::UProbe::function: &'a str
+pub aya_obj::SectionTarget::UProbe::offset: u64
+pub aya_obj::SectionTarget::UProbe::path: &'a str
+impl<'a> aya_obj::SectionTarget<'a>
+pub fn aya_obj::SectionTarget<'a>::parse(&aya_obj::ProgramSection, &'a str) -> core::result::Result<core::option::Option<Self>, aya_obj::SectionTargetError>
+impl<'a> core::clone::Clone for aya_obj::SectionTarget<'a>
+pub fn aya_obj::SectionTarget<'a>::clone(&self) -> Self
+impl<'a> core::cmp::Eq for aya_obj::SectionTarget<'a>
+impl<'a> core::cmp::PartialEq for aya_obj::SectionTarget<'a>
+pub fn aya_obj::SectionTarget<'a>::eq(&self, &Self) -> bool
+impl<'a> core::fmt::Debug for aya_obj::SectionTarget<'a>
+pub fn aya_obj::SectionTarget<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for aya_obj::SectionTarget<'a>
+impl<'a> core::marker::StructuralPartialEq for aya_obj::SectionTarget<'a>
+impl<'a> core::marker::Forget for aya_obj::SectionTarget<'a>
+impl<'a> core::marker::Freeze for aya_obj::SectionTarget<'a> where &'a str: core::marker::Freeze
+impl<'a> core::marker::Move for aya_obj::SectionTarget<'a>
+impl<'a> core::marker::Send for aya_obj::SectionTarget<'a> where &'a str: core::marker::Send
+impl<'a> core::marker::Sync for aya_obj::SectionTarget<'a>
+impl<'a> core::marker::Unpin for aya_obj::SectionTarget<'a> where &'a str: core::marker::Unpin
+impl<'a> core::marker::UnsafeUnpin for aya_obj::SectionTarget<'a> where &'a str: core::marker::UnsafeUnpin
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for aya_obj::SectionTarget<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for aya_obj::SectionTarget<'a> where &'a str: core::panic::unwind_safe::UnwindSafe
+pub enum aya_obj::SectionTargetError
+pub aya_obj::SectionTargetError::InvalidTarget
+pub aya_obj::SectionTargetError::InvalidTarget::reason: &'static str
+pub aya_obj::SectionTargetError::InvalidTarget::section: alloc::string::String
+pub aya_obj::SectionTargetError::MissingTarget
+pub aya_obj::SectionTargetError::MissingTarget::section: alloc::string::String
+pub aya_obj::SectionTargetError::NoSectionName
+pub aya_obj::SectionTargetError::UnsupportedSection
+pub aya_obj::SectionTargetError::UnsupportedSection::section: alloc::string::String
+impl core::clone::Clone for aya_obj::SectionTargetError
+pub fn aya_obj::SectionTargetError::clone(&self) -> Self
+impl core::cmp::Eq for aya_obj::SectionTargetError
+impl core::cmp::PartialEq for aya_obj::SectionTargetError
+pub fn aya_obj::SectionTargetError::eq(&self, &Self) -> bool
+impl core::error::Error for aya_obj::SectionTargetError
+impl core::fmt::Debug for aya_obj::SectionTargetError
+pub fn aya_obj::SectionTargetError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for aya_obj::SectionTargetError
+pub fn aya_obj::SectionTargetError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for aya_obj::SectionTargetError
+impl core::marker::Forget for aya_obj::SectionTargetError
+impl core::marker::Freeze for aya_obj::SectionTargetError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Freeze, core::marker::PhantomData<u8>: core::marker::Freeze, &'static str: core::marker::Freeze
+impl core::marker::Move for aya_obj::SectionTargetError
+impl core::marker::Send for aya_obj::SectionTargetError where alloc::raw_vec::RawVecInner: core::marker::Send, &'static str: core::marker::Send
+impl core::marker::Sync for aya_obj::SectionTargetError where alloc::raw_vec::RawVecInner: core::marker::Sync
+impl core::marker::Unpin for aya_obj::SectionTargetError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::Unpin, &'static str: core::marker::Unpin
+impl core::marker::UnsafeUnpin for aya_obj::SectionTargetError where https://github.com/rust-lang/rust/issues/123646 is unstable and not supported: core::marker::UnsafeUnpin, core::marker::PhantomData<u8>: core::marker::UnsafeUnpin, &'static str: core::marker::UnsafeUnpin
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::SectionTargetError
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::SectionTargetError where alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, &'static str: core::panic::unwind_safe::UnwindSafe
 pub struct aya_obj::Function
 pub aya_obj::Function::address: u64
 pub aya_obj::Function::func_info: aya_obj::btf::FuncSecInfo
@@ -6300,6 +6369,7 @@ pub aya_obj::Program::section_index: usize
 pub aya_obj::Program::section_name: alloc::borrow::Cow<'a, str>
 impl aya_obj::Program<'_>
 pub const fn aya_obj::Program<'_>::function_key(&self) -> (usize, u64)
+pub fn aya_obj::Program<'_>::section_target(&self) -> core::result::Result<core::option::Option<aya_obj::SectionTarget<'_>>, aya_obj::SectionTargetError>
 impl<'a> core::clone::Clone for aya_obj::Program<'a>
 pub fn aya_obj::Program<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for aya_obj::Program<'a>

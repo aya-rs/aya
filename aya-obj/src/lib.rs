@@ -97,11 +97,13 @@ pub mod maps;
 pub mod obj;
 pub mod programs;
 pub mod relocation;
+mod section_target;
 mod util;
 
 pub use extern_types::KsymsError;
 pub use maps::Map;
 pub use obj::*;
+pub use section_target::{SectionTarget, SectionTargetError};
 
 /// An error returned from the verifier.
 ///

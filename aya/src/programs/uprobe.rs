@@ -18,8 +18,11 @@ use std::{
     sync::LazyLock,
 };
 
-use aya_obj::generated::{
-    bpf_attach_type::BPF_TRACE_UPROBE_MULTI, bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE,
+use aya_obj::{
+    SectionTarget,
+    generated::{
+        bpf_attach_type::BPF_TRACE_UPROBE_MULTI, bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE,
+    },
 };
 use libc::{EINVAL, ENOTSUP, EOPNOTSUPP};
 use object::{Object as _, ObjectSection as _, ObjectSymbol as _, Symbol};
@@ -28,7 +31,7 @@ use thiserror::Error;
 use crate::{
     VerifierLogLevel,
     programs::{
-        FdLink, LinkError, PerfLinkInner, ProgramData, ProgramError, ProgramType,
+        AttachTarget, FdLink, LinkError, PerfLinkInner, ProgramData, ProgramError, ProgramType,
         define_link_wrapper, load_program_with_attach_type, load_program_without_attach_type,
         probe::{
             self, ManyProbeLinks, OsStringExt as _, Probe, ProbeEventArgs, ProbeKind,
@@ -217,6 +220,49 @@ impl<'a, L: Into<UProbeAttachLocation<'a>>> From<L> for UProbeAttachPoint<'a> {
 impl From<&Self> for UProbeAttachPoint<'_> {
     fn from(point: &Self) -> Self {
         *point
+    }
+}
+
+/// One or more [`UProbeAttachPoint`] values passed to [`UProbe::attach`].
+#[derive(Debug, Clone)]
+pub struct UProbeAttachPoints<'a>(UProbeAttachPointsInner<'a>);
+
+#[derive(Debug, Clone)]
+enum UProbeAttachPointsInner<'a> {
+    Empty,
+    One(UProbeAttachPoint<'a>),
+    Many(Vec<UProbeAttachPoint<'a>>),
+}
+
+impl<'a, I> From<I> for UProbeAttachPoints<'a>
+where
+    I: IntoIterator,
+    I::Item: Into<UProbeAttachPoint<'a>>,
+{
+    fn from(points: I) -> Self {
+        let mut points = points.into_iter();
+        let Some(first) = points.next() else {
+            return Self(UProbeAttachPointsInner::Empty);
+        };
+        let first = first.into();
+        let Some(second) = points.next() else {
+            return Self(UProbeAttachPointsInner::One(first));
+        };
+        let mut collected = Vec::with_capacity(2 + points.size_hint().0);
+        collected.push(first);
+        collected.push(second.into());
+        collected.extend(points.map(Into::into));
+        Self(UProbeAttachPointsInner::Many(collected))
+    }
+}
+
+impl<'a, I> From<I> for AttachTarget<UProbeAttachPoints<'a>>
+where
+    I: IntoIterator,
+    I::Item: Into<UProbeAttachPoint<'a>>,
+{
+    fn from(points: I) -> Self {
+        Self::Explicit(points.into())
     }
 }
 
@@ -425,24 +471,73 @@ impl UProbe {
     ///
     /// On the legacy per-point attach path, each point is attached separately and
     /// one logical link id manages all of them.
-    pub fn attach<'a, T, I>(
+    ///
+    /// Pass [`AttachTarget::FromSection`] for `points` and/or `target` to infer
+    /// the symbol (plus optional offset) and/or binary path from the ELF section
+    /// name (for example `uprobe//usr/lib/libc.so.6:malloc+0x10`).
+    pub fn attach<'a, 'b>(
         &mut self,
-        points: I,
-        target: T,
+        points: impl Into<AttachTarget<UProbeAttachPoints<'a>>>,
+        target: impl Into<AttachTarget<Cow<'b, Path>>>,
         scope: UProbeScope,
-    ) -> Result<UProbeLinkId, ProgramError>
-    where
-        T: AsRef<Path>,
-        I: IntoIterator,
-        I::Item: Into<UProbeAttachPoint<'a>>,
-    {
-        let target = target.as_ref();
-        let mut points = points.into_iter();
-        let Some(first) = points.next() else {
-            return Err(UProbeError::EmptyPoints {
-                target: target.to_path_buf(),
+    ) -> Result<UProbeLinkId, ProgramError> {
+        let points = points.into();
+        let target = target.into();
+
+        let section_target = if matches!(points, AttachTarget::FromSection)
+            || matches!(target, AttachTarget::FromSection)
+        {
+            match self.data.section_target()? {
+                SectionTarget::UProbe {
+                    path,
+                    function,
+                    offset,
+                } => Some((path.to_owned(), function.to_owned(), offset)),
+                _ => return Err(self.data.unsupported_section_target()),
             }
-            .into());
+        } else {
+            None
+        };
+
+        let target: Cow<'_, Path> = match target {
+            AttachTarget::Explicit(target) => target,
+            AttachTarget::FromSection => {
+                let (path, _, _) = section_target.as_ref().unwrap();
+                Cow::Borrowed(Path::new(path))
+            }
+        };
+        let target = target.as_ref();
+
+        let section_point = match &points {
+            AttachTarget::FromSection => {
+                let (_, function, offset) = section_target.as_ref().unwrap();
+                let location = if *offset == 0 {
+                    UProbeAttachLocation::Symbol(function.as_str())
+                } else {
+                    UProbeAttachLocation::SymbolOffset(function.as_str(), *offset)
+                };
+                Some(UProbeAttachPoint {
+                    location,
+                    cookie: None,
+                })
+            }
+            AttachTarget::Explicit(_) => None,
+        };
+
+        let (first, rest): (UProbeAttachPoint<'_>, &[UProbeAttachPoint<'_>]) = match &points {
+            AttachTarget::Explicit(UProbeAttachPoints(UProbeAttachPointsInner::Empty)) => {
+                return Err(UProbeError::EmptyPoints {
+                    target: target.to_path_buf(),
+                }
+                .into());
+            }
+            AttachTarget::Explicit(UProbeAttachPoints(UProbeAttachPointsInner::One(point))) => {
+                (*point, &[])
+            }
+            AttachTarget::Explicit(UProbeAttachPoints(UProbeAttachPointsInner::Many(many))) => {
+                (many[0], &many[1..])
+            }
+            AttachTarget::FromSection => (section_point.unwrap(), &[]),
         };
 
         let (proc_map_pid, perf_event_pid, multi_link_pid) = match scope {
@@ -476,7 +571,7 @@ impl UProbe {
         } else {
             target
         };
-        let (resolved, target_file) = resolve_points(resolved_path, first, points)?;
+        let (resolved, target_file) = resolve_points(resolved_path, first, rest.iter().copied())?;
         // Symbol offsets belong to the opened inode. Keep the descriptor
         // alive and let the kernel resolve that same inode at attachment.
         let descriptor_path = target_file

@@ -22,7 +22,7 @@
 //! program.load()?;
 //! // intercept_wakeups will be called every time try_to_wake_up() is called
 //! // inside the kernel
-//! program.attach("try_to_wake_up", 0)?;
+//! program.attach("try_to_wake_up")?;
 //! # Ok::<(), aya::EbpfError>(())
 //! ```
 //!
@@ -76,7 +76,7 @@ pub mod xdp;
 use std::{
     borrow::Cow,
     convert::Infallible,
-    ffi::{CStr, CString, NulError},
+    ffi::{CStr, CString, NulError, OsStr, OsString},
     io,
     num::NonZeroU32,
     os::fd::{AsFd, BorrowedFd},
@@ -84,8 +84,9 @@ use std::{
     sync::Arc,
 };
 
+pub use aya_obj::SectionTargetError;
 use aya_obj::{
-    VerifierLog,
+    SectionTarget, VerifierLog,
     btf::BtfError,
     generated::{BPF_F_TEST_XDP_LIVE_FRAMES, bpf_attach_type, bpf_prog_info, bpf_prog_type},
     programs::XdpAttachType,
@@ -206,6 +207,90 @@ impl From<NonZeroU32> for NetworkInterface<'_> {
     }
 }
 
+/// Specifies whether a program's attach target is provided explicitly or
+/// inferred from its ELF section name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AttachTarget<T> {
+    /// Use the explicitly provided target.
+    Explicit(T),
+    /// Infer the target from the program's ELF section name.
+    FromSection,
+}
+
+impl<'a, T: AsRef<str> + ?Sized> From<&'a T> for AttachTarget<&'a str> {
+    fn from(value: &'a T) -> Self {
+        Self::Explicit(value.as_ref())
+    }
+}
+
+impl<'a, 'b, C: AsRef<str> + ?Sized, N: AsRef<str> + ?Sized> From<(&'a C, &'b N)>
+    for AttachTarget<(&'a str, &'b str)>
+{
+    fn from((category, name): (&'a C, &'b N)) -> Self {
+        Self::Explicit((category.as_ref(), name.as_ref()))
+    }
+}
+
+impl<'a, T: AsRef<OsStr> + ?Sized> From<&'a T> for AttachTarget<(Cow<'a, OsStr>, u64)> {
+    fn from(function: &'a T) -> Self {
+        Self::Explicit((Cow::Borrowed(function.as_ref()), 0))
+    }
+}
+
+impl<'a, T: AsRef<OsStr> + ?Sized> From<(&'a T, u64)> for AttachTarget<(Cow<'a, OsStr>, u64)> {
+    fn from((function, offset): (&'a T, u64)) -> Self {
+        Self::Explicit((Cow::Borrowed(function.as_ref()), offset))
+    }
+}
+
+impl From<String> for AttachTarget<(Cow<'static, OsStr>, u64)> {
+    fn from(function: String) -> Self {
+        Self::Explicit((Cow::Owned(OsString::from(function)), 0))
+    }
+}
+
+impl From<(String, u64)> for AttachTarget<(Cow<'static, OsStr>, u64)> {
+    fn from((function, offset): (String, u64)) -> Self {
+        Self::Explicit((Cow::Owned(OsString::from(function)), offset))
+    }
+}
+
+impl From<OsString> for AttachTarget<(Cow<'static, OsStr>, u64)> {
+    fn from(function: OsString) -> Self {
+        Self::Explicit((Cow::Owned(function), 0))
+    }
+}
+
+impl From<(OsString, u64)> for AttachTarget<(Cow<'static, OsStr>, u64)> {
+    fn from((function, offset): (OsString, u64)) -> Self {
+        Self::Explicit((Cow::Owned(function), offset))
+    }
+}
+
+impl<'a, T: AsRef<Path> + ?Sized> From<&'a T> for AttachTarget<Cow<'a, Path>> {
+    fn from(path: &'a T) -> Self {
+        Self::Explicit(Cow::Borrowed(path.as_ref()))
+    }
+}
+
+impl From<PathBuf> for AttachTarget<Cow<'static, Path>> {
+    fn from(path: PathBuf) -> Self {
+        Self::Explicit(Cow::Owned(path))
+    }
+}
+
+impl From<String> for AttachTarget<Cow<'static, Path>> {
+    fn from(path: String) -> Self {
+        Self::Explicit(Cow::Owned(PathBuf::from(path)))
+    }
+}
+
+impl From<OsString> for AttachTarget<Cow<'static, Path>> {
+    fn from(path: OsString) -> Self {
+        Self::Explicit(Cow::Owned(PathBuf::from(path)))
+    }
+}
+
 /// Error type returned when working with programs.
 #[derive(Debug, Error)]
 pub enum ProgramError {
@@ -312,6 +397,10 @@ pub enum ProgramError {
     /// An error occurred while working with Netlink.
     #[error(transparent)]
     NetlinkError(#[from] NetlinkError),
+
+    /// An error occurred while extracting an attach target from an ELF section name.
+    #[error(transparent)]
+    SectionTarget(#[from] SectionTargetError),
 }
 
 impl From<Infallible> for ProgramError {
@@ -738,6 +827,21 @@ impl<T: Link> ProgramData<T> {
         self.obj
             .as_ref()
             .map(|(program, _)| program.section_name.as_ref())
+    }
+
+    pub(crate) fn section_target(&self) -> Result<SectionTarget<'_>, ProgramError> {
+        let (program, _) = self.obj.as_ref().ok_or(SectionTargetError::NoSectionName)?;
+        program
+            .section_target()?
+            .ok_or_else(|| SectionTargetError::MissingTarget {
+                section: program.section_name.to_string(),
+            })
+            .map_err(Into::into)
+    }
+
+    pub(crate) fn unsupported_section_target(&self) -> ProgramError {
+        let section = self.section_name().unwrap_or_default().to_owned();
+        SectionTargetError::UnsupportedSection { section }.into()
     }
 
     pub(crate) fn from_bpf_prog_info(
@@ -1714,5 +1818,207 @@ mod tests {
             interface.if_index_for_program(),
             Err(ProgramError::UnknownInterface { name: actual }) => assert_eq!(actual, name)
         );
+    }
+
+    fn make_program_data<T: super::Link>(section_name: Option<&str>) -> super::ProgramData<T> {
+        let obj = section_name.map(|section_name| {
+            let section = section_name.parse().unwrap();
+            let program = aya_obj::Program {
+                license: Cow::Borrowed(c"GPL"),
+                kernel_version: None,
+                section,
+                section_name: Cow::Owned(section_name.to_owned()),
+                section_index: 0,
+                address: 0,
+            };
+            let function = aya_obj::Function {
+                address: 0,
+                name: "test".to_owned(),
+                section_index: object::SectionIndex(0),
+                section_offset: 0,
+                instructions: Vec::new(),
+                func_info: Default::default(),
+                line_info: Default::default(),
+                func_info_rec_size: 0,
+                line_info_rec_size: 0,
+            };
+            (program, function)
+        });
+        super::ProgramData {
+            name: None,
+            obj,
+            fd: None,
+            links: super::Links::new(),
+            attach_btf_obj_fd: None,
+            attach_btf_id: None,
+            attach_prog_fd: None,
+            btf_fd: None,
+            verifier_log_level: crate::VerifierLogLevel::default(),
+            path: None,
+            flags: 0,
+        }
+    }
+
+    #[test]
+    fn attach_target_from_section_errors() {
+        let no_obj = make_program_data::<super::FdLink>(None);
+        assert_matches!(
+            no_obj.section_target(),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::NoSectionName
+            ))
+        );
+
+        let bare = make_program_data::<super::FdLink>(Some("fentry"));
+        assert_matches!(
+            bare.section_target(),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::MissingTarget { section }
+            )) => assert_eq!(section, "fentry")
+        );
+
+        let invalid = make_program_data::<super::FdLink>(Some("kprobe/foo+bar"));
+        assert_matches!(
+            invalid.section_target(),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::InvalidTarget { section, .. }
+            )) => assert_eq!(section, "kprobe/foo+bar")
+        );
+    }
+
+    #[test]
+    fn btf_programs_infer_target_from_section() {
+        let btf = aya_obj::btf::Btf::new();
+
+        let mut fentry = super::FEntry {
+            data: make_program_data(Some("fentry/do_unlinkat")),
+        };
+        assert_matches!(
+            fentry.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::Btf(aya_obj::btf::BtfError::UnknownBtfTypeName { type_name }))
+                => assert_eq!(type_name, "do_unlinkat")
+        );
+
+        let mut fexit = super::FExit {
+            data: make_program_data(Some("fexit.s/vfs_read")),
+        };
+        assert_matches!(
+            fexit.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::Btf(aya_obj::btf::BtfError::UnknownBtfTypeName { type_name }))
+                => assert_eq!(type_name, "vfs_read")
+        );
+
+        let mut lsm = super::Lsm {
+            data: make_program_data(Some("lsm/bprm_check_security")),
+        };
+        assert_matches!(
+            lsm.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::Btf(aya_obj::btf::BtfError::UnknownBtfTypeName { type_name }))
+                => assert_eq!(type_name, "bpf_lsm_bprm_check_security")
+        );
+
+        let mut lsm_cgroup = super::LsmCgroup {
+            data: make_program_data(Some("lsm_cgroup/socket_bind")),
+        };
+        assert_matches!(
+            lsm_cgroup.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::Btf(aya_obj::btf::BtfError::UnknownBtfTypeName { type_name }))
+                => assert_eq!(type_name, "bpf_lsm_socket_bind")
+        );
+
+        let mut tp_btf = super::BtfTracePoint {
+            data: make_program_data(Some("tp_btf/sched_process_exec")),
+        };
+        assert_matches!(
+            tp_btf.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::Btf(aya_obj::btf::BtfError::UnknownBtfTypeName { type_name }))
+                => assert_eq!(type_name, "btf_trace_sched_process_exec")
+        );
+
+        let mut iter = super::Iter {
+            data: make_program_data(Some("iter.s/task")),
+        };
+        assert_matches!(
+            iter.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::Btf(aya_obj::btf::BtfError::UnknownBtfTypeName { type_name }))
+                => assert_eq!(type_name, "bpf_iter_task")
+        );
+
+        let mut mismatched = super::FEntry {
+            data: make_program_data(Some("fexit/vfs_read")),
+        };
+        assert_matches!(
+            mismatched.load(super::AttachTarget::FromSection, &btf),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::UnsupportedSection { section }
+            )) => assert_eq!(section, "fexit/vfs_read")
+        );
+    }
+
+    #[test]
+    fn non_btf_programs_reject_missing_or_mismatched_section_target() {
+        let mut kprobe = super::KProbe {
+            data: make_program_data(Some("kprobe")),
+            kind: super::ProbeKind::Entry,
+        };
+        assert_matches!(
+            kprobe.attach(super::AttachTarget::FromSection),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::MissingTarget { .. }
+            ))
+        );
+
+        let mut tracepoint = super::TracePoint {
+            data: make_program_data(Some("tracepoint/only_cat")),
+        };
+        assert_matches!(
+            tracepoint.attach(super::AttachTarget::FromSection),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::InvalidTarget { .. }
+            ))
+        );
+
+        let mut raw_tp = super::RawTracePoint {
+            data: make_program_data(Some("raw_tp")),
+        };
+        assert_matches!(
+            raw_tp.attach(super::AttachTarget::FromSection),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::MissingTarget { .. }
+            ))
+        );
+
+        let mut uprobe = super::UProbe {
+            data: make_program_data(Some("uprobe/missing_colon")),
+            kind: super::ProbeKind::Entry,
+            attach_mode: super::uprobe::AttachMode::Single,
+        };
+        assert_matches!(
+            uprobe.attach(
+                super::AttachTarget::FromSection,
+                super::AttachTarget::FromSection,
+                super::uprobe::UProbeScope::CallingProcess,
+            ),
+            Err(ProgramError::SectionTarget(
+                super::SectionTargetError::InvalidTarget { .. }
+            ))
+        );
+    }
+
+    #[test]
+    fn attach_target_explicit_conversions_infer_without_turbofish() {
+        let owned = String::from("target");
+        let _unused: super::AttachTarget<&str> = "target".into();
+        let _unused: super::AttachTarget<&str> = (&owned).into();
+        let _unused: super::AttachTarget<(&str, &str)> = ("sched", "sched_switch").into();
+        let _unused: super::AttachTarget<(Cow<'_, std::ffi::OsStr>, u64)> = "vfs_read".into();
+        let _unused: super::AttachTarget<(Cow<'_, std::ffi::OsStr>, u64)> = ("vfs_read", 8).into();
+        let _unused: super::AttachTarget<(Cow<'_, std::ffi::OsStr>, u64)> = owned.clone().into();
+        let _unused: super::AttachTarget<(Cow<'_, std::ffi::OsStr>, u64)> = (owned, 8).into();
+        let _unused: super::AttachTarget<Cow<'_, std::path::Path>> = "/proc/self/exe".into();
+        let _unused: super::AttachTarget<Cow<'_, std::path::Path>> =
+            std::path::PathBuf::from("/proc/self/exe").into();
+        let _unused: super::AttachTarget<super::uprobe::UProbeAttachPoints<'_>> =
+            ["malloc", "free"].into();
     }
 }
