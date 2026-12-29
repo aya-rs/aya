@@ -14,7 +14,6 @@ use aya::{
     test_helpers::kernel_assert,
     util::KernelVersion,
 };
-use procfs::kernel_config;
 
 #[test_log::test]
 fn probe_empty_btf_datasec() {
@@ -38,10 +37,9 @@ fn probe_uprobe_multi() {
 
     // Multi-uprobe requires a 64-bit kernel, even when CONFIG_UPROBES=y.
     // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L3168-L3170
-    let kernel_config = kernel_config().unwrap();
     if !["CONFIG_UPROBES", "CONFIG_64BIT"]
         .into_iter()
-        .all(|key| matches!(kernel_config.get(key), Some(procfs::ConfigSetting::Yes)))
+        .all(super::kernel_config_enabled)
     {
         assert!(
             !link_creation,
@@ -81,7 +79,6 @@ fn probe_uprobe_multi() {
 #[test_log::test]
 fn probe_supported_programs() {
     let current = KernelVersion::current().unwrap();
-    let kernel_config = kernel_config().unwrap();
 
     macro_rules! is_supported {
         ($prog_type:expr) => {
@@ -132,10 +129,7 @@ fn probe_supported_programs() {
 
     if current >= kern_version {
         // `lirc_mode2` requires CONFIG_BPF_LIRC_MODE2=y
-        let lirc_mode2_config = matches!(
-            kernel_config.get("CONFIG_BPF_LIRC_MODE2"),
-            Some(procfs::ConfigSetting::Yes)
-        );
+        let lirc_mode2_config = super::kernel_config_enabled("CONFIG_BPF_LIRC_MODE2");
         assert_eq!(
             is_supported!(ProgramType::LircMode2),
             lirc_mode2_config,
@@ -193,14 +187,12 @@ fn probe_supported_programs() {
         // - kernel config has `CONFIG_BPF_LSM=y`, but config is not always exposed.
         // - an LSM hook is present in BTF, e.g. `bpf_lsm_bpf`. hooks are found in `bpf_lsm.c`
         if current >= kern_version {
-            let lsm_enabled = matches!(
-                kernel_config.get("CONFIG_BPF_LSM"),
-                Some(procfs::ConfigSetting::Yes)
-            ) || Btf::from_sys_fs()
-                .and_then(|btf| {
-                    btf.id_by_type_name_kind("bpf_lsm_bpf", aya_obj::btf::BtfKind::Func)
-                })
-                .is_ok();
+            let lsm_enabled = super::kernel_config_enabled("CONFIG_BPF_LSM")
+                || Btf::from_sys_fs()
+                    .and_then(|btf| {
+                        btf.id_by_type_name_kind("bpf_lsm_bpf", aya_obj::btf::BtfKind::Func)
+                    })
+                    .is_ok();
             assert_eq!(
                 is_supported!(ProgramType::Lsm(LsmAttachType::Mac)),
                 lsm_enabled,
@@ -287,15 +279,8 @@ fn probe_supported_helpers() {
         };
     }
 
-    let kernel_config = kernel_config().unwrap();
-    let lirc_mode2_config = matches!(
-        kernel_config.get("CONFIG_BPF_LIRC_MODE2"),
-        Some(procfs::ConfigSetting::Yes)
-    );
-    let bpf_kprobe_override_config = matches!(
-        kernel_config.get("CONFIG_BPF_KPROBE_OVERRIDE"),
-        Some(procfs::ConfigSetting::Yes)
-    );
+    let lirc_mode2_config = super::kernel_config_enabled("CONFIG_BPF_LIRC_MODE2");
+    let bpf_kprobe_override_config = super::kernel_config_enabled("CONFIG_BPF_KPROBE_OVERRIDE");
 
     // https://docs.ebpf.io/linux/helper-function/
     //
