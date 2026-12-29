@@ -293,7 +293,7 @@ fn unload_kprobe() {
     type P = KProbe;
 
     let program_name = "test_kprobe";
-    let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
+    let attach = |prog: &mut P| prog.attach(("try_to_wake_up", 0)).unwrap();
     run_unload_program_test(
         crate::TEST,
         program_name,
@@ -307,7 +307,7 @@ fn basic_tracepoint() {
     type P = TracePoint;
 
     let program_name = "test_tracepoint";
-    let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
+    let attach = |prog: &mut P| prog.attach(("syscalls", "sys_enter_kill")).unwrap();
     run_unload_program_test(
         crate::TEST,
         program_name,
@@ -716,7 +716,7 @@ fn pin_lifecycle_tracepoint() {
     type P = TracePoint;
 
     let program_name = "test_tracepoint";
-    let attach = |prog: &mut P| prog.attach("syscalls", "sys_enter_kill").unwrap();
+    let attach = |prog: &mut P| prog.attach(("syscalls", "sys_enter_kill")).unwrap();
     let program_pin = "/sys/fs/bpf/aya-tracepoint-test-prog";
     let link_pin = "/sys/fs/bpf/aya-tracepoint-test-sys-enter-kill";
     let from_pin = |program_pin: &str| P::from_pin(program_pin).unwrap();
@@ -737,7 +737,7 @@ fn pin_lifecycle_kprobe() {
     type P = KProbe;
 
     let program_name = "test_kprobe";
-    let attach = |prog: &mut P| prog.attach("try_to_wake_up", 0).unwrap();
+    let attach = |prog: &mut P| prog.attach(("try_to_wake_up", 0)).unwrap();
     let program_pin = "/sys/fs/bpf/aya-kprobe-test-prog";
     let link_pin = "/sys/fs/bpf/aya-kprobe-test-try-to-wake-up";
     let from_pin = |program_pin: &str| P::from_pin(program_pin, ProbeKind::Entry).unwrap();

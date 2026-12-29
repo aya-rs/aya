@@ -107,6 +107,16 @@ impl Program<'_> {
     pub const fn function_key(&self) -> (usize, u64) {
         (self.section_index, self.address)
     }
+
+    /// Parses the attach target encoded in [`Self::section_name`], if any.
+    ///
+    /// Returns `Ok(None)` when the section has no target (such as bare `kprobe`
+    /// or `fentry`) or when the section kind does not carry an attach target.
+    pub fn section_target(
+        &self,
+    ) -> Result<Option<crate::SectionTarget<'_>>, crate::SectionTargetError> {
+        crate::SectionTarget::parse(&self.section, self.section_name.as_ref())
+    }
 }
 
 /// An eBPF function

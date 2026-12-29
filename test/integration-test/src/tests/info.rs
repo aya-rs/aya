@@ -211,7 +211,7 @@ fn test_prog_stats() {
         .try_into()
         .unwrap();
     prog.load().unwrap();
-    prog.attach("syscalls", "sys_enter_bpf").unwrap();
+    prog.attach(("syscalls", "sys_enter_bpf")).unwrap();
     let test_prog = prog.info().unwrap();
 
     kernel_assert!(test_prog.run_count() > 0, KernelVersion::new(5, 1, 0));

@@ -5,13 +5,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use aya_obj::generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_TRACEPOINT};
+use aya_obj::{
+    SectionTarget,
+    generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_TRACEPOINT},
+};
 use thiserror::Error;
 
 use crate::{
     programs::{
-        ProgramData, ProgramError, ProgramType, define_link_wrapper, impl_try_from_fdlink,
-        impl_try_into_fdlink, load_program_without_attach_type,
+        AttachTarget, ProgramData, ProgramError, ProgramType, define_link_wrapper,
+        impl_try_from_fdlink, impl_try_into_fdlink, load_program_without_attach_type,
         perf_attach::{PerfLinkIdInner, PerfLinkInner, perf_attach},
         utils::find_tracefs_path,
     },
@@ -50,7 +53,7 @@ pub enum TracePointError {
 ///
 /// let prog: &mut TracePoint = bpf.program_mut("trace_context_switch").unwrap().try_into()?;
 /// prog.load()?;
-/// prog.attach("sched", "sched_switch")?;
+/// prog.attach(("sched", "sched_switch"))?;
 /// # Ok::<(), aya::EbpfError>(())
 /// ```
 #[derive(Debug)]
@@ -74,12 +77,28 @@ impl TracePoint {
     /// For a list of the available event categories and names, see
     /// `/sys/kernel/debug/tracing/events`.
     ///
+    /// Pass `(category, name)` for an explicit target, or
+    /// [`AttachTarget::FromSection`] to infer both from the ELF section name
+    /// (for example `tracepoint/sched/sched_switch` or `tp/sched/sched_switch`).
+    ///
     /// The returned value can be used to detach, see [`TracePoint::detach`].
-    pub fn attach(&mut self, category: &str, name: &str) -> Result<TracePointLinkId, ProgramError> {
+    pub fn attach<'a, 'b>(
+        &mut self,
+        target: impl Into<AttachTarget<(&'a str, &'b str)>>,
+    ) -> Result<TracePointLinkId, ProgramError> {
+        let (category, name) = match target.into() {
+            AttachTarget::Explicit((category, name)) => (category.to_owned(), name.to_owned()),
+            AttachTarget::FromSection => match self.data.section_target()? {
+                SectionTarget::TracePoint { category, name } => {
+                    (category.to_owned(), name.to_owned())
+                }
+                _ => return Err(self.data.unsupported_section_target()),
+            },
+        };
         let prog_fd = self.fd()?;
         let prog_fd = prog_fd.as_fd();
         let tracefs = find_tracefs_path()?;
-        let id = read_sys_fs_trace_point_id(tracefs, category, name.as_ref())?;
+        let id = read_sys_fs_trace_point_id(tracefs, &category, name.as_ref())?;
         let perf_fd = perf_event_open_trace_point(id, None).map_err(|io_error| SyscallError {
             call: "perf_event_open_trace_point",
             io_error,

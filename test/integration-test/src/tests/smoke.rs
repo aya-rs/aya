@@ -48,7 +48,7 @@ fn two_progs() {
         .unwrap();
 
     prog_one.load().unwrap();
-    prog_one.attach("sched", "sched_switch").unwrap();
+    prog_one.attach(("sched", "sched_switch")).unwrap();
 
     let prog_two: &mut TracePoint = bpf
         .program_mut("test_tracepoint_two")
@@ -56,7 +56,7 @@ fn two_progs() {
         .try_into()
         .unwrap();
     prog_two.load().unwrap();
-    prog_two.attach("sched", "sched_switch").unwrap();
+    prog_two.attach(("sched", "sched_switch")).unwrap();
 }
 
 #[test_log::test]

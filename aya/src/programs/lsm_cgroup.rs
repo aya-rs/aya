@@ -3,6 +3,7 @@
 use std::{os::fd::AsFd, path::Path};
 
 use aya_obj::{
+    SectionTarget,
     btf::{Btf, BtfKind},
     generated::{bpf_attach_type::BPF_LSM_CGROUP, bpf_prog_type::BPF_PROG_TYPE_LSM},
 };
@@ -10,7 +11,7 @@ use aya_obj::{
 use crate::{
     VerifierLogLevel,
     programs::{
-        FdLink, FdLinkId, ProgramData, ProgramError, define_link_wrapper,
+        AttachTarget, FdLink, FdLinkId, ProgramData, ProgramError, define_link_wrapper,
         load_program_with_attach_type,
     },
     sys::{LinkTarget, SyscallError, bpf_link_create},
@@ -67,10 +68,21 @@ impl LsmCgroup {
     /// # Arguments
     ///
     /// * `lsm_hook_name` - full name of the LSM hook that the program should
-    ///   be attached to
-    pub fn load(&mut self, lsm_hook_name: &str, btf: &Btf) -> Result<(), ProgramError> {
+    ///   be attached to, or [`AttachTarget::FromSection`] to infer it from the
+    ///   ELF section name (for example `lsm_cgroup/socket_bind`).
+    pub fn load<'a>(
+        &mut self,
+        lsm_hook_name: impl Into<AttachTarget<&'a str>>,
+        btf: &Btf,
+    ) -> Result<(), ProgramError> {
         let Self { data } = self;
-        let type_name = format!("bpf_lsm_{lsm_hook_name}");
+        let type_name = match lsm_hook_name.into() {
+            AttachTarget::Explicit(lsm_hook_name) => format!("bpf_lsm_{lsm_hook_name}"),
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::LsmCgroup(lsm_hook_name) => format!("bpf_lsm_{lsm_hook_name}"),
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
         data.attach_btf_id = Some(btf.id_by_type_name_kind(type_name.as_str(), BtfKind::Func)?);
         load_program_with_attach_type(BPF_PROG_TYPE_LSM, BPF_LSM_CGROUP, data)
     }

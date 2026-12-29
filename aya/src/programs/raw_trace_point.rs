@@ -1,10 +1,10 @@
 //! Raw tracepoints.
 use std::ffi::CString;
 
-use aya_obj::generated::bpf_prog_type::BPF_PROG_TYPE_RAW_TRACEPOINT;
+use aya_obj::{SectionTarget, generated::bpf_prog_type::BPF_PROG_TYPE_RAW_TRACEPOINT};
 
 use crate::programs::{
-    FdLink, FdLinkId, ProgramData, ProgramError, ProgramType, define_link_wrapper,
+    AttachTarget, FdLink, FdLinkId, ProgramData, ProgramError, ProgramType, define_link_wrapper,
     load_program_without_attach_type, utils::attach_raw_tracepoint,
 };
 
@@ -50,9 +50,25 @@ impl RawTracePoint {
 
     /// Attaches the program to the given tracepoint.
     ///
+    /// Pass [`AttachTarget::FromSection`] to infer the tracepoint name from
+    /// the ELF section name (for example `raw_tp/sys_enter`).
+    ///
     /// The returned value can be used to detach, see [`RawTracePoint::detach`].
-    pub fn attach(&mut self, tp_name: &str) -> Result<RawTracePointLinkId, ProgramError> {
-        let tp_name_c = CString::new(tp_name).unwrap();
+    pub fn attach<'a>(
+        &mut self,
+        tp_name: impl Into<AttachTarget<&'a str>>,
+    ) -> Result<RawTracePointLinkId, ProgramError> {
+        let tp_name = match tp_name.into() {
+            AttachTarget::Explicit(tp_name) => tp_name.to_owned(),
+            AttachTarget::FromSection => match self.data.section_target()? {
+                SectionTarget::RawTracePoint(tp_name) => tp_name.to_owned(),
+                _ => return Err(self.data.unsupported_section_target()),
+            },
+        };
+        let tp_name_c = CString::new(tp_name).map_err(|err| {
+            let name = String::from_utf8_lossy(&err.into_vec()).into_owned();
+            ProgramError::InvalidName { name }
+        })?;
         attach_raw_tracepoint(&mut self.data, Some(&tp_name_c))
     }
 }

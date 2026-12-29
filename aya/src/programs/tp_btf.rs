@@ -1,12 +1,13 @@
 //! BTF-enabled raw tracepoints.
 
 use aya_obj::{
+    SectionTarget,
     btf::{Btf, BtfKind},
     generated::{bpf_attach_type::BPF_TRACE_RAW_TP, bpf_prog_type::BPF_PROG_TYPE_TRACING},
 };
 
 use crate::programs::{
-    FdLink, FdLinkId, ProgramData, ProgramError, ProgramType, define_link_wrapper,
+    AttachTarget, FdLink, FdLinkId, ProgramData, ProgramError, ProgramType, define_link_wrapper,
     load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
@@ -59,11 +60,23 @@ impl BtfTracePoint {
     ///
     /// # Arguments
     ///
-    /// * `tracepoint` - full name of the tracepoint that we should attach to
+    /// * `tracepoint` - full name of the tracepoint that we should attach to,
+    ///   or [`AttachTarget::FromSection`] to infer it from the ELF section name
+    ///   (for example `tp_btf/sched_process_fork`)
     /// * `btf` - btf information for the target system
-    pub fn load(&mut self, tracepoint: &str, btf: &Btf) -> Result<(), ProgramError> {
+    pub fn load<'a>(
+        &mut self,
+        tracepoint: impl Into<AttachTarget<&'a str>>,
+        btf: &Btf,
+    ) -> Result<(), ProgramError> {
         let Self { data } = self;
-        let type_name = format!("btf_trace_{tracepoint}");
+        let type_name = match tracepoint.into() {
+            AttachTarget::Explicit(tracepoint) => format!("btf_trace_{tracepoint}"),
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::BtfTracePoint(tracepoint) => format!("btf_trace_{tracepoint}"),
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
         data.attach_btf_id = Some(btf.id_by_type_name_kind(type_name.as_str(), BtfKind::Typedef)?);
         load_program_with_attach_type(BPF_PROG_TYPE_TRACING, BPF_TRACE_RAW_TP, data)
     }

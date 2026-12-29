@@ -94,7 +94,6 @@ impl UProbe {
         let section_name: Cow<'_, _> = match path {
             None => prefix.into(),
             Some(path) => {
-                let path = path.strip_prefix("/").unwrap_or(path);
                 // TODO: check this in parse instead.
                 let function = function.as_deref().ok_or_else(|| {
                     syn::Error::new(item.sig.span(), "expected `function` attribute")
@@ -138,20 +137,30 @@ mod tests {
     #[case::uprobe_with_path(
         UProbeKind::UProbe,
         r#"path = "/self/proc/exe", function = "trigger_uprobe""#,
-        "uprobe/self/proc/exe:trigger_uprobe"
+        "uprobe//self/proc/exe:trigger_uprobe"
     )]
     #[case::uprobe_with_path_and_offset(
         UProbeKind::UProbe,
         r#"path = "/self/proc/exe", function = "foo", offset = "123""#,
-        "uprobe/self/proc/exe:foo+123"
+        "uprobe//self/proc/exe:foo+123"
+    )]
+    #[case::uprobe_with_library_name(
+        UProbeKind::UProbe,
+        r#"path = "libc.so.6", function = "malloc""#,
+        "uprobe/libc.so.6:malloc"
     )]
     #[case::uretprobe(UProbeKind::URetProbe, "", "uretprobe")]
+    #[case::uretprobe_with_path(
+        UProbeKind::URetProbe,
+        r#"path = "/proc/self/exe", function = "trigger_uprobe""#,
+        "uretprobe//proc/self/exe:trigger_uprobe"
+    )]
     #[case::uprobe_multi(UProbeKind::UProbe, "multi", "uprobe.multi")]
     #[case::uprobe_multi_sleepable(UProbeKind::UProbe, "multi, sleepable", "uprobe.multi.s")]
     #[case::uprobe_multi_with_path(
         UProbeKind::UProbe,
         r#"multi, path = "/self/proc/exe", function = "trigger_uprobe""#,
-        "uprobe.multi/self/proc/exe:trigger_uprobe"
+        "uprobe.multi//self/proc/exe:trigger_uprobe"
     )]
     #[case::uretprobe_multi(UProbeKind::URetProbe, "multi", "uretprobe.multi")]
     #[case::uretprobe_multi_sleepable(
