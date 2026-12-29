@@ -2,10 +2,10 @@ use std::fs::File;
 
 use assert_matches::assert_matches;
 use aya::{
-    Btf, Ebpf, EbpfError,
+    Ebpf, EbpfError,
     maps::{Array, InodeStorage, MapError, MapType},
-    programs::{Lsm, LsmAttachType, ProgramError, ProgramType},
-    sys::{SyscallError, is_map_supported, is_program_supported},
+    programs::Lsm,
+    sys::is_map_supported,
 };
 use integration_common::local_storage::SENTINEL;
 use test_log::test;
@@ -43,29 +43,24 @@ fn inode_storage() {
         return;
     }
 
-    let btf = Btf::from_sys_fs().unwrap();
     let mut bpf = result.unwrap();
+    let Some(btf) = super::kernel_btf() else {
+        return;
+    };
     {
         let mut target_tgid: Array<_, u32> =
             Array::try_from(bpf.map_mut("TARGET_TGID").unwrap()).unwrap();
         target_tgid.set(0, &std::process::id(), 0).unwrap();
     }
-    let link_id = {
-        let lsm: &mut Lsm = bpf
-            .program_mut("inode_storage_test")
-            .unwrap()
-            .try_into()
-            .unwrap();
-        lsm.load("inode_permission", &btf).unwrap();
-        let result = lsm.attach();
-        if !is_program_supported(ProgramType::Lsm(LsmAttachType::Mac)).unwrap() {
-            assert_matches!(result, Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
-                assert_eq!(call, "bpf_raw_tracepoint_open");
-                assert_eq!(io_error.raw_os_error(), Some(524));
-            });
-            return;
-        }
-        result.unwrap()
+    let lsm: &mut Lsm = bpf
+        .program_mut("inode_storage_test")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    lsm.load("inode_permission", btf).unwrap();
+    let Some(_) = super::attach_or_expect_no_trampoline(lsm.attach(), "bpf_raw_tracepoint_open")
+    else {
+        return;
     };
 
     // Opening a file fires `inode_permission` for its inode under this process.
@@ -87,10 +82,4 @@ fn inode_storage() {
         storage.remove(&file).unwrap();
         assert_matches!(storage.get(&file, 0), Err(MapError::KeyNotFound));
     }
-    let lsm: &mut Lsm = bpf
-        .program_mut("inode_storage_test")
-        .unwrap()
-        .try_into()
-        .unwrap();
-    lsm.detach(link_id).unwrap();
 }
