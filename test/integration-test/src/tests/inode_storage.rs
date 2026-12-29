@@ -14,11 +14,7 @@ use super::is_bpf_lsm_active;
 
 #[test]
 fn inode_storage() {
-    let config = procfs::kernel_config().unwrap();
-    let available = matches!(
-        config.get("CONFIG_BPF_LSM"),
-        Some(procfs::ConfigSetting::Yes)
-    );
+    let available = super::kernel_config_enabled("CONFIG_BPF_LSM");
     // The configured BPF LSM may still be disabled at boot. Only query securityfs where
     // BPF LSM is available; configurations without it may not expose securityfs at all.
     let active = available && is_bpf_lsm_active();

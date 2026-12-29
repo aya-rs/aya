@@ -10,12 +10,13 @@
 
 use std::{
     borrow::BorrowMut,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fmt::Display,
     fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader},
     path::{Path, PathBuf},
     ptr,
+    sync::LazyLock,
 };
 
 use assert_matches::assert_matches;
@@ -50,6 +51,18 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
         let _: u8 = unsafe { ptr::read_volatile(byte) };
     }
     bytes.as_ptr()
+}
+
+/// The running kernel's configuration.
+///
+/// procfs omits `# CONFIG_... is not set` entries, so a disabled option is
+/// absent from it.
+static KERNEL_CONFIG: LazyLock<HashMap<String, procfs::ConfigSetting>> =
+    LazyLock::new(|| procfs::kernel_config().unwrap());
+
+/// Returns whether the running kernel was built with `name` set to `y`.
+fn kernel_config_enabled(name: &str) -> bool {
+    matches!(KERNEL_CONFIG.get(name), Some(procfs::ConfigSetting::Yes))
 }
 
 /// Returns the value of `result`, or `None` after asserting that the running
