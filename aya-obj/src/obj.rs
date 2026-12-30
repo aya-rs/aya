@@ -209,7 +209,8 @@ pub enum ProgramSection {
     },
     /// A program invoked for socket operation callbacks (`sockops`).
     SockOps,
-    /// A traffic control (tc) classifier program (`classifier`).
+    /// A traffic control (tc) classifier program (`classifier`, `tc`,
+    /// `tc/ingress`, `tcx/egress`, ...).
     SchedClassifier,
     /// A program filtering packets on a cgroup (`cgroup_skb/ingress`,
     /// `cgroup_skb/egress`, or `cgroup/skb`).
@@ -370,6 +371,16 @@ impl FromStr for ProgramSection {
             }
             "sockops" => Self::SockOps,
             "classifier" => Self::SchedClassifier,
+            "tc" | "tcx" => match section {
+                "tc" | "tc/ingress" | "tc/egress" | "tcx/ingress" | "tcx/egress" => {
+                    Self::SchedClassifier
+                }
+                _ => {
+                    return Err(ParseError::InvalidProgramSection {
+                        section: section.to_owned(),
+                    });
+                }
+            },
             "cgroup_skb" => {
                 let name = next()?;
                 let attach_type = Some(match name {
@@ -2616,6 +2627,47 @@ mod tests {
                 section: ProgramSection::SocketFilter,
                 ..
             })
+        );
+    }
+
+    #[rstest]
+    #[case::classifier("classifier")]
+    #[case::classifier_named("classifier/foo")]
+    #[case::tc("tc")]
+    #[case::tc_ingress("tc/ingress")]
+    #[case::tc_egress("tc/egress")]
+    #[case::tcx_ingress("tcx/ingress")]
+    #[case::tcx_egress("tcx/egress")]
+    fn test_parse_section_sched_classifier(#[case] section: &'static str) {
+        let mut obj = fake_obj();
+        fake_sym(&mut obj, 0, 0, "foo", FAKE_INS_LEN);
+
+        assert_matches!(
+            obj.parse_section(fake_section(
+                EbpfSectionKind::Program,
+                section,
+                bytes_of(&fake_ins()),
+                None
+            )),
+            Ok(())
+        );
+        assert_matches!(
+            obj.programs.get("foo"),
+            Some(Program {
+                section: ProgramSection::SchedClassifier,
+                ..
+            })
+        );
+    }
+
+    #[rstest]
+    #[case::tcx_without_direction("tcx")]
+    #[case::tc_unknown_direction("tc/foo")]
+    #[case::tc_named("tc/ingress/foo")]
+    fn test_parse_section_sched_classifier_invalid(#[case] section: &str) {
+        assert_matches!(
+            section.parse::<ProgramSection>(),
+            Err(ParseError::InvalidProgramSection { section: name }) if name == section
         );
     }
 
