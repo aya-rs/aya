@@ -21,12 +21,10 @@ use crate::{
     sys::{LinkTarget, SyscallError, bpf_create_iter, bpf_link_create},
 };
 
-/// A BPF iterator which allows to dump data from the kernel-space into the
-/// user-space.
+/// A BPF iterator which allows to dump data from the kernel-space into the user-space.
 ///
-/// It can be seen as an alternative to `/proc` filesystem as it offers more
-/// flexibility about what information should be retrieved and how it should be
-/// formatted.
+/// It can be seen as an alternative to `/proc` filesystem as it offers more flexibility about what
+/// information should be retrieved and how it should be formatted.
 ///
 /// # Minimum kernel version
 ///
@@ -110,8 +108,8 @@ impl_try_from_fdlink!(IterLink, PerfLinkInner, BPF_LINK_TYPE_ITER);
 define_link_wrapper!(IterLink, IterLinkId, PerfLinkInner, PerfLinkIdInner, Iter);
 
 impl IterLink {
-    /// Converts [`IterLink`] into a [`File`] that can be used to retrieve the
-    /// outputs of the iterator program.
+    /// Converts [`IterLink`] into a [`File`] that can be used to retrieve the outputs of the
+    /// iterator program.
     pub fn into_file(self) -> Result<File, LinkError> {
         if let PerfLinkInner::Fd(fd) = self.into_inner() {
             let fd = bpf_create_iter(fd.fd.as_fd()).map_err(|io_error| {

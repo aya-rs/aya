@@ -58,31 +58,29 @@ pub enum SocketFilterError {
 
 /// A program used to inspect and filter incoming packets on a socket.
 ///
-/// This is a `BPF_PROG_TYPE_SOCKET_FILTER` program attached as a regular
-/// socket filter. The same kernel program type can also be attached to
-/// `SO_REUSEPORT` groups through [`ReusePortSocketFilter`].
+/// This is a `BPF_PROG_TYPE_SOCKET_FILTER` program attached as a regular socket filter. The same
+/// kernel program type can also be attached to `SO_REUSEPORT` groups through
+/// [`ReusePortSocketFilter`].
 ///
-/// Since both abstractions use the same libbpf `SEC("socket")` section,
-/// converting from [`crate::programs::Program`] with `try_into` selects this
-/// abstraction from the caller's requested type rather than from distinct load
-/// metadata.
+/// Since both abstractions use the same libbpf `SEC("socket")` section, converting from
+/// [`crate::programs::Program`] with `try_into` selects this abstraction from the caller's
+/// requested type rather than from distinct load metadata.
 ///
-/// The return value is interpreted as a packet length: `0` drops the packet, a
-/// value greater than or equal to the packet length accepts the whole packet,
-/// and a smaller positive value trims the packet to that length.
+/// The return value is interpreted as a packet length: `0` drops the packet, a value greater than
+/// or equal to the packet length accepts the whole packet, and a smaller positive value trims the
+/// packet to that length.
 ///
-/// Regular socket filters are scoped to one socket. `SO_ATTACH_BPF` writes the
-/// socket's `sk->sk_filter` field:
+/// Regular socket filters are scoped to one socket. `SO_ATTACH_BPF` writes the socket's
+/// `sk->sk_filter` field:
 /// <https://github.com/torvalds/linux/blob/a38297e3f/net/core/filter.c#L1476-L1478>
 ///
-/// Attaching a new program replaces the current program in that slot, and
-/// detaching clears the slot regardless of which program installed it. On the
-/// same socket, [`SocketFilter`] and [`ReusePortSocketFilter`] use different
-/// kernel slots and do not affect each other. For that reason, [`SocketFilter`]
-/// does not expose a link-style attachment handle or automatically track
-/// attachments for cleanup. Dropping [`SocketFilter`] or [`crate::Ebpf`] does
-/// not detach the program; call [`SocketFilter::detach`] explicitly when you
-/// want to remove it, or close the socket.
+/// Attaching a new program replaces the current program in that slot, and detaching clears the slot
+/// regardless of which program installed it. On the same socket, [`SocketFilter`] and
+/// [`ReusePortSocketFilter`] use different kernel slots and do not affect each other. For that
+/// reason, [`SocketFilter`] does not expose a link-style attachment handle or automatically track
+/// attachments for cleanup. Dropping [`SocketFilter`] or [`crate::Ebpf`] does not detach the
+/// program; call [`SocketFilter::detach`] explicitly when you want to remove it, or close
+/// the socket.
 ///
 /// # Minimum kernel version
 ///
@@ -115,8 +113,8 @@ pub enum SocketFilterError {
 /// # Ok::<(), Error>(())
 /// ```
 // Invariant: `TryFrom<Program>` casts references between `SocketFilter` and
-// `ReusePortSocketFilter`. Keep both types as transparent wrappers around the
-// same `ProgramData<FdLink>` field.
+// `ReusePortSocketFilter`. Keep both types as transparent wrappers around the same
+// `ProgramData<FdLink>` field.
 #[repr(transparent)]
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SOCKET_FILTER")]
@@ -136,9 +134,8 @@ impl SocketFilter {
 
     /// Attaches the program on the given socket.
     ///
-    /// If the socket already has a regular filter attached, attaching again
-    /// replaces the current filter instead of returning an already-attached
-    /// error.
+    /// If the socket already has a regular filter attached, attaching again replaces the current
+    /// filter instead of returning an already-attached error.
     pub fn attach<T: AsFd>(&self, socket: T) -> Result<(), ProgramError> {
         let prog_fd = self.fd()?.as_fd().as_raw_fd();
         let socket = socket.as_fd().as_raw_fd();
@@ -154,21 +151,20 @@ impl SocketFilter {
 
     /// Detaches the current regular socket filter from the given socket.
     ///
-    /// Detaching clears the socket's current filter slot, regardless of which
-    /// program was used to attach that filter. If another filter replaced this
-    /// program on the same socket, detaching will remove that replacement
-    /// filter. It does not affect the socket's reuseport group selector.
+    /// Detaching clears the socket's current filter slot, regardless of which program was used to
+    /// attach that filter. If another filter replaced this program on the same socket, detaching
+    /// will remove that replacement filter. It does not affect the socket's reuseport
+    /// group selector.
     ///
-    /// Unlike [`SocketFilter::attach`], this operation does not require the
-    /// program to remain loaded in this process.
+    /// Unlike [`SocketFilter::attach`], this operation does not require the program to remain
+    /// loaded in this process.
     pub fn detach<T: AsFd>(socket: T) -> Result<(), ProgramError> {
         let socket = socket.as_fd().as_raw_fd();
 
-        // `SO_DETACH_BPF` is an alias for `SO_DETACH_FILTER`; Linux's
-        // `sk_setsockopt()` requires an `int` optval, but the detach branch only
-        // calls `sk_detach_filter(sk)` and does not use a program fd.
-        // The generic `SOL_SOCKET` path still requires an int-sized optval
-        // before dispatching on the specific sockopt.
+        // `SO_DETACH_BPF` is an alias for `SO_DETACH_FILTER`; Linux's `sk_setsockopt()` requires an
+        // `int` optval, but the detach branch only calls `sk_detach_filter(sk)` and does not use a
+        // program fd. The generic `SOL_SOCKET` path still requires an int-sized optval before
+        // dispatching on the specific sockopt.
         // https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock.c#L1409-L1414
         let dummy: libc::c_int = 0;
 
@@ -183,12 +179,12 @@ impl SocketFilter {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// `SocketFilter` does not use link-style attachments, so this only
-    /// restores access to the pinned program itself.
+    /// `SocketFilter` does not use link-style attachments, so this only restores access to the
+    /// pinned program itself.
     ///
-    /// Dropping the returned value unloads the local program FD, but does not
-    /// detach the filter from any socket. This will also not unload the program
-    /// from the kernel while it remains pinned.
+    /// Dropping the returned value unloads the local program FD, but does not detach the filter
+    /// from any socket. This will also not unload the program from the kernel while it
+    /// remains pinned.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })
@@ -197,45 +193,39 @@ impl SocketFilter {
 
 /// A socket filter program used as a `SO_REUSEPORT` group selector.
 ///
-/// This is a `BPF_PROG_TYPE_SOCKET_FILTER` program attached through
-/// `SO_ATTACH_REUSEPORT_EBPF`. The same kernel program type can also be
-/// attached as a regular socket filter through [`SocketFilter`].
+/// This is a `BPF_PROG_TYPE_SOCKET_FILTER` program attached through `SO_ATTACH_REUSEPORT_EBPF`. The
+/// same kernel program type can also be attached as a regular socket filter through
+/// [`SocketFilter`].
 ///
-/// Since both abstractions use the same libbpf `SEC("socket")` section,
-/// converting from [`crate::programs::Program`] with `try_into` selects this
-/// abstraction from the caller's requested type rather than from distinct load
-/// metadata.
+/// Since both abstractions use the same libbpf `SEC("socket")` section, converting from
+/// [`crate::programs::Program`] with `try_into` selects this abstraction from the caller's
+/// requested type rather than from distinct load metadata.
 ///
-/// The program return value is interpreted as the selected socket index in the
-/// reuseport group. The socket must already be configured with `SO_REUSEPORT`.
+/// The program return value is interpreted as the selected socket index in the reuseport group. The
+/// socket must already be configured with `SO_REUSEPORT`.
 ///
-/// Regular [`SocketFilter`] programs and [`ReusePortSocketFilter`] programs use
-/// separate kernel-managed slots. Regular filters are scoped to one socket;
-/// reuseport selectors are scoped to the whole `SO_REUSEPORT` group.
-/// `SO_ATTACH_REUSEPORT_EBPF` writes the group's `reuse->prog` field:
-/// <https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L706-L708>
+/// Regular [`SocketFilter`] programs and [`ReusePortSocketFilter`] programs use separate
+/// kernel-managed slots. Regular filters are scoped to one socket; reuseport selectors are scoped
+/// to the whole `SO_REUSEPORT` group. `SO_ATTACH_REUSEPORT_EBPF` writes the group's `reuse->prog`
+/// field: <https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L706-L708>
 ///
-/// Attaching or detaching one type does not affect the other. For reuseport
-/// groups, attaching through any socket in the group replaces the program used
-/// by the entire group, and detaching through any socket in the group clears
-/// the selector. [`ReusePortSocketFilter`] does not expose a link-style
-/// attachment handle or automatically track group attachments for cleanup.
-/// Dropping [`ReusePortSocketFilter`] or [`crate::Ebpf`] does not detach the
-/// program; call [`ReusePortSocketFilter::detach`] explicitly when you want to
-/// remove it, or close all sockets in the group so the group itself is
-/// destroyed.
+/// Attaching or detaching one type does not affect the other. For reuseport groups, attaching
+/// through any socket in the group replaces the program used by the entire group, and detaching
+/// through any socket in the group clears the selector. [`ReusePortSocketFilter`] does not expose a
+/// link-style attachment handle or automatically track group attachments for cleanup. Dropping
+/// [`ReusePortSocketFilter`] or [`crate::Ebpf`] does not detach the program; call
+/// [`ReusePortSocketFilter::detach`] explicitly when you want to remove it, or close all sockets in
+/// the group so the group itself is destroyed.
 ///
-/// [`SkReuseport`](crate::programs::SkReuseport) is the purpose-built program
-/// type for `SO_REUSEPORT` selection on newer kernels; `ReusePortSocketFilter`
-/// is useful when you need the older `SO_ATTACH_REUSEPORT_EBPF` socket-filter
-/// path or want to attach an existing `SEC("socket")` program to a reuseport
-/// group.
+/// [`SkReuseport`](crate::programs::SkReuseport) is the purpose-built program type for
+/// `SO_REUSEPORT` selection on newer kernels; `ReusePortSocketFilter` is useful when you need the
+/// older `SO_ATTACH_REUSEPORT_EBPF` socket-filter path or want to attach an existing
+/// `SEC("socket")` program to a reuseport group.
 ///
 /// # Minimum kernel version
 ///
-/// `SO_ATTACH_REUSEPORT_EBPF` can attach socket filter programs to UDP
-/// `SO_REUSEPORT` groups starting in Linux 4.5 and TCP groups starting in
-/// Linux 4.6:
+/// `SO_ATTACH_REUSEPORT_EBPF` can attach socket filter programs to UDP `SO_REUSEPORT` groups
+/// starting in Linux 4.5 and TCP groups starting in Linux 4.6:
 /// <https://github.com/torvalds/linux/blob/b562e44f5/net/ipv4/udp.c#L521-L522>
 /// <https://github.com/torvalds/linux/blob/2dcd0af56/net/ipv4/inet_hashtables.c#L237-L239>
 ///
@@ -299,8 +289,8 @@ impl SocketFilter {
 /// # Ok::<(), Error>(())
 /// ```
 // Invariant: `TryFrom<Program>` casts references between `SocketFilter` and
-// `ReusePortSocketFilter`. Keep both types as transparent wrappers around the
-// same `ProgramData<FdLink>` field.
+// `ReusePortSocketFilter`. Keep both types as transparent wrappers around the same
+// `ProgramData<FdLink>` field.
 #[repr(transparent)]
 #[derive(Debug)]
 #[doc(alias = "BPF_PROG_TYPE_SOCKET_FILTER")]
@@ -320,8 +310,7 @@ impl ReusePortSocketFilter {
 
     /// Attaches the program as a `SO_REUSEPORT` selector.
     ///
-    /// Attaching through any socket in the group replaces the program used by
-    /// the entire group.
+    /// Attaching through any socket in the group replaces the program used by the entire group.
     pub fn attach<T: AsFd>(&self, socket: T) -> Result<(), ProgramError> {
         let prog_fd = self.fd()?.as_fd().as_raw_fd();
         let socket = socket.as_fd().as_raw_fd();
@@ -337,17 +326,16 @@ impl ReusePortSocketFilter {
 
     /// Detaches the current reuseport selector from the socket's group.
     ///
-    /// Detaching through any socket in a reuseport group removes the program
-    /// from the entire group, regardless of which socket in that group was used
-    /// to attach it. Detaching a reuseport selector from a socket that is not
-    /// in a reuseport group returns `EINVAL`. It does not affect regular
-    /// filters attached to individual sockets in the group.
+    /// Detaching through any socket in a reuseport group removes the program from the entire group,
+    /// regardless of which socket in that group was used to attach it. Detaching a reuseport
+    /// selector from a socket that is not in a reuseport group returns `EINVAL`. It does not affect
+    /// regular filters attached to individual sockets in the group.
     pub fn detach<T: AsFd>(socket: T) -> Result<(), ProgramError> {
         let socket = socket.as_fd().as_raw_fd();
 
-        // `SO_DETACH_REUSEPORT_BPF` identifies the target group from the
-        // socket. The generic `SOL_SOCKET` path still requires an int-sized
-        // optval before dispatching on the specific sockopt.
+        // `SO_DETACH_REUSEPORT_BPF` identifies the target group from the socket. The generic
+        // `SOL_SOCKET` path still requires an int-sized optval before dispatching on the
+        // specific sockopt.
         // https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock.c#L1409-L1414
         let dummy: libc::c_int = 0;
 
@@ -362,12 +350,12 @@ impl ReusePortSocketFilter {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// `ReusePortSocketFilter` does not use link-style attachments, so this
-    /// only restores access to the pinned program itself.
+    /// `ReusePortSocketFilter` does not use link-style attachments, so this only restores access to
+    /// the pinned program itself.
     ///
-    /// Dropping the returned value unloads the local program FD, but does not
-    /// detach the selector from any reuseport group. This will also not unload
-    /// the program from the kernel while it remains pinned.
+    /// Dropping the returned value unloads the local program FD, but does not detach the selector
+    /// from any reuseport group. This will also not unload the program from the kernel while it
+    /// remains pinned.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
         let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
         Ok(Self { data })

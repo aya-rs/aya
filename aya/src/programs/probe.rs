@@ -37,16 +37,16 @@ pub enum ProbeKind {
 pub(crate) enum ProbeLinkIdInner {
     // One underlying link, which may represent one or multiple attachment points.
     One(PerfLinkIdInner),
-    // Multiple underlying links, one per attachment point, created in single mode
-    // or after unknown-mode fallback.
+    // Multiple underlying links, one per attachment point, created in single mode or after
+    // unknown-mode fallback.
     Many(Vec<PerfLinkIdInner>),
 }
 
 /// Homogeneous per-point links created by an explicit single-mode attach or an
 /// unknown-mode fallback.
 ///
-/// The first attached point selects the variant, making mixed fd-backed and
-/// perf-backed collections unrepresentable.
+/// The first attached point selects the variant, making mixed fd-backed and perf-backed collections
+/// unrepresentable.
 #[derive(Debug)]
 pub(crate) enum ManyProbeLinks {
     Fd(Vec<FdLink>),
@@ -119,14 +119,14 @@ impl ManyProbeLinks {
     }
 }
 
-/// Internal representation shared by probe programs whose logical attachment
-/// may be backed by one native link or several per-point links.
+/// Internal representation shared by probe programs whose logical attachment may be backed by one
+/// native link or several per-point links.
 #[derive(Debug)]
 pub(crate) enum ProbeLinkInner {
     // One underlying link, which may represent one or multiple attachment points.
     One(PerfLinkInner),
-    // Multiple underlying links, one per attachment point, created in single mode
-    // or after unknown-mode fallback.
+    // Multiple underlying links, one per attachment point, created in single mode or after
+    // unknown-mode fallback.
     Many(ManyProbeLinks),
 }
 
@@ -319,8 +319,8 @@ fn attach_perf_event_probe<P: Probe>(
 }
 
 fn probe_pmu_supported() -> bool {
-    // TODO: Remove this hook once CI runs the tracefs cleanup tests on kernels
-    // older than 4.17, where per-point probes use tracefs by default.
+    // TODO: Remove this hook once CI runs the tracefs cleanup tests on kernels older than 4.17,
+    // where per-point probes use tracefs by default.
     #[cfg(feature = "test-helpers")]
     if crate::test_helpers::FORCE_TRACEFS.get() {
         return false;

@@ -21,8 +21,8 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
         "integration-ebpf",
     ];
 
-    // Check production targets separately: dev dependencies can make an unused
-    // direct dependency appear transitive to Cargo.
+    // Check production targets separately: dev dependencies can make an unused direct dependency
+    // appear transitive to Cargo.
     let mut cmd = Command::new("cargo");
     cmd.args(["+nightly", "hack", "check"]);
     cmd.args(cargo_args);
@@ -45,17 +45,15 @@ pub(crate) fn run(opts: Options, workspace_root: &Path) -> Result<()> {
         "--warn=implicit_provenance_casts",
     ];
 
-    // `-C panic=abort` because "unwinding panics are not supported without
-    // std"; integration-ebpf contains `#[no_std]` binaries.
+    // `-C panic=abort` because "unwinding panics are not supported without std"; integration-ebpf
+    // contains `#[no_std]` binaries.
     //
-    // `-Zpanic_abort_tests` because "building tests with panic=abort is not
-    // supported without `-Zpanic_abort_tests`"; Cargo does this automatically
-    // when panic=abort is set via profile but we want to preserve unwinding at
-    // runtime - here we are just running clippy so we don't care about
-    // unwinding behavior.
+    // `-Zpanic_abort_tests` because "building tests with panic=abort is not supported without
+    // `-Zpanic_abort_tests`"; Cargo does this automatically when panic=abort is set via profile but
+    // we want to preserve unwinding at runtime - here we are just running clippy so we don't care
+    // about unwinding behavior.
     //
-    // `+nightly` because "the option `Z` is only accepted on the nightly
-    // compiler".
+    // `+nightly` because "the option `Z` is only accepted on the nightly compiler".
     let mut cmd = Command::new("cargo");
     cmd.args(["+nightly", "hack", "clippy"]);
     cmd.args(cargo_args);

@@ -31,9 +31,9 @@ impl SockMap {
     ///
     /// # Safety
     ///
-    /// `sk_ops` must be a valid pointer to a `bpf_sock_ops` structure,
-    /// typically the `ops` field of a [`SockOpsContext`]. The kernel
-    /// guarantees its validity within the program's execution context.
+    /// `sk_ops` must be a valid pointer to a `bpf_sock_ops` structure, typically the `ops` field of
+    /// a [`SockOpsContext`]. The kernel guarantees its validity within the program's
+    /// execution context.
     ///
     /// [`SockOpsContext`]: crate::programs::SockOpsContext
     pub unsafe fn update(

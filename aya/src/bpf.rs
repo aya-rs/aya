@@ -35,9 +35,8 @@ use crate::{
 ///
 /// # Safety
 ///
-/// Every sequence of initialized bytes of the appropriate size must represent
-/// a valid value of the type. The type must not contain padding or uninitialized
-/// bytes.
+/// Every sequence of initialized bytes of the appropriate size must represent a valid value of the
+/// type. The type must not contain padding or uninitialized bytes.
 pub unsafe trait Pod: Copy + 'static {}
 
 macro_rules! unsafe_impl_pod {
@@ -57,9 +56,8 @@ pub use aya_obj::maps::{PinningType, bpf_map_def};
 
 /// Builder style API for advanced loading of eBPF programs.
 ///
-/// Loading eBPF code involves a few steps, including loading maps and applying
-/// relocations. You can use `EbpfLoader` to customize some of the loading
-/// options.
+/// Loading eBPF code involves a few steps, including loading maps and applying relocations. You can
+/// use `EbpfLoader` to customize some of the loading options.
 ///
 /// # Examples
 ///
@@ -78,11 +76,11 @@ pub struct EbpfLoader<'a> {
     btf: TargetBtf<'a>,
     default_map_pin_directory: Option<PathBuf>,
     globals: HashMap<&'a str, (&'a [u8], bool)>,
-    // Max entries overrides the max_entries field of the map that matches the provided name
-    // before the map is created.
+    // Max entries overrides the max_entries field of the map that matches the provided name before
+    // the map is created.
     max_entries: HashMap<&'a str, u32>,
-    // Map pin path overrides the pin path of the map that matches the provided name before
-    // it is created.
+    // Map pin path overrides the pin path of the map that matches the provided name before it
+    // is created.
     map_pin_path_by_name: HashMap<&'a str, Cow<'a, Path>>,
 
     extensions: HashSet<&'a str>,
@@ -98,9 +96,8 @@ enum TargetBtf<'a> {
 }
 
 type BtfParser = dyn Fn(&[u8]) -> Result<Btf, BtfError>;
-// Use `Fn` instead of `FnOnce`: when target BTF loading fails for an object with
-// only weak typed ksyms, loading continues, so a reused loader must be able to
-// retry the source.
+// Use `Fn` instead of `FnOnce`: when target BTF loading fails for an object with only weak typed
+// ksyms, loading continues, so a reused loader must be able to retry the source.
 type BtfSourceFn = dyn Fn(&BtfParser) -> Result<Btf, EbpfError>
     // Preserve `EbpfLoader`'s existing auto traits.
     + Send
@@ -160,13 +157,12 @@ impl<'a> EbpfLoader<'a> {
 
     /// Sets the target [BTF](Btf) info.
     ///
-    /// By default, the loader reads target `BTF` using [`Btf::from_sys_fs`] when
-    /// the object contains CO-RE relocations or typed kernel symbols. Use this
-    /// method to load `BTF` from a custom location.
+    /// By default, the loader reads target `BTF` using [`Btf::from_sys_fs`] when the object
+    /// contains CO-RE relocations or typed kernel symbols. Use this method to load `BTF` from a
+    /// custom location.
     ///
-    /// The parsed `BTF` can be shared across multiple loaders, avoiding repeated
-    /// parsing. To lazily read and parse target `BTF`, use
-    /// [`EbpfLoader::btf_source`].
+    /// The parsed `BTF` can be shared across multiple loaders, avoiding repeated parsing. To lazily
+    /// read and parse target `BTF`, use [`EbpfLoader::btf_source`].
     ///
     /// # Example
     ///
@@ -190,11 +186,11 @@ impl<'a> EbpfLoader<'a> {
 
     /// Sets a callback for lazily loading the target [BTF](Btf) info.
     ///
-    /// The callback is called only when the object contains CO-RE relocations or
-    /// typed kernel symbols. It receives a parser configured for the object's
-    /// endianness, allowing BTF to be parsed from a borrowed byte slice. Once
-    /// parsed, the target `BTF` is cached and reused by this loader. To share one
-    /// parsed value across multiple loaders, use [`EbpfLoader::btf`] instead.
+    /// The callback is called only when the object contains CO-RE relocations or typed kernel
+    /// symbols. It receives a parser configured for the object's endianness, allowing BTF to be
+    /// parsed from a borrowed byte slice. Once parsed, the target `BTF` is cached and reused by
+    /// this loader. To share one parsed value across multiple loaders, use [`EbpfLoader::btf`]
+    /// instead.
     ///
     /// # Example
     ///
@@ -228,11 +224,10 @@ impl<'a> EbpfLoader<'a> {
 
     /// Allows programs containing unsupported maps to be loaded.
     ///
-    /// By default programs containing unsupported maps will fail to load. This
-    /// method can be used to configure the loader so that unsupported maps will
-    /// be loaded, but won't be accessible from userspace. Can be useful when
-    /// using unsupported maps that are only accessed from eBPF code and don't
-    /// require any userspace interaction.
+    /// By default programs containing unsupported maps will fail to load. This method can be used
+    /// to configure the loader so that unsupported maps will be loaded, but won't be accessible
+    /// from userspace. Can be useful when using unsupported maps that are only accessed from eBPF
+    /// code and don't require any userspace interaction.
     ///
     /// # Example
     ///
@@ -251,11 +246,11 @@ impl<'a> EbpfLoader<'a> {
 
     /// Sets the base directory path for pinned maps.
     ///
-    /// Pinned maps will be loaded from `path/MAP_NAME`.
-    /// The caller is responsible for ensuring the directory exists.
+    /// Pinned maps will be loaded from `path/MAP_NAME`. The caller is responsible for ensuring the
+    /// directory exists.
     ///
-    /// Note that if a path is provided for a specific map via [`EbpfLoader::map_pin_path`],
-    /// it will take precedence over this path.
+    /// Note that if a path is provided for a specific map via [`EbpfLoader::map_pin_path`], it will
+    /// take precedence over this path.
     ///
     /// # Example
     ///
@@ -277,8 +272,8 @@ impl<'a> EbpfLoader<'a> {
     /// If the `must_exist` argument is `true`, [`EbpfLoader::load`] will fail with
     /// [`ParseError::SymbolNotFound`] if the loaded object code does not contain the variable.
     ///
-    /// In Rust eBPF programs, apply [`#[global]`][global] to a `static` for read-only
-    /// configuration or a `static mut` for state that can change at runtime.
+    /// In Rust eBPF programs, apply [`#[global]`][global] to a `static` for read-only configuration
+    /// or a `static mut` for state that can change at runtime.
     ///
     /// [global]: https://docs.rs/aya-ebpf-macros/latest/aya_ebpf_macros/attr.global.html
     ///
@@ -324,8 +319,8 @@ impl<'a> EbpfLoader<'a> {
 
     /// Set the `max_entries` for specified map.
     ///
-    /// Overwrite the value of `max_entries` of the map that matches
-    /// the provided name before the map is created.
+    /// Overwrite the value of `max_entries` of the map that matches the provided name before the
+    /// map is created.
     ///
     /// # Example
     ///
@@ -350,12 +345,11 @@ impl<'a> EbpfLoader<'a> {
 
     /// Set the pin path for the map that matches the provided name.
     ///
-    /// Note that this is an absolute path to the pinned map; it is not a prefix
-    /// to be combined with the map name, and it is not relative to the
-    /// configured base directory for pinned maps.
+    /// Note that this is an absolute path to the pinned map; it is not a prefix to be combined with
+    /// the map name, and it is not relative to the configured base directory for pinned maps.
     ///
-    /// Each call to this function with the same name overwrites the path to the
-    /// pinned map; last one wins.
+    /// Each call to this function with the same name overwrites the path to the pinned map;
+    /// last one wins.
     ///
     /// # Example
     ///
@@ -376,9 +370,8 @@ impl<'a> EbpfLoader<'a> {
 
     /// Treat the provided program as an [`Extension`]
     ///
-    /// When attempting to load the program with the provided `name`
-    /// the program type is forced to be ] [`Extension`] and is not
-    /// inferred from the ELF section name.
+    /// When attempting to load the program with the provided `name` the program type is forced to
+    /// be ] [`Extension`] and is not inferred from the ELF section name.
     ///
     /// # Example
     ///
@@ -432,8 +425,8 @@ impl<'a> EbpfLoader<'a> {
 
     /// Loads eBPF bytecode from a buffer.
     ///
-    /// The buffer needs to be 4-bytes aligned. If you are bundling the bytecode statically
-    /// into your binary, it is recommended that you do so using
+    /// The buffer needs to be 4-bytes aligned. If you are bundling the bytecode statically into
+    /// your binary, it is recommended that you do so using
     /// [`include_bytes_aligned`](crate::include_bytes_aligned).
     ///
     /// # Examples
@@ -458,9 +451,9 @@ impl<'a> EbpfLoader<'a> {
             map_pin_path_by_name,
         } = self;
         let obj = Object::parse(data)?;
-        // Keep Ebpf and its programs independent of the input buffer's lifetime.
-        // Borrowing their licenses would avoid these copies but would add lifetime
-        // parameters to Ebpf and each public program type.
+        // Keep Ebpf and its programs independent of the input buffer's lifetime. Borrowing their
+        // licenses would avoid these copies but would add lifetime parameters to Ebpf and each
+        // public program type.
         let mut obj = obj.into_owned();
         obj.patch_map_data(globals)?;
 
@@ -581,8 +574,8 @@ impl<'a> EbpfLoader<'a> {
             )
         }
 
-        // The kernel requires inner_map_fd when creating map-of-maps, so inner
-        // maps must be created first. Partition into regular maps and map-of-maps.
+        // The kernel requires inner_map_fd when creating map-of-maps, so inner maps must be created
+        // first. Partition into regular maps and map-of-maps.
         let mut regular_maps: Vec<(String, aya_obj::Map, bpf_map_type)> = Vec::new();
         let mut maps_of_maps: Vec<(String, aya_obj::Map, bpf_map_type)> = Vec::new();
 
@@ -672,8 +665,8 @@ impl<'a> EbpfLoader<'a> {
                         else {
                             return Err(MapError::InvalidName { name }.into());
                         };
-                        // Components normalizes some separators. Require the
-                        // component to account for the entire original name.
+                        // Components normalizes some separators. Require the component to account
+                        // for the entire original name.
                         if component != name_path.as_os_str() {
                             return Err(MapError::InvalidName { name }.into());
                         }
@@ -704,9 +697,9 @@ impl<'a> EbpfLoader<'a> {
         obj.relocate_calls(&text_sections)?;
         obj.sanitize_functions(|| FEATURES.is_supported(Feature::BpfProbeReadKernel));
 
-        // Linux 4.19 supports BTF for maps. Linux 5.0 added both FUNC types
-        // and program BTF attributes. Use FUNC support as a proxy for the
-        // latter, as libbpf does, while retaining BTF for maps.
+        // Linux 4.19 supports BTF for maps. Linux 5.0 added both FUNC types and program BTF
+        // attributes. Use FUNC support as a proxy for the latter, as libbpf does, while retaining
+        // BTF for maps.
         // https://github.com/libbpf/libbpf/blob/85c0d575a/src/libbpf.c#L8467-L8476
         let btf_fd = if btf_fd.is_some()
             && FEATURES
@@ -970,8 +963,8 @@ fn parse_map(
     Ok((name, map))
 }
 
-/// Computes the value which should be used to override the `max_entries` value of the map
-/// based on the user-provided override and the rules for that map type.
+/// Computes the value which should be used to override the `max_entries` value of the map based on
+/// the user-provided override and the rules for that map type.
 fn max_entries_override(
     map_type: bpf_map_type,
     user_override: Option<u32>,
@@ -992,16 +985,15 @@ fn max_entries_override(
     })
 }
 
-/// Computes the value which should be used to override the `value_size` value of the map
-/// based on the rules for that map type.
+/// Computes the value which should be used to override the `value_size` value of the map based on
+/// the rules for that map type.
 ///
-/// For `DEVMAP`, `DEVMAP_HASH`, and `CPUMAP`, the ELF may declare either a 4-byte
-/// or 8-byte value. The 8-byte layout carries a chained-program fd; the
-/// 4-byte layout does not. When the kernel lacks the feature that enables
-/// chained programs (`DevMapProgId` / `CpuMapProgId`), an 8-byte declaration
-/// must be shrunk to 4 bytes so that map creation succeeds on older kernels.
-/// A 4-byte declaration is kept as-is so that the explicit user intent is
-/// preserved and the kernel enforces the correct layout at verification time.
+/// For `DEVMAP`, `DEVMAP_HASH`, and `CPUMAP`, the ELF may declare either a 4-byte or 8-byte value.
+/// The 8-byte layout carries a chained-program fd; the 4-byte layout does not. When the kernel
+/// lacks the feature that enables chained programs (`DevMapProgId` / `CpuMapProgId`), an 8-byte
+/// declaration must be shrunk to 4 bytes so that map creation succeeds on older kernels. A 4-byte
+/// declaration is kept as-is so that the explicit user intent is preserved and the kernel enforces
+/// the correct layout at verification time.
 fn value_size_override(map_type: bpf_map_type, value_size: u32) -> Option<u32> {
     let feature = match map_type {
         bpf_map_type::BPF_MAP_TYPE_CPUMAP => Feature::CpuMapProgId,
@@ -1021,8 +1013,8 @@ fn value_size_override(map_type: bpf_map_type, value_size: u32) -> Option<u32> {
 // This mirrors the logic used by libbpf.
 // See https://github.com/libbpf/libbpf/blob/ec6f716ed/src/libbpf.c#L2461-L2463
 const fn adjust_to_page_size(byte_size: u32, page_size: u32) -> u32 {
-    // If the byte_size is zero, return zero and let the verifier reject the map
-    // when it is loaded. This is the behavior of libbpf.
+    // If the byte_size is zero, return zero and let the verifier reject the map when it is loaded.
+    // This is the behavior of libbpf.
     if byte_size == 0 {
         return 0;
     }
@@ -1121,8 +1113,8 @@ mod tests {
     fn test_btf_source_can_parse_borrowed_subslice() {
         let mut loader = EbpfLoader::new();
         loader.btf_source(|parse| {
-            // This models an mmap opened by the callback: its backing storage
-            // can be dropped once the borrowed subslice has been parsed.
+            // This models an mmap opened by the callback: its backing storage can be dropped once
+            // the borrowed subslice has been parsed.
             let data = [0, 1, 2, 3];
             Ok(parse(&data[1..3])?)
         });
@@ -1178,12 +1170,12 @@ impl Ebpf {
 
     /// Loads eBPF bytecode from a buffer.
     ///
-    /// Parses the object code contained in `data` and initializes the
-    /// [maps](crate::maps) defined in it. If the kernel supports [BTF](Btf)
-    /// debug info, it is automatically loaded from `/sys/kernel/btf/vmlinux`.
+    /// Parses the object code contained in `data` and initializes the [maps](crate::maps) defined
+    /// in it. If the kernel supports [BTF](Btf) debug info, it is automatically loaded from
+    /// `/sys/kernel/btf/vmlinux`.
     ///
-    /// The buffer needs to be 4-bytes aligned. If you are bundling the bytecode statically
-    /// into your binary, it is recommended that you do so using
+    /// The buffer needs to be 4-bytes aligned. If you are bundling the bytecode statically into
+    /// your binary, it is recommended that you do so using
     /// [`include_bytes_aligned`](crate::include_bytes_aligned).
     ///
     /// For more loading options, see [`EbpfLoader`].
@@ -1228,9 +1220,8 @@ impl Ebpf {
     /// Takes ownership of a map with the given name.
     ///
     /// Use this when borrowing with [`map`](crate::Ebpf::map) or [`map_mut`](crate::Ebpf::map_mut)
-    /// is not possible (eg when using the map from an async task). The returned
-    /// map will be closed on `Drop`, therefore the caller is responsible for
-    /// managing its lifetime.
+    /// is not possible (eg when using the map from an async task). The returned map will be closed
+    /// on `Drop`, therefore the caller is responsible for managing its lifetime.
     ///
     /// The returned type is mostly opaque. In order to do anything useful with it you need to
     /// convert it to a [typed map](crate::maps).
@@ -1283,13 +1274,12 @@ impl Ebpf {
 
     /// Attempts to get mutable references to `N` maps at once.
     ///
-    /// Returns an array of length `N` with the results of each query, in the same order
-    /// as the requested map names. For soundness, at most one mutable reference will be
-    /// returned to any map. `None` will be used if a map with the given name is missing.
+    /// Returns an array of length `N` with the results of each query, in the same order as the
+    /// requested map names. For soundness, at most one mutable reference will be returned to any
+    /// map. `None` will be used if a map with the given name is missing.
     ///
-    /// This method performs a check to ensure that there are no duplicate map names,
-    /// which currently has a time-complexity of *O(n²)*. Be careful when passing a large
-    /// number of names.
+    /// This method performs a check to ensure that there are no duplicate map names, which
+    /// currently has a time-complexity of *O(n²)*. Be careful when passing a large number of names.
     ///
     /// # Panics
     ///
@@ -1352,9 +1342,9 @@ impl Ebpf {
 
     /// Removes the program with the given name and returns ownership to the caller.
     ///
-    /// Use this when the program needs to outlive a borrow of this [`Ebpf`],
-    /// for example when moving it into an async task. Keep any maps the program
-    /// references alive until the program is loaded.
+    /// Use this when the program needs to outlive a borrow of this [`Ebpf`], for example when
+    /// moving it into an async task. Keep any maps the program references alive until the
+    /// program is loaded.
     pub fn take_program(&mut self, name: &str) -> Option<Program> {
         self.programs.remove(name)
     }

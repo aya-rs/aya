@@ -18,11 +18,11 @@ use crate::{
  *   ......
  */
 
-/// A collection of [`bpf_func_info`](crate::generated::bpf_func_info) collected
-/// from the `btf_ext_info_sec` struct inside the [`FuncInfo`] subsection.
+/// A collection of [`bpf_func_info`](crate::generated::bpf_func_info) collected from the
+/// `btf_ext_info_sec` struct inside the [`FuncInfo`] subsection.
 ///
-/// See [BPF Type Format (BTF) — The Linux Kernel documentation](https://docs.kernel.org/bpf/btf.html)
-/// for more information.
+/// See [BPF Type Format (BTF) — The Linux Kernel
+/// documentation](https://docs.kernel.org/bpf/btf.html) for more information.
 #[derive(Debug, Clone, Default)]
 pub struct FuncSecInfo {
     pub(crate) _sec_name_offset: u32,
@@ -43,9 +43,8 @@ impl FuncSecInfo {
         let func_info = func_info_data
             .chunks(rec_size)
             .map(|data| {
-                // ELF instruction offsets are in bytes
-                // Kernel instruction offsets are in instructions units
-                // We can convert by dividing the length in bytes by INS_SIZE
+                // ELF instruction offsets are in bytes Kernel instruction offsets are in
+                // instructions units We can convert by dividing the length in bytes by INS_SIZE
                 let (insn_off, data) = data.split_first_chunk().unwrap();
                 let insn_off = endianness.read_u32(*insn_off) / INS_SIZE as u32;
 
@@ -82,11 +81,11 @@ impl FuncSecInfo {
     }
 }
 
-/// A collection of [`FuncSecInfo`] collected from the `func_info` subsection
-/// in the `.BTF.ext` section.
+/// A collection of [`FuncSecInfo`] collected from the `func_info` subsection in the `.BTF.ext`
+/// section.
 ///
-/// See [BPF Type Format (BTF) — The Linux Kernel documentation](https://docs.kernel.org/bpf/btf.html)
-/// for more information.
+/// See [BPF Type Format (BTF) — The Linux Kernel
+/// documentation](https://docs.kernel.org/bpf/btf.html) for more information.
 #[derive(Debug, Clone)]
 pub struct FuncInfo {
     /// The [`FuncSecInfo`] subsections for some sections, referenced by section names
@@ -108,11 +107,11 @@ impl FuncInfo {
     }
 }
 
-/// A collection of [`bpf_line_info`] collected from the `btf_ext_info_sec` struct
-/// inside the `line_info` subsection.
+/// A collection of [`bpf_line_info`] collected from the `btf_ext_info_sec` struct inside the
+/// `line_info` subsection.
 ///
-/// See [BPF Type Format (BTF) — The Linux Kernel documentation](https://docs.kernel.org/bpf/btf.html)
-/// for more information.
+/// See [BPF Type Format (BTF) — The Linux Kernel
+/// documentation](https://docs.kernel.org/bpf/btf.html) for more information.
 #[derive(Debug, Clone, Default)]
 pub struct LineSecInfo {
     // each line info section has a header
@@ -135,9 +134,8 @@ impl LineSecInfo {
         let line_info = func_info_data
             .chunks(rec_size)
             .map(|data| {
-                // ELF instruction offsets are in bytes
-                // Kernel instruction offsets are in instructions units
-                // We can convert by dividing the length in bytes by INS_SIZE
+                // ELF instruction offsets are in bytes Kernel instruction offsets are in
+                // instructions units We can convert by dividing the length in bytes by INS_SIZE
                 let (insn_off, data) = data.split_first_chunk().unwrap();
                 let insn_off = endianness.read_u32(*insn_off) / INS_SIZE as u32;
 

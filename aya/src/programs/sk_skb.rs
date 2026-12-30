@@ -18,9 +18,8 @@ use crate::{
 
 /// A program used to intercept ingress socket buffers.
 ///
-/// [`SkSkb`] programs are attached to [socket maps], and can be used to
-/// inspect, redirect or filter incoming packet. See also [`SockMap`] and
-/// [`SockHash`].
+/// [`SkSkb`] programs are attached to [socket maps], and can be used to inspect, redirect or filter
+/// incoming packet. See also [`SockMap`] and [`SockHash`].
 ///
 /// # Minimum kernel version
 ///

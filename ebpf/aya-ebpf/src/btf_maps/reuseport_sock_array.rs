@@ -5,9 +5,9 @@ use crate::{btf_maps::btf_map_def, helpers::sk_select_reuseport, programs::SkReu
 btf_map_def!(
     /// A BTF-compatible BPF reuseport socket array.
     ///
-    /// `ReusePortSockArray` stores sockets that participate in `SO_REUSEPORT`
-    /// groups. [`ReusePortSockArray::select_reuseport`] uses this map to choose
-    /// which socket should receive the packet.
+    /// `ReusePortSockArray` stores sockets that participate in `SO_REUSEPORT` groups.
+    /// [`ReusePortSockArray::select_reuseport`] uses this map to choose which socket should
+    /// receive the packet.
     ///
     /// # Example
     ///
@@ -29,16 +29,16 @@ btf_map_def!(
     value_type: T,
 );
 
-// Reuseport sock arrays have fixed `u32` values; this alias keeps that public
-// API while reusing the generic `btf_map_def!` helper.
+// Reuseport sock arrays have fixed `u32` values; this alias keeps that public API while reusing the
+// generic `btf_map_def!` helper.
 pub type ReusePortSockArray<const MAX_ENTRIES: usize, const FLAGS: usize = 0> =
     ReusePortSockArrayImpl<u32, MAX_ENTRIES, FLAGS>;
 
 impl<const MAX_ENTRIES: usize, const FLAGS: usize> ReusePortSockArray<MAX_ENTRIES, FLAGS> {
     /// Selects a socket from this map using `key`.
     ///
-    /// The map must be populated with sockets from the same `SO_REUSEPORT`
-    /// group before calling this helper.
+    /// The map must be populated with sockets from the same `SO_REUSEPORT` group before calling
+    /// this helper.
     #[inline]
     pub fn select_reuseport(&self, ctx: &SkReuseportContext, key: u32) -> Result<(), c_long> {
         sk_select_reuseport(ctx, self, key)

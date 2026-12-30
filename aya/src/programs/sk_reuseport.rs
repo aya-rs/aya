@@ -57,18 +57,15 @@ pub enum SkReuseportError {
 
 /// A program used to select a socket within a `SO_REUSEPORT` group.
 ///
-/// [`SkReuseport`] programs are attached to sockets with `SO_REUSEPORT` set to
-/// provide programmable socket selection when multiple sockets are listening
-/// on the same port. The program decides which socket in the reuseport group
-/// should handle an incoming connection or packet.
+/// [`SkReuseport`] programs are attached to sockets with `SO_REUSEPORT` set to provide programmable
+/// socket selection when multiple sockets are listening on the same port. The program decides which
+/// socket in the reuseport group should handle an incoming connection or packet.
 ///
-/// Attaching or detaching through any socket in the group affects the entire
-/// `SO_REUSEPORT` group. Aya therefore does not expose a link-style attachment
-/// handle for [`SkReuseport`] or automatically track group attachments for
-/// cleanup. Dropping [`SkReuseport`] or [`crate::Ebpf`] does not detach the
-/// program from the group; call [`SkReuseport::detach`] explicitly when you
-/// want to remove it, or close all sockets in the reuseport group so the group
-/// itself is destroyed.
+/// Attaching or detaching through any socket in the group affects the entire `SO_REUSEPORT` group.
+/// Aya therefore does not expose a link-style attachment handle for [`SkReuseport`] or
+/// automatically track group attachments for cleanup. Dropping [`SkReuseport`] or [`crate::Ebpf`]
+/// does not detach the program from the group; call [`SkReuseport::detach`] explicitly when you
+/// want to remove it, or close all sockets in the reuseport group so the group itself is destroyed.
 ///
 /// # Minimum kernel version
 ///
@@ -153,14 +150,13 @@ impl SkReuseport {
         load_program_with_attach_type(BPF_PROG_TYPE_SK_REUSEPORT, *attach_type, data)
     }
 
-    /// Attaches the program to the `SO_REUSEPORT` group containing `socket`;
-    /// returns `EINVAL` if `socket` is not configured with `SO_REUSEPORT`.
+    /// Attaches the program to the `SO_REUSEPORT` group containing `socket`; returns `EINVAL` if
+    /// `socket` is not configured with `SO_REUSEPORT`.
     ///
-    /// Attaching through any socket in a reuseport group replaces the program
-    /// used by the entire group. Aya does not return a link handle for this
-    /// operation. Dropping the program object does not detach it; call
-    /// [`SkReuseport::detach`] with any socket from the same group to remove it
-    /// again, or close all sockets in the group.
+    /// Attaching through any socket in a reuseport group replaces the program used by the entire
+    /// group. Aya does not return a link handle for this operation. Dropping the program object
+    /// does not detach it; call [`SkReuseport::detach`] with any socket from the same group to
+    /// remove it again, or close all sockets in the group.
     pub fn attach<T: AsFd>(&self, socket: T) -> Result<(), ProgramError> {
         let prog_fd = self.fd()?.as_fd().as_raw_fd();
         let socket = socket.as_fd().as_raw_fd();
@@ -169,33 +165,32 @@ impl SkReuseport {
         Ok(())
     }
 
-    /// Detaches the current reuseport program from the `SO_REUSEPORT` group
-    /// containing `socket`.
+    /// Detaches the current reuseport program from the `SO_REUSEPORT` group containing `socket`.
     ///
-    /// Detaching through any socket in a reuseport group removes the program
-    /// from the entire group, regardless of which socket in that group was
-    /// used to attach it. Unlike [`SkReuseport::attach`], this operation does
-    /// not require the program to remain loaded in this process.
+    /// Detaching through any socket in a reuseport group removes the program from the entire group,
+    /// regardless of which socket in that group was used to attach it. Unlike
+    /// [`SkReuseport::attach`], this operation does not require the program to remain loaded in
+    /// this process.
     pub fn detach<T: AsFd>(socket: T) -> Result<(), ProgramError> {
         let socket = socket.as_fd().as_raw_fd();
         let dummy: libc::c_int = 0;
 
-        // `SO_DETACH_REUSEPORT_BPF` identifies the reuseport group from the
-        // socket, so the detach operation does not use this value. However, the
-        // generic `SOL_SOCKET` setsockopt path still requires an int-sized,
-        // readable optval before it dispatches on the specific sockopt.
+        // `SO_DETACH_REUSEPORT_BPF` identifies the reuseport group from the socket, so the detach
+        // operation does not use this value. However, the generic `SOL_SOCKET` setsockopt path
+        // still requires an int-sized, readable optval before it dispatches on the
+        // specific sockopt.
         setsockopt_reuseport!(socket, SO_DETACH_REUSEPORT_BPF, &dummy)?;
         Ok(())
     }
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// `SkReuseport` does not use link-style attachments, so this only
-    /// restores access to the pinned program itself.
+    /// `SkReuseport` does not use link-style attachments, so this only restores access to the
+    /// pinned program itself.
     ///
-    /// Dropping the returned value unloads the local program FD, but does not
-    /// detach the program from any `SO_REUSEPORT` group. This will also not
-    /// unload the program from the kernel while it remains pinned.
+    /// Dropping the returned value unloads the local program FD, but does not detach the program
+    /// from any `SO_REUSEPORT` group. This will also not unload the program from the kernel while
+    /// it remains pinned.
     pub fn from_pin<P: AsRef<Path>>(
         path: P,
         attach_type: SkReuseportAttachType,

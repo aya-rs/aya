@@ -108,8 +108,7 @@ pub enum RecordFieldKind {
     NumArgs,
 }
 
-/// Types which are supported by aya-log and can be safely sent from eBPF
-/// programs to userspace.
+/// Types which are supported by aya-log and can be safely sent from eBPF programs to userspace.
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, IntoPrimitive, TryFromPrimitive)]
 pub enum ArgumentKind {
@@ -205,8 +204,8 @@ impl_argument!(u64, ArgumentKind::U64);
 impl_argument!(f32, ArgumentKind::F32);
 impl_argument!(f64, ArgumentKind::F64);
 
-// eBPF is 64-bit, so the wire format fixes pointer-sized values at 64 bits
-// regardless of the width of the encoder's `usize`. The casts are lossless.
+// eBPF is 64-bit, so the wire format fixes pointer-sized values at 64 bits regardless of the width
+// of the encoder's `usize`. The casts are lossless.
 impl_argument!(isize as i64, ArgumentKind::Isize);
 impl_argument!(usize as u64, ArgumentKind::Usize);
 
@@ -274,9 +273,9 @@ impl<const N: usize> Argument for [u8; N] {
 impl sealed::Sealed for [u16; 8] {}
 impl Argument for [u16; 8] {
     fn as_argument(&self) -> (ArgumentKind, impl AsRef<[u8]>) {
-        // SAFETY: Self has no padding, and every bit pattern is valid for u8.
-        // The byte array has the same size and weaker alignment. The returned
-        // reference remains borrowed from self and exposes its native bytes.
+        // SAFETY: Self has no padding, and every bit pattern is valid for u8. The byte array has
+        // the same size and weaker alignment. The returned reference remains borrowed from self and
+        // exposes its native bytes.
         let bytes = unsafe { core::mem::transmute::<&Self, &[u8; size_of::<Self>()]>(self) };
         (ArgumentKind::ArrU16Len8, bytes)
     }

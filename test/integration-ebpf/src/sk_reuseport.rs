@@ -28,8 +28,8 @@ static SOCKET_MAP: LegacyReusePortSockArray =
 static SOCKET_MAP_BTF: BtfReusePortSockArray<SOCKET_COUNT_USIZE, 0> = BtfReusePortSockArray::new();
 
 #[map(name = "path_hits")]
-// Test-only counters used to verify that the expected BPF path actually ran,
-// instead of the kernel falling back to its default reuseport selection logic.
+// Test-only counters used to verify that the expected BPF path actually ran, instead of the kernel
+// falling back to its default reuseport selection logic.
 static PATH_HITS: Array<u64> = Array::with_max_entries(PATH_HITS_MAX_ENTRIES, 0);
 
 #[inline]

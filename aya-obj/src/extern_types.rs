@@ -224,8 +224,7 @@ impl Object<'_> {
             .collect()
     }
 
-    /// Resolves a single extern function. Returns BTF ID if found, otherwise
-    /// returns `None`.
+    /// Resolves a single extern function. Returns BTF ID if found, otherwise returns `None`.
     fn resolve_extern_function(
         &self,
         lookup_name: &str,
@@ -274,8 +273,7 @@ impl Object<'_> {
         Ok(Some(kernel_func_id))
     }
 
-    /// Resolves a single extern variable. Returns BTF ID if found, otherwise
-    /// returns `None`.
+    /// Resolves a single extern variable. Returns BTF ID if found, otherwise returns `None`.
     fn resolve_extern_variable(
         &self,
         name: &str,
@@ -430,9 +428,9 @@ pub(crate) struct ExternDesc {
 
 impl ExternDesc {
     pub(crate) fn new(name: String, extern_type: ExternType, btf_id: u32, is_weak: bool) -> Self {
-        // Extract essential name by stripping the BPF CO-RE flavor suffix.
-        // Given `some_struct_name___with_flavor`, the triple-underscore and
-        // everything after it is ignored during relocation matching.
+        // Extract essential name by stripping the BPF CO-RE flavor suffix. Given
+        // `some_struct_name___with_flavor`, the triple-underscore and everything after it is
+        // ignored during relocation matching.
         let essential_name = name.split_once("___").map(|(name, _)| name.to_string());
 
         Self {

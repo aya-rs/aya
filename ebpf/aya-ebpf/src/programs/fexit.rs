@@ -37,9 +37,8 @@ impl FExitContext {
 
     /// Returns the value returned by the probed function.
     ///
-    /// This uses the [`bpf_get_func_ret`] helper, so programs that call this
-    /// method require Linux 5.17 or later. On unsupported tracing attach types
-    /// the helper returns `-EOPNOTSUPP`.
+    /// This uses the [`bpf_get_func_ret`] helper, so programs that call this method require Linux
+    /// 5.17 or later. On unsupported tracing attach types the helper returns `-EOPNOTSUPP`.
     ///
     /// # Examples
     ///
@@ -59,28 +58,24 @@ impl FExitContext {
         let mut ret_val = 0;
         let err = unsafe { bpf_get_func_ret(self.as_ptr(), &raw mut ret_val) };
 
-        // Keep the helper status from becoming linked with the traced function
-        // return value in the verifier's scalar tracking.
+        // Keep the helper status from becoming linked with the traced function return value in the
+        // verifier's scalar tracking.
         //
-        // `bpf_get_func_ret` follows the normal BPF helper ABI: the helper
-        // status is returned in R0, while the traced function return value is
-        // written through `ret_val`. Kernels v5.10 through v6.7 can mishandle
-        // precision tracking for linked scalar registers. For this helper, the
-        // affected range starts at v5.17, when `bpf_get_func_ret` was added. If
-        // LLVM emits a phi merge that shares a scalar id between the helper
-        // status and `ret_val`, and the caller then narrows `ret_val` to `T`,
-        // the verifier can incorrectly conclude that the traced return value is
-        // zero and prune the caller's success branch.
+        // `bpf_get_func_ret` follows the normal BPF helper ABI: the helper status is returned in
+        // R0, while the traced function return value is written through `ret_val`. Kernels v5.10
+        // through v6.7 can mishandle precision tracking for linked scalar registers. For this
+        // helper, the affected range starts at v5.17, when `bpf_get_func_ret` was added. If LLVM
+        // emits a phi merge that shares a scalar id between the helper status and `ret_val`, and
+        // the caller then narrows `ret_val` to `T`, the verifier can incorrectly conclude that the
+        // traced return value is zero and prune the caller's success branch.
         //
-        // Rust makes this easy to trigger because `Result<T, i32>` keeps the
-        // helper status and the traced return value live across the same match.
-        // For integer-like `T`, both arms have similar scalar shapes and LLVM
-        // may reuse registers around the merge, followed by a narrowing
-        // sequence that the affected verifier mishandles.
+        // Rust makes this easy to trigger because `Result<T, i32>` keeps the helper status and the
+        // traced return value live across the same match. For integer-like `T`, both arms have
+        // similar scalar shapes and LLVM may reuse registers around the merge, followed by a
+        // narrowing sequence that the affected verifier mishandles.
         //
-        // Passing the helper status through `black_box` forces a stack
-        // spill/reload, breaking that verifier-side scalar relationship without
-        // changing runtime semantics.
+        // Passing the helper status through `black_box` forces a stack spill/reload, breaking that
+        // verifier-side scalar relationship without changing runtime semantics.
         //
         // See also:
         // https://github.com/torvalds/linux/commit/d028f8751

@@ -30,14 +30,14 @@ static STORAGE: BtfCgroupStorage<u64> = BtfCgroupStorage::new();
 #[btf_map]
 static PERCPU: BtfPerCpuCgroupStorage<u64> = BtfPerCpuCgroupStorage::new();
 
-// The kernel allows a program to reference at most one map of each cgroup
-// storage type, so the legacy and BTF maps are exercised by separate programs.
+// The kernel allows a program to reference at most one map of each cgroup storage type, so the
+// legacy and BTF maps are exercised by separate programs.
 macro_rules! define_connect4_test {
     ($storage:ident, $percpu:ident, $prog:ident $(,)?) => {
         #[cgroup_sock_addr(connect4)]
         fn $prog(_ctx: SockAddrContext) -> i32 {
-            // The helper returns a valid pointer for any cgroup-attached program,
-            // so the dereference needs no null check.
+            // The helper returns a valid pointer for any cgroup-attached program, so the
+            // dereference needs no null check.
             unsafe { *$storage.get_ptr_mut() += 1 };
             unsafe { *$percpu.get_ptr_mut() += 1 };
             sk_action::SK_PASS as i32

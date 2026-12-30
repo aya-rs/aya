@@ -2,9 +2,8 @@
 //!
 //! A library to work with eBPF programs.
 //!
-//! eBPF is a technology that allows running user-supplied programs inside the
-//! Linux kernel. For more info see
-//! [https://ebpf.io/what-is-ebpf](https://ebpf.io/what-is-ebpf).
+//! eBPF is a technology that allows running user-supplied programs inside the Linux kernel. For
+//! more info see [https://ebpf.io/what-is-ebpf](https://ebpf.io/what-is-ebpf).
 //!
 //! Aya is an eBPF library built with a focus on operability and developer experience. It does not
 //! rely on [libbpf](https://github.com/libbpf/libbpf) nor [bcc](https://github.com/iovisor/bcc) -

@@ -1,5 +1,5 @@
-/// Implements accessors for a socket's addresses and ports, which
-/// `bpf_sock_ops` and `sk_msg_md` expose under the same names.
+/// Implements accessors for a socket's addresses and ports, which `bpf_sock_ops` and `sk_msg_md`
+/// expose under the same names.
 macro_rules! impl_sock_addrs {
     ($ty:ty, $field:ident) => {
         impl $ty {

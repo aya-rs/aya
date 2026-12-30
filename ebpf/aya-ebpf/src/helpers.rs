@@ -1,13 +1,10 @@
-//! This module contains kernel helper functions that may be exposed to specific
-//! BPF program types.
+//! This module contains kernel helper functions that may be exposed to specific BPF program types.
 //!
-//! These helpers can be used to perform common tasks, query and operate on data
-//! exposed by the kernel, and perform some operations that would normally be
-//! denied by the BPF verifier.
+//! These helpers can be used to perform common tasks, query and operate on data exposed by the
+//! kernel, and perform some operations that would normally be denied by the BPF verifier.
 //!
-//! Here, we provide some higher-level wrappers around the underlying kernel
-//! helpers, but also expose bindings to the underlying helpers as a fall-back
-//! in case of a missing implementation.
+//! Here, we provide some higher-level wrappers around the underlying kernel helpers, but also
+//! expose bindings to the underlying helpers as a fall-back in case of a missing implementation.
 
 use core::{
     cmp::Ordering,
@@ -25,9 +22,9 @@ use crate::{
     maps::reuseport_sock_array::ReusePortSockArray, programs::SkReuseportContext,
 };
 
-// Internal marker trait for the map types accepted by `sk_select_reuseport()`.
-// This is only a type-safety gate around `bpf_sk_select_reuseport`, not a
-// general pointer conversion API for arbitrary map-like types.
+// Internal marker trait for the map types accepted by `sk_select_reuseport()`. This is only a
+// type-safety gate around `bpf_sk_select_reuseport`, not a general pointer conversion API for
+// arbitrary map-like types.
 pub(crate) trait ReusePortSockArrayMap {
     fn as_ptr(&self) -> *mut c_void;
 }
@@ -46,23 +43,21 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> ReusePortSockArrayMap
     }
 }
 
-// TODO: Add a static assertion that `MAX_ERRNO`[0] fits in `i32`, to prove the
-// correctness of using `i32` as an error type and catch eventual changes of
-// that constant in new kernel versions.
+// TODO: Add a static assertion that `MAX_ERRNO`[0] fits in `i32`, to prove the correctness of using
+// `i32` as an error type and catch eventual changes of that constant in new kernel versions.
 //
-// `err.h` is not part of uapi, therefore it's available in `/usr/src/linux*`,
-// but not in `/usr/include/linux`. The `codegen` module in our xtask will need
-// to be adjusted accordingly.
+// `err.h` is not part of uapi, therefore it's available in `/usr/src/linux*`, but not in
+// `/usr/include/linux`. The `codegen` module in our xtask will need to be adjusted accordingly.
 //
 // [0] https://github.com/torvalds/linux/blob/05f7e89ab/include/linux/err.h#L18
 
 /// Read bytes stored at `src` and store them as a `T`.
 ///
-/// Generally speaking, the more specific [`bpf_probe_read_user`] and
-/// [`bpf_probe_read_kernel`] should be preferred over this function.
+/// Generally speaking, the more specific [`bpf_probe_read_user`] and [`bpf_probe_read_kernel`]
+/// should be preferred over this function.
 ///
-/// Returns a bitwise copy of `mem::size_of::<T>()` bytes stored at the user space address
-/// `src`. See `bpf_probe_read_kernel` for  reading kernel space memory.
+/// Returns a bitwise copy of `mem::size_of::<T>()` bytes stored at the user space address `src`.
+/// See `bpf_probe_read_kernel` for reading kernel space memory.
 ///
 /// # Examples
 ///
@@ -123,8 +118,8 @@ pub unsafe fn bpf_probe_read_buf(src: *const u8, dst: &mut [u8]) -> Result<(), i
 
 /// Read bytes stored at the _user space_ pointer `src` and store them as a `T`.
 ///
-/// Returns a bitwise copy of `mem::size_of::<T>()` bytes stored at the user space address
-/// `src`. See `bpf_probe_read_kernel` for  reading kernel space memory.
+/// Returns a bitwise copy of `mem::size_of::<T>()` bytes stored at the user space address `src`.
+/// See `bpf_probe_read_kernel` for reading kernel space memory.
 ///
 /// # Examples
 ///
@@ -155,8 +150,7 @@ pub unsafe fn bpf_probe_read_user<T>(src: *const T) -> Result<T, i32> {
     }
 }
 
-/// Read bytes from the _user space_ pointer `src` into the provided destination
-/// buffer.
+/// Read bytes from the _user space_ pointer `src` into the provided destination buffer.
 ///
 /// # Examples
 ///
@@ -184,8 +178,8 @@ pub unsafe fn bpf_probe_read_user_buf(src: *const u8, dst: &mut [u8]) -> Result<
 
 /// Read bytes stored at the _kernel space_ pointer `src` and store them as a `T`.
 ///
-/// Returns a bitwise copy of `mem::size_of::<T>()` bytes stored at the kernel space address
-/// `src`. See `bpf_probe_read_user` for  reading user space memory.
+/// Returns a bitwise copy of `mem::size_of::<T>()` bytes stored at the kernel space address `src`.
+/// See `bpf_probe_read_user` for reading user space memory.
 ///
 /// # Examples
 ///
@@ -216,8 +210,7 @@ pub unsafe fn bpf_probe_read_kernel<T>(src: *const T) -> Result<T, i32> {
     }
 }
 
-/// Read bytes from the _kernel space_ pointer `src` into the provided destination
-/// buffer.
+/// Read bytes from the _kernel space_ pointer `src` into the provided destination buffer.
 ///
 /// # Examples
 ///
@@ -248,8 +241,8 @@ pub unsafe fn bpf_probe_read_kernel_buf(src: *const u8, dst: &mut [u8]) -> Resul
 /// Generally speaking, the more specific [`bpf_probe_read_user_str`] and
 /// [`bpf_probe_read_kernel_str`] should be preferred over this function.
 ///
-/// In case the length of `dest` is smaller then the length of `src`, the read bytes will
-/// be truncated to the size of `dest`.
+/// In case the length of `dest` is smaller then the length of `src`, the read bytes will be
+/// truncated to the size of `dest`.
 ///
 /// # Examples
 ///
@@ -286,8 +279,8 @@ pub unsafe fn bpf_probe_read_str(src: *const u8, dest: &mut [u8]) -> Result<usiz
 
 /// Read a null-terminated string from _user space_ stored at `src` into `dest`.
 ///
-/// In case the length of `dest` is smaller then the length of `src`, the read bytes will
-/// be truncated to the size of `dest`.
+/// In case the length of `dest` is smaller then the length of `src`, the read bytes will be
+/// truncated to the size of `dest`.
 ///
 /// # Examples
 ///
@@ -321,15 +314,14 @@ pub unsafe fn bpf_probe_read_user_str(src: *const u8, dest: &mut [u8]) -> Result
 
 /// Returns a byte slice read from _user space_ address `src`.
 ///
-/// Reads at most `dest.len()` bytes from the `src` address, truncating if the
-/// length of the source string is larger than `dest`. On success, the
-/// destination buffer is always null terminated, and the returned slice
-/// includes the bytes up to and not including NULL.
+/// Reads at most `dest.len()` bytes from the `src` address, truncating if the length of the source
+/// string is larger than `dest`. On success, the destination buffer is always null terminated, and
+/// the returned slice includes the bytes up to and not including NULL.
 ///
 /// # Examples
 ///
-/// With an array allocated on the stack (not recommended for bigger strings,
-/// eBPF stack limit is 512 bytes):
+/// With an array allocated on the stack (not recommended for bigger strings, eBPF stack limit
+/// is 512 bytes):
 ///
 /// ```no_run
 /// # use aya_ebpf::{helpers::bpf_probe_read_user_str_bytes};
@@ -409,14 +401,13 @@ pub unsafe fn bpf_probe_read_user_str_bytes(src: *const u8, dest: &mut [u8]) -> 
     read_str_bytes(len, dest)
 }
 
-/// Returns the length a `*_str` helper copied, terminator included, or its
-/// error, such as -EFAULT [1].
+/// Returns the length a `*_str` helper copied, terminator included, or its error, such as
+/// -EFAULT [1].
 ///
-/// The sign of `ret` is reliable on every kernel. eBPF registers are 64 bits
-/// even on 32-bit kernels, and a helper returns a `u64` [2] that each JIT
-/// copies whole into r0, as one register on 64-bit hosts [3] and as a pair on
-/// 32-bit ones [4]. Errors are at least `-MAX_ERRNO` (see above), so the
-/// fallback is unreachable.
+/// The sign of `ret` is reliable on every kernel. eBPF registers are 64 bits even on 32-bit
+/// kernels, and a helper returns a `u64` [2] that each JIT copies whole into r0, as one register on
+/// 64-bit hosts [3] and as a pair on 32-bit ones [4]. Errors are at least `-MAX_ERRNO` (see above),
+/// so the fallback is unreachable.
 ///
 /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214-L217
 /// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/filter.h#L610-L620
@@ -429,23 +420,23 @@ fn str_len(ret: c_long) -> Result<usize, i32> {
 
 fn read_str_bytes(ret: c_long, dest: &[u8]) -> Result<&[u8], i32> {
     let len = str_len(ret)?;
-    // The upper bound check is not needed since the helper truncates, but the
-    // verifier doesn't know that so we show it the upper bound.
+    // The upper bound check is not needed since the helper truncates, but the verifier doesn't know
+    // that so we show it the upper bound.
     if !check_bounds_signed(ret, 0, dest.len() as c_long) {
         return Err(-1);
     }
 
-    // len includes the NULL terminator but not for b"\0" for which the kernel
-    // returns len=0. So we do a saturating sub and for b"\0" we return the
-    // empty slice, for all other cases we omit the terminator.
+    // len includes the NULL terminator but not for b"\0" for which the kernel returns len=0. So we
+    // do a saturating sub and for b"\0" we return the empty slice, for all other cases we omit
+    // the terminator.
     let len = len.saturating_sub(1);
     dest.get(..len).ok_or(-1)
 }
 
 /// Read a null-terminated string from _kernel space_ stored at `src` into `dest`.
 ///
-/// In case the length of `dest` is smaller then the length of `src`, the read bytes will
-/// be truncated to the size of `dest`.
+/// In case the length of `dest` is smaller then the length of `src`, the read bytes will be
+/// truncated to the size of `dest`.
 ///
 /// # Examples
 ///
@@ -483,15 +474,14 @@ pub unsafe fn bpf_probe_read_kernel_str(src: *const u8, dest: &mut [u8]) -> Resu
 
 /// Returns a byte slice read from _kernel space_ address `src`.
 ///
-/// Reads at most `dest.len()` bytes from the `src` address, truncating if the
-/// length of the source string is larger than `dest`. On success, the
-/// destination buffer is always null terminated, and the returned slice
-/// includes the bytes up to and not including NULL.
+/// Reads at most `dest.len()` bytes from the `src` address, truncating if the length of the source
+/// string is larger than `dest`. On success, the destination buffer is always null terminated, and
+/// the returned slice includes the bytes up to and not including NULL.
 ///
 /// # Examples
 ///
-/// With an array allocated on the stack (not recommended for bigger strings,
-/// eBPF stack limit is 512 bytes):
+/// With an array allocated on the stack (not recommended for bigger strings, eBPF stack limit
+/// is 512 bytes):
 ///
 /// ```no_run
 /// # use aya_ebpf::{helpers::bpf_probe_read_kernel_str_bytes};
@@ -635,18 +625,16 @@ pub fn bpf_get_current_comm() -> Result<[u8; TASK_COMM_LEN], i32> {
     if ret == 0 { Ok(comm) } else { Err(ret as i32) }
 }
 
-/// Read the process id and thread group id associated with the current task struct as
-/// a `u64`.
+/// Read the process id and thread group id associated with the current task struct as a `u64`.
 ///
 /// In the return value, the upper 32 bits are the `tgid`, and the lower 32 bits are the
 /// `pid`. That is, the returned value is equal to: `(tgid << 32) | pid`. A caller may
 /// access the individual fields by either casting to a `u32` or performing a `>> 32` bit
 /// shift and casting to a `u32`.
 ///
-/// Note that the naming conventions used in the kernel differ from user space. From the
-/// perspective of user space, `pid` may be thought of as the thread id, and `tgid` may be
-/// thought of as the process id. For single-threaded processes, these values are
-/// typically the same.
+/// Note that the naming conventions used in the kernel differ from user space. From the perspective
+/// of user space, `pid` may be thought of as the thread id, and `tgid` may be thought of as the
+/// process id. For single-threaded processes, these values are typically the same.
 ///
 /// # Examples
 ///
@@ -662,8 +650,7 @@ pub fn bpf_get_current_pid_tgid() -> u64 {
     unsafe { generated::bpf_get_current_pid_tgid() }
 }
 
-/// Read the user id and group id associated with the current task struct as
-/// a `u64`.
+/// Read the user id and group id associated with the current task struct as a `u64`.
 ///
 /// In the return value, the upper 32 bits are the `gid`, and the lower 32 bits are the
 /// `uid`. That is, the returned value is equal to: `(gid << 32) | uid`. A caller may
@@ -686,18 +673,16 @@ pub fn bpf_get_current_uid_gid() -> u64 {
 
 /// Prints a debug message to the BPF debugging pipe.
 ///
-/// The [format string syntax][fmt] is the same as that of the `printk` kernel
-/// function. The underlying machinery requires that it is nul-terminated so you
-/// must pass a [`CStr`].
+/// The [format string syntax][fmt] is the same as that of the `printk` kernel function. The
+/// underlying machinery requires that it is nul-terminated so you must pass a [`CStr`].
 ///
-/// The macro can read from arbitrary pointers, so it must be used in an `unsafe`
-/// scope in order to compile.
+/// The macro can read from arbitrary pointers, so it must be used in an `unsafe` scope in order
+/// to compile.
 ///
-/// Invocations with less than 4 arguments call the `bpf_trace_printk` helper,
-/// otherwise the `bpf_trace_vprintk` function is called. The latter function
-/// requires a kernel version >= 5.16 whereas the former has been around since
-/// the dawn of eBPF. The return value of the BPF helper is also returned from
-/// this macro.
+/// Invocations with less than 4 arguments call the `bpf_trace_printk` helper, otherwise the
+/// `bpf_trace_vprintk` function is called. The latter function requires a kernel version >= 5.16
+/// whereas the former has been around since the dawn of eBPF. The return value of the BPF helper is
+/// also returned from this macro.
 ///
 /// Messages can be read by executing the following command in a second terminal:
 ///
@@ -705,8 +690,8 @@ pub fn bpf_get_current_uid_gid() -> u64 {
 /// sudo cat /sys/kernel/debug/tracing/trace_pipe
 /// ```
 ///
-/// If no messages are printed when calling [`bpf_printk!`] after executing the
-/// above command, it is possible that tracing must first be enabled by running:
+/// If no messages are printed when calling [`bpf_printk!`] after executing the above command, it is
+/// possible that tracing must first be enabled by running:
 ///
 /// ```bash
 /// echo 1 | sudo tee /sys/kernel/debug/tracing/tracing_on
@@ -741,11 +726,10 @@ pub use bpf_printk;
 
 /// Argument ready to be passed to `printk` BPF helper.
 ///
-/// This wraps a `u64` directly (not `[u8; 8]`) to ensure correct ABI handling
-/// when passed as a variadic argument to `bpf_trace_printk`. The C ABI for
-/// variadic functions may handle arrays differently than scalar types, causing
-/// incorrect values to be printed. Using `u64` ensures the value is passed
-/// by value in a register.
+/// This wraps a `u64` directly (not `[u8; 8]`) to ensure correct ABI handling when passed as a
+/// variadic argument to `bpf_trace_printk`. The C ABI for variadic functions may handle arrays
+/// differently than scalar types, causing incorrect values to be printed. Using `u64` ensures the
+/// value is passed by value in a register.
 #[repr(transparent)]
 #[derive(Copy, Clone)]
 #[doc(hidden)]
@@ -803,19 +787,18 @@ impl<T> From<*mut T> for PrintkArg {
 
 /// Internal helper function for the [`bpf_printk!`] macro.
 ///
-/// The BPF helpers require the length for both the format string as well as
-/// the argument array to be of constant size to pass the verifier. Const
-/// generics are used to represent this requirement in Rust.
+/// The BPF helpers require the length for both the format string as well as the argument array to
+/// be of constant size to pass the verifier. Const generics are used to represent this
+/// requirement in Rust.
 #[inline]
 #[doc(hidden)]
 pub unsafe fn bpf_printk_impl<const FMT_LEN: usize, const NUM_ARGS: usize>(
     fmt_ptr: *const u8,
     args: &[PrintkArg; NUM_ARGS],
 ) -> c_long {
-    // This function can't be wrapped in `helpers.rs` because it has variadic
-    // arguments. We also can't turn the definitions in `helpers.rs` into
-    // `const`s because MIRI believes casting arbitrary integers to function
-    // pointers to be an error.
+    // This function can't be wrapped in `helpers.rs` because it has variadic arguments. We also
+    // can't turn the definitions in `helpers.rs` into `const`s because MIRI believes casting
+    // arbitrary integers to function pointers to be an error.
     let printk: extern "C" fn(fmt: *const c_char, fmt_size: u32, ...) -> c_long =
         unsafe { mem::transmute(6usize) };
 
@@ -860,9 +843,9 @@ pub fn bpf_strncmp<const N: usize>(s1: &[u8; N], s2: &CStr) -> Ordering {
 
 /// Selects a socket from `reuseport_sock_array` using `key`.
 ///
-/// The map must be populated with sockets from the same `SO_REUSEPORT` group
-/// before calling this helper. The kernel does not currently define any flags
-/// for `bpf_sk_select_reuseport()`, so this wrapper always passes `0`.
+/// The map must be populated with sockets from the same `SO_REUSEPORT` group before calling this
+/// helper. The kernel does not currently define any flags for `bpf_sk_select_reuseport()`, so this
+/// wrapper always passes `0`.
 #[inline]
 pub(crate) fn sk_select_reuseport<T: ReusePortSockArrayMap + ?Sized>(
     ctx: &SkReuseportContext,

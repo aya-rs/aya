@@ -9,10 +9,9 @@ use crate::maps::{MapData, MapError, check_bounds, check_kv_size, hash_map};
 
 /// An array of cgroups.
 ///
-/// eBPF programs can test whether a packet or the current task belongs to a
-/// cgroup by calling `bpf_skb_under_cgroup` or `bpf_current_task_under_cgroup`
-/// against this map. You populate it from userspace with the file descriptors
-/// of cgroup directories.
+/// eBPF programs can test whether a packet or the current task belongs to a cgroup by calling
+/// `bpf_skb_under_cgroup` or `bpf_current_task_under_cgroup` against this map. You populate it from
+/// userspace with the file descriptors of cgroup directories.
 ///
 /// # Minimum kernel version
 ///
@@ -55,8 +54,8 @@ impl<T: BorrowMut<MapData>> CgroupArray<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
-    /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, cgroup_fd: impl AsRawFd, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;
@@ -67,8 +66,8 @@ impl<T: BorrowMut<MapData>> CgroupArray<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
-    /// [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;

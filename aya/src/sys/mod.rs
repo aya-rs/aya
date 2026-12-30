@@ -238,12 +238,11 @@ impl From<Stats> for bpf_stats_type {
     }
 }
 
-/// Enable global statistics tracking for eBPF programs and returns a
-/// [file descriptor](`OwnedFd`) handler.
+/// Enable global statistics tracking for eBPF programs and returns a [file descriptor](`OwnedFd`)
+/// handler.
 ///
-/// Statistics tracking is disabled when the [file descriptor](`OwnedFd`) is
-/// dropped (either automatically when the variable goes out of scope or
-/// manually through [`Drop`]).
+/// Statistics tracking is disabled when the [file descriptor](`OwnedFd`) is dropped (either
+/// automatically when the variable goes out of scope or manually through [`Drop`]).
 ///
 /// Usage:
 /// 1. Obtain fd from [`enable_stats`] and bind it to a variable.

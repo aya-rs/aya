@@ -4,22 +4,19 @@ use num_enum::{FromPrimitive, IntoPrimitive};
 
 /// What an eBPF test program recorded in a map slot.
 ///
-/// A probe program's return value never reaches userspace: the kernel uses it
-/// only to decide whether to record a perf event [1], and the probe macros
-/// discard the user function's value [2]. A program that bails out before
-/// writing its result leaves the slot unchanged, and a test that reads the slot
-/// sees a zero or a previous call's value instead of the failure. Programs
-/// store [`Outcome::new`] of every result, errors included, and tests reset the
-/// slot to the default, [`Status::NotRun`], before each trigger and read it
-/// with [`Outcome::result`].
+/// A probe program's return value never reaches userspace: the kernel uses it only to decide
+/// whether to record a perf event [1], and the probe macros discard the user function's value [2].
+/// A program that bails out before writing its result leaves the slot unchanged, and a test that
+/// reads the slot sees a zero or a previous call's value instead of the failure. Programs store
+/// [`Outcome::new`] of every result, errors included, and tests reset the slot to the default,
+/// [`Status::NotRun`], before each trigger and read it with [`Outcome::result`].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L105-L107
 /// [2]: https://github.com/aya-rs/aya/blob/71074af6a/aya-ebpf-macros/src/uprobe.rs#L119
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(C)]
 pub struct Outcome {
-    /// A [`Status`], stored as its primitive so that every bit pattern is a
-    /// valid `Outcome`.
+    /// A [`Status`], stored as its primitive so that every bit pattern is a valid `Outcome`.
     pub status: u64,
     /// The recorded value or error.
     pub value: i64,
@@ -49,9 +46,9 @@ impl Outcome {
         }
     }
 
-    /// Returns the recorded value, or the status and value when the program
-    /// did not record one. Tests compare this with `Ok(expected)` so a failure
-    /// shows the program's error instead of a stale value.
+    /// Returns the recorded value, or the status and value when the program did not record one.
+    /// Tests compare this with `Ok(expected)` so a failure shows the program's error instead of a
+    /// stale value.
     pub fn result(self) -> Result<i64, (Status, i64)> {
         let Self { status, value } = self;
         match Status::from(status) {
@@ -81,8 +78,8 @@ pub mod prog_array {
     /// Slot written by the tail-call target to prove the target ran.
     pub const SUCCESS_INDEX: u32 = 1;
 
-    /// Arbitrary non-zero sentinel written by the uprobe to prove control
-    /// returned from a failed `tail_call`.
+    /// Arbitrary non-zero sentinel written by the uprobe to prove control returned from a failed
+    /// `tail_call`.
     pub const FAILURE_SENTINEL: u32 = 42;
 
     /// Arbitrary non-zero sentinel written by the tail-call target program.
@@ -118,9 +115,8 @@ pub mod fexit {
     #[derive(Clone, Copy, Default)]
     #[repr(C)]
     pub struct TestResult {
-        /// Distinguishes a recorded result from a zero-initialised slot. Use a
-        /// `u32` flag instead of `bool` so this `Pod` type has no implicit
-        /// padding.
+        /// Distinguishes a recorded result from a zero-initialised slot. Use a `u32` flag instead
+        /// of `bool` so this `Pod` type has no implicit padding.
         pub ran: u32,
         pub error: i32,
     }
@@ -281,8 +277,8 @@ pub mod sk_storage {
 }
 
 pub mod local_storage {
-    /// Arbitrary non-zero marker the inode and cgroup storage probes write into
-    /// their map, distinguishing a stored value from a zero-initialised slot.
+    /// Arbitrary non-zero marker the inode and cgroup storage probes write into their map,
+    /// distinguishing a stored value from a zero-initialised slot.
     pub const SENTINEL: u64 = 0xAA;
 }
 

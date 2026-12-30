@@ -50,9 +50,8 @@ pub enum XdpMode {
     Driver,
     /// Hardware offload, executed by the network device.
     ///
-    /// Drivers accept only a program that was loaded for offload to the
-    /// device. [`Xdp::load`] cannot load one, so this mode applies only to a
-    /// program loaded by other means.
+    /// Drivers accept only a program that was loaded for offload to the device. [`Xdp::load`]
+    /// cannot load one, so this mode applies only to a program loaded by other means.
     Hardware,
 }
 
@@ -69,10 +68,9 @@ impl XdpMode {
 
 /// An XDP program.
 ///
-/// eXpress Data Path (XDP) programs can be attached to the very early stages of network
-/// processing, where they can apply custom packet processing logic.  When supported by the
-/// underlying network driver, XDP programs can execute directly on network cards, greatly
-/// reducing CPU load.
+/// eXpress Data Path (XDP) programs can be attached to the very early stages of network processing,
+/// where they can apply custom packet processing logic. When supported by the underlying network
+/// driver, XDP programs can execute directly on network cards, greatly reducing CPU load.
 ///
 /// # Minimum kernel version
 ///
@@ -101,28 +99,26 @@ impl Xdp {
 
     /// Loads the program inside the kernel.
     ///
-    /// Pass `None` for a regular load. Pass `Some(interface)` to bind the
-    /// program to a device, which lets the verifier accept calls to XDP
-    /// metadata kfuncs (e.g. `bpf_xdp_metadata_rx_timestamp`). The interface
-    /// can be a name such as `c"eth0"`, a [`NonZeroU32`] index, or a
-    /// [`NetworkInterface`], for example `Some(c"eth0".into())`.
+    /// Pass `None` for a regular load. Pass `Some(interface)` to bind the program to a device,
+    /// which lets the verifier accept calls to XDP metadata kfuncs (e.g.
+    /// `bpf_xdp_metadata_rx_timestamp`). The interface can be a name such as `c"eth0"`, a
+    /// [`NonZeroU32`] index, or a [`NetworkInterface`], for example `Some(c"eth0".into())`.
     ///
-    /// A device-bound program is still executed by the kernel; the binding
-    /// only associates it with the device. Aya does not support loading a
-    /// program for hardware offload: it loads a device-bound program with
-    /// `BPF_F_XDP_DEV_BOUND_ONLY`, which [the kernel never offloads][offload].
+    /// A device-bound program is still executed by the kernel; the binding only associates it with
+    /// the device. Aya does not support loading a program for hardware offload: it loads a
+    /// device-bound program with `BPF_F_XDP_DEV_BOUND_ONLY`, which
+    /// [the kernel never offloads][offload].
     ///
     /// [offload]: https://github.com/torvalds/linux/blob/e8f897f4a/kernel/bpf/offload.c#L259
     ///
     /// # Errors
     ///
-    /// If no interface with the given name exists,
-    /// [`ProgramError::UnknownInterface`] is returned.
+    /// If no interface with the given name exists, [`ProgramError::UnknownInterface`] is returned.
     ///
     /// # Minimum kernel version
     ///
-    /// Binding to a device requires Linux 6.3, or Linux 6.7 for a program
-    /// that supports XDP fragments.
+    /// Binding to a device requires Linux 6.3, or Linux 6.7 for a program that supports
+    /// XDP fragments.
     pub fn load(&mut self, dev_bound: Option<NetworkInterface<'_>>) -> Result<(), ProgramError> {
         let Self { data, attach_type } = self;
         let prog_ifindex = dev_bound
@@ -140,21 +136,20 @@ impl Xdp {
     ///
     /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
-    /// Names are resolved in the calling thread's network namespace at the time of
-    /// this call. Indices are used without an interface lookup and must refer to an
-    /// interface in the same namespace.
+    /// Names are resolved in the calling thread's network namespace at the time of this call.
+    /// Indices are used without an interface lookup and must refer to an interface in the
+    /// same namespace.
     ///
     /// The returned value can be used to detach, see [`Xdp::detach`].
     ///
     /// # Errors
     ///
-    /// If no interface with the given name exists,
-    /// [`ProgramError::UnknownInterface`] is returned.
+    /// If no interface with the given name exists, [`ProgramError::UnknownInterface`] is returned.
     ///
     /// Other interface lookup failures return [`ProgramError::IOError`].
     ///
-    /// When `bpf_link_create` is unavailable or rejects the request, the call
-    /// transparently falls back to the legacy netlink-based attach path.
+    /// When `bpf_link_create` is unavailable or rejects the request, the call transparently falls
+    /// back to the legacy netlink-based attach path.
     pub fn attach<'a>(
         &mut self,
         interface: impl Into<NetworkInterface<'a>>,
@@ -249,14 +244,12 @@ impl Xdp {
             }) => {
                 // SAFETY: TODO(https://github.com/aya-rs/aya/issues/612): make this safe by not holding `RawFd`s.
                 let old_prog_fd = unsafe { BorrowedFd::borrow_raw(old_prog_fd) };
-                // Preserve the atomic replacement contract for netlink
-                // links: only replace the current XDP program if it still
-                // matches the program fd recorded in this link. The
-                // netlink API expresses that compare-and-replace operation
-                // with XDP_FLAGS_REPLACE and IFLA_XDP_EXPECTED_FD, which
-                // were added in Linux 5.7. On older kernels this request
-                // is expected to fail in the kernel instead of degrading to
-                // an unconditional replacement.
+                // Preserve the atomic replacement contract for netlink links: only replace the
+                // current XDP program if it still matches the program fd recorded in this link. The
+                // netlink API expresses that compare-and-replace operation with XDP_FLAGS_REPLACE
+                // and IFLA_XDP_EXPECTED_FD, which were added in Linux 5.7. On older kernels this
+                // request is expected to fail in the kernel instead of degrading to an
+                // unconditional replacement.
                 netlink_set_xdp_fd(if_index, Some(prog_fd), Some(old_prog_fd), mode)
                     .map_err(XdpError::NetlinkError)?;
 

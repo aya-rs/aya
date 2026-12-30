@@ -11,19 +11,18 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible BPF queue map.
     ///
-    /// Queues store values of type `T` in FIFO order. Push appends to the
-    /// tail; pop and peek read from the head. There is no per-element key.
+    /// Queues store values of type `T` in FIFO order. Push appends to the tail; pop and peek read
+    /// from the head. There is no per-element key.
     ///
     /// # Minimum kernel version
     ///
-    /// The minimum kernel version required to use this feature is 4.20.
-    /// `BPF_MAP_TYPE_QUEUE` and `BPF_MAP_TYPE_STACK` landed together.
+    /// The minimum kernel version required to use this feature is 4.20. `BPF_MAP_TYPE_QUEUE` and
+    /// `BPF_MAP_TYPE_STACK` landed together.
     ///
     /// # Flag and size restrictions
     ///
-    /// The kernel rejects queue maps with `BPF_F_NO_PREALLOC` and returns
-    /// `EINVAL`. The value must be non-zero sized and `max_entries` must
-    /// be at least 1.
+    /// The kernel rejects queue maps with `BPF_F_NO_PREALLOC` and returns `EINVAL`. The value must
+    /// be non-zero sized and `max_entries` must be at least 1.
     ///
     /// # Example
     ///
@@ -56,8 +55,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Queue<T, MAX_ENTRIES, FLAG
 
     /// Pushes `value` onto the tail of the queue.
     ///
-    /// `flags` is forwarded to `bpf_map_push_elem`; setting `BPF_EXIST`
-    /// evicts the oldest element when the queue is full.
+    /// `flags` is forwarded to `bpf_map_push_elem`; setting `BPF_EXIST` evicts the oldest element
+    /// when the queue is full.
     #[inline(always)]
     pub fn push(&self, value: &T, flags: u64) -> Result<(), i32> {
         let () = Self::CHECK;
@@ -71,8 +70,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Queue<T, MAX_ENTRIES, FLAG
     ///
     /// # Errors
     ///
-    /// Propagates any non-zero errno from [`bpf_map_pop_elem`] (e.g.
-    /// `-EBUSY` under lock contention).
+    /// Propagates any non-zero errno from [`bpf_map_pop_elem`] (e.g. `-EBUSY` under lock
+    /// contention).
     ///
     /// [`bpf_map_pop_elem`]: https://docs.ebpf.io/linux/helper-function/bpf_map_pop_elem/
     #[inline(always)]
@@ -94,8 +93,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> Queue<T, MAX_ENTRIES, FLAG
     ///
     /// # Errors
     ///
-    /// Propagates any non-zero errno from [`bpf_map_peek_elem`] (e.g.
-    /// `-EBUSY` under lock contention).
+    /// Propagates any non-zero errno from [`bpf_map_peek_elem`] (e.g. `-EBUSY` under lock
+    /// contention).
     ///
     /// [`bpf_map_peek_elem`]: https://docs.ebpf.io/linux/helper-function/bpf_map_peek_elem/
     #[inline(always)]

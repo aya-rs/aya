@@ -21,8 +21,8 @@ use crate::{
 
 /// A kernel probe.
 ///
-/// Kernel probes are eBPF programs that can be attached to almost any function inside
-/// the kernel. They can be of two kinds:
+/// Kernel probes are eBPF programs that can be attached to almost any function inside the kernel.
+/// They can be of two kinds:
 ///
 /// - `kprobe`: get attached to the *start* of the target functions
 /// - `kretprobe`: get attached to the *return address* of the target functions
@@ -64,17 +64,16 @@ impl KProbe {
         load_program_without_attach_type(BPF_PROG_TYPE_KPROBE, data)
     }
 
-    /// Returns [`ProbeKind::Entry`] if the program is a `kprobe`, or
-    /// [`ProbeKind::Return`] if the program is a `kretprobe`.
+    /// Returns [`ProbeKind::Entry`] if the program is a `kprobe`, or [`ProbeKind::Return`] if the
+    /// program is a `kretprobe`.
     pub const fn kind(&self) -> ProbeKind {
         self.kind
     }
 
     /// Attaches the program.
     ///
-    /// Attaches the probe to the given function name inside the kernel. If
-    /// `offset` is non-zero, it is added to the address of the target
-    /// function.
+    /// Attaches the probe to the given function name inside the kernel. If `offset` is non-zero, it
+    /// is added to the address of the target function.
     ///
     /// If the program is a `kprobe`, it is attached to the *start* address of the target function.
     /// Conversely if the program is a `kretprobe`, it is attached to the return address of the

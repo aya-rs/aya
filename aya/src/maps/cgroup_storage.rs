@@ -22,13 +22,13 @@ unsafe impl Pod for bpf_cgroup_storage_key {}
 
 /// A key into a [`CgroupStorage`] or [`PerCpuCgroupStorage`] map.
 ///
-/// The kernel keys cgroup storage entries by the cgroup id and the attach type
-/// of the program that created them. Only this isolated key layout is
-/// supported; the shared `u64` cgroup id key added in Linux 5.9 is not.
+/// The kernel keys cgroup storage entries by the cgroup id and the attach type of the program that
+/// created them. Only this isolated key layout is supported; the shared `u64` cgroup id key added
+/// in Linux 5.9 is not.
 ///
-/// The cgroup id is the one `bpf_get_current_cgroup_id` returns in eBPF
-/// programs. In user space, it is the 64-bit handle `name_to_handle_at` returns
-/// for the cgroup's directory in the cgroup v2 hierarchy.
+/// The cgroup id is the one `bpf_get_current_cgroup_id` returns in eBPF programs. In user space, it
+/// is the 64-bit handle `name_to_handle_at` returns for the cgroup's directory in the cgroup
+/// v2 hierarchy.
 #[derive(Clone, Copy, Debug)]
 pub struct CgroupStorageKey {
     cgroup_inode_id: u64,
@@ -58,11 +58,10 @@ impl CgroupStorageKey {
 
 /// A cgroup storage map backed by `BPF_MAP_TYPE_CGROUP_STORAGE`.
 ///
-/// This map stores a single value per cgroup that an attached program runs in.
-/// eBPF programs access it through the `bpf_get_local_storage` helper; from user
-/// space the entry is read and updated with the methods on this type, keyed by
-/// [`CgroupStorageKey`]. The kernel creates entries when a program is attached to
-/// a cgroup, so user space can neither create nor delete them.
+/// This map stores a single value per cgroup that an attached program runs in. eBPF programs access
+/// it through the `bpf_get_local_storage` helper; from user space the entry is read and updated
+/// with the methods on this type, keyed by [`CgroupStorageKey`]. The kernel creates entries when a
+/// program is attached to a cgroup, so user space can neither create nor delete them.
 ///
 /// # Minimum kernel version
 ///
@@ -98,8 +97,8 @@ impl<T: Borrow<MapData>, V: Pod> CgroupStorage<T, V> {
 impl<T: BorrowMut<MapData>, V: Pod> CgroupStorage<T, V> {
     /// Updates the value stored for `key`.
     ///
-    /// Only existing entries can be updated; the kernel returns `ENOENT` for a
-    /// cgroup that has no attached program using this map.
+    /// Only existing entries can be updated; the kernel returns `ENOENT` for a cgroup that has no
+    /// attached program using this map.
     pub fn insert(&mut self, key: CgroupStorageKey, value: &V, flags: u64) -> Result<(), MapError> {
         hash_map::insert(self.inner.borrow_mut(), &key.to_kernel(), value, flags)
     }
@@ -107,8 +106,8 @@ impl<T: BorrowMut<MapData>, V: Pod> CgroupStorage<T, V> {
 
 /// A per-CPU cgroup storage map backed by `BPF_MAP_TYPE_PERCPU_CGROUP_STORAGE`.
 ///
-/// Like [`CgroupStorage`] but each CPU holds a separate value for a given cgroup,
-/// so [`get`](Self::get) returns one value per CPU.
+/// Like [`CgroupStorage`] but each CPU holds a separate value for a given cgroup, so
+/// [`get`](Self::get) returns one value per CPU.
 ///
 /// # Minimum kernel version
 ///
@@ -152,8 +151,8 @@ impl<T: Borrow<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
 impl<T: BorrowMut<MapData>, V: Pod> PerCpuCgroupStorage<T, V> {
     /// Updates the per-CPU values stored for `key`.
     ///
-    /// Only existing entries can be updated; the kernel returns `ENOENT` for a
-    /// cgroup that has no attached program using this map.
+    /// Only existing entries can be updated; the kernel returns `ENOENT` for a cgroup that has no
+    /// attached program using this map.
     pub fn insert(
         &mut self,
         key: CgroupStorageKey,

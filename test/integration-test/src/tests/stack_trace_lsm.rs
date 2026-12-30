@@ -64,8 +64,8 @@ fn record_stackid_lsm(#[case] stacks_map: &str, #[case] result_map: &str, #[case
         std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     });
 
-    // Attach can succeed when the BPF LSM is inactive. The triggered operation must
-    // then leave the result slot untouched instead of recording a stack.
+    // Attach can succeed when the BPF LSM is inactive. The triggered operation must then leave the
+    // result slot untouched instead of recording a stack.
     if is_bpf_lsm_active() {
         let stack_id = u32::try_from(result.unwrap()).unwrap();
         let stacks = StackTraceMap::try_from(bpf.map(stacks_map).unwrap()).unwrap();

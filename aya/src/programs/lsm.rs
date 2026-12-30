@@ -10,15 +10,14 @@ use crate::programs::{
     load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
-/// A program that attaches to Linux LSM hooks. Used to implement security policy and
-/// audit logging.
+/// A program that attaches to Linux LSM hooks. Used to implement security policy and audit logging.
 ///
-/// LSM probes can be attached to the kernel's [security hooks][1] to implement mandatory
-/// access control policy and security auditing.
+/// LSM probes can be attached to the kernel's [security hooks][1] to implement mandatory access
+/// control policy and security auditing.
 ///
-/// LSM probes require a kernel compiled with `CONFIG_BPF_LSM=y` and `CONFIG_DEBUG_INFO_BTF=y`.
-/// In order for the probes to fire, you also need the BPF LSM to be enabled through your
-/// kernel's boot parameters (like `lsm=lockdown,yama,bpf`).
+/// LSM probes require a kernel compiled with `CONFIG_BPF_LSM=y` and `CONFIG_DEBUG_INFO_BTF=y`. In
+/// order for the probes to fire, you also need the BPF LSM to be enabled through your kernel's boot
+/// parameters (like `lsm=lockdown,yama,bpf`).
 ///
 /// # Minimum kernel version
 ///

@@ -10,11 +10,9 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible hash map of network devices.
     ///
-    /// Similar to [`super::DevMap`], but indexed by an arbitrary `u32`
-    /// key rather than a contiguous slot, at the cost of a hashing step
-    /// per lookup. Userspace populates each entry with a
-    /// `struct bpf_devmap_val` carrying the target `ifindex` and an
-    /// optional chained XDP program.
+    /// Similar to [`super::DevMap`], but indexed by an arbitrary `u32` key rather than a contiguous
+    /// slot, at the cost of a hashing step per lookup. Userspace populates each entry with a
+    /// `struct bpf_devmap_val` carrying the target `ifindex` and an optional chained XDP program.
     ///
     /// # Minimum kernel version
     ///
@@ -46,9 +44,8 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> DevMapHash<MAX_ENTRIES, FLAGS
 
     /// Returns the device stored under `key`.
     ///
-    /// Reads the entry as a [`DevMapValue`], including `prog_id`; this
-    /// requires kernel 5.8 or newer because `bpf_devmap_val::bpf_prog` was
-    /// only introduced then. On older kernels use
+    /// Reads the entry as a [`DevMapValue`], including `prog_id`; this requires kernel 5.8 or newer
+    /// because `bpf_devmap_val::bpf_prog` was only introduced then. On older kernels use
     /// [`get_ifindex`](Self::get_ifindex) instead.
     ///
     /// Returns `None` when no entry exists for `key`.
@@ -60,9 +57,9 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> DevMapHash<MAX_ENTRIES, FLAGS
 
     /// Returns the `ifindex` stored under `key`.
     ///
-    /// Reads only the leading 4 bytes of the map value, so it works on every
-    /// kernel that supports `BPF_MAP_TYPE_DEVMAP_HASH` (5.4 and newer), unlike
-    /// [`get`](Self::get) which also reads `bpf_devmap_val::bpf_prog`.
+    /// Reads only the leading 4 bytes of the map value, so it works on every kernel that supports
+    /// `BPF_MAP_TYPE_DEVMAP_HASH` (5.4 and newer), unlike [`get`](Self::get) which also reads
+    /// `bpf_devmap_val::bpf_prog`.
     ///
     /// Returns `None` when no entry exists for `key`.
     #[inline(always)]
@@ -73,8 +70,8 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> DevMapHash<MAX_ENTRIES, FLAGS
 
     /// Redirects the current packet to the device stored under `key`.
     ///
-    /// On lookup miss the kernel encodes the fallback XDP action in the
-    /// lower two bits of `flags`, propagated as the `Err` variant.
+    /// On lookup miss the kernel encodes the fallback XDP action in the lower two bits of `flags`,
+    /// propagated as the `Err` variant.
     #[inline(always)]
     pub fn redirect(&self, key: u32, flags: u64) -> Result<u32, u32> {
         let () = Self::CHECK;

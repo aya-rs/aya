@@ -11,16 +11,14 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible BPF perf event array.
     ///
-    /// Each element of a [`PerfEventArray`] can hold a perf event used by
-    /// `bpf_perf_event_output()` or `bpf_perf_event_read_value()`. A
-    /// `MAX_ENTRIES` value of zero asks the loader to size the map to the
-    /// number of possible CPUs.
+    /// Each element of a [`PerfEventArray`] can hold a perf event used by `bpf_perf_event_output()`
+    /// or `bpf_perf_event_read_value()`. A `MAX_ENTRIES` value of zero asks the loader to size the
+    /// map to the number of possible CPUs.
     ///
-    /// The payload type is specified at each `output` call site. Unlike the
-    /// legacy [`crate::maps::PerfEventArray`], which ties the payload type to
-    /// the map at compile time, the BTF variant leaves the payload type to
-    /// the caller. Use the legacy type when a compile-time one-payload-per-map
-    /// guarantee is required.
+    /// The payload type is specified at each `output` call site. Unlike the legacy
+    /// [`crate::maps::PerfEventArray`], which ties the payload type to the map at compile time, the
+    /// BTF variant leaves the payload type to the caller. Use the legacy type when a compile-time
+    /// one-payload-per-map guarantee is required.
     ///
     /// # Example
     ///

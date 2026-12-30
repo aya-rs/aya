@@ -34,9 +34,8 @@ pub enum TracePointError {
 
 /// A program that can be attached at a pre-defined kernel trace point.
 ///
-/// The kernel provides a set of pre-defined trace points that eBPF programs can
-/// be attached to. See `/sys/kernel/debug/tracing/events` for a list of which
-/// events can be traced.
+/// The kernel provides a set of pre-defined trace points that eBPF programs can be attached to. See
+/// `/sys/kernel/debug/tracing/events` for a list of which events can be traced.
 ///
 /// # Minimum kernel version
 ///

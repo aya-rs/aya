@@ -17,8 +17,8 @@ use integration_common::local_storage::SENTINEL;
 #[btf_map]
 static INODE_STORAGE: InodeStorage<u64> = InodeStorage::new();
 
-// Userspace writes the test's tgid to index 0 so the probe only records storage
-// for this process, avoiding contamination from unrelated inode accesses.
+// Userspace writes the test's tgid to index 0 so the probe only records storage for this process,
+// avoiding contamination from unrelated inode accesses.
 #[map]
 static TARGET_TGID: Array<u32> = Array::with_max_entries(1, 0);
 
@@ -27,8 +27,8 @@ static RAN: Array<u32> = Array::with_max_entries(1, 0);
 
 #[lsm(hook = "inode_permission")]
 fn inode_storage_test(ctx: LsmContext) -> i32 {
-    // `inode_permission(inode, mask)` has 2 arguments; the prior LSM program's
-    // return value is exposed as a synthetic last argument.
+    // `inode_permission(inode, mask)` has 2 arguments; the prior LSM program's return value is
+    // exposed as a synthetic last argument.
     let retval: i32 = ctx.arg(2);
     if TARGET_TGID.get(0).copied() != Some(ctx.tgid()) {
         return retval;

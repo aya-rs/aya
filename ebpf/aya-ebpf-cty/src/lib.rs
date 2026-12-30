@@ -30,9 +30,8 @@ cfg_select! {
             }
         }
 
-        // The BPF target's pointers are 64 bits wide whatever the kernel's
-        // are [1], so take the widths of long and of pointer-sized integers
-        // from the kernel the bindings describe.
+        // The BPF target's pointers are 64 bits wide whatever the kernel's are [1], so take the
+        // widths of long and of pointer-sized integers from the kernel the bindings describe.
         //
         // [1] https://github.com/llvm/llvm-project/blob/51c50a79a/llvm/lib/TargetParser/TargetDataLayout.cpp#L88-L92
         cfg_select! {
@@ -58,8 +57,8 @@ cfg_select! {
             }
         }
 
-        // The kernel's uintptr_t is unsigned long [1], and its size_t,
-        // ssize_t and ptrdiff_t are as wide as long [2].
+        // The kernel's uintptr_t is unsigned long [1], and its size_t, ssize_t and ptrdiff_t are as
+        // wide as long [2].
         //
         // [1] https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/types.h#L42
         // [2] https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/asm-generic/posix_types.h#L67-L74

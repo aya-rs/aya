@@ -31,18 +31,17 @@ use aya::{
 use aya_obj::relocation::RelocationError;
 use integration_common::{Outcome, Status};
 
-/// Faults in the pages holding `bytes` and returns their address, for a BPF
-/// program that reads them with `bpf_probe_read_user_str`.
+/// Faults in the pages holding `bytes` and returns their address, for a BPF program that reads them
+/// with `bpf_probe_read_user_str`.
 ///
-/// That helper copies with `strncpy_from_user_nofault` [1], which runs with page
-/// faults disabled [2]: if a page holding `bytes` is not mapped into this
-/// process yet, the kernel returns -EFAULT instead of faulting it in.
+/// That helper copies with `strncpy_from_user_nofault` [1], which runs with page faults
+/// disabled [2]: if a page holding `bytes` is not mapped into this process yet, the kernel returns
+/// -EFAULT instead of faulting it in.
 ///
-/// A literal lives in a file-backed `.rodata` page that this process may never
-/// have touched. It is mapped only if something nearby faulted it in, and
-/// fault-around maps only pages already in the page cache [3], so whether the
-/// read succeeds depends on what earlier test processes read. Reading each byte
-/// maps its page; the reads are volatile so the compiler cannot elide them.
+/// A literal lives in a file-backed `.rodata` page that this process may never have touched. It is
+/// mapped only if something nearby faulted it in, and fault-around maps only pages already in the
+/// page cache [3], so whether the read succeeds depends on what earlier test processes read.
+/// Reading each byte maps its page; the reads are volatile so the compiler cannot elide them.
 ///
 /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/trace/bpf_trace.c#L214
 /// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/mm/maccess.c#L191-L193
@@ -54,9 +53,9 @@ fn resident_ptr(bytes: &[u8]) -> *const u8 {
     bytes.as_ptr()
 }
 
-/// Returns the value of `result`, or `None` after asserting that the running
-/// kernel predates `since`, which added what `result` exercises, and that
-/// `check` accepts the error. Older kernels may succeed through a backport.
+/// Returns the value of `result`, or `None` after asserting that the running kernel predates
+/// `since`, which added what `result` exercises, and that `check` accepts the error. Older kernels
+/// may succeed through a backport.
 fn ok_or_expect_before<T, E: Display>(
     result: Result<T, E>,
     since: KernelVersion,
@@ -73,12 +72,11 @@ fn ok_or_expect_before<T, E: Display>(
     }
 }
 
-/// Returns the loaded object, or `None` if the running kernel lacks one of
-/// `map_types`, the types of the object's maps that not every kernel has.
+/// Returns the loaded object, or `None` if the running kernel lacks one of `map_types`, the types
+/// of the object's maps that not every kernel has.
 ///
-/// Asserts that the load fails exactly when [`is_map_supported`] reports one of
-/// them missing, and then with the EINVAL that the kernel returns for a type it
-/// doesn't know [1].
+/// Asserts that the load fails exactly when [`is_map_supported`] reports one of them missing, and
+/// then with the EINVAL that the kernel returns for a type it doesn't know [1].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/syscall.c#L113-L118
 fn map_load_or_expect_unsupported(
@@ -108,8 +106,7 @@ fn map_load_or_expect_unsupported(
     }
 }
 
-/// Asserts that the verifier rejected a program with EINVAL and logged one of
-/// `lines`.
+/// Asserts that the verifier rejected a program with EINVAL and logged one of `lines`.
 fn assert_rejected_by_verifier(error: ProgramError, lines: &[&str]) {
     assert_matches!(error, ProgramError::LoadError { io_error, verifier_log } => {
         let log = verifier_log.as_ref();
@@ -118,9 +115,9 @@ fn assert_rejected_by_verifier(error: ProgramError, lines: &[&str]) {
     });
 }
 
-/// Asserts that the verifier rejected a call to `helper` because the running
-/// kernel predates it: the helper's ID is past the last one the kernel knows,
-/// which it names `unknown` [1][2]. Kernels before 4.10 print only the ID [3].
+/// Asserts that the verifier rejected a call to `helper` because the running kernel predates it:
+/// the helper's ID is past the last one the kernel knows, which it names `unknown` [1][2]. Kernels
+/// before 4.10 print only the ID [3].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/verifier.c#L6180-L6185
 /// [2]: https://github.com/torvalds/linux/blob/8bb7eca97/kernel/bpf/disasm.c#L54-L60
@@ -135,8 +132,8 @@ fn assert_unsupported_helper(error: ProgramError, helper: BpfHelper) {
     assert_rejected_by_verifier(error, &[&line]);
 }
 
-/// Loads `prog`, which calls `helper`, or returns `false` after asserting that
-/// the running kernel predates `since`, which added the helper.
+/// Loads `prog`, which calls `helper`, or returns `false` after asserting that the running kernel
+/// predates `since`, which added the helper.
 fn load_with_helper(prog: &mut UProbe, helper: BpfHelper, since: KernelVersion) -> bool {
     ok_or_expect_before(prog.load(), since, |error| {
         assert_unsupported_helper(error, helper);
@@ -144,9 +141,8 @@ fn load_with_helper(prog: &mut UProbe, helper: BpfHelper, since: KernelVersion) 
     .is_some()
 }
 
-/// Loads `prog`, which calls `bpf_get_attach_cookie`, or returns `false` on
-/// kernels before 5.15, which added it:
-/// <https://github.com/torvalds/linux/commit/7adfc6c9b>
+/// Loads `prog`, which calls `bpf_get_attach_cookie`, or returns `false` on kernels before 5.15,
+/// which added it: <https://github.com/torvalds/linux/commit/7adfc6c9b>
 fn load_with_attach_cookie(prog: &mut UProbe) -> bool {
     load_with_helper(
         prog,
@@ -155,9 +151,8 @@ fn load_with_attach_cookie(prog: &mut UProbe) -> bool {
     )
 }
 
-/// Loads `bytes`, or returns `None` after asserting that the running kernel
-/// lacks global data (added in 5.2): it gets no `.rodata` map, so the loader
-/// can't relocate references to it.
+/// Loads `bytes`, or returns `None` after asserting that the running kernel lacks global data
+/// (added in 5.2): it gets no `.rodata` map, so the loader can't relocate references to it.
 fn load_or_expect_no_global_data(bytes: &[u8]) -> Option<Ebpf> {
     let loaded = Ebpf::load(bytes);
     if is_bpf_global_data_supported().unwrap() {
@@ -173,12 +168,11 @@ fn load_or_expect_no_global_data(bytes: &[u8]) -> Option<Ebpf> {
     None
 }
 
-/// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint
-/// programs can't call `bpf_perf_event_read_value`.
+/// Returns whether the kernel is 6.12.122, whose kprobe, uprobe and tracepoint programs can't call
+/// `bpf_perf_event_read_value`.
 ///
-/// 6.12.122 backported a change that drops the helper from
-/// `bpf_tracing_func_proto` [1] because upstream already returns it from
-/// `bpf_base_func_proto` [2], but not that earlier change.
+/// 6.12.122 backported a change that drops the helper from `bpf_tracing_func_proto` [1] because
+/// upstream already returns it from `bpf_base_func_proto` [2], but not that earlier change.
 ///
 /// [1]: https://github.com/gregkh/linux/commit/182d92b1c
 /// [2]: https://github.com/torvalds/linux/commit/ae0a457f5
@@ -210,11 +204,10 @@ where
     runtime.block_on(test())
 }
 
-// Tracefs event lists and the printk buffer are shared by every process in the
-// guest. Tests that snapshot a list or clear and drain the buffer take an
-// exclusive file lock for that resource. Keep the returned file alive until the
-// test finishes using tracefs: closing it releases the lock. Keep the lock file
-// on disk so all test processes lock the same inode.
+// Tracefs event lists and the printk buffer are shared by every process in the guest. Tests that
+// snapshot a list or clear and drain the buffer take an exclusive file lock for that resource. Keep
+// the returned file alive until the test finishes using tracefs: closing it releases the lock. Keep
+// the lock file on disk so all test processes lock the same inode.
 fn lock_tracefs(resource: &str) -> File {
     let path = std::env::temp_dir().join(format!("aya-integration-{resource}.lock"));
     let lock = OpenOptions::new()
@@ -242,8 +235,8 @@ fn check_tracefs_cleanup<L>(pmu: &str, count: usize, attach: impl FnOnce() -> L,
         .find(|path| path.join(format!("{pmu}_events")).try_exists().unwrap())
         .unwrap();
     let events_path = tracefs.join(format!("{pmu}_events"));
-    // Both event files iterate the kernel's shared dynamic-event list. A
-    // registration or removal in either family can shift a reader's position.
+    // Both event files iterate the kernel's shared dynamic-event list. A registration or removal in
+    // either family can shift a reader's position.
     let _lock = lock_tracefs("probe-events");
     let before = events(&events_path);
     let link = with_tracefs_probes(attach);
@@ -263,9 +256,9 @@ fn check_tracefs_cleanup<L>(pmu: &str, count: usize, attach: impl FnOnce() -> L,
     }
 }
 
-/// Resets `index` in `outcomes`, calls `trigger`, and returns what the program
-/// recorded there. The reset means a program that never runs or never records
-/// reads as [`Status::NotRun`] instead of an earlier call's value.
+/// Resets `index` in `outcomes`, calls `trigger`, and returns what the program recorded there. The
+/// reset means a program that never runs or never records reads as [`Status::NotRun`] instead of an
+/// earlier call's value.
 fn run_outcome<T: BorrowMut<MapData>>(
     outcomes: &mut Array<T, Outcome>,
     index: u32,

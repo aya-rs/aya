@@ -55,9 +55,8 @@ pub fn build_ebpf<'a>(
     let out_dir = env::var_os(OUT_DIR).ok_or_else(|| anyhow!("{OUT_DIR} not set"))?;
     let out_dir = PathBuf::from(out_dir);
 
-    // Unlike `OUT_DIR`, this directory survives changes to the calling package
-    // and can be shared by builds of several profiles, which cargo's lock on
-    // it serializes. It should be absolute.
+    // Unlike `OUT_DIR`, this directory survives changes to the calling package and can be shared by
+    // builds of several profiles, which cargo's lock on it serializes. It should be absolute.
     const AYA_BUILD_TARGET_DIR: &str = "AYA_BUILD_TARGET_DIR";
     println!("cargo::rerun-if-env-changed={AYA_BUILD_TARGET_DIR}");
     let target_dir_root = env::var_os(AYA_BUILD_TARGET_DIR)
@@ -300,10 +299,9 @@ impl<'a> Toolchain<'a> {
 /// Emit cfg flags that describe the desired BPF target architecture.
 #[expect(clippy::print_stdout, reason = "println! is used for cargo::warning")]
 pub fn emit_bpf_target_arch_cfg() -> Result<()> {
-    // Users may directly set this environment variable in situations where
-    // using RUSTFLAGS to set `--cfg bpf_target_arch="..."` is not possible or
-    // not ergonomic. In contrast to RUSTFLAGS this mechanism reuses the target
-    // cache for all values, producing many more invalidations.
+    // Users may directly set this environment variable in situations where using RUSTFLAGS to set
+    // `--cfg bpf_target_arch="..."` is not possible or not ergonomic. In contrast to RUSTFLAGS this
+    // mechanism reuses the target cache for all values, producing many more invalidations.
     const AYA_BPF_TARGET_ARCH: &str = "AYA_BPF_TARGET_ARCH";
     println!("cargo::rerun-if-env-changed={AYA_BPF_TARGET_ARCH}");
 

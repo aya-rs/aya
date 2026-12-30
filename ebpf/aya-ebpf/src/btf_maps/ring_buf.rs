@@ -9,8 +9,8 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible BPF ring buffer map.
     ///
-    /// `T` records the event type in BTF. Aya and Cilium set the map's value
-    /// size to zero when loading it, as required by the kernel.
+    /// `T` records the event type in BTF. Aya and Cilium set the map's value size to zero when
+    /// loading it, as required by the kernel.
     pub struct RingBuf<T; const MAX_ENTRIES: usize, const FLAGS: usize = 0>,
     map_type: BPF_MAP_TYPE_RINGBUF,
     max_entries: MAX_ENTRIES,
@@ -48,8 +48,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
     ///
     /// Returns `None` if the ring buffer is full.
     ///
-    /// The kernel guarantees eight-byte alignment. Reserving a type with a
-    /// greater alignment is a compile-time error:
+    /// The kernel guarantees eight-byte alignment. Reserving a type with a greater alignment is a
+    /// compile-time error:
     ///
     /// ```compile_fail,E0080
     /// use aya_ebpf::btf_maps::RingBuf;
@@ -77,8 +77,8 @@ impl<T, const MAX_ENTRIES: usize, const FLAGS: usize> RingBuf<T, MAX_ENTRIES, FL
     /// Unlike [`reserve`], this function can handle dynamically sized types (which is hard to
     /// create in eBPF but still possible, e.g. by slicing an array).
     ///
-    /// The kernel guarantees only eight-byte alignment for the copy in the ring
-    /// buffer, regardless of the input's alignment.
+    /// The kernel guarantees only eight-byte alignment for the copy in the ring buffer, regardless
+    /// of the input's alignment.
     ///
     /// [`reserve`]: RingBuf::reserve
     /// [`submit`]: RingBufEntry::submit

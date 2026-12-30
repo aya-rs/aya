@@ -48,8 +48,8 @@ pub fn with_netlink_xdp<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
-/// The cgroup-relative name of the file to which a PID is written to assign
-/// that process to the cgroup.
+/// The cgroup-relative name of the file to which a PID is written to assign that process to
+/// the cgroup.
 const CGROUP_PROCS: &str = "cgroup.procs";
 
 /// The path to the per-process mount table, used to locate cgroup2 mounts.
@@ -57,8 +57,8 @@ const PROC_MOUNTS: &str = "/proc/self/mounts";
 
 /// An error type for test helpers.
 ///
-/// This enum covers all failures that can occur during cgroup setup,
-/// network namespace creation, and link manipulation in integration tests.
+/// This enum covers all failures that can occur during cgroup setup, network namespace creation,
+/// and link manipulation in integration tests.
 #[derive(Debug, thiserror::Error)]
 pub enum AyaTestError {
     /// A filesystem operation failed (open, create, write, remove, etc.).
@@ -73,8 +73,7 @@ pub enum AyaTestError {
         source: io::Error,
     },
 
-    /// A mount entry is missing a required field (e.g. device, mountpoint,
-    /// or fstype).
+    /// A mount entry is missing a required field (e.g. device, mountpoint, or fstype).
     #[error("mount entry from {PROC_MOUNTS} has no {field} field: {mount_entry}")]
     MissingMountEntryField {
         /// The name of the missing field (e.g. `"device"`, `"mountpoint"`, `"fstype"`).
@@ -120,8 +119,8 @@ pub type AyaTestResult<T> = Result<T, AyaTestError>;
 
 /// A handle to a child cgroup created under a [`Cgroup`].
 ///
-/// On drop, the PIDs in this cgroup's `cgroup.procs` are moved back to the
-/// parent cgroup and the directory is removed.
+/// On drop, the PIDs in this cgroup's `cgroup.procs` are moved back to the parent cgroup and the
+/// directory is removed.
 pub struct ChildCgroup<'a> {
     /// The parent cgroup under which this child was created.
     parent: &'a Cgroup<'a>,
@@ -131,8 +130,8 @@ pub struct ChildCgroup<'a> {
 
 /// A handle representing either the root cgroup or a child cgroup.
 ///
-/// This enum is used to avoid unnecessary reference counting when the root
-/// cgroup is the only handle needed.
+/// This enum is used to avoid unnecessary reference counting when the root cgroup is the only
+/// handle needed.
 pub enum Cgroup<'a> {
     /// The root cgroup.
     Root(PathBuf),
@@ -194,8 +193,8 @@ impl<'a> Cgroup<'a> {
         }
     }
 
-    /// Creates a child cgroup with the given name under this cgroup and returns
-    /// a [`ChildCgroup`] handle to it.
+    /// Creates a child cgroup with the given name under this cgroup and returns a [`ChildCgroup`]
+    /// handle to it.
     pub fn create_child(&'a self, name: &str) -> AyaTestResult<ChildCgroup<'a>> {
         let path = self.path().join(name);
         fs::create_dir(&path).map_err(|source| AyaTestError::Io {
@@ -210,8 +209,8 @@ impl<'a> Cgroup<'a> {
         })
     }
 
-    /// Writes the given PID to this cgroup's `cgroup.procs` file, thereby
-    /// moving that process into this cgroup.
+    /// Writes the given PID to this cgroup's `cgroup.procs` file, thereby moving that process into
+    /// this cgroup.
     pub fn write_pid(&self, pid: u32) -> AyaTestResult<()> {
         let cgroup_procs = self.path().join(CGROUP_PROCS);
         fs::write(&cgroup_procs, format!("{pid}\n")).map_err(move |source| AyaTestError::Io {
@@ -243,12 +242,11 @@ impl<'a> ChildCgroup<'a> {
 }
 
 impl Drop for ChildCgroup<'_> {
-    /// Moves all PIDs from this child cgroup back to the parent cgroup's
-    /// `cgroup.procs`, then removes this cgroup's directory.
+    /// Moves all PIDs from this child cgroup back to the parent cgroup's `cgroup.procs`, then
+    /// removes this cgroup's directory.
     ///
-    /// If this cgroup is empty, the directory is simply removed. Errors
-    /// cause a panic unless the runtime is already unwinding, in which case
-    /// they are logged to avoid a double-panic.
+    /// If this cgroup is empty, the directory is simply removed. Errors cause a panic unless the
+    /// runtime is already unwinding, in which case they are logged to avoid a double-panic.
     #[expect(
         clippy::print_stderr,
         reason = "drop handlers avoid panic-in-panic by logging errors"
@@ -299,11 +297,11 @@ impl Drop for ChildCgroup<'_> {
     }
 }
 
-/// A guard that creates and enters a new network namespace, restoring the
-/// previous namespace on drop.
+/// A guard that creates and enters a new network namespace, restoring the previous namespace
+/// on drop.
 ///
-/// The guard also brings up the `lo` (loopback) interface in the new
-/// namespace by default, since it is down in freshly created namespaces.
+/// The guard also brings up the `lo` (loopback) interface in the new namespace by default, since it
+/// is down in freshly created namespaces.
 pub struct NetNsGuard {
     /// The name of the persisted network namespace.
     name: String,
@@ -331,9 +329,9 @@ impl NetNsGuard {
 
     /// Creates a new network namespace guard.
     ///
-    /// This creates a new network namespace, persists it under `/var/run/netns/`,
-    /// enters it, and brings up the `lo` interface. On drop, the guard restores
-    /// the previous namespace and cleans up the persisted namespace entry.
+    /// This creates a new network namespace, persists it under `/var/run/netns/`, enters it, and
+    /// brings up the `lo` interface. On drop, the guard restores the previous namespace and cleans
+    /// up the persisted namespace entry.
     pub fn new() -> Result<Self, AyaTestError> {
         let (ns, _) = Self::new_with_socket()?;
         Ok(ns)
@@ -344,8 +342,8 @@ impl NetNsGuard {
         reason = "integration tests print namespace transitions for diagnostics"
     )]
     fn new_with_socket() -> AyaTestResult<(Self, NetlinkSocket)> {
-        // `/proc/thread-self/ns/net` resolves to the calling thread's netns
-        // (`/proc/self/ns/net` would always pin to the main thread's).
+        // `/proc/thread-self/ns/net` resolves to the calling thread's netns (`/proc/self/ns/net`
+        // would always pin to the main thread's).
         let old_ns = fs::File::open(Self::THREAD_NETNS).map_err(|source| AyaTestError::Io {
             op: "open",
             path: PathBuf::from(Self::THREAD_NETNS),
@@ -459,10 +457,9 @@ impl NetNsGuard {
 
     /// Enter a test namespace and connect it to a peer namespace with a veth pair.
     ///
-    /// Each endpoint specifies its interface name, IPv4 address, and MAC address.
-    /// Use two distinct IPv4 addresses in the same /24 subnet.
-    /// The returned file keeps the peer namespace alive and can be passed to
-    /// `setns` to run peer-side test code.
+    /// Each endpoint specifies its interface name, IPv4 address, and MAC address. Use two distinct
+    /// IPv4 addresses in the same /24 subnet. The returned file keeps the peer namespace alive and
+    /// can be passed to `setns` to run peer-side test code.
     pub fn new_with_veth(
         local: (&CStr, Ipv4Addr, [u8; 6]),
         peer: (&CStr, Ipv4Addr, [u8; 6]),
@@ -564,11 +561,11 @@ impl AsFd for NetNsGuard {
 }
 
 impl Drop for NetNsGuard {
-    /// Restores the original network namespace and cleans up the persisted
-    /// namespace entry under `/var/run/netns/`.
+    /// Restores the original network namespace and cleans up the persisted namespace entry under
+    /// `/var/run/netns/`.
     ///
-    /// Errors cause a panic unless the runtime is already unwinding, in which
-    /// case they are logged to avoid a double-panic.
+    /// Errors cause a panic unless the runtime is already unwinding, in which case they are logged
+    /// to avoid a double-panic.
     #[expect(
         clippy::print_stderr,
         reason = "drop handlers avoid panic-in-panic by logging errors"
@@ -613,8 +610,8 @@ impl Drop for NetNsGuard {
 
 /// Asserts a condition based on the running kernel version.
 ///
-/// If `KernelVersion::current >= $version`, evaluates to `assert!($cond)`.
-/// Otherwise, evaluates to `assert!(!$cond)`.
+/// If `KernelVersion::current >= $version`, evaluates to `assert!($cond)`. Otherwise, evaluates to
+/// `assert!(!$cond)`.
 ///
 /// This is useful for tests that behave differently across kernel versions.
 #[doc(hidden)]
@@ -633,11 +630,11 @@ macro_rules! __aya_kernel_assert {
 
 /// Asserts equality based on the running kernel version.
 ///
-/// If `KernelVersion::current >= $version`, evaluates to `assert_eq!($left, $right)`.
-/// Otherwise, evaluates to `assert_ne!($left, $right)`.
+/// If `KernelVersion::current >= $version`, evaluates to `assert_eq!($left, $right)`. Otherwise,
+/// evaluates to `assert_ne!($left, $right)`.
 ///
-/// This is useful for tests that check for behavioral changes introduced in
-/// specific kernel versions.
+/// This is useful for tests that check for behavioral changes introduced in specific
+/// kernel versions.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __aya_kernel_assert_eq {

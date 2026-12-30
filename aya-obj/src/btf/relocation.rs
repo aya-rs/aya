@@ -367,9 +367,9 @@ fn relocate_btf_functions<'target>(
         };
 
         let comp_rel = if matches.is_empty() {
-            // there are no candidate matches and therefore no target_spec. This might mean
-            // that matching failed, or that the relocation can be applied looking at local
-            // types only (eg with EnumVariantExists, FieldExists etc)
+            // there are no candidate matches and therefore no target_spec. This might mean that
+            // matching failed, or that the relocation can be applied looking at local types only
+            // (eg with EnumVariantExists, FieldExists etc)
             ComputedRelocation::new(rel, &local_spec, None)?
         } else {
             let mut matches = matches.into_iter();
@@ -465,12 +465,11 @@ fn find_candidates<'target>(
     let local_name = flavorless_name(local_name);
     let local_kind = local_ty.kind();
 
-    // When we downgrade an ENUM64 to a UNION we still want to match the enum
-    // definition recorded in the target BTF. If the sanitized type has a
-    // fallback, allow ENUM64 candidates through the kind check.
+    // When we downgrade an ENUM64 to a UNION we still want to match the enum definition recorded in
+    // the target BTF. If the sanitized type has a fallback, allow ENUM64 candidates through
+    // the kind check.
     //
-    // Note that we do not sanitize the target BTF so the kinds will not
-    // naturally match!
+    // Note that we do not sanitize the target BTF so the kinds will not naturally match!
     let allow_enum_match = matches!(
         local_ty,
         BtfType::Union(Union {

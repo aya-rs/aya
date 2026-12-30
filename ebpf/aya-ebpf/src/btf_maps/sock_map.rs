@@ -15,10 +15,9 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible BPF sockmap.
     ///
-    /// `SockMap` stores sockets keyed by a `u32` index. Sockets can be
-    /// inserted from `SOCK_OPS` programs via [`SockMap::update`] or from
-    /// userspace, and consumed by `SK_SKB`, `SK_MSG`, or `SK_LOOKUP`
-    /// programs to redirect or assign packets.
+    /// `SockMap` stores sockets keyed by a `u32` index. Sockets can be inserted from `SOCK_OPS`
+    /// programs via [`SockMap::update`] or from userspace, and consumed by `SK_SKB`, `SK_MSG`, or
+    /// `SK_LOOKUP` programs to redirect or assign packets.
     ///
     /// # Minimum kernel version
     ///
@@ -58,9 +57,9 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
     ///
     /// # Safety
     ///
-    /// `sk_ops` must be a valid pointer to a `bpf_sock_ops` structure,
-    /// typically the `ops` field of a [`SockOpsContext`]. The kernel
-    /// guarantees its validity within the program's execution context.
+    /// `sk_ops` must be a valid pointer to a `bpf_sock_ops` structure, typically the `ops` field of
+    /// a [`SockOpsContext`]. The kernel guarantees its validity within the program's
+    /// execution context.
     ///
     /// [`SockOpsContext`]: crate::programs::SockOpsContext
     pub unsafe fn update(
@@ -98,13 +97,13 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> SockMap<MAX_ENTRIES, FLAGS> {
     /// # Minimum kernel version
     ///
     /// The minimum kernel version required to use this method is
-    /// [5.9](https://github.com/torvalds/linux/commit/e9ddbb770),
-    /// when `bpf_sk_assign` was extended to `SK_LOOKUP` programs.
+    /// [5.9](https://github.com/torvalds/linux/commit/e9ddbb770), when `bpf_sk_assign` was extended
+    /// to `SK_LOOKUP` programs.
     ///
     /// # Errors
     ///
-    /// Returns `Err(-ENOENT)` if `index` is not present in the map. Otherwise
-    /// propagates the [`bpf_sk_assign`] errno.
+    /// Returns `Err(-ENOENT)` if `index` is not present in the map. Otherwise propagates the
+    /// [`bpf_sk_assign`] errno.
     ///
     /// [`bpf_sk_assign`]: https://docs.ebpf.io/linux/helper-function/bpf_sk_assign/
     pub fn redirect_sk_lookup(

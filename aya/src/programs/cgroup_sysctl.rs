@@ -17,8 +17,8 @@ use crate::{
 
 /// A program used to watch for sysctl changes.
 ///
-/// [`CgroupSysctl`] programs can be attached to a cgroup and will be called every
-/// time a process inside that cgroup tries to read from or write to a sysctl knob in proc.
+/// [`CgroupSysctl`] programs can be attached to a cgroup and will be called every time a process
+/// inside that cgroup tries to read from or write to a sysctl knob in proc.
 ///
 /// # Minimum kernel version
 ///

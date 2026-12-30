@@ -69,12 +69,11 @@ mod private {
         type Pinned: core::ops::Deref<Target = Self>;
     }
 
-    /// Sealed marker for inner-map types whose `bpf_map_lookup_elem` returns
-    /// a reference that stays valid for the lifetime of the BPF program. Only
-    /// implemented for map families whose entries occupy stable, preallocated
-    /// slots (BPF arrays and per-CPU arrays); hash families opt out because
-    /// the entry behind a reference can be reused by any subsequent `insert`,
-    /// `remove`, or LRU eviction.
+    /// Sealed marker for inner-map types whose `bpf_map_lookup_elem` returns a reference that stays
+    /// valid for the lifetime of the BPF program. Only implemented for map families whose entries
+    /// occupy stable, preallocated slots (BPF arrays and per-CPU arrays); hash families opt out
+    /// because the entry behind a reference can be reused by any subsequent `insert`, `remove`, or
+    /// LRU eviction.
     #[expect(
         unnameable_types,
         reason = "sealed trait pattern requires pub trait in private mod"
@@ -84,8 +83,8 @@ mod private {
 
 /// Key and value types of a BTF map definition.
 ///
-/// Used by map-of-maps types to perform fused lookups that combine the outer
-/// and inner `bpf_map_lookup_elem` calls in a single method.
+/// Used by map-of-maps types to perform fused lookups that combine the outer and inner
+/// `bpf_map_lookup_elem` calls in a single method.
 ///
 /// This trait is sealed and cannot be implemented outside this crate.
 pub trait MapDef: private::MapDef {}
@@ -94,8 +93,8 @@ impl<T: private::MapDef> MapDef for T {}
 
 /// A BTF map definition that requests pinning by name.
 ///
-/// Declare one with `#[btf_map(pin_by_name)]`. The attribute preserves access
-/// to the original map's methods through [`core::ops::Deref`].
+/// Declare one with `#[btf_map(pin_by_name)]`. The attribute preserves access to the original map's
+/// methods through [`core::ops::Deref`].
 ///
 /// ```
 /// use aya_ebpf::{btf_maps::Array, macros::btf_map};
@@ -107,13 +106,12 @@ impl<T: private::MapDef> MapDef for T {}
 /// Inner-map templates must use the original, unpinned map type.
 pub type Pinned<M> = <M as private::MapDef>::Pinned;
 
-/// Marks a BTF map type whose fused inner lookup via [`ArrayOfMaps::get_value`]
-/// is safe without an additional `unsafe` contract from the caller.
+/// Marks a BTF map type whose fused inner lookup via [`ArrayOfMaps::get_value`] is safe without an
+/// additional `unsafe` contract from the caller.
 ///
-/// Implemented for [`Array`] and [`PerCpuArray`]. Hash families do not
-/// implement this trait because their kernel-side allocators reuse slots on
-/// `insert`/`remove`/eviction, so a reference obtained by a previous lookup
-/// can alias an unrelated entry.
+/// Implemented for [`Array`] and [`PerCpuArray`]. Hash families do not implement this trait because
+/// their kernel-side allocators reuse slots on `insert`/`remove`/eviction, so a reference obtained
+/// by a previous lookup can alias an unrelated entry.
 ///
 /// This trait is sealed and cannot be implemented outside this crate.
 pub trait SafeInnerLookup: private::SafeInnerLookup {}
@@ -122,8 +120,8 @@ impl<T: private::SafeInnerLookup> SafeInnerLookup for T {}
 
 /// Wraps `bpf_redirect_map` for XDP redirect maps.
 ///
-/// Returns `Ok(XDP_REDIRECT)` on success, or the lower two bits of `flags`
-/// as `Err` when the lookup misses.
+/// Returns `Ok(XDP_REDIRECT)` on success, or the lower two bits of `flags` as `Err` when the
+/// lookup misses.
 #[inline(always)]
 pub(crate) fn try_redirect_map(
     ptr: *mut core::ffi::c_void,
@@ -141,15 +139,15 @@ pub(crate) fn try_redirect_map(
 ///
 /// # Safety
 ///
-/// The caller must ensure the returned reference does not alias a mutable
-/// pointer obtained from the same map element.
+/// The caller must ensure the returned reference does not alias a mutable pointer obtained from the
+/// same map element.
 #[inline(always)]
 pub(crate) unsafe fn lookup_inner<'a, M: private::MapDef>(
     inner_map: core::ptr::NonNull<M>,
     key: &M::Key,
 ) -> Option<&'a M::Value> {
-    // SAFETY: Both pointers are returned by BPF helpers and are valid for
-    // the duration of the program. We only produce a shared reference.
+    // SAFETY: Both pointers are returned by BPF helpers and are valid for the duration of the
+    // program. We only produce a shared reference.
     unsafe { crate::lookup::<M::Key, M::Value>(inner_map.as_ptr().cast(), key).map(|p| p.as_ref()) }
 }
 
@@ -165,16 +163,15 @@ pub(crate) fn lookup_inner_ptr_mut<M: private::MapDef>(
 
 /// Defines a BTF-compatible map struct with flat `#[repr(C)]` layout.
 ///
-/// This macro generates a map definition struct that produces BTF metadata
-/// compatible with both aya and libbpf loaders.
+/// This macro generates a map definition struct that produces BTF metadata compatible with both aya
+/// and libbpf loaders.
 ///
-/// The invoker provides `key_type` and `value_type` types without the `*const`
-/// wrapper; the macro adds `*const` internally (this is a BTF implementation
-/// detail).
+/// The invoker provides `key_type` and `value_type` types without the `*const` wrapper; the macro
+/// adds `*const` internally (this is a BTF implementation detail).
 ///
-/// Generics are an optional list of type parameters (with optional defaults)
-/// optionally followed by a semicolon and const parameters (with optional
-/// defaults). Lifetimes and bounds are not supported.
+/// Generics are an optional list of type parameters (with optional defaults) optionally followed by
+/// a semicolon and const parameters (with optional defaults). Lifetimes and bounds are
+/// not supported.
 ///
 /// # Map-of-maps support
 ///
@@ -192,9 +189,8 @@ pub(crate) fn lookup_inner_ptr_mut<M: private::MapDef>(
 /// );
 /// ```
 ///
-/// This generates a `values: [*const V; 0]` field for BTF relocation. The inner
-/// map type `V` is encoded in BTF so that loaders can resolve the inner map
-/// template.
+/// This generates a `values: [*const V; 0]` field for BTF relocation. The inner map type `V` is
+/// encoded in BTF so that loaders can resolve the inner map template.
 macro_rules! btf_map_def {
     (@map_trait [] [$($generics:tt)*] $pinned:ty, $original:ty) => {};
     (@map_trait [$map_trait:path] [$($generics:tt)*] $pinned:ty, $original:ty) => {
@@ -277,13 +273,12 @@ macro_rules! btf_map_def {
             $($values: [*const $inner_ty; 0],)?
         }
 
-        // SAFETY: The struct fields are placeholder raw pointers that the
-        // BTF loader patches at load time; they are never dereferenced
-        // from Rust code, so the wrapper has no aliasable state. Static
-        // declaration of BPF maps via `#[btf_map]` requires `Sync`. For
-        // per-CPU map types the current-CPU access semantic is enforced
-        // by the kernel inside `bpf_map_lookup_elem`, not by the wrapper,
-        // so this impl applies uniformly to shared and per-CPU variants.
+        // SAFETY: The struct fields are placeholder raw pointers that the BTF loader patches at
+        // load time; they are never dereferenced from Rust code, so the wrapper has no aliasable
+        // state. Static declaration of BPF maps via `#[btf_map]` requires `Sync`. For per-CPU map
+        // types the current-CPU access semantic is enforced by the kernel inside
+        // `bpf_map_lookup_elem`, not by the wrapper, so this impl applies uniformly to shared and
+        // per-CPU variants.
         unsafe impl<
             $($ty_gen,)*
             $($(const $const_gen : $const_ty,)+)?
@@ -349,8 +344,8 @@ macro_rules! btf_map_def {
                 $($values: [*const $inner_ty; 0],)?
             }
 
-            // SAFETY: These are the same placeholder pointers as the unpinned
-            // definition, with one additional, never-dereferenced marker.
+            // SAFETY: These are the same placeholder pointers as the unpinned definition, with one
+            // additional, never-dereferenced marker.
             unsafe impl<
                 $($ty_gen,)*
                 $($(const $const_gen : $const_ty,)+)?
@@ -363,9 +358,9 @@ macro_rules! btf_map_def {
                 type Target = $name<$($ty_gen,)* $($($const_gen,)+)?>;
 
                 fn deref(&self) -> &Self::Target {
-                    // SAFETY: Both definitions are repr(C) with identical
-                    // nonzero-sized fields at the same offsets. Only the
-                    // trailing zero-sized `values` member may move past pinning.
+                    // SAFETY: Both definitions are repr(C) with identical nonzero-sized fields at
+                    // the same offsets. Only the trailing zero-sized `values` member may move
+                    // past pinning.
                     unsafe { &*::core::ptr::from_ref(self).cast() }
                 }
             }

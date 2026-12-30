@@ -1,21 +1,18 @@
 //! Data structures used to setup and share data with eBPF programs.
 //!
-//! The eBPF platform provides data structures - maps in eBPF speak - that are
-//! used to setup and share data with eBPF programs. When you call
-//! [`Ebpf::load_file`](crate::Ebpf::load_file) or
-//! [`Ebpf::load`](crate::Ebpf::load), all the maps defined in the eBPF code get
-//! initialized and can then be accessed using [`Ebpf::map`](crate::Ebpf::map),
-//! [`Ebpf::map_mut`](crate::Ebpf::map_mut), or
-//! [`Ebpf::take_map`](crate::Ebpf::take_map).
+//! The eBPF platform provides data structures - maps in eBPF speak - that are used to setup and
+//! share data with eBPF programs. When you call [`Ebpf::load_file`](crate::Ebpf::load_file) or
+//! [`Ebpf::load`](crate::Ebpf::load), all the maps defined in the eBPF code get initialized and can
+//! then be accessed using [`Ebpf::map`](crate::Ebpf::map), [`Ebpf::map_mut`](crate::Ebpf::map_mut),
+//! or [`Ebpf::take_map`](crate::Ebpf::take_map).
 //!
 //! # Typed maps
 //!
 //! The eBPF API includes many map types each supporting different operations.
 //! [`Ebpf::map`](crate::Ebpf::map), [`Ebpf::map_mut`](crate::Ebpf::map_mut), and
-//! [`Ebpf::take_map`](crate::Ebpf::take_map) always return the opaque
-//! [`&Map`](crate::maps::Map), [`&mut Map`](crate::maps::Map), and [`Map`]
-//! types respectively. Those three types can be converted to *typed maps* using
-//! the [`TryFrom`] or [`TryInto`] trait. For example:
+//! [`Ebpf::take_map`](crate::Ebpf::take_map) always return the opaque [`&Map`](crate::maps::Map),
+//! [`&mut Map`](crate::maps::Map), and [`Map`] types respectively. Those three types can be
+//! converted to *typed maps* using the [`TryFrom`] or [`TryInto`] trait. For example:
 //!
 //! ```no_run
 //! # #[derive(Debug, thiserror::Error)]
@@ -44,9 +41,8 @@
 //!
 //! # Maps and `Pod` values
 //!
-//! Many map operations copy data from kernel space to user space and vice
-//! versa. Because of that, all map values must be plain old data and therefore
-//! implement the [Pod] trait.
+//! Many map operations copy data from kernel space to user space and vice versa. Because of that,
+//! all map values must be plain old data and therefore implement the [Pod] trait.
 use std::{
     borrow::Borrow,
     ffi::CString,
@@ -425,8 +421,8 @@ impl Map {
 
     /// Pins the map to a BPF filesystem.
     ///
-    /// When a map is pinned it will remain loaded until the corresponding file
-    /// is deleted. All parent directories in the given `path` must already exist.
+    /// When a map is pinned it will remain loaded until the corresponding file is deleted. All
+    /// parent directories in the given `path` must already exist.
     pub fn pin<P: AsRef<Path>>(&self, path: P) -> Result<(), PinError> {
         match self {
             Self::Array(map) => map.pin(path),
@@ -535,8 +531,8 @@ macro_rules! impl_map_pin {
             {
                     /// Pins the map to a BPF filesystem.
                     ///
-                    /// When a map is pinned it will remain loaded until the corresponding file
-                    /// is deleted. All parent directories in the given `path` must already exist.
+                    /// When a map is pinned it will remain loaded until the corresponding file is
+                    /// deleted. All parent directories in the given `path` must already exist.
                     pub fn pin<P: AsRef<Path>>(self, path: P) -> Result<(), PinError> {
                         let data = self.inner.borrow();
                         data.pin(path)
@@ -607,8 +603,8 @@ macro_rules! impl_try_from_map {
         impl_try_from_map!(@impl $(#[$meta])* <'a mut> ($($ty_param: Pod),*) $ty from $($variant)|+);
         impl_try_from_map!(@impl $(#[$meta])* <> ($($ty_param: Pod),*) $ty from $($variant)|+);
     };
-    // An individual impl with explicit bounds. Used by both impl_try_from_map
-    // and impl_try_from_map_of_maps via the @impl internal rule.
+    // An individual impl with explicit bounds. Used by both impl_try_from_map and
+    // impl_try_from_map_of_maps via the @impl internal rule.
     (@impl
         $(#[$meta:meta])*
         <$($l:lifetime $($m:ident)?)?>
@@ -669,9 +665,8 @@ impl_try_from_map!((K, V) {
     PerCpuHashMap from PerCpuHashMap|PerCpuLruHashMap,
 });
 
-// ArrayOfMaps and HashOfMaps require V: InnerMap in TryFrom conversions.
-// Delegates to the @impl arm of impl_try_from_map to avoid duplicating the
-// match body.
+// ArrayOfMaps and HashOfMaps require V: InnerMap in TryFrom conversions. Delegates to the @impl arm
+// of impl_try_from_map to avoid duplicating the match body.
 macro_rules! impl_try_from_map_of_maps {
     ($ty:ident) => {
         impl_try_from_map_of_maps!($ty <>);
@@ -686,9 +681,9 @@ macro_rules! impl_try_from_map_of_maps {
 impl_try_from_map_of_maps!(ArrayOfMaps);
 impl_try_from_map_of_maps!(HashOfMaps<K: Pod>);
 
-// Implements `sealed::FromMapData` and `sealed::InnerMap` for a map type.
-// Types with `inner: T` use the default arm; PerfEventArray and RingBuf
-// pass `via map_data` to use their existing accessor method.
+// Implements `sealed::FromMapData` and `sealed::InnerMap` for a map type. Types with `inner: T` use
+// the default arm; PerfEventArray and RingBuf pass `via map_data` to use their existing
+// accessor method.
 macro_rules! impl_from_map_data {
     ($ty_param:tt { $($ty:ident),+ $(,)? }) => {
         $(impl_from_map_data!(<$ty_param> $ty);)+
@@ -842,9 +837,9 @@ pub(crate) const fn check_v_size<V>(map: &MapData) -> Result<(), MapError> {
     Ok(())
 }
 
-// Matching capacities need no normalization or access to CPU sysfs. Otherwise,
-// per-CPU LRU lists require equal capacity on each possible CPU. Match the
-// kernel's round-up, including its round-down fallback on u32 overflow.
+// Matching capacities need no normalization or access to CPU sysfs. Otherwise, per-CPU LRU lists
+// require equal capacity on each possible CPU. Match the kernel's round-up, including its
+// round-down fallback on u32 overflow.
 // https://github.com/torvalds/linux/blob/2c85ebc57/kernel/bpf/hashtab.c#L434-L443
 fn lru_max_entries(
     max_entries: u32,
@@ -892,8 +887,8 @@ impl MapData {
             .map_err(|std::ffi::NulError { .. }| MapError::InvalidName { name: name.into() })?;
 
         // By default, the newest versions of Aya, libbpf and cilium/ebpf define `max_entries` of
-        // `PerfEventArray` as `0`, with an intention to get it replaced with a correct value
-        // by the loader.
+        // `PerfEventArray` as `0`, with an intention to get it replaced with a correct value by
+        // the loader.
         //
         // When the value is `0`, we set it to the number of CPUs.
         if obj.map_type() == bpf_map_type::BPF_MAP_TYPE_PERF_EVENT_ARRAY as u32
@@ -953,8 +948,8 @@ impl MapData {
                 | bpf_map_type::BPF_MAP_TYPE_LRU_PERCPU_HASH
                     if map_type == info.type_ && map_flags & BPF_F_NO_COMMON_LRU != 0 =>
                 {
-                    // Only reuse needs the kernel's normalized capacity. Creation lets
-                    // the kernel round it without requiring access to CPU sysfs.
+                    // Only reuse needs the kernel's normalized capacity. Creation lets the kernel
+                    // round it without requiring access to CPU sysfs.
                     max_entries = lru_max_entries(max_entries, info.max_entries, nr_cpus)?;
                 }
                 bpf_map_type::BPF_MAP_TYPE_DEVMAP | bpf_map_type::BPF_MAP_TYPE_DEVMAP_HASH => {
@@ -964,8 +959,8 @@ impl MapData {
                 }
                 _ => {}
             }
-            // Typed map operations and initialization use the object's buffer sizes,
-            // while the kernel copies according to the actual map's layout.
+            // Typed map operations and initialization use the object's buffer sizes, while the
+            // kernel copies according to the actual map's layout.
             macro_rules! property {
                 ($name:ident, $expected:expr, $actual:expr) => {
                     (stringify!($name), u64::from($expected), u64::from($actual))
@@ -1068,9 +1063,10 @@ impl MapData {
 
     /// Loads a map from a file descriptor.
     ///
-    /// If loading from a BPF Filesystem (bpffs) you should use [`Map::from_pin`](crate::maps::MapData::from_pin).
-    /// This API is intended for cases where you have received a valid BPF FD from some other means.
-    /// For example, you received an FD over Unix Domain Socket.
+    /// If loading from a BPF Filesystem (bpffs) you should use
+    /// [`Map::from_pin`](crate::maps::MapData::from_pin). This API is intended for cases where you
+    /// have received a valid BPF FD from some other means. For example, you received an FD over
+    /// Unix Domain Socket.
     pub fn from_fd(fd: OwnedFd) -> Result<Self, MapError> {
         let fd = crate::MockableFd::from_fd(fd);
         Self::from_fd_inner(fd)
@@ -1078,16 +1074,15 @@ impl MapData {
 
     /// Allows the map to be pinned to the provided path.
     ///
-    /// Any directories in the the path provided should have been created by the caller.
-    /// The path must be on a BPF filesystem.
+    /// Any directories in the the path provided should have been created by the caller. The path
+    /// must be on a BPF filesystem.
     ///
     /// # Errors
     ///
-    /// Returns a [`PinError::SyscallError`] if the underlying syscall fails.
-    /// This may also happen if the path already exists, in which case the wrapped
-    /// [`std::io::Error`] kind will be [`std::io::ErrorKind::AlreadyExists`].
-    /// Returns a [`PinError::InvalidPinPath`] if the path provided cannot be
-    /// converted to a [`CString`].
+    /// Returns a [`PinError::SyscallError`] if the underlying syscall fails. This may also happen
+    /// if the path already exists, in which case the wrapped [`std::io::Error`] kind will be
+    /// [`std::io::ErrorKind::AlreadyExists`]. Returns a [`PinError::InvalidPinPath`] if the path
+    /// provided cannot be converted to a [`CString`].
     ///
     /// # Example
     ///

@@ -73,8 +73,8 @@ impl RingBufTest {
     }
 
     // Allows the test to mutate the EbpfLoader before it loads the object file from disk, and to
-    // mutate the loaded Ebpf object after it has been loaded from disk but before it is loaded
-    // into the kernel. Returns what `bpf_fn` returned alongside the test.
+    // mutate the loaded Ebpf object after it has been loaded from disk but before it is loaded into
+    // the kernel. Returns what `bpf_fn` returned alongside the test.
     fn new_with_mutators<'loader, T>(
         variant: RingBufVariant,
         loader_fn: impl FnOnce(&mut EbpfLoader<'loader>),
@@ -290,10 +290,10 @@ fn ring_buf_output_alignment(#[case] map: &'static str, #[case] prog: &'static s
     assert_matches!(ring_buf.next(), None);
 }
 
-// This test differs from the other async test in that it's possible for the producer
-// to fill the ring_buf. We just ensure that the number of events we see is sane given
-// what the producer sees, and that the logic does not hang. This exercises interleaving
-// discards, successful commits, and drops due to the ring_buf being full.
+// This test differs from the other async test in that it's possible for the producer to fill the
+// ring_buf. We just ensure that the number of events we see is sane given what the producer sees,
+// and that the logic does not hang. This exercises interleaving discards, successful commits, and
+// drops due to the ring_buf being full.
 #[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn ring_buf_async_with_drops() {
@@ -434,8 +434,8 @@ async fn ring_buf_async_no_drop() {
             writer.unwrap();
 
             assert_eq!(seen, expected);
-            // Drain any discarded records after the last submission and check that the producer
-            // did not leave unexpected records in the ring.
+            // Drain any discarded records after the last submission and check that the producer did
+            // not leave unexpected records in the ring.
             assert_matches!(async_fd.get_mut().next(), None);
         }
 
@@ -465,10 +465,10 @@ fn ring_buf_epoll_wakeup() {
             epoll_fd,
             epoll::ControlOptions::EPOLL_CTL_ADD,
             ring_buf.as_raw_fd(),
-            // The use of EPOLLET is intentional. Without it, level-triggering would result in
-            // more notifications, and would mask the underlying bug this test reproduced when
-            // the synchronization logic in the RingBuf mirrored that of libbpf. Also, tokio's
-            // AsyncFd always uses this flag (as demonstrated in the subsequent test).
+            // The use of EPOLLET is intentional. Without it, level-triggering would result in more
+            // notifications, and would mask the underlying bug this test reproduced when the
+            // synchronization logic in the RingBuf mirrored that of libbpf. Also, tokio's AsyncFd
+            // always uses this flag (as demonstrated in the subsequent test).
             epoll::Event::new(epoll::Events::EPOLLIN | epoll::Events::EPOLLET, 0),
         )
         .unwrap();
@@ -553,8 +553,8 @@ impl WriterThread {
 }
 
 // This tests that a ring buffer can be pinned and then re-opened and attached to a subsequent
-// program. It ensures that the producer position is properly synchronized between the two
-// programs, and that no unread data is lost.
+// program. It ensures that the producer position is properly synchronized between the two programs,
+// and that no unread data is lost.
 #[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn ring_buf_pinned() {

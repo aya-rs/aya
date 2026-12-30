@@ -13,14 +13,14 @@ impl LsmContext {
 
     /// Returns the `n`th argument passed to the LSM hook, starting from 0.
     ///
-    /// You can refer to [the kernel's list of LSM hook definitions][1] to find the
-    /// appropriate argument list for your LSM hook, where the argument list starts
-    /// _after_ the third parameter to the kernel's `LSM_HOOK` macro.
+    /// You can refer to [the kernel's list of LSM hook definitions][1] to find the appropriate
+    /// argument list for your LSM hook, where the argument list starts _after_ the third parameter
+    /// to the kernel's `LSM_HOOK` macro.
     ///
-    /// LSM probes specifically have access to an additional argument `retval: int`
-    /// which provides the return value of the previous LSM program that was called on
-    /// this code path, or 0 if this is the first LSM program to be called. This phony
-    /// argument is always last in the argument list.
+    /// LSM probes specifically have access to an additional argument `retval: int` which provides
+    /// the return value of the previous LSM program that was called on this code path, or 0 if this
+    /// is the first LSM program to be called. This phony argument is always last in the
+    /// argument list.
     ///
     /// # Examples
     ///

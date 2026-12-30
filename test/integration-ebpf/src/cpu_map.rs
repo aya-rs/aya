@@ -32,8 +32,8 @@ static CPUS_BTF: BtfCpuMap<1> = BtfCpuMap::new();
 
 /// Counts which probes ran during a chained redirect.
 ///
-/// Slot 0 increments in the entry XDP program; slot 1 increments in the
-/// chained program attached via `bpf_cpumap_val::bpf_prog.fd`.
+/// Slot 0 increments in the entry XDP program; slot 1 increments in the chained program attached
+/// via `bpf_cpumap_val::bpf_prog.fd`.
 #[map]
 static HITS: Array<u32> = Array::with_max_entries(2, 0);
 

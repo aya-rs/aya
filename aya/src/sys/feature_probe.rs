@@ -38,9 +38,9 @@ pub type BpfHelper = bpf_func_id;
 
 /// Whether the host kernel supports names for BPF programs and maps.
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -51,9 +51,9 @@ pub fn is_bpf_name_supported() -> io::Result<bool> {
 
 /// Whether the host kernel supports attaching perf events using BPF links.
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -75,16 +75,15 @@ pub fn is_perf_link_supported() -> io::Result<bool> {
 /// This interface is intended for callers that must choose between regular and multi-uprobe
 /// programs before loading them, including callers that generate eBPF bytecode dynamically. Aya
 /// cannot make that choice because the required PID-filtering semantics depend on the eventual
-/// attachment scope. Callers should query the capability required by their intended scope and
-/// apply their own fallback policy.
+/// attachment scope. Callers should query the capability required by their intended scope and apply
+/// their own fallback policy.
 ///
 /// [kernel-fix]: https://github.com/torvalds/linux/commit/46ba0e49b
 /// [libbpf-probe]: https://github.com/libbpf/libbpf/blob/f5dcbae73/src/features.c#L397-L424
 ///
-/// The result is not cached; this function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// requested capability. Permission errors and other unexpected probe failures are returned as
-/// errors.
+/// The result is not cached; this function performs a new kernel probe on every call. `Ok(false)`
+/// is returned only when the kernel gives the expected response for an unsupported requested
+/// capability. Permission errors and other unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -95,9 +94,9 @@ pub fn is_uprobe_multi_supported(feature: UProbeMultiFeature) -> io::Result<bool
 
 /// Whether the host kernel supports BPF global data.
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -108,9 +107,9 @@ pub fn is_bpf_global_data_supported() -> io::Result<bool> {
 
 /// Whether CPU map values support program IDs.
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -121,9 +120,9 @@ pub fn is_cpumap_prog_id_supported() -> io::Result<bool> {
 
 /// Whether device map and device map hash values support program IDs.
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -134,9 +133,9 @@ pub fn is_devmap_prog_id_supported() -> io::Result<bool> {
 
 /// Whether the host kernel supports BTF.
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -147,9 +146,9 @@ pub fn is_btf_supported() -> io::Result<bool> {
 
 /// Whether the host kernel supports the given [`BtfFeature`].
 ///
-/// This function performs a new kernel probe on every call.
-/// `Ok(false)` is returned only when the kernel gives the expected response for an unsupported
-/// feature. Permission errors and other unexpected probe failures are returned as errors.
+/// This function performs a new kernel probe on every call. `Ok(false)` is returned only when the
+/// kernel gives the expected response for an unsupported feature. Permission errors and other
+/// unexpected probe failures are returned as errors.
 ///
 /// # Errors
 ///
@@ -169,14 +168,12 @@ pub fn is_btf_feature_supported(feature: BtfFeature) -> io::Result<bool> {
 
 /// Whether the host kernel supports the [`BpfHelper`] for the [`ProgramType`].
 ///
-/// Helper availability is program-type specific. This probes whether the
-/// `(program_type, helper)` pair is supported by the current environment.
-/// `Ok(false)` means the pair is unavailable; it does not distinguish whether
-/// the helper is absent entirely, unsupported for the program type, or disabled
-/// by the current kernel configuration.
-/// This follows libbpf's probe strategy by loading a minimal program that calls
-/// the requested helper and inspecting verifier output for unknown-helper
-/// diagnostics.
+/// Helper availability is program-type specific. This probes whether the `(program_type, helper)`
+/// pair is supported by the current environment. `Ok(false)` means the pair is unavailable; it does
+/// not distinguish whether the helper is absent entirely, unsupported for the program type, or
+/// disabled by the current kernel configuration. This follows libbpf's probe strategy by loading a
+/// minimal program that calls the requested helper and inspecting verifier output for
+/// unknown-helper diagnostics.
 ///
 /// # Examples
 ///
@@ -192,11 +189,10 @@ pub fn is_btf_feature_supported(feature: BtfFeature) -> io::Result<bool> {
 ///
 /// # Errors
 ///
-/// Returns [`ProgramError::SyscallError`] if probing fails before support can
-/// be determined.
+/// Returns [`ProgramError::SyscallError`] if probing fails before support can be determined.
 /// Returns [`ProgramError::UnexpectedProgramType`] for [`ProgramType::Tracing`],
-/// [`ProgramType::Extension`], [`ProgramType::Lsm`], and
-/// [`ProgramType::StructOps`], which require a real attach or BTF target.
+/// [`ProgramType::Extension`], [`ProgramType::Lsm`], and [`ProgramType::StructOps`], which require
+/// a real attach or BTF target.
 pub fn is_helper_supported(
     program_type: ProgramType,
     helper: BpfHelper,
@@ -205,8 +201,8 @@ pub fn is_helper_supported(
         return Ok(false);
     }
 
-    // These program types require a real attach or BTF target, so a minimal
-    // helper-call program cannot probe their helper availability reliably.
+    // These program types require a real attach or BTF target, so a minimal helper-call program
+    // cannot probe their helper availability reliably.
     // https://github.com/libbpf/libbpf/blob/f5dcbae73/src/libbpf_probes.c#L434-L442
     if matches!(
         program_type,
@@ -250,10 +246,10 @@ pub fn is_helper_supported(
                     return match io_error.raw_os_error() {
                         // With a valid probe attr, EINVAL means the program type is unsupported.
                         Some(EINVAL) => Ok(false),
-                        // An empty verifier log means the load failed before reaching the
-                        // verifier. In this path, `E2BIG` from `bpf_check_uarg_tail_zero()`
-                        // indicates that the kernel detected non-zero `bpf_attr` fields it does
-                        // not know about before verifier output could be produced.
+                        // An empty verifier log means the load failed before reaching the verifier.
+                        // In this path, `E2BIG` from `bpf_check_uarg_tail_zero()` indicates that
+                        // the kernel detected non-zero `bpf_attr` fields it does not know about
+                        // before verifier output could be produced.
                         Some(E2BIG) => Ok(false),
                         _ => Err(ProgramError::SyscallError(SyscallError {
                             call: "bpf_prog_load",
@@ -293,19 +289,19 @@ pub fn is_helper_supported(
 ///
 /// # Errors
 ///
-/// Returns [`ProgramError::SyscallError`] if a syscall fails with an unexpected
-/// error, or [`ProgramError::Btf`] for BTF related errors.
+/// Returns [`ProgramError::SyscallError`] if a syscall fails with an unexpected error, or
+/// [`ProgramError::Btf`] for BTF related errors.
 ///
-/// Certain errors are expected and handled internally; only unanticipated
-/// failures during probing will result in these errors.
+/// Certain errors are expected and handled internally; only unanticipated failures during probing
+/// will result in these errors.
 pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramError> {
     if program_type == ProgramType::Unspecified {
         return Ok(false);
     }
 
-    // Verifier log is used in tracing, extension, and lsm to detect support if loading fails due
-    // to unset `attach_btf_id`. A valid `attach_btf_id` is required for a successful load, but is
-    // left unset if the hook functions cannot be found in the BTF.
+    // Verifier log is used in tracing, extension, and lsm to detect support if loading fails due to
+    // unset `attach_btf_id`. A valid `attach_btf_id` is required for a successful load, but is left
+    // unset if the hook functions cannot be found in the BTF.
     //
     // If the program types are supported, but the field is unset, then the following message[0]
     // is emitted to the verifier log:
@@ -353,8 +349,8 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
         if let Some(attach_btf_id) = attach_btf_id {
             u.attach_btf_id = attach_btf_id;
         }
-        // If loading fails for tracing, extension, and lsm types due to unset `attach_btf_id`,
-        // then we defer to verifier log to verify whether type is supported.
+        // If loading fails for tracing, extension, and lsm types due to unset `attach_btf_id`, then
+        // we defer to verifier log to verify whether type is supported.
         if let Some(verifier_log) = verifier_log.as_mut() {
             u.log_buf = verifier_log.as_mut_ptr().expose_provenance() as u64;
             u.log_level = 1;
@@ -374,12 +370,12 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
                     // message originated from `check_attach_btf_id()`[0] in v5.5 to v5.9, then
                     // moved to `bpf_check_attach_target()`[1] in v5.10 and onward.
                     //
-                    // If target message is present in the logs, then loading process has reached
-                    // up to the verifier section, which indicates that the kernel is at least
-                    // aware of the program type variants.
+                    // If target message is present in the logs, then loading process has reached up
+                    // to the verifier section, which indicates that the kernel is at least aware of
+                    // the program type variants.
                     //
-                    // If the verifier log is empty, then it was immediately rejected by the
-                    // kernel, meaning the types are not supported.
+                    // If the verifier log is empty, then it was immediately rejected by the kernel,
+                    // meaning the types are not supported.
                     //
                     // [0] https://github.com/torvalds/linux/blob/d5226fa6d/kernel/bpf/verifier.c#L9535
                     // [1] https://github.com/torvalds/linux/blob/bbf5c9790/kernel/bpf/verifier.c#L10849
@@ -397,8 +393,8 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
                 // `ENOTSUPP` from `check_struct_ops_btf_id()`[0] indicates that it reached the
                 // verifier section, meaning the kernel is at least aware of the type's existence.
                 //
-                // Otherwise, it will produce `EINVAL`, meaning the type is immediately rejected
-                // and does not exist.
+                // Otherwise, it will produce `EINVAL`, meaning the type is immediately rejected and
+                // does not exist.
                 //
                 // [0] https://github.com/torvalds/linux/blob/7111951b8/kernel/bpf/verifier.c#L9740
                 Some(524) if program_type == ProgramType::StructOps => Ok(true),
@@ -408,11 +404,10 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
                 })),
             },
             Ok(prog_fd) => {
-                // Some kernels can load tracing and LSM programs but cannot attach BPF
-                // trampolines: `bpf_raw_tracepoint_open` routes them to
-                // `bpf_tracing_prog_attach()`, and trampoline registration can fail with
-                // `-ENOTSUPP`. Probe attach support explicitly. This is notably seen on arm64
-                // kernels before 6.4.
+                // Some kernels can load tracing and LSM programs but cannot attach BPF trampolines:
+                // `bpf_raw_tracepoint_open` routes them to `bpf_tracing_prog_attach()`, and
+                // trampoline registration can fail with `-ENOTSUPP`. Probe attach support
+                // explicitly. This is notably seen on arm64 kernels before 6.4.
                 //
                 // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/syscall.c#L3319-L3333
                 // https://github.com/torvalds/linux/blob/457391b03/kernel/bpf/trampoline.c#L234-L237
@@ -461,8 +456,8 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
 ///
 /// Returns [`SyscallError`] if kernel probing fails with an unexpected error.
 ///
-/// Note that certain errors are expected and handled internally; only
-/// unanticipated failures during probing will result in this error.
+/// Note that certain errors are expected and handled internally; only unanticipated failures during
+/// probing will result in this error.
 pub fn is_map_supported(map_type: MapType) -> Result<bool, SyscallError> {
     // Each `bpf_map_ops` struct contains their own `.map_alloc()` & `.map_alloc_check()` that does
     // field validation on map_create.
@@ -613,8 +608,8 @@ pub fn is_map_supported(map_type: MapType) -> Result<bool, SyscallError> {
         {
             Ok(false)
         }
-        // For these types, `EBADF` from `btf_get_by_fd()`[0] indicates that map_create advanced
-        // far enough in the validation to recognize the type before being rejected.
+        // For these types, `EBADF` from `btf_get_by_fd()`[0] indicates that map_create advanced far
+        // enough in the validation to recognize the type before being rejected.
         //
         // Otherwise, negative support produces `EINVAL`, meaning it was immediately rejected.
         //

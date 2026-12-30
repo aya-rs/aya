@@ -58,7 +58,6 @@ fn select_first(_ctx: SkBuffContext) -> i64 {
 #[socket_filter]
 fn select_second(_ctx: SkBuffContext) -> i64 {
     record_hit(REUSEPORT_SELECT_SECOND_HITS_INDEX);
-    // `second` is appended after `first` joins the reuseport group, so index 1
-    // selects `second`.
+    // `second` is appended after `first` joins the reuseport group, so index 1 selects `second`.
     REUSEPORT_SECOND_LISTENER_INDEX
 }

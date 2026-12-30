@@ -1,5 +1,4 @@
-//! Ring buffer types used to receive events from eBPF programs using the linux
-//! `perf` API.
+//! Ring buffer types used to receive events from eBPF programs using the linux `perf` API.
 //!
 //! See [`PerfEventArray`].
 mod perf_buffer;

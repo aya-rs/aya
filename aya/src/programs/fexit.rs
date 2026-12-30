@@ -10,13 +10,11 @@ use crate::programs::{
     load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
-/// A program that can be attached to the exit point of (almost) any kernel
-/// function.
+/// A program that can be attached to the exit point of (almost) any kernel function.
 ///
-/// [`FExit`] programs are similar to [kretprobes](crate::programs::KProbe),
-/// but the difference is that fexit has practically zero overhead to call
-/// after the kernel function returns. Fexit programs can also be attached to
-/// other eBPF programs.
+/// [`FExit`] programs are similar to [kretprobes](crate::programs::KProbe), but the difference is
+/// that fexit has practically zero overhead to call after the kernel function returns. Fexit
+/// programs can also be attached to other eBPF programs.
 ///
 /// # Minimum kernel version
 ///
@@ -24,16 +22,15 @@ use crate::programs::{
 ///
 /// # Test runs
 ///
-/// [`TestRun`](crate::programs::TestRun) support for [`FExit`] programs uses
-/// the kernel's tracing `BPF_PROG_TEST_RUN` handler. That handler does not call
-/// the function passed to [`FExit::load`]. Instead, it runs the kernel's fixed
-/// `bpf_fentry_test*` sequence, so the [`FExit`] program is executed only when
-/// it is attached to one of those built-in test targets.
+/// [`TestRun`](crate::programs::TestRun) support for [`FExit`] programs uses the kernel's tracing
+/// `BPF_PROG_TEST_RUN` handler. That handler does not call the function passed to [`FExit::load`].
+/// Instead, it runs the kernel's fixed `bpf_fentry_test*` sequence, so the [`FExit`] program is
+/// executed only when it is attached to one of those built-in test targets.
 /// <https://github.com/torvalds/linux/blob/5200f5f49/net/bpf/test_run.c#L702-L715>
 ///
-/// A successful test-run syscall means the kernel sequence completed. To check
-/// that an [`FExit`] program ran, record and verify an explicit side effect such
-/// as a map update. `Ok(())` does not mean this [`FExit`] program ran.
+/// A successful test-run syscall means the kernel sequence completed. To check that an [`FExit`]
+/// program ran, record and verify an explicit side effect such as a map update. `Ok(())` does not
+/// mean this [`FExit`] program ran.
 ///
 /// # Examples
 ///
@@ -69,9 +66,8 @@ impl FExit {
 
     /// Loads the program inside the kernel.
     ///
-    /// Loads the program so it's executed when the kernel function `fn_name`
-    /// is exited. The `btf` argument must contain the BTF info for the running
-    /// kernel.
+    /// Loads the program so it's executed when the kernel function `fn_name` is exited. The `btf`
+    /// argument must contain the BTF info for the running kernel.
     pub fn load(&mut self, fn_name: &str, btf: &Btf) -> Result<(), ProgramError> {
         let Self { data } = self;
         data.attach_btf_id = Some(btf.id_by_type_name_kind(fn_name, BtfKind::Func)?);

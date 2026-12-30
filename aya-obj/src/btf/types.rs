@@ -556,8 +556,8 @@ impl Enum64 {
             //
             // https://www.kernel.org/doc/html/next/bpf/btf.html
             //
-            // The size may be 1/2/4/8. Since BtfEnum64::new() takes a u64, we
-            // can assume that the size is 8.
+            // The size may be 1/2/4/8. Since BtfEnum64::new() takes a u64, we can assume that
+            // the size is 8.
             size: 8,
             variants,
         }
@@ -651,16 +651,16 @@ impl Struct {
     }
 }
 
-/// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant
-/// after the type is rewritten into a UNION.
+/// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant after the type is
+/// rewritten into a UNION.
 #[derive(Clone, Debug)]
 pub(crate) struct Enum64VariantFallback {
     pub(crate) name_offset: u32,
     pub(crate) value: u64,
 }
 
-/// Aggregate of the metadata we need to faithfully reconstruct a downgraded
-/// `ENUM64` during CO-RE relocation.
+/// Aggregate of the metadata we need to faithfully reconstruct a downgraded `ENUM64` during
+/// CO-RE relocation.
 #[derive(Clone, Debug)]
 pub(crate) struct Enum64Fallback {
     pub(crate) signed: bool,

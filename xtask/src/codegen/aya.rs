@@ -44,9 +44,8 @@ fn codegen_bindings(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
             .header(dir.join("include/linux_wrapper.h").to_str().unwrap())
             .clang_args(["-I", libbpf_dir.join("include/uapi").to_str().unwrap()])
             .clang_args(["-I", libbpf_dir.join("include").to_str().unwrap()])
-            // BPF_F_LINK is defined twice. Once in an anonymous enum
-            // which bindgen will constify, and once via #define macro
-            // which generates a duplicate const.
+            // BPF_F_LINK is defined twice. Once in an anonymous enum which bindgen will constify,
+            // and once via #define macro which generates a duplicate const.
             .blocklist_var("BPF_F_LINK")
             .constified_enum("BPF_F_.*")
             .constified_enum("BTF_KIND_.*")
@@ -182,8 +181,8 @@ fn codegen_bindings(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let target = arch.target();
         bindgen = bindgen.clang_args(["-target", target]);
 
-        // Set the sysroot. This is needed to ensure that the correct arch
-        // specific headers are imported.
+        // Set the sysroot. This is needed to ensure that the correct arch specific headers
+        // are imported.
         let sysroot = arch.sysroot(opts);
         bindgen = bindgen.clang_args(["-I", sysroot.to_str().unwrap()]);
 

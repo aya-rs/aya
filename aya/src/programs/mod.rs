@@ -1,17 +1,16 @@
 //! eBPF program types.
 //!
-//! eBPF programs are loaded inside the kernel and attached to one or more hook
-//! points. Whenever the hook points are reached, the programs are executed.
+//! eBPF programs are loaded inside the kernel and attached to one or more hook points. Whenever the
+//! hook points are reached, the programs are executed.
 //!
 //! # Loading and attaching programs
 //!
-//! When you call [`Ebpf::load_file`] or [`Ebpf::load`], all the programs included
-//! in the object code are parsed and relocated. Programs are not loaded
-//! automatically though, since often you will need to do some application
-//! specific setup before you can actually load them.
+//! When you call [`Ebpf::load_file`] or [`Ebpf::load`], all the programs included in the object
+//! code are parsed and relocated. Programs are not loaded automatically though, since often you
+//! will need to do some application specific setup before you can actually load them.
 //!
-//! In order to load and attach a program, you need to retrieve it using [`Ebpf::program_mut`],
-//! then call the `load()` and `attach()` methods, for example:
+//! In order to load and attach a program, you need to retrieve it using [`Ebpf::program_mut`], then
+//! call the `load()` and `attach()` methods, for example:
 //!
 //! ```no_run
 //! use aya::{Ebpf, programs::KProbe};
@@ -26,8 +25,8 @@
 //! # Ok::<(), aya::EbpfError>(())
 //! ```
 //!
-//! The signature of the `attach()` method varies depending on what kind of
-//! program you're trying to attach.
+//! The signature of the `attach()` method varies depending on what kind of program you're trying
+//! to attach.
 //!
 //! [`Ebpf::load_file`]: crate::Ebpf::load_file
 //! [`Ebpf::load`]: crate::Ebpf::load
@@ -156,16 +155,16 @@ pub enum NetworkInterface<'a> {
     /// The name of the interface, such as `c"eth0"`.
     Name(&'a CStr),
     /// A nonzero interface index.
-    // Linux treats zero as a request to allocate an index. Each network namespace
-    // uses a one-based allocator (XA_FLAGS_ALLOC1) for its interface indices.
+    // Linux treats zero as a request to allocate an index. Each network namespace uses a one-based
+    // allocator (XA_FLAGS_ALLOC1) for its interface indices.
     // https://github.com/torvalds/linux/blob/adc218676/net/core/dev.c#L9875-L9893
     // https://github.com/torvalds/linux/blob/adc218676/net/core/dev.c#L11779
     Index(NonZeroU32),
 }
 
 impl NetworkInterface<'_> {
-    /// Returns the interface index. Names are resolved in the calling thread's
-    /// network namespace. Numeric indices are returned without a lookup.
+    /// Returns the interface index. Names are resolved in the calling thread's network namespace.
+    /// Numeric indices are returned without a lookup.
     pub(crate) fn if_index(self) -> io::Result<NonZeroU32> {
         match self {
             Self::Name(name) => {
@@ -192,8 +191,8 @@ impl NetworkInterface<'_> {
     }
 }
 
-// `impl Into<NetworkInterface>` does not apply deref coercion, so support
-// borrowed C string types through `AsRef<CStr>`.
+// `impl Into<NetworkInterface>` does not apply deref coercion, so support borrowed C string types
+// through `AsRef<CStr>`.
 impl<'a, T: AsRef<CStr> + ?Sized> From<&'a T> for NetworkInterface<'a> {
     fn from(name: &'a T) -> Self {
         Self::Name(name.as_ref())
@@ -348,8 +347,7 @@ impl ProgramId {
     ///
     /// # Safety
     ///
-    /// This method is unsafe since it doesn't check that the given `id` is a
-    /// valid program id.
+    /// This method is unsafe since it doesn't check that the given `id` is a valid program id.
     pub const unsafe fn new(id: u32) -> Self {
         Self(id)
     }
@@ -607,8 +605,8 @@ impl Program {
 
     /// Returns information about a loaded program with the [`ProgramInfo`] structure.
     ///
-    /// This information is populated at load time by the kernel and can be used
-    /// to get kernel details for a given [`Program`].
+    /// This information is populated at load time by the kernel and can be used to get kernel
+    /// details for a given [`Program`].
     pub fn info(&self) -> Result<ProgramInfo, ProgramError> {
         match self {
             Self::KProbe(p) => p.info(),
@@ -982,7 +980,8 @@ macro_rules! impl_program_methods {
 
                 /// Returns the original ELF section name.
                 ///
-                /// Programs opened from a pin or queried from the kernel do not have an ELF section name.
+                /// Programs opened from a pin or queried from the kernel do not have an ELF
+                /// section name.
                 pub fn section_name(&self) -> Option<&str> {
                     self.data.section_name()
                 }
@@ -997,10 +996,10 @@ macro_rules! impl_program_methods {
 
                 /// Pins the program to a BPF filesystem.
                 ///
-                /// When a BPF object is pinned to a BPF filesystem it will remain loaded after
-                /// Aya has unloaded the program.
-                /// To remove the program, the file on the BPF filesystem must be removed.
-                /// Any directories in the the path provided should have been created by the caller.
+                /// When a BPF object is pinned to a BPF filesystem it will remain loaded after Aya
+                /// has unloaded the program. To remove the program, the file on the BPF filesystem
+                /// must be removed. Any directories in the the path provided should have been
+                /// created by the caller.
                 pub fn pin<P: AsRef<Path>>(&mut self, path: P) -> Result<(), PinError> {
                     self.data.pin(path.as_ref())
                 }
@@ -1012,10 +1011,9 @@ macro_rules! impl_program_methods {
 
                 /// Unloads the program from the kernel.
                 ///
-                /// Tracked links will be detached before unloading the program.
-                /// Attachment mechanisms that do not create tracked links are
-                /// not affected. Note that owned links obtained using
-                /// `take_link()` will not be detached.
+                /// Tracked links will be detached before unloading the program. Attachment
+                /// mechanisms that do not create tracked links are not affected. Note that owned
+                /// links obtained using `take_link()` will not be detached.
                 pub fn unload(&mut self) -> Result<(), ProgramError> {
                     unload_program(&mut self.data)
                 }
@@ -1064,8 +1062,8 @@ impl_program_methods!(
 
 /// Kernel-side execution attributes for [`TestRunOptions`].
 ///
-/// Controls *how* the kernel runs the test (XDP batch size, and
-/// the associated flag bits), as opposed to *what* data is passed.
+/// Controls *how* the kernel runs the test (XDP batch size, and the associated flag bits), as
+/// opposed to *what* data is passed.
 #[derive(Debug)]
 pub struct TestRunAttrs {
     pub(crate) batch_size: u32,
@@ -1083,8 +1081,8 @@ impl TestRunAttrs {
 
     /// Sets the batch size for XDP live frames testing.
     ///
-    /// This automatically sets the `BPF_F_TEST_XDP_LIVE_FRAMES` flag.
-    /// This option only works with `XDP` programs.
+    /// This automatically sets the `BPF_F_TEST_XDP_LIVE_FRAMES` flag. This option only works with
+    /// `XDP` programs.
     #[must_use]
     pub const fn xdp_live_frames(mut self, batch_size: u32) -> Self {
         self.batch_size = batch_size;
@@ -1101,8 +1099,8 @@ impl Default for TestRunAttrs {
 
 /// Options for running a BPF program test.
 ///
-/// See [kernel doc](https://docs.kernel.org/bpf/bpf_prog_run.html)
-/// and [ebpf.io](https://docs.ebpf.io/linux/syscall/BPF_PROG_TEST_RUN/) for detailed usage.
+/// See [kernel doc](https://docs.kernel.org/bpf/bpf_prog_run.html) and
+/// [ebpf.io](https://docs.ebpf.io/linux/syscall/BPF_PROG_TEST_RUN/) for detailed usage.
 #[derive(Debug)]
 pub struct TestRunOptions<'a> {
     /// Input packet data to pass to the program.
@@ -1141,8 +1139,8 @@ impl TestRunOptions<'_> {
 
 /// Options for running a [`RawTracePoint`] program test via `BPF_PROG_TEST_RUN`.
 ///
-/// The kernel's `bpf_prog_test_run_raw_tp` handler (v5.10, commit `b84e6faeed1`)
-/// is far more restrictive than the skb/XDP path:
+/// The kernel's `bpf_prog_test_run_raw_tp` handler (v5.10, commit `b84e6faeed1`) is far more
+/// restrictive than the skb/XDP path:
 ///
 /// - `data_in`, `data_out`, `ctx_out`, `repeat`, `batch_size` must all be zero/NULL; passing any of
 ///   them returns `EINVAL`.
@@ -1150,15 +1148,15 @@ impl TestRunOptions<'_> {
 /// - CPU pinning via `BPF_F_TEST_RUN_ON_CPU` is supported and is the primary reason to use
 ///   `BPF_PROG_TEST_RUN` with raw tracepoints.
 ///
-/// This struct deliberately omits the forbidden fields so misuse is a
-/// compile-time error rather than a runtime `EINVAL`.
+/// This struct deliberately omits the forbidden fields so misuse is a compile-time error rather
+/// than a runtime `EINVAL`.
 #[derive(Debug, Default)]
 pub struct RawTracePointRunOptions {
     /// Fake tracepoint arguments, up to 12 `u64` values.
     ///
-    /// Each element corresponds to one tracepoint argument in order. The kernel
-    /// copies the entire array into `ctx_in` before calling the program, which
-    /// reads them via `ctx.arg(n)`. Unused slots default to zero.
+    /// Each element corresponds to one tracepoint argument in order. The kernel copies the entire
+    /// array into `ctx_in` before calling the program, which reads them via `ctx.arg(n)`. Unused
+    /// slots default to zero.
     ///
     /// The array size of 12 matches the kernel's maximum: the longest tracepoint
     /// in the kernel takes 12 arguments. See
@@ -1166,8 +1164,8 @@ pub struct RawTracePointRunOptions {
     pub args: [u64; 12],
     /// If `Some(cpu)`, pin execution to that CPU via `BPF_F_TEST_RUN_ON_CPU`.
     ///
-    /// The only flag the kernel accepts for raw tracepoints; `batch_size` and
-    /// all other [`TestRunAttrs`] knobs return `EINVAL`.
+    /// The only flag the kernel accepts for raw tracepoints; `batch_size` and all other
+    /// [`TestRunAttrs`] knobs return `EINVAL`.
     pub cpu: Option<u32>,
 }
 
@@ -1196,8 +1194,8 @@ pub struct TestRunResult {
 
 /// Result of running a [`RawTracePoint`] program test via `BPF_PROG_TEST_RUN`.
 ///
-/// Only `return_value` is returned by the kernel; `duration`, `data_size_out`,
-/// and `ctx_size_out` are omitted.
+/// Only `return_value` is returned by the kernel; `duration`, `data_size_out`, and `ctx_size_out`
+/// are omitted.
 #[derive(Debug)]
 pub struct RawTracePointTestRunResult {
     /// Return value from the program.
@@ -1208,10 +1206,9 @@ pub struct RawTracePointTestRunResult {
 pub trait TestRun {
     /// The options type used to configure a single test invocation.
     ///
-    /// Different program types require different options: skb/XDP programs use
-    /// [`TestRunOptions`], raw tracepoint programs use
-    /// [`RawTracePointRunOptions`], and [`FExit`] programs use `()`. See
-    /// [`FExit`] for the tracing-specific test-run semantics.
+    /// Different program types require different options: skb/XDP programs use [`TestRunOptions`],
+    /// raw tracepoint programs use [`RawTracePointRunOptions`], and [`FExit`] programs use `()`.
+    /// See [`FExit`] for the tracing-specific test-run semantics.
     type Opts<'a>;
 
     /// The Result type for a single test invocation.
@@ -1219,8 +1216,8 @@ pub trait TestRun {
 
     /// Runs the program with test input data and returns the result.
     ///
-    /// This function uses the kernel's `BPF_PROG_TEST_RUN` command to execute
-    /// the program in a test environment with provided input data.
+    /// This function uses the kernel's `BPF_PROG_TEST_RUN` command to execute the program in a test
+    /// environment with provided input data.
     ///
     /// # Arguments
     ///
@@ -1230,14 +1227,14 @@ pub trait TestRun {
     ///
     /// Returns a [`Self::Result`] containing the program-specific test output.
     ///
-    /// For most program types this is [`crate::TestRunResult`]. For
-    /// [`RawTracePoint`] it is [`RawTracePointTestRunResult`]. For [`FExit`]
-    /// it is `()`; see [`FExit`] for what a successful tracing test run means.
+    /// For most program types this is [`crate::TestRunResult`]. For [`RawTracePoint`] it is
+    /// [`RawTracePointTestRunResult`]. For [`FExit`] it is `()`; see [`FExit`] for what a
+    /// successful tracing test run means.
     ///
     /// # Errors
     ///
-    /// Returns [`ProgramError::SyscallError`] if the underlying syscall fails.
-    /// Common errors include `-ENOSPC` if output buffers are too small.
+    /// Returns [`ProgramError::SyscallError`] if the underlying syscall fails. Common errors
+    /// include `-ENOSPC` if output buffers are too small.
     ///
     /// # Example
     ///
@@ -1293,13 +1290,12 @@ impl TestRun for RawTracePoint {
 }
 
 impl TestRun for FExit {
-    // The kernel tracing test-run handler uses a fixed synthetic fentry/fexit
-    // call sequence; packet data, context data, repeat count, CPU pinning, and
-    // batch flags do not apply.
+    // The kernel tracing test-run handler uses a fixed synthetic fentry/fexit call sequence; packet
+    // data, context data, repeat count, CPU pinning, and batch flags do not apply.
     // https://github.com/torvalds/linux/blob/5200f5f49/net/bpf/test_run.c#L690-L735
     type Opts<'a> = ();
-    // For fentry/fexit, test-run success only reports that the kernel's fixed
-    // synthetic call sequence ran.
+    // For fentry/fexit, test-run success only reports that the kernel's fixed synthetic call
+    // sequence ran.
     type Result = ();
 
     fn test_run(&self, _opts: Self::Opts<'_>) -> Result<Self::Result, ProgramError> {
@@ -1364,10 +1360,11 @@ macro_rules! impl_from_pin {
             impl $struct_name {
                 /// Creates a program from a pinned entry on a bpffs.
                 ///
-                /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
+                /// Existing links will not be populated. To work with existing links you should use
+                /// [`crate::programs::links::PinnedLink`].
                 ///
-                /// On drop, any managed links are detached and the program is unloaded. This will not result in
-                /// the program being unloaded from the kernel if it is still pinned.
+                /// On drop, any managed links are detached and the program is unloaded. This will
+                /// not result in the program being unloaded from the kernel if it is still pinned.
                 pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
                     let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
                     Ok(Self { data })
@@ -1414,15 +1411,14 @@ macro_rules! impl_from_prog_info {
         impl $struct_name {
             /// Constructs an instance of a [`Self`] from a [`ProgramInfo`].
             ///
-            /// This allows the caller to get a handle to an already loaded
-            /// program from the kernel without having to load it again.
+            /// This allows the caller to get a handle to an already loaded program from the kernel
+            /// without having to load it again.
             ///
             $(#[$doc])*
             ///
             /// # Errors
             ///
-            /// - If the program type reported by the kernel does not match
-            ///   [`Self::PROGRAM_TYPE`].
+            /// - If the program type reported by the kernel does not match [`Self::PROGRAM_TYPE`].
             /// - If the file descriptor of the program cannot be cloned.
             $(#[$safety_doc])*
             pub $($safety)?
@@ -1506,10 +1502,9 @@ macro_rules! impl_from_prog_info {
 
 impl_from_prog_info!(
     unsafe KProbe kind : ProbeKind,
-    /// As with [`Self::from_pin`], this constructor starts in unknown mode
-    /// because it does not know whether the original program came from an
-    /// `uprobe` or `uprobe.multi` section. As a result, [`Self::attach`]
-    /// performs runtime mode selection.
+    /// As with [`Self::from_pin`], this constructor starts in unknown mode because it does not know
+    /// whether the original program came from an `uprobe` or `uprobe.multi` section. As a result,
+    /// [`Self::attach`] performs runtime mode selection.
     unsafe UProbe kind : ProbeKind => { attach_mode: uprobe::AttachMode::Unknown },
     TracePoint,
     SocketFilter,
@@ -1564,12 +1559,11 @@ macro_rules! impl_try_from_program {
     }
 }
 
-// Socket filters are special: Aya follows libbpf section rules, so
-// `SEC("socket")` always loads as `Program::SocketFilter`. There is no
-// `socket/reuseport` section to distinguish the reuseport use at load time.
-// The two uses have different return value semantics, so a program is not
-// expected to be meaningful for both; modeling them as separate program
-// abstractions is useful even though they share a section.
+// Socket filters are special: Aya follows libbpf section rules, so `SEC("socket")` always loads as
+// `Program::SocketFilter`. There is no `socket/reuseport` section to distinguish the reuseport use
+// at load time. The two uses have different return value semantics, so a program is not expected to
+// be meaningful for both; modeling them as separate program abstractions is useful even though they
+// share a section.
 macro_rules! impl_try_from_socket_filter_program {
     ($ty:ident, $variant:ident, $other_variant:ident $(,)?) => {
         impl<'a> TryFrom<&'a Program> for &'a $ty {
@@ -1579,8 +1573,8 @@ macro_rules! impl_try_from_socket_filter_program {
                 match program {
                     Program::$variant(p) => Ok(p),
                     Program::$other_variant(p) => {
-                        // SAFETY: Both variants are `repr(transparent)`
-                        // wrappers around the same `ProgramData<FdLink>` field.
+                        // SAFETY: Both variants are `repr(transparent)` wrappers around the same
+                        // `ProgramData<FdLink>` field.
                         Ok(unsafe { &*std::ptr::from_ref(p).cast::<$ty>() })
                     }
                     _ => Err(ProgramError::UnexpectedProgramType),
@@ -1595,8 +1589,8 @@ macro_rules! impl_try_from_socket_filter_program {
                 match program {
                     Program::$variant(p) => Ok(p),
                     Program::$other_variant(other) => {
-                        // SAFETY: Both variants are `repr(transparent)`
-                        // wrappers around the same `ProgramData<FdLink>` field.
+                        // SAFETY: Both variants are `repr(transparent)` wrappers around the same
+                        // `ProgramData<FdLink>` field.
                         Ok(unsafe { &mut *std::ptr::from_mut(other).cast::<$ty>() })
                     }
                     _ => Err(ProgramError::UnexpectedProgramType),
@@ -1641,14 +1635,13 @@ impl_try_from_program!(
 
 /// Returns an iterator over all loaded links.
 ///
-/// This function is useful for debugging and inspecting the state of
-/// loaded links in the kernel. It can be used to check which links are
-/// currently active and to gather information about them.
+/// This function is useful for debugging and inspecting the state of loaded links in the kernel. It
+/// can be used to check which links are currently active and to gather information about them.
 ///
 /// # Errors
 ///
-/// The returned iterator may yield an error if link information cannot be
-/// retrieved from the kernel.
+/// The returned iterator may yield an error if link information cannot be retrieved from
+/// the kernel.
 ///
 /// # Example
 ///

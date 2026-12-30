@@ -15,10 +15,9 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible BPF sockhash.
     ///
-    /// `SockHash` stores sockets keyed by an arbitrary `K`. Sockets can be
-    /// inserted from `SOCK_OPS` programs via [`SockHash::update`] or from
-    /// userspace, and consumed by `SK_SKB`, `SK_MSG`, or `SK_LOOKUP`
-    /// programs to redirect or assign packets.
+    /// `SockHash` stores sockets keyed by an arbitrary `K`. Sockets can be inserted from `SOCK_OPS`
+    /// programs via [`SockHash::update`] or from userspace, and consumed by `SK_SKB`, `SK_MSG`, or
+    /// `SK_LOOKUP` programs to redirect or assign packets.
     ///
     /// # Minimum kernel version
     ///
@@ -102,13 +101,13 @@ impl<K, const MAX_ENTRIES: usize, const FLAGS: usize> SockHash<K, MAX_ENTRIES, F
     /// # Minimum kernel version
     ///
     /// The minimum kernel version required to use this method is
-    /// [5.9](https://github.com/torvalds/linux/commit/e9ddbb770),
-    /// when `bpf_sk_assign` was extended to `SK_LOOKUP` programs.
+    /// [5.9](https://github.com/torvalds/linux/commit/e9ddbb770), when `bpf_sk_assign` was extended
+    /// to `SK_LOOKUP` programs.
     ///
     /// # Errors
     ///
-    /// Returns `Err(-ENOENT)` if `key` is not present in the map. Otherwise
-    /// propagates the [`bpf_sk_assign`] errno.
+    /// Returns `Err(-ENOENT)` if `key` is not present in the map. Otherwise propagates the
+    /// [`bpf_sk_assign`] errno.
     ///
     /// [`bpf_sk_assign`]: https://docs.ebpf.io/linux/helper-function/bpf_sk_assign/
     pub fn redirect_sk_lookup(

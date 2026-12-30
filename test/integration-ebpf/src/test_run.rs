@@ -105,9 +105,9 @@ fn test_xdp_context(ctx: XdpContext) -> u32 {
 
 /// Reads arg0 from the raw tracepoint context and stores it in `LAST_ARG`.
 ///
-/// When invoked via `BPF_PROG_TEST_RUN`, the kernel populates the
-/// `bpf_raw_tracepoint_args` register file from the `ctx_in` byte slice passed
-/// by the caller. arg(0) therefore holds the first u64 from `ctx_in`.
+/// When invoked via `BPF_PROG_TEST_RUN`, the kernel populates the `bpf_raw_tracepoint_args`
+/// register file from the `ctx_in` byte slice passed by the caller. arg(0) therefore holds the
+/// first u64 from `ctx_in`.
 #[raw_tracepoint]
 fn test_raw_tp(ctx: RawTracePointContext) -> i32 {
     let arg0: u64 = ctx.arg(0);
@@ -119,8 +119,7 @@ fn test_raw_tp(ctx: RawTracePointContext) -> i32 {
     0
 }
 
-/// Prepends `CHANGE_HEAD_LEN` bytes to the packet and fills them with
-/// `CHANGE_HEAD_VAL`.
+/// Prepends `CHANGE_HEAD_LEN` bytes to the packet and fills them with `CHANGE_HEAD_VAL`.
 #[classifier]
 fn test_change_head(ctx: TcContext) -> i32 {
     if ctx.change_head(CHANGE_HEAD_LEN as u32, 0).is_err() {

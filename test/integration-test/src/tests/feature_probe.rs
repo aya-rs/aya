@@ -299,9 +299,9 @@ fn probe_supported_helpers() {
 
     // https://docs.ebpf.io/linux/helper-function/
     //
-    // The KernelVersion passed to assert_helper_supported! is when the selected
-    // (ProgramType, BpfHelper) pair became valid. The inline version comments
-    // are only the first kernel versions for the program type and helper.
+    // The KernelVersion passed to assert_helper_supported! is when the selected (ProgramType,
+    // BpfHelper) pair became valid. The inline version comments are only the first kernel versions
+    // for the program type and helper.
     assert_helper_supported!(
         KernelVersion::new(3, 19, 0),
         ProgramType::SocketFilter,           // >= v3.19
@@ -1313,8 +1313,8 @@ fn probe_supported_helpers() {
         ProgramType::StructOps,
         BpfHelper::BPF_FUNC_tcp_send_ack // >= v5.6
     );
-    // bpf_skb_output and bpf_xdp_output are exposed through BPF_PROG_TYPE_TRACING,
-    // not legacy BPF_PROG_TYPE_RAW_TRACEPOINT:
+    // bpf_skb_output and bpf_xdp_output are exposed through BPF_PROG_TYPE_TRACING, not legacy
+    // BPF_PROG_TYPE_RAW_TRACEPOINT:
     // https://github.com/torvalds/linux/blob/38fec10eb/kernel/trace/bpf_trace.c#L1981-L1991
     assert_helper_probe_unsupported!(
         ProgramType::Tracing,

@@ -26,9 +26,9 @@ impl FeatureProbe {
     }
 
     fn get(&self) -> bool {
-        // Kernel capabilities are expected to remain stable for the lifetime of the
-        // process. Cache probe errors to avoid retrying a failed probe, but treat them as
-        // unsupported when returning the boolean result.
+        // Kernel capabilities are expected to remain stable for the lifetime of the process. Cache
+        // probe errors to avoid retrying a failed probe, but treat them as unsupported when
+        // returning the boolean result.
         self.value
             .get_or_init(|| {
                 (self.probe)().inspect_err(|error| {

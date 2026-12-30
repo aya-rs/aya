@@ -13,8 +13,8 @@ use crate::{
 /// An array of sockets that can be shared between eBPF programs and user space.
 ///
 /// `ReusePortSockArray` stores sockets that participate in `SO_REUSEPORT` groups.
-/// `BPF_PROG_TYPE_SK_REUSEPORT` programs can use sockets stored in this map to
-/// steer incoming packets to specific listeners within a reuseport group.
+/// `BPF_PROG_TYPE_SK_REUSEPORT` programs can use sockets stored in this map to steer incoming
+/// packets to specific listeners within a reuseport group.
 ///
 /// # Minimum kernel version
 ///
@@ -22,9 +22,8 @@ use crate::{
 ///
 /// # Examples
 ///
-/// Populate the map with sockets from the same `SO_REUSEPORT` group. For a
-/// complete listener setup example, see
-/// [`SkReuseport`](crate::programs::SkReuseport).
+/// Populate the map with sockets from the same `SO_REUSEPORT` group. For a complete listener setup
+/// example, see [`SkReuseport`](crate::programs::SkReuseport).
 ///
 /// ```no_run
 /// # let mut bpf = aya::Ebpf::load(&[])?;
@@ -67,8 +66,8 @@ impl<T: Borrow<MapData>> ReusePortSockArray<T> {
 impl<T: BorrowMut<MapData>> ReusePortSockArray<T> {
     /// Stores a socket into the map at the given index.
     ///
-    /// The socket will be available for selection by `bpf_sk_select_reuseport()` helper
-    /// using the provided index.
+    /// The socket will be available for selection by `bpf_sk_select_reuseport()` helper using the
+    /// provided index.
     pub fn set<I: AsRawFd>(&mut self, index: u32, socket: &I, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         let fd = data.fd().as_fd();

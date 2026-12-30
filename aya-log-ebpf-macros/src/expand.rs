@@ -36,9 +36,9 @@ impl Parse for LogArgs {
             None
         };
 
-        // Check whether the next token is `format_string: &str` (which i
-        // always provided) or `level` (which is an optional expression).
-        // If `level` is provided, it comes before `format_string`.
+        // Check whether the next token is `format_string: &str` (which i always provided) or
+        // `level` (which is an optional expression). If `level` is provided, it comes before
+        // `format_string`.
         let (level, format_string): (Option<Expr>, LitStr) = if input.peek(LitStr) {
             // Only `format_string` is provided.
             (None, input.parse()?)

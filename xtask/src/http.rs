@@ -20,15 +20,14 @@ pub(crate) struct HttpClient {
     client: reqwest::Client,
     /// Bounds connecting and receiving headers, and reading metadata bodies.
     response_timeout: Duration,
-    /// Bounds connecting and receiving headers when a cached copy can stand in
-    /// for the response.
+    /// Bounds connecting and receiving headers when a cached copy can stand in for the response.
     revalidate_timeout: Duration,
 }
 
 impl HttpClient {
     pub(crate) fn new() -> Result<Self> {
-        // The client's timeout bounds the entire request, including reading a
-        // download's body; metadata requests are bounded more tightly below.
+        // The client's timeout bounds the entire request, including reading a download's body;
+        // metadata requests are bounded more tightly below.
         let client = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .timeout(Duration::from_mins(15))
@@ -41,8 +40,8 @@ impl HttpClient {
         })
     }
 
-    /// Sends `request`, waiting at most `limit` for the response headers, and
-    /// treats error statuses as errors.
+    /// Sends `request`, waiting at most `limit` for the response headers, and treats error
+    /// statuses as errors.
     async fn send(request: reqwest::RequestBuilder, limit: Duration) -> Result<reqwest::Response> {
         let response = timeout(limit, request.send()).await?;
         let response = response?;
@@ -124,10 +123,9 @@ impl HttpClient {
         let etag_path_exists = etag_path
             .try_exists()
             .with_context(|| format!("failed to check existence of {}", etag_path.display()))?;
-        // Treat cache/ETag mismatches as recoverable. A cached artifact without
-        // an ETag can still be useful when the network is temporarily
-        // unavailable, while a stale ETag without the artifact is ignored and
-        // replaced by the next successful download. If a later successful
+        // Treat cache/ETag mismatches as recoverable. A cached artifact without an ETag can still
+        // be useful when the network is temporarily unavailable, while a stale ETag without the
+        // artifact is ignored and replaced by the next successful download. If a later successful
         // response omits ETag, the old ETag is removed below.
         if dest_path_exists != etag_path_exists {
             println!(
@@ -144,8 +142,8 @@ impl HttpClient {
                 .with_context(|| format!("failed to create {}", parent.display()))?;
         }
 
-        // Large packages are bounded by the client's overall timeout rather
-        // than the metadata limit.
+        // Large packages are bounded by the client's overall timeout rather than the
+        // metadata limit.
         let mut request = self.client.get(url);
         if dest_path_exists {
             let etag = fs::read_to_string(etag_path).ok();
@@ -158,8 +156,8 @@ impl HttpClient {
             }
         }
 
-        // The cached copy is used if revalidation fails, so a stalled server
-        // shouldn't hold it up for the full metadata timeout.
+        // The cached copy is used if revalidation fails, so a stalled server shouldn't hold it up
+        // for the full metadata timeout.
         let limit = if dest_path_exists {
             self.revalidate_timeout
         } else {
@@ -169,8 +167,8 @@ impl HttpClient {
             Ok(response) => response,
             Err(error) => {
                 if dest_path_exists {
-                    // Keep cached artifacts usable when a later ETag
-                    // revalidation hits a transient network failure.
+                    // Keep cached artifacts usable when a later ETag revalidation hits a transient
+                    // network failure.
                     println!(
                         "GET {url} failed ({error:#}); using cached {}",
                         dest_path.display()
@@ -259,9 +257,9 @@ pub(crate) fn url_file_name(url: &str) -> Result<&str> {
 }
 
 fn html_tag_href(tag: &str) -> Option<&str> {
-    // `html.split('<')` leaves chunks that start with a tag name. First
-    // identify anchor tags by the full `a` tag name; `href` is checked below
-    // as an attribute because it does not have to be the first attribute.
+    // `html.split('<')` leaves chunks that start with a tag name. First identify anchor tags by the
+    // full `a` tag name; `href` is checked below as an attribute because it does not have to be the
+    // first attribute.
     let tag = tag.trim_start();
     let mut chars = tag.chars();
     if !chars.next()?.eq_ignore_ascii_case(&'a') {
@@ -276,9 +274,8 @@ fn html_tag_href(tag: &str) -> Option<&str> {
         return None;
     }
 
-    // Apache directory listings use quoted attributes. Walk the attributes
-    // until the `href` attribute is found, then return its value. Malformed
-    // tags simply do not yield a link.
+    // Apache directory listings use quoted attributes. Walk the attributes until the `href`
+    // attribute is found, then return its value. Malformed tags simply do not yield a link.
     loop {
         rest = rest.trim_start();
         if rest.starts_with('>') || rest.starts_with('/') {
@@ -305,9 +302,9 @@ pub(crate) fn directory_listing_urls<'a>(
     base_url: &'a str,
 ) -> impl Iterator<Item = Cow<'a, str>> + 'a {
     html.split('<').filter_map(html_tag_href).map(move |href| {
-        // Normalize Apache directory listing links to absolute URLs so callers
-        // can compare and inspect them without carrying base URL state, e.g.
-        // `/mainline/v6.18.32/`, `arm64/`, and `linux-modules-...deb`.
+        // Normalize Apache directory listing links to absolute URLs so callers can compare and
+        // inspect them without carrying base URL state, e.g. `/mainline/v6.18.32/`, `arm64/`, and
+        // `linux-modules-...deb`.
         if href.starts_with('/')
             && let Some(scheme_end) = base_url.find("://")
         {
@@ -376,8 +373,8 @@ mod tests {
     }
 
     fn assert_no_more_requests(listener: TcpListener) -> Result<()> {
-        // Tokio's listener is nonblocking, so this reports a pending
-        // connection without waiting for one.
+        // Tokio's listener is nonblocking, so this reports a pending connection without waiting
+        // for one.
         let listener = listener.into_std()?;
         let error = listener.accept().expect_err("unexpected extra request");
         assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
@@ -394,10 +391,9 @@ mod tests {
             for recover in [true, false] {
                 let (listener, url) = listen().await?;
                 let client = client(Duration::from_millis(250), Duration::from_secs(5))?;
-                // The server returns the stalled connections rather than
-                // dropping them, so they stay open until the client finishes
-                // and only its timeouts, not server-side disconnects, trigger
-                // retries.
+                // The server returns the stalled connections rather than dropping them, so they
+                // stay open until the client finishes and only its timeouts, not server-side
+                // disconnects, trigger retries.
                 let server = async {
                     let mut stalled = Vec::new();
                     for attempt in 1..=3 {
@@ -481,8 +477,8 @@ mod tests {
             stream
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")
                 .await?;
-            // Headers arrive promptly, but the body takes longer than the
-            // metadata response limit without exceeding the overall timeout.
+            // Headers arrive promptly, but the body takes longer than the metadata response limit
+            // without exceeding the overall timeout.
             tokio::time::sleep(Duration::from_secs(1)).await;
             stream.write_all(b"b").await?;
             anyhow::Ok(())
@@ -506,8 +502,8 @@ mod tests {
         let output = tempfile::tempdir()?;
         fs::write(output.path().join("kernel.deb"), b"cached")?;
         fs::write(output.path().join("kernel.deb.etag"), "\"etag\"")?;
-        // The server returns the connection without responding, so it stays
-        // open until the client gives up.
+        // The server returns the connection without responding, so it stays open until the
+        // client gives up.
         let server = read_request(&listener);
 
         let client = HttpClient {

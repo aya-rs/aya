@@ -52,9 +52,8 @@ fn push_literal(frag: &mut Vec<Fragment>, unescaped_literal: &str) -> Result<(),
     Ok(())
 }
 
-/// Parse `Param` from the given `&str` which can specify an optional format
-/// like `:x` or `:ipv4` (without curly braces, which are parsed by the `parse`
-/// function).
+/// Parse `Param` from the given `&str` which can specify an optional format like `:x` or `:ipv4`
+/// (without curly braces, which are parsed by the `parse` function).
 fn parse_param(input: &str) -> Result<Parameter, String> {
     let hint = if let Some(input) = input.strip_prefix(":") {
         match input {
@@ -76,8 +75,8 @@ fn parse_param(input: &str) -> Result<Parameter, String> {
     Ok(Parameter { hint })
 }
 
-/// Parses the given format string into string literals and parameters specified
-/// by curly braces (with optional format hints like `:x` or `:ipv4`).
+/// Parses the given format string into string literals and parameters specified by curly braces
+/// (with optional format hints like `:x` or `:ipv4`).
 pub fn parse(format_string: &str) -> Result<Vec<Fragment>, String> {
     let mut fragments = Vec::new();
 
@@ -99,8 +98,7 @@ pub fn parse(format_string: &str) -> Result<Vec<Fragment>, String> {
         }
 
         if brace_pos > end_pos {
-            // There's a literal fragment with at least 1 character before this
-            // parameter fragment.
+            // There's a literal fragment with at least 1 character before this parameter fragment.
             let unescaped_literal = &format_string[end_pos..brace_pos];
             push_literal(&mut fragments, unescaped_literal)?;
         }

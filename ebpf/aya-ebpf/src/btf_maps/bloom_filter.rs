@@ -8,9 +8,8 @@ use crate::{
 btf_map_def!(
     /// A BTF-compatible BPF bloom filter map.
     ///
-    /// Bloom filters are keyless maps. `HASH_FUNCS` encodes the low 4 bits of
-    /// `map_extra`, so it must fit in `0..=15`. `0` delegates to the kernel
-    /// default of 5 hash functions.
+    /// Bloom filters are keyless maps. `HASH_FUNCS` encodes the low 4 bits of `map_extra`, so it
+    /// must fit in `0..=15`. `0` delegates to the kernel default of 5 hash functions.
     ///
     /// # Example
     ///

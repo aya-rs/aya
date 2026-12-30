@@ -1,12 +1,12 @@
 //! Integration test for `bpf_printk` argument passing.
 //!
-//! This test verifies that `PrintkArg` correctly passes values to
-//! `bpf_trace_printk` and `bpf_trace_vprintk`. It reads trace events from
-//! `trace_pipe` to verify that `bpf-printk()`-ed values match.
+//! This test verifies that `PrintkArg` correctly passes values to `bpf_trace_printk` and
+//! `bpf_trace_vprintk`. It reads trace events from `trace_pipe` to verify that `bpf-printk()`-ed
+//! values match.
 //!
-//! NOTE: This test requires that no other process is opening `trace_pipe`, as
-//! that would prevent this test from opening the file. The kernel makes sure
-//! that only one instance of open fd refers to the file across the system.
+//! NOTE: This test requires that no other process is opening `trace_pipe`, as that would prevent
+//! this test from opening the file. The kernel makes sure that only one instance of open fd refers
+//! to the file across the system.
 
 use std::{
     fs::File,
@@ -92,9 +92,9 @@ async fn bpf_printk<const N: usize>(
     let tracefs_mount = "/sys/kernel/debug/tracing";
     let tracefs_mount = Path::new(tracefs_mount);
 
-    // Loading a program that uses either printk helper schedules a kernel
-    // worker to enable the event. Enable it synchronously before the trigger.
-    // Older kernels write directly to the trace buffer without this event.
+    // Loading a program that uses either printk helper schedules a kernel worker to enable the
+    // event. Enable it synchronously before the trigger. Older kernels write directly to the trace
+    // buffer without this event.
     let enable = tracefs_mount.join("events/bpf_trace/bpf_trace_printk/enable");
     match File::options().write(true).open(enable) {
         Ok(mut file) => file.write_all(b"1").unwrap(),

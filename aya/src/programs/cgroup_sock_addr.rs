@@ -18,9 +18,9 @@ use crate::{
 
 /// A program that can be used to inspect or modify socket addresses (`struct sockaddr`).
 ///
-/// [`CgroupSockAddr`] programs can be used to inspect or modify socket addresses passed to
-/// various syscalls within a [cgroup]. They can be attached to a number of different
-/// places as described in [`CgroupSockAddrAttachType`].
+/// [`CgroupSockAddr`] programs can be used to inspect or modify socket addresses passed to various
+/// syscalls within a [cgroup]. They can be attached to a number of different places as described in
+/// [`CgroupSockAddrAttachType`].
 ///
 /// [cgroup]: https://man7.org/linux/man-pages/man7/cgroups.7.html
 ///
@@ -112,8 +112,8 @@ impl CgroupSockAddr {
     ///
     /// # Errors
     ///
-    /// Returns [`LinkError::InvalidLink`] for a `BPF_PROG_ATTACH` attachment,
-    /// which is what kernels before 5.7 get, as it's currently not supported.
+    /// Returns [`LinkError::InvalidLink`] for a `BPF_PROG_ATTACH` attachment, which is what kernels
+    /// before 5.7 get, as it's currently not supported.
     pub fn attach_to_link(
         &mut self,
         link: CgroupSockAddrLink,

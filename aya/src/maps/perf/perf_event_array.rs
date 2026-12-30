@@ -33,8 +33,7 @@ use crate::maps::{MapData, MapError, PinError, check_bounds, hash_map};
 ///
 /// # Examples
 ///
-/// A common way to use a perf array is to have one perf buffer for each
-/// available CPU:
+/// A common way to use a perf array is to have one perf buffer for each available CPU:
 ///
 /// ```no_run
 /// # use aya::maps::perf::{PerfEvent, PerfEventArrayBuffer};
@@ -96,8 +95,8 @@ use crate::maps::{MapData, MapError, PinError, check_bounds, hash_map};
 ///
 /// In the example above the implementation of `poll_buffers()` and `poll.poll_readable()` is not
 /// given. [`PerfEventArrayBuffer`](super::PerfEventArrayBuffer) implements the
-/// [`AsRawFd`](std::os::fd::AsRawFd) trait, so you can implement polling
-/// using any crate that can poll file descriptors, like [epoll], [mio] etc.
+/// [`AsRawFd`](std::os::fd::AsRawFd) trait, so you can implement polling using any crate that can
+/// poll file descriptors, like [epoll], [mio] etc.
 ///
 /// Perf buffers are internally implemented as ring buffers. If your eBPF programs produce large
 /// amounts of data, in order not to lose events you might want to process each
@@ -122,8 +121,8 @@ impl<T: Borrow<MapData>> PerfEventArray<T> {
 
     /// Pins the map to a BPF filesystem.
     ///
-    /// When a map is pinned it will remain loaded until the corresponding file
-    /// is deleted. All parent directories in the given `path` must already exist.
+    /// When a map is pinned it will remain loaded until the corresponding file is deleted. All
+    /// parent directories in the given `path` must already exist.
     pub fn pin<P: AsRef<Path>>(&self, path: P) -> Result<(), PinError> {
         let data = self.map.borrow();
         data.pin(path)
@@ -139,9 +138,8 @@ impl<T: BorrowMut<MapData>> PerfEventArray<T> {
     ///
     /// The object that owns `event`, such as a
     /// [`PerfEventArrayBuffer`](super::PerfEventArrayBuffer) or
-    /// [`PerfEventGroup`](crate::programs::perf_event::PerfEventGroup), must
-    /// remain alive for as long as the event is in use. Both types disable
-    /// their perf events when dropped.
+    /// [`PerfEventGroup`](crate::programs::perf_event::PerfEventGroup), must remain alive for as
+    /// long as the event is in use. Both types disable their perf events when dropped.
     ///
     /// The event remains stored at `index` until it is replaced or removed with
     /// [`PerfEventArray::unset`]
@@ -152,8 +150,8 @@ impl<T: BorrowMut<MapData>> PerfEventArray<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, or
-    /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, or [`MapError::SyscallError`]
+    /// if `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, event: &impl AsFd) -> Result<(), MapError> {
         let map_data = self.map.borrow();
         check_bounds(map_data, index)?;
@@ -164,8 +162,8 @@ impl<T: BorrowMut<MapData>> PerfEventArray<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, or
-    /// [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, or [`MapError::SyscallError`]
+    /// if `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let map_data = self.map.borrow();
         check_bounds(map_data, index)?;

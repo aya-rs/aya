@@ -8,12 +8,10 @@ use aya::{
 
 #[test_log::test]
 fn modprobe() {
-    // This very simple looking test is actually quite complex.
-    // The call to tc::qdisc_add_clsact() causes the linux kernel to call into
-    // `__request_module()`, which via the usermodehelper calls out into the
-    // `/sbin/modprobe` to load the required kernel module.
-    // In order for this test to pass, all of that machinery must work
-    // correctly within the test environment.
+    // This very simple looking test is actually quite complex. The call to tc::qdisc_add_clsact()
+    // causes the linux kernel to call into `__request_module()`, which via the usermodehelper calls
+    // out into the `/sbin/modprobe` to load the required kernel module. In order for this test to
+    // pass, all of that machinery must work correctly within the test environment.
     let _netns = NetNsGuard::new().unwrap();
 
     tc::qdisc_add_clsact(c"lo").unwrap();

@@ -5,8 +5,8 @@ use crate::{btf_maps::btf_map_def, lookup};
 btf_map_def!(
     /// A BTF-compatible BPF hash map that stores references to other maps (hash of maps).
     ///
-    /// This map type allows you to store file descriptors of other BPF maps
-    /// indexed by arbitrary keys, enabling dynamic map selection at runtime.
+    /// This map type allows you to store file descriptors of other BPF maps indexed by arbitrary
+    /// keys, enabling dynamic map selection at runtime.
     ///
     /// # Minimum kernel version
     ///
@@ -35,10 +35,9 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> HashOfMaps<K, V, MAX_EN
     ///
     /// # Safety
     ///
-    /// Unless the map flag `BPF_F_NO_PREALLOC` is used, the kernel does not guarantee the
-    /// atomicity of `insert` or `remove`, and any element removed from the map might get
-    /// aliased by another element in the map, causing garbage to be read, or corruption in
-    /// case of writes.
+    /// Unless the map flag `BPF_F_NO_PREALLOC` is used, the kernel does not guarantee the atomicity
+    /// of `insert` or `remove`, and any element removed from the map might get aliased by another
+    /// element in the map, causing garbage to be read, or corruption in case of writes.
     #[inline(always)]
     pub unsafe fn get(&self, key: &K) -> Option<&V> {
         // SAFETY: We only read from the map through BPF helpers.
@@ -57,9 +56,9 @@ impl<K, V: crate::btf_maps::MapDef, const MAX_ENTRIES: usize, const FLAGS: usize
 {
     /// Looks up a value directly in the inner map associated with `outer_key`.
     ///
-    /// Performs both the outer and inner `bpf_map_lookup_elem` calls in a
-    /// single method, producing fewer BPF instructions between the two
-    /// helpers. This reduces verifier state explosion in tight loops.
+    /// Performs both the outer and inner `bpf_map_lookup_elem` calls in a single method, producing
+    /// fewer BPF instructions between the two helpers. This reduces verifier state explosion in
+    /// tight loops.
     ///
     /// # Safety
     ///

@@ -96,8 +96,8 @@ impl KernelVersion {
             mut patch,
         } = self;
 
-        // Certain LTS kernels went above the "max" 255 patch so
-        // backports were done to cap the patch version
+        // Certain LTS kernels went above the "max" 255 patch so backports were done to cap the
+        // patch version
         let max_patch = match (major, minor) {
             // On 4.4 + 4.9, any patch 257 or above was hardcoded to 255.
             // See: https://github.com/torvalds/linux/commit/a15813a88 +
@@ -109,8 +109,8 @@ impl KernelVersion {
             // On 4.19, any patch 222 or above was hardcoded to 255.
             // See: https://github.com/torvalds/linux/commit/a256aac5b
             (4, 19) => 222,
-            // For other kernels (i.e., newer LTS kernels as other
-            // ones won't reach 255+ patches) clamp it to 255. See:
+            // For other kernels (i.e., newer LTS kernels as other ones won't reach 255+ patches)
+            // clamp it to 255. See:
             // https://github.com/torvalds/linux/commit/9b82f13e7
             _ => 255,
         };
@@ -125,7 +125,8 @@ impl KernelVersion {
     }
 
     // These (get_ubuntu_kernel_version, parse_ubuntu_kernel_version,
-    // read_ubuntu_kernel_version_file) are ported from https://github.com/torvalds/linux/blob/3f01e9fed/tools/lib/bpf/libbpf_probes.c#L21-L101.
+    // read_ubuntu_kernel_version_file) are ported from
+    // https://github.com/torvalds/linux/blob/3f01e9fed/tools/lib/bpf/libbpf_probes.c#L21-L101.
     fn get_ubuntu_kernel_version() -> Result<Option<Self>, CurrentKernelVersionError> {
         let content = Self::read_ubuntu_kernel_version_file()?;
         content
@@ -176,8 +177,8 @@ impl KernelVersion {
         let Some((_prefix, kernel_version_string)) = s.split_once("Debian ") else {
             return Ok(None);
         };
-        // The package version may start with an epoch, as on Raspberry Pi OS
-        // ("Debian 1:6.18.50-1+rpt1"): the kernel version follows the colon.
+        // The package version may start with an epoch, as on Raspberry Pi OS ("Debian
+        // 1:6.18.50-1+rpt1"): the kernel version follows the colon.
         let kernel_version_string = if let Some((epoch, rest)) =
             kernel_version_string.split_once(':')
             && !epoch.is_empty()
@@ -391,9 +392,9 @@ pub(crate) const fn tc_handler_make(major: u32, minor: u32) -> u32 {
 
 /// Include bytes from a file for use in a subsequent [`crate::Ebpf::load`].
 ///
-/// This macro differs from the standard `include_bytes!` macro since it also ensures that
-/// the bytes are correctly aligned to be parsed as an ELF binary. This avoid some nasty
-/// compilation errors when the resulting byte array is not the correct alignment.
+/// This macro differs from the standard `include_bytes!` macro since it also ensures that the bytes
+/// are correctly aligned to be parsed as an ELF binary. This avoid some nasty compilation errors
+/// when the resulting byte array is not the correct alignment.
 ///
 /// # Examples
 /// ```ignore
@@ -413,9 +414,9 @@ macro_rules! include_bytes_aligned {
         #[repr(C, align(8))]
         struct Aligned<T: ?Sized>(T);
 
-        // Must be a reference because `Aligned<[u8]>` is not `Sized` and we
-        // can't write `Aligned<[u8; N]>` since `N` is not nameable in the type
-        // in this context (even though the compiler knows it at compile time).
+        // Must be a reference because `Aligned<[u8]>` is not `Sized` and we can't write
+        // `Aligned<[u8; N]>` since `N` is not nameable in the type in this context (even though the
+        // compiler knows it at compile time).
         const ALIGNED: &Aligned<[u8]> = &Aligned(*include_bytes!($path));
 
         let &Aligned(ref aligned) = ALIGNED;
@@ -460,8 +461,8 @@ pub(crate) struct MMap {
     len: usize,
 }
 
-// Needed because NonNull<T> is !Send and !Sync out of caution that the data
-// might be aliased unsafely.
+// Needed because NonNull<T> is !Send and !Sync out of caution that the data might be
+// aliased unsafely.
 unsafe impl Send for MMap {}
 unsafe impl Sync for MMap {}
 

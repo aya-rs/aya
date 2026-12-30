@@ -17,13 +17,11 @@ use crate::{
 
 /// Flow dissector is a program type that parses metadata out of the packets.
 ///
-/// BPF flow dissectors can be attached per network namespace. These programs
-/// are given a packet and expected to populate the fields of
-/// `FlowDissectorContext::flow_keys`. The return code of the BPF program is
-/// either [`BPF_OK`] to indicate successful dissection, [`BPF_DROP`] to
-/// indicate parsing error, or [`BPF_FLOW_DISSECTOR_CONTINUE`] to indicate that
-/// no custom dissection was performed, and fallback to standard dissector is
-/// requested.
+/// BPF flow dissectors can be attached per network namespace. These programs are given a packet and
+/// expected to populate the fields of `FlowDissectorContext::flow_keys`. The return code of the BPF
+/// program is either [`BPF_OK`] to indicate successful dissection, [`BPF_DROP`] to indicate parsing
+/// error, or [`BPF_FLOW_DISSECTOR_CONTINUE`] to indicate that no custom dissection was performed,
+/// and fallback to standard dissector is requested.
 ///
 /// # Minimum kernel version
 ///

@@ -137,8 +137,7 @@ impl From<TcAttachType> for TcAttach {
 
 /// A TC handle in `major:minor` form.
 ///
-/// Matches the `M:N` syntax accepted by `tc(8)`. It can identify a filter,
-/// class, or qdisc.
+/// Matches the `M:N` syntax accepted by `tc(8)`. It can identify a filter, class, or qdisc.
 #[derive(Debug, Clone, Copy, Default, Hash, Eq, PartialEq)]
 #[doc(alias = "tcm_handle")]
 pub struct TcHandle {
@@ -190,9 +189,8 @@ impl From<TcAttachType> for TcHandle {
 /// Options for [`SchedClassifier`] attach via netlink.
 #[derive(Debug, Default, Hash, Eq, PartialEq)]
 pub struct NlOptions {
-    /// Priority assigned to tc program with lower number = higher priority.
-    /// If set to default (0), the system chooses the next highest priority or 49152 if no filters
-    /// exist yet
+    /// Priority assigned to tc program with lower number = higher priority. If set to default (0),
+    /// the system chooses the next highest priority or 49152 if no filters exist yet
     pub priority: u16,
     /// Handle used to uniquely identify a program at a given priority level.
     ///
@@ -200,13 +198,11 @@ pub struct NlOptions {
     pub handle: TcHandle,
     /// `classid` bound to this filter (also known as `flowid` in `tc(8)`).
     ///
-    /// In direct-action mode the major 16 bits of the resulting class id come
-    /// from this attribute and the minor 16 bits come from the program at run
-    /// time via `__sk_buff::tc_classid`. This split requires Linux 4.6 (commit
-    /// [`3a461da1d`]).
+    /// In direct-action mode the major 16 bits of the resulting class id come from this attribute
+    /// and the minor 16 bits come from the program at run time via `__sk_buff::tc_classid`. This
+    /// split requires Linux 4.6 (commit [`3a461da1d`]).
     ///
-    /// When [`None`], no attribute is sent and the filter is not bound to a
-    /// class.
+    /// When [`None`], no attribute is sent and the filter is not bound to a class.
     ///
     /// [`3a461da1d`]: https://github.com/torvalds/linux/commit/3a461da1d
     #[doc(alias = "TCA_BPF_CLASSID")]
@@ -227,32 +223,30 @@ impl SchedClassifier {
     ///
     /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
-    /// Names are resolved in the calling thread's network namespace at the time of
-    /// this call. Indices are used without an interface lookup and must refer to an
-    /// interface in the same namespace.
+    /// Names are resolved in the calling thread's network namespace at the time of this call.
+    /// Indices are used without an interface lookup and must refer to an interface in the
+    /// same namespace.
     ///
-    /// Pass a [`TcAttachType`] or [`TcAttach::Auto`] to select the backend
-    /// automatically. On kernels >= 6.6.0, this uses TCX and attaches as the last
-    /// TCX program for the selected ingress or egress hook. On older kernels,
-    /// this uses netlink at the corresponding clsact parent with default
-    /// [`NlOptions`].
+    /// Pass a [`TcAttachType`] or [`TcAttach::Auto`] to select the backend automatically. On
+    /// kernels >= 6.6.0, this uses TCX and attaches as the last TCX program for the selected
+    /// ingress or egress hook. On older kernels, this uses netlink at the corresponding clsact
+    /// parent with default [`NlOptions`].
     ///
-    /// Pass [`TcAttach::Netlink`] to explicitly select netlink, or [`TcAttach::Tcx`]
-    /// to select TCX and control link ordering. Explicit TCX attachment requires
-    /// kernel >= 6.6.0. TCX attachment failures are returned without falling back
-    /// to netlink, including when TCX was selected automatically.
+    /// Pass [`TcAttach::Netlink`] to explicitly select netlink, or [`TcAttach::Tcx`] to select TCX
+    /// and control link ordering. Explicit TCX attachment requires kernel >= 6.6.0. TCX attachment
+    /// failures are returned without falling back to netlink, including when TCX was selected
+    /// automatically.
     ///
-    /// Automatic selection may produce either link backend. Select
-    /// [`TcAttach::Netlink`] if your application requires a specific parent,
-    /// netlink options, or netlink-specific link operations such as
-    /// [`SchedClassifierLink::parent`], [`SchedClassifierLink::priority`],
+    /// Automatic selection may produce either link backend. Select [`TcAttach::Netlink`] if your
+    /// application requires a specific parent, netlink options, or netlink-specific link operations
+    /// such as [`SchedClassifierLink::parent`], [`SchedClassifierLink::priority`],
     /// [`SchedClassifierLink::handle`], or [`SchedClassifierLink::classid`].
     ///
-    /// For netlink attachment, convert a [`TcAttachType`] to select the
-    /// corresponding clsact parent, or specify a custom [`TcHandle`]. The parent
-    /// must already exist and support filters. Before attaching at a clsact
-    /// ingress or egress parent, add the clsact qdisc with [`qdisc_add_clsact`],
-    /// including when netlink is selected automatically. TCX does not require it.
+    /// For netlink attachment, convert a [`TcAttachType`] to select the corresponding clsact
+    /// parent, or specify a custom [`TcHandle`]. The parent must already exist and support filters.
+    /// Before attaching at a clsact ingress or egress parent, add the clsact qdisc with
+    /// [`qdisc_add_clsact`], including when netlink is selected automatically. TCX does not
+    /// require it.
     ///
     /// ```no_run
     /// # let mut bpf = aya::Ebpf::load(&[])?;
@@ -319,14 +313,13 @@ impl SchedClassifier {
     ///
     /// # Errors
     ///
-    /// If no interface with the given name exists,
-    /// [`ProgramError::UnknownInterface`] is returned.
+    /// If no interface with the given name exists, [`ProgramError::UnknownInterface`] is returned.
     ///
     /// Other interface lookup failures return [`ProgramError::IOError`].
     ///
     /// Attachment failures return [`ProgramError::SyscallError`] for TCX or
-    /// [`TcError::NetlinkError`] for netlink. A common cause of netlink failure is
-    /// not having added the `clsact` qdisc to the interface, see [`qdisc_add_clsact`].
+    /// [`TcError::NetlinkError`] for netlink. A common cause of netlink failure is not having added
+    /// the `clsact` qdisc to the interface, see [`qdisc_add_clsact`].
     pub fn attach<'a>(
         &mut self,
         interface: impl Into<NetworkInterface<'a>>,
@@ -470,15 +463,13 @@ impl SchedClassifier {
     ///
     /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
-    /// Names are resolved in the calling thread's network namespace at the time of
-    /// this call. Indices are used without an interface lookup and must refer to an
-    /// interface in the same namespace.
-    /// Queries support ingress and egress TCX attach points.
+    /// Names are resolved in the calling thread's network namespace at the time of this call.
+    /// Indices are used without an interface lookup and must refer to an interface in the same
+    /// namespace. Queries support ingress and egress TCX attach points.
     ///
     /// # Errors
     ///
-    /// If no interface with the given name exists,
-    /// [`ProgramError::UnknownInterface`] is returned.
+    /// If no interface with the given name exists, [`ProgramError::UnknownInterface`] is returned.
     ///
     /// Other interface lookup failures return [`ProgramError::IOError`].
     ///
@@ -617,8 +608,8 @@ define_link_wrapper!(
 );
 
 impl SchedClassifierLink {
-    /// Constructs a [`SchedClassifierLink`] where the `interface`, `parent`,
-    /// `priority` and `handle` are already known. This may have been found from a link created by
+    /// Constructs a [`SchedClassifierLink`] where the `interface`, `parent`, `priority` and
+    /// `handle` are already known. This may have been found from a link created by
     /// [`SchedClassifier::attach`], the output of the `tc filter` command or from the output of
     /// another BPF loader.
     ///
@@ -627,14 +618,13 @@ impl SchedClassifierLink {
     ///
     /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
     ///
-    /// Names are resolved in the calling thread's network namespace at the time of
-    /// this call. Indices are used without an interface lookup and must refer to an
-    /// interface in the same namespace.
+    /// Names are resolved in the calling thread's network namespace at the time of this call.
+    /// Indices are used without an interface lookup and must refer to an interface in the
+    /// same namespace.
     ///
     /// # Errors
-    /// Returns [`io::Error`] if the interface name cannot be resolved.
-    /// For a numeric index, the kernel checks the interface and filter parameters
-    /// when [`SchedClassifierLink::detach`] runs.
+    /// Returns [`io::Error`] if the interface name cannot be resolved. For a numeric index, the
+    /// kernel checks the interface and filter parameters when [`SchedClassifierLink::detach`] runs.
     ///
     /// # Examples
     /// ```no_run
@@ -714,8 +704,8 @@ impl SchedClassifierLink {
         }
     }
 
-    /// Returns the `classid` bound to this filter, or [`None`] if the filter
-    /// is not bound to a class. See [`NlOptions::classid`].
+    /// Returns the `classid` bound to this filter, or [`None`] if the filter is not bound to a
+    /// class. See [`NlOptions::classid`].
     ///
     /// # Errors
     ///
@@ -731,14 +721,13 @@ impl SchedClassifierLink {
 
 /// Add the `clsact` qdisc to the given interface.
 ///
-/// The `clsact` qdisc must be added before attaching a [`SchedClassifier`]
-/// through netlink at its ingress or egress parent. TCX does not require it.
+/// The `clsact` qdisc must be added before attaching a [`SchedClassifier`] through netlink at its
+/// ingress or egress parent. TCX does not require it.
 ///
 /// Pass a name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
-/// Names are resolved in the calling thread's network namespace at the time of
-/// this call. Indices are used without an interface lookup and must refer to an
-/// interface in the same namespace.
+/// Names are resolved in the calling thread's network namespace at the time of this call. Indices
+/// are used without an interface lookup and must refer to an interface in the same namespace.
 pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Result<(), TcError> {
     let if_index = interface.into().if_index()?;
     netlink_qdisc_add_clsact(if_index).map_err(TcError::NetlinkError)
@@ -748,17 +737,15 @@ pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Resul
 ///
 /// Pass an interface name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
-/// Names are resolved in the calling thread's network namespace at the time of
-/// this call. Indices are used without an interface lookup and must refer to an
-/// interface in the same namespace.
-/// Convert a [`TcAttachType`] to select its clsact parent, or specify the custom
-/// parent used for netlink attachment.
+/// Names are resolved in the calling thread's network namespace at the time of this call. Indices
+/// are used without an interface lookup and must refer to an interface in the same namespace.
+/// Convert a [`TcAttachType`] to select its clsact parent, or specify the custom parent used for
+/// netlink attachment.
 ///
 /// # Errors
 ///
-/// Returns [`io::ErrorKind::NotFound`] to indicate that no programs with the
-/// given name were found, so nothing was detached. Other error kinds indicate
-/// an actual failure while detaching a program.
+/// Returns [`io::ErrorKind::NotFound`] to indicate that no programs with the given name were found,
+/// so nothing was detached. Other error kinds indicate an actual failure while detaching a program.
 pub fn qdisc_detach_program<'a>(
     interface: impl Into<NetworkInterface<'a>>,
     parent: TcHandle,

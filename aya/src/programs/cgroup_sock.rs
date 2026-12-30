@@ -17,8 +17,8 @@ use crate::{
 
 /// A program that is called on socket creation, bind and release.
 ///
-/// [`CgroupSock`] programs can be used to allow or deny socket creation from
-/// within a [cgroup], or they can be used to monitor and gather statistics.
+/// [`CgroupSock`] programs can be used to allow or deny socket creation from within a [cgroup], or
+/// they can be used to monitor and gather statistics.
 ///
 /// [cgroup]: https://man7.org/linux/man-pages/man7/cgroups.7.html
 ///

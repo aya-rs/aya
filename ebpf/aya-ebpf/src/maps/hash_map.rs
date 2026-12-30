@@ -50,18 +50,17 @@ macro_rules! define_hash_map {
                 unsafe { get(self.def.as_ptr(), key) }
             }
 
-            /// Retrieve the value associate with `key` from the map.
-            /// The same caveat as `get` applies, but this returns a raw pointer and it's up to the
-            /// caller to decide whether it's safe to dereference the pointer or not.
+            /// Retrieve the value associate with `key` from the map. The same caveat as `get`
+            /// applies, but this returns a raw pointer and it's up to the caller to decide whether
+            /// it's safe to dereference the pointer or not.
             #[inline]
             pub fn get_ptr(&self, key: &K) -> Option<*const V> {
                 get_ptr(self.def.as_ptr(), key)
             }
 
-            /// Retrieve the value associate with `key` from the map.
-            /// The same caveat as `get` applies, and additionally cares should be taken to avoid
-            /// concurrent writes, but it's up to the caller to decide whether it's safe to
-            /// dereference the pointer or not.
+            /// Retrieve the value associate with `key` from the map. The same caveat as `get`
+            /// applies, and additionally cares should be taken to avoid concurrent writes, but it's
+            /// up to the caller to decide whether it's safe to dereference the pointer or not.
             #[inline]
             pub fn get_ptr_mut(&self, key: &K) -> Option<*mut V> {
                 get_ptr_mut(self.def.as_ptr(), key)

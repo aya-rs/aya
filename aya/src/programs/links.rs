@@ -227,13 +227,12 @@ pub struct FdLinkId(pub(crate) RawFd);
 
 /// A file descriptor link.
 ///
-/// Fd links are returned directly when attaching some program types (for
-/// instance [`crate::programs::cgroup_skb::CgroupSkb`]), or can be obtained by
-/// converting other link types (see the `TryFrom` implementations).
+/// Fd links are returned directly when attaching some program types (for instance
+/// [`crate::programs::cgroup_skb::CgroupSkb`]), or can be obtained by converting other link types
+/// (see the `TryFrom` implementations).
 ///
-/// An important property of fd links is that they can be pinned. Pinning
-/// can be used keep a link attached "in background" even after the program
-/// that has created the link terminates.
+/// An important property of fd links is that they can be pinned. Pinning can be used keep a link
+/// attached "in background" even after the program that has created the link terminates.
 ///
 /// # Example
 ///
@@ -262,8 +261,8 @@ impl FdLink {
 
     /// Pins the link to a BPF file system.
     ///
-    /// When a link is pinned it will remain attached even after the link instance is dropped,
-    /// and will only be detached once the pinned file is removed. To unpin, see
+    /// When a link is pinned it will remain attached even after the link instance is dropped, and
+    /// will only be detached once the pinned file is removed. To unpin, see
     /// [`PinnedLink::unpin()`].
     ///
     /// The parent directories in the provided path must already exist before calling this method,
@@ -341,9 +340,9 @@ impl From<PinnedLink> for FdLink {
 
 /// A pinned file descriptor link.
 ///
-/// This link has been pinned to the BPF filesystem. On drop, the file descriptor that backs
-/// this link will be closed. Whether or not the program remains attached is dependent
-/// on the presence of the file in BPFFS.
+/// This link has been pinned to the BPF filesystem. On drop, the file descriptor that backs this
+/// link will be closed. Whether or not the program remains attached is dependent on the presence of
+/// the file in BPFFS.
 #[derive(Debug)]
 pub struct PinnedLink {
     inner: FdLink,
@@ -408,9 +407,8 @@ impl ProgAttachLink {
         attach_type: impl Into<bpf_attach_type>,
         mode: CgroupAttachMode,
     ) -> Result<Self, ProgramError> {
-        // The link is going to own this new file descriptor so we are
-        // going to need a duplicate whose lifetime we manage. Let's
-        // duplicate it prior to attaching it so the new file
+        // The link is going to own this new file descriptor so we are going to need a duplicate
+        // whose lifetime we manage. Let's duplicate it prior to attaching it so the new file
         // descriptor is closed at drop in case it fails to attach.
         let prog_fd = prog_fd.try_clone_to_owned()?;
         let prog_fd = crate::MockableFd::from_fd(prog_fd);
@@ -501,8 +499,7 @@ macro_rules! define_link_wrapper {
         pub struct $wrapper(Option<$base>);
 
         #[allow(dead_code, reason = "macro")]
-        // allow dead code since currently XDP/TC are the only consumers of inner and
-        // into_inner
+        // allow dead code since currently XDP/TC are the only consumers of inner and into_inner
         impl $wrapper {
             const fn new(base: $base) -> $wrapper {
                 $wrapper(Some(base))
@@ -626,8 +623,8 @@ pub enum LinkError {
     #[error("Invalid link")]
     InvalidLink,
 
-    /// The kernel type of this link is not understood by Aya.
-    /// Please open an issue on GitHub if you encounter this error.
+    /// The kernel type of this link is not understood by Aya. Please open an issue on GitHub if you
+    /// encounter this error.
     #[error("unknown link type {0}")]
     UnknownLinkType(u32),
 
@@ -667,8 +664,8 @@ bitflags::bitflags! {
 
 /// Arguments required for interacting with the kernel's multi-prog API.
 ///
-/// Ordering relative to an object keeps a descriptor for that object alive
-/// until the order is consumed or dropped.
+/// Ordering relative to an object keeps a descriptor for that object alive until the order is
+/// consumed or dropped.
 ///
 /// # Minimum kernel version
 ///

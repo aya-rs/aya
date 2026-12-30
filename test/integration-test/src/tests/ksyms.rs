@@ -57,8 +57,8 @@ fn kallsyms_find(symbol_name: &str) -> Option<u64> {
     None
 }
 
-/// Check if PERCPU DATASEC exists in kernel BTF.
-/// Required for `bpf_this_cpu_ptr`/`bpf_per_cpu_ptr` to work.
+/// Check if PERCPU DATASEC exists in kernel BTF. Required for `bpf_this_cpu_ptr`/`bpf_per_cpu_ptr`
+/// to work.
 fn btf_has_percpu_datasec(btf: &Btf) -> bool {
     use aya_obj::btf::BtfKind;
     btf.id_by_type_name_kind(".data..percpu", BtfKind::DataSec)
@@ -66,8 +66,8 @@ fn btf_has_percpu_datasec(btf: &Btf) -> bool {
 }
 
 /// Written to every output slot before the program attaches. The programs ignore
-/// `bpf_map_update_elem` failures, and several checks expect zero, so a slot the
-/// program never wrote must not read as zero.
+/// `bpf_map_update_elem` failures, and several checks expect zero, so a slot the program never
+/// wrote must not read as zero.
 const UNWRITTEN: u64 = u64::MAX;
 
 fn seed_output(ebpf: &mut Ebpf, name: &str) {
@@ -104,8 +104,8 @@ mod output_keys_strong {
     pub(super) const MARKER: u32 = 4;
 }
 
-/// Test STRONG typed ksym resolution with per-cpu helpers.
-/// Tests: strong ksym (`bpf_prog_active`), `bpf_this_cpu_ptr`, `bpf_per_cpu_ptr`.
+/// Test STRONG typed ksym resolution with per-cpu helpers. Tests: strong ksym (`bpf_prog_active`),
+/// `bpf_this_cpu_ptr`, `bpf_per_cpu_ptr`.
 #[test]
 fn ksyms_typed_strong() {
     let kernel_version = KernelVersion::current().unwrap();
@@ -192,8 +192,8 @@ fn ksyms_typed_strong() {
     );
 }
 
-/// Test WEAK typed ksym resolution and kfunc calls.
-/// Tests: weak nonexistent typed ksym = 0, kfunc resolution.
+/// Test WEAK typed ksym resolution and kfunc calls. Tests: weak nonexistent typed ksym = 0,
+/// kfunc resolution.
 #[test]
 fn ksyms_typed_weak() {
     let kernel_version = KernelVersion::current().unwrap();
@@ -247,8 +247,8 @@ fn ksyms_typed_weak() {
     }
 }
 
-/// Test typeless ksym resolution (kallsyms-based).
-/// Tests: `init_task` address + kallsyms cross-check, weak nonexistent = 0.
+/// Test typeless ksym resolution (kallsyms-based). Tests: `init_task` address + kallsyms
+/// cross-check, weak nonexistent = 0.
 #[test]
 fn ksyms_typeless() {
     let kernel_version = KernelVersion::current().unwrap();

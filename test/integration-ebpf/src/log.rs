@@ -54,9 +54,9 @@ fn test_log(ctx: ProbeContext) {
         "ip enums, with format hint: ipv4: {:i}, ipv6: {:i}", ipv4_enum, ipv6_enum
     );
 
-    // We don't format `Ipv6Addr::to_bits`, because `u128` is not supported by
-    // eBPF. Even though Rust compiler does not complain, verifier would throw
-    // an error about returning values not fitting into 64-bit registers.
+    // We don't format `Ipv6Addr::to_bits`, because `u128` is not supported by eBPF. Even though
+    // Rust compiler does not complain, verifier would throw an error about returning values not
+    // fitting into 64-bit registers.
     info!(&ctx, "ip as bits: ipv4: {:i}", ipv4.to_bits());
 
     info!(

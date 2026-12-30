@@ -18,9 +18,8 @@ use crate::{
 
 /// A program used to intercept messages sent with `sendmsg()`/`sendfile()`.
 ///
-/// [`SkMsg`] programs are attached to [socket maps], and can be used inspect,
-/// filter and redirect messages sent on sockets. See also [`SockMap`] and
-/// [`SockHash`].
+/// [`SkMsg`] programs are attached to [socket maps], and can be used inspect, filter and redirect
+/// messages sent on sockets. See also [`SockMap`] and [`SockHash`].
 ///
 /// # Minimum kernel version
 ///

@@ -22,10 +22,9 @@ const PROG_NO_COOKIE: &str = "uprobe_multi_trigger_program_no_cookie";
 const PROG_SYMBOL_INVALID: &str = "uprobe_multi_missing_symbol";
 const UPROBE_MULTI: &str = "uprobe_multi";
 const UPROBE_SINGLE: &str = "uprobe_single";
-// Ring buffer sizes are rounded up to a page-sized power-of-two multiple when
-// the object is loaded. Using 512 here therefore yields a one-page ring
-// buffer on supported test systems, which is ample for the handful of `u64`
-// cookie records emitted by these tests.
+// Ring buffer sizes are rounded up to a page-sized power-of-two multiple when the object is loaded.
+// Using 512 here therefore yields a one-page ring buffer on supported test systems, which is ample
+// for the handful of `u64` cookie records emitted by these tests.
 const RING_BUF_BYTE_SIZE: u32 = 512;
 
 #[rstest]
@@ -185,8 +184,8 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
         }
         prog.info().unwrap()
     };
-    // Handles reconstructed from program info do not know whether the original
-    // section was `uprobe` or `uprobe.multi`, so attach must probe and fall back.
+    // Handles reconstructed from program info do not know whether the original section was `uprobe`
+    // or `uprobe.multi`, so attach must probe and fall back.
     let mut prog =
         unsafe { UProbe::from_program_info(info, UPROBE_SINGLE.into(), ProbeKind::Entry) }.unwrap();
 
@@ -213,8 +212,8 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
     // Drain any stale events emitted by other tests before we generate fresh ones.
     while ring_buf.next().is_some() {}
 
-    // CallingProcess must be preserved when unknown mode falls back to the
-    // legacy per-point attach path.
+    // CallingProcess must be preserved when unknown mode falls back to the legacy per-point
+    // attach path.
     run_scope_child();
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
@@ -224,9 +223,9 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
 
-    // Attach the same unknown-mode handle again. The first attach should have
-    // selected the legacy per-point mode for this ordinary `uprobe` program; a
-    // second attach verifies the handle remains usable after fallback and detach.
+    // Attach the same unknown-mode handle again. The first attach should have selected the legacy
+    // per-point mode for this ordinary `uprobe` program; a second attach verifies the handle
+    // remains usable after fallback and detach.
     let link_id = prog
         .attach(
             points,
@@ -294,8 +293,8 @@ fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
     let link = prog.take_link(link_id).unwrap();
     drop(link);
 
-    // Call again, expect no events because dropping the managed composite link
-    // must detach all underlying single-point links.
+    // Call again, expect no events because dropping the managed composite link must detach all
+    // underlying single-point links.
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
 
@@ -329,8 +328,8 @@ fn test_uprobe_attach_multi_invalid_symbol() {
         Path::new("/proc/self/exe"),
         UProbeScope::CallingProcess,
     );
-    // Symbols are resolved before the kernel is asked for a multi-uprobe link, so
-    // the error doesn't depend on its support.
+    // Symbols are resolved before the kernel is asked for a multi-uprobe link, so the error doesn't
+    // depend on its support.
     assert_matches!(
         attach_res,
         Err(ProgramError::UProbeError(UProbeError::SymbolError { symbol, .. })) => {
@@ -339,8 +338,8 @@ fn test_uprobe_attach_multi_invalid_symbol() {
     );
 }
 
-// Keep these bodies distinct so link-time ICF does not fold the symbols onto
-// the same address; the exact values are otherwise irrelevant to the tests.
+// Keep these bodies distinct so link-time ICF does not fold the symbols onto the same address; the
+// exact values are otherwise irrelevant to the tests.
 #[unsafe(no_mangle)]
 #[inline(never)]
 extern "C" fn uprobe_multi_trigger_program_a() {

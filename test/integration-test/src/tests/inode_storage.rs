@@ -21,8 +21,8 @@ fn inode_storage() {
             config.get("CONFIG_BPF_LSM"),
             Some(procfs::ConfigSetting::Yes)
         );
-    // The configured BPF LSM may still be disabled at boot. Only query securityfs where
-    // BPF LSM is available; configurations without it may not expose securityfs at all.
+    // The configured BPF LSM may still be disabled at boot. Only query securityfs where BPF LSM is
+    // available; configurations without it may not expose securityfs at all.
     let active = available && is_bpf_lsm_active();
     let supported = is_map_supported(MapType::InodeStorage).unwrap();
     if !available {

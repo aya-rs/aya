@@ -32,8 +32,8 @@ const ACCEPT_TIMEOUT: Duration = Duration::from_secs(10);
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn reuseport_listener(port: u16) -> io::Result<TokioTcpListener> {
-    // `SO_REUSEPORT` must be set before `bind(2)`. The kernel only adds a
-    // socket to a reuseport group during bind:
+    // `SO_REUSEPORT` must be set before `bind(2)`. The kernel only adds a socket to a reuseport
+    // group during bind:
     // - Bind requires both the existing and new sockets to have `SO_REUSEPORT` set; if either side
     //   lacks it, bind fails with `EADDRINUSE`.
     // - Setting `SO_REUSEPORT` after bind is silently ignored; the socket is not added to any
@@ -78,8 +78,8 @@ async fn wait_for_accept_tokio(listeners: &[&TokioTcpListener]) -> (usize, Tokio
     (idx, stream)
 }
 
-// Reuseport migration inserts connections into the target listener's accept
-// queue, but the two migration paths differ in whether they wake the listener:
+// Reuseport migration inserts connections into the target listener's accept queue, but the two
+// migration paths differ in whether they wake the listener:
 //
 // - Half-open (SYN_RECV) connections migrated via reqsk_timer_handler [1] complete the handshake on
 //   the new listener, so the client's ACK triggers sk_data_ready() naturally.
@@ -141,8 +141,8 @@ async fn assert_connection_works(mut client: TokioTcpStream, mut server: TokioTc
     .expect("timed out waiting for connection I/O");
 }
 
-// `NetNsGuard` switches the current thread into a dedicated network namespace,
-// so these async tests must stay on a single runtime thread.
+// `NetNsGuard` switches the current thread into a dedicated network namespace, so these async tests
+// must stay on a single runtime thread.
 #[rstest]
 #[case::legacy("socket_map", "select_socket")]
 #[case::btf("socket_map_btf", "select_socket_btf")]
@@ -174,8 +174,8 @@ fn sk_reuseport_selects_expected_listener(#[case] socket_map: &str, #[case] sele
             "connection should be steered to listener A",
         );
 
-        // Confirm that the BPF select path ran, not just the kernel's default
-        // SO_REUSEPORT selection logic landing on listener A by chance.
+        // Confirm that the BPF select path ran, not just the kernel's default SO_REUSEPORT
+        // selection logic landing on listener A by chance.
         assert!(
             read_hits(&path_hits, SELECT_HITS_INDEX) > 0,
             "select path did not run",
@@ -184,10 +184,9 @@ fn sk_reuseport_selects_expected_listener(#[case] socket_map: &str, #[case] sele
         assert_eq!(read_hits(&path_hits, CLEAR_FALLBACK_HITS_INDEX), 0);
         assert_connection_works(client, server).await;
 
-        // `SkReuseport` attachments are group-scoped: detaching through any socket in
-        // the reuseport group removes the program from the whole group, even if that
-        // socket was not used for attach, so a second detach through listener A yields
-        // ENOENT.
+        // `SkReuseport` attachments are group-scoped: detaching through any socket in the reuseport
+        // group removes the program from the whole group, even if that socket was not used for
+        // attach, so a second detach through listener A yields ENOENT.
         SkReuseport::detach(&second).unwrap();
 
         let err = SkReuseport::detach(&first).unwrap_err();
@@ -250,9 +249,8 @@ fn sk_reuseport_clear_index_changes_selection(#[case] socket_map: &str, #[case] 
             "after clearing key 0, the program should fall back to listener C",
         );
         assert_eq!(read_hits(&path_hits, MIGRATE_HITS_INDEX), 0);
-        // Confirm that the test program observed the missing primary key and
-        // explicitly selected listener C, rather than relying on the kernel's
-        // default SO_REUSEPORT selection logic.
+        // Confirm that the test program observed the missing primary key and explicitly selected
+        // listener C, rather than relying on the kernel's default SO_REUSEPORT selection logic.
         assert!(
             read_hits(&path_hits, CLEAR_FALLBACK_HITS_INDEX) > 0,
             "clear fallback path did not run",
@@ -275,9 +273,8 @@ fn sk_reuseport_stays_attached_until_explicit_detach(#[case] select_prog: &str) 
         prog.attach(&first).unwrap();
         drop(ebpf);
 
-        // `SO_DETACH_REUSEPORT_BPF` identifies the group solely from the
-        // socket, so detaching should still succeed after the local program has
-        // been unloaded.
+        // `SO_DETACH_REUSEPORT_BPF` identifies the group solely from the socket, so detaching
+        // should still succeed after the local program has been unloaded.
         SkReuseport::detach(&second).unwrap();
 
         let err = SkReuseport::detach(&first).unwrap_err();
@@ -332,9 +329,9 @@ fn sk_reuseport_migrates_to_expected_listener(
         }
 
         let addr = listener_b.local_addr().unwrap();
-        // Leave the connection pending on the listener side so dropping the
-        // selected listener exercises the kernel's reuseport migration path
-        // instead of handing an already-accepted socket to userspace.
+        // Leave the connection pending on the listener side so dropping the selected listener
+        // exercises the kernel's reuseport migration path instead of handing an already-accepted
+        // socket to userspace.
         let client = connect(addr).await.unwrap();
         assert!(
             read_hits(&path_hits, SELECT_HITS_INDEX) > 0,
@@ -343,17 +340,16 @@ fn sk_reuseport_migrates_to_expected_listener(
 
         drop(listener_a);
 
-        // Confirm that the migrate-capable BPF path ran, not just the kernel's
-        // default SO_REUSEPORT selection logic choosing a surviving listener.
+        // Confirm that the migrate-capable BPF path ran, not just the kernel's default SO_REUSEPORT
+        // selection logic choosing a surviving listener.
         assert!(
             read_hits(&path_hits, MIGRATE_HITS_INDEX) > 0,
             "migration path did not run",
         );
         assert_eq!(read_hits(&path_hits, CLEAR_FALLBACK_HITS_INDEX), 0);
         let surviving_group_indices = [1u32, MIGRATE_SOCKET_INDEX];
-        // Switch to polling on the underlying std listeners here: the
-        // migration path can make a connection accept-ready on the surviving
-        // listener without a fresh tokio readiness event.
+        // Switch to polling on the underlying std listeners here: the migration path can make a
+        // connection accept-ready on the surviving listener without a fresh tokio readiness event.
         let listener_b = listener_b.into_std().unwrap();
         let listener_c = listener_c.into_std().unwrap();
         let (accepted_idx, server) = wait_for_accept_polling([&listener_b, &listener_c]).await;

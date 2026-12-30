@@ -76,24 +76,23 @@ impl SkReuseportContext {
 
     /// Returns a socket from the current `SO_REUSEPORT` group.
     ///
-    /// This socket can be used to inspect the local listener that is being
-    /// considered for selection.
+    /// This socket can be used to inspect the local listener that is being considered
+    /// for selection.
     ///
-    /// Available on Linux 5.14 and later. On earlier kernels the verifier
-    /// rejects programs that access this field.
+    /// Available on Linux 5.14 and later. On earlier kernels the verifier rejects programs that
+    /// access this field.
     #[inline]
     pub fn sk(&self) -> SockContext {
         SockContext::new(self.sk_ptr())
     }
 
-    /// Returns the socket being migrated, if the program is running in a
-    /// migrate path.
+    /// Returns the socket being migrated, if the program is running in a migrate path.
     ///
-    /// When this returns `None`, the program is handling initial socket
-    /// selection for a new packet or connection.
+    /// When this returns `None`, the program is handling initial socket selection for a new packet
+    /// or connection.
     ///
-    /// Available on Linux 5.14 and later. On earlier kernels the verifier
-    /// rejects programs that access this field.
+    /// Available on Linux 5.14 and later. On earlier kernels the verifier rejects programs that
+    /// access this field.
     #[inline]
     pub fn migrating_sk(&self) -> Option<SockContext> {
         let sock = self.migrating_sk_ptr();

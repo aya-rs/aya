@@ -85,8 +85,8 @@ fn per_cpu_array_basic(
     const INDEX: u32 = 0;
     const VALUE: u32 = 0xCAFE;
 
-    // Write a uniform value across every CPU slot so the uprobe (which runs
-    // on an arbitrary CPU) observes a deterministic value.
+    // Write a uniform value across every CPU slot so the uprobe (which runs on an arbitrary CPU)
+    // observes a deterministic value.
     let cpu_count = nr_cpus().unwrap().get() as usize;
     let initial = PerCpuValues::try_from(vec![VALUE; cpu_count]).unwrap();
     array.set(INDEX, initial, 0).unwrap();
@@ -113,8 +113,8 @@ fn per_cpu_array_basic(
         Ok(i64::from(NEW_VALUE))
     );
 
-    // The probe mutates only the executing CPU's slot; every other slot
-    // must still hold the uniform value written from user space.
+    // The probe mutates only the executing CPU's slot; every other slot must still hold the uniform
+    // value written from user space.
     let after = array.get(&INDEX, 0).unwrap();
     let mut new_count = 0usize;
     for slot in after.iter() {
