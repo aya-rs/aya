@@ -61,8 +61,8 @@ impl CpuMap {
             /// ```
         },
         pinned_docs {
-            /// Creates a [`CpuMap`] with a set maximum number of elements that can be pinned to
-            /// the BPF File System (bpffs).
+            /// Creates a [`CpuMap`] with a set maximum number of elements that can be pinned to the
+            /// BPF File System (bpffs).
             ///
             /// See [`CpuMap::with_max_entries`] for more information.
             ///

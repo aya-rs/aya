@@ -25,9 +25,9 @@ static STACKS_LEGACY: LegacyStackTrace = LegacyStackTrace::with_max_entries(1, 0
 #[map]
 static RESULT_LEGACY: LegacyArray<Outcome> = LegacyArray::with_max_entries(1, 0);
 
-// Userspace writes the triggering thread's TID to index 0 so the probe only
-// records stacks for that thread. Matching the TGID would also record binds
-// from the test harness's other threads, which run tests in parallel.
+// Userspace writes the triggering thread's TID to index 0 so the probe only records stacks for that
+// thread. Matching the TGID would also record binds from the test harness's other threads, which
+// run tests in parallel.
 #[map]
 static TARGET_TID: LegacyArray<u32> = LegacyArray::with_max_entries(1, 0);
 
@@ -35,8 +35,8 @@ macro_rules! define_lsm_stack_test {
     ($stacks:ident, $result:ident, $probe:ident $(,)?) => {
         #[lsm(hook = "socket_bind")]
         fn $probe(ctx: LsmContext) -> i32 {
-            // `socket_bind(sock, addr, addrlen)` has 3 arguments; the prior LSM
-            // program's return value is exposed as a synthetic last argument.
+            // `socket_bind(sock, addr, addrlen)` has 3 arguments; the prior LSM program's return
+            // value is exposed as a synthetic last argument.
             let retval: i32 = ctx.arg(3);
             let target = TARGET_TID.get(0).copied().unwrap_or(0);
             if target == 0 || ctx.pid() != target {

@@ -5,11 +5,10 @@ use crate::{btf_maps::btf_map_def, helpers::bpf_current_task_under_cgroup};
 btf_map_def!(
     /// A BTF-compatible array of cgroups.
     ///
-    /// `CgroupArray` stores cgroups, set from userspace by writing a cgroup
-    /// directory file descriptor into a slot. eBPF programs use it with the
-    /// `bpf_skb_under_cgroup` and `bpf_current_task_under_cgroup` helpers to
-    /// test whether a packet or the current task belongs to one of those
-    /// cgroups.
+    /// `CgroupArray` stores cgroups, set from userspace by writing a cgroup directory file
+    /// descriptor into a slot. eBPF programs use it with the `bpf_skb_under_cgroup` and
+    /// `bpf_current_task_under_cgroup` helpers to test whether a packet or the current task belongs
+    /// to one of those cgroups.
     ///
     /// # Minimum kernel version
     ///
@@ -42,9 +41,8 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> CgroupArray<MAX_ENTRIES, FLAG
 
     /// Returns whether the current task is a descendant of the cgroup at `index`.
     ///
-    /// Wraps the `bpf_current_task_under_cgroup` helper, which requires kernel
-    /// 4.9 or newer. This is only callable from tracing programs, for example
-    /// kprobes and tracepoints.
+    /// Wraps the `bpf_current_task_under_cgroup` helper, which requires kernel 4.9 or newer. This
+    /// is only callable from tracing programs, for example kprobes and tracepoints.
     pub fn current_task_under_cgroup(&self, index: u32) -> Result<bool, c_long> {
         let () = Self::CHECK;
         // SAFETY: `self` is a valid pointer managed by aya.
@@ -61,8 +59,8 @@ impl<const MAX_ENTRIES: usize, const FLAGS: usize> crate::programs::tc::sealed::
     for CgroupArray<MAX_ENTRIES, FLAGS>
 {
     fn as_ptr(&self) -> *mut core::ffi::c_void {
-        // `skb_under_cgroup` reaches the map only through this method, so it is
-        // the sole enforcement site for `CHECK` on that path.
+        // `skb_under_cgroup` reaches the map only through this method, so it is the sole
+        // enforcement site for `CHECK` on that path.
         let () = Self::CHECK;
         self.as_ptr()
     }

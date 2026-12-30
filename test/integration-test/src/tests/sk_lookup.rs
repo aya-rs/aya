@@ -80,8 +80,8 @@ fn redirect_sk_lookup(
 
     let canary = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind canary listener");
 
-    // Reserve and immediately release a port so the kernel's normal lookup
-    // misses; SK_LOOKUP must then redirect the SYN to canary.
+    // Reserve and immediately release a port so the kernel's normal lookup misses; SK_LOOKUP must
+    // then redirect the SYN to canary.
     let probe_addr = {
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
         probe.local_addr().expect("probe local_addr")
@@ -131,8 +131,8 @@ fn redirect_sk_lookup_miss_propagates_enoent(
 
     let netns = NetNsGuard::new().unwrap();
 
-    // Empty map: `redirect_sk_lookup` must return `Err(-ENOENT)` and the BPF
-    // program records it in LAST_ERRNO before returning SK_DROP.
+    // Empty map: `redirect_sk_lookup` must return `Err(-ENOENT)` and the BPF program records it in
+    // LAST_ERRNO before returning SK_DROP.
     let probe_addr = {
         let probe = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind probe listener");
         probe.local_addr().expect("probe local_addr")

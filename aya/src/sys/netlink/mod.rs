@@ -26,9 +26,9 @@ use crate::{
 };
 
 mod request;
-// `doctest` lets rustdoc collect the tests without type-checking the intentionally
-// invalid fixture bodies; each doctest compiles its fixture separately.
-// `rust_analyzer` includes the fixtures for IDE navigation and diagnostics.
+// `doctest` lets rustdoc collect the tests without type-checking the intentionally invalid fixture
+// bodies; each doctest compiles its fixture separately. `rust_analyzer` includes the fixtures for
+// IDE navigation and diagnostics.
 #[cfg(any(doctest, rust_analyzer))]
 mod request_tests;
 
@@ -42,13 +42,13 @@ const NLMSG_HDR_LEN: usize = size_of::<nlmsghdr>();
 const NLMSG_HDR_ALIGN_LEN: usize = NLMSG_HDR_LEN.next_multiple_of(NLA_ALIGNTO as usize);
 const NLA_HDR_LEN: usize = size_of::<nlattr>();
 
-/// `CLS_BPF_NAME_LEN` from the Linux kernel, plus the trailing NUL.
-/// The kernel's `NLA_NUL_STRING` limit excludes the terminator.
+/// `CLS_BPF_NAME_LEN` from the Linux kernel, plus the trailing NUL. The kernel's `NLA_NUL_STRING`
+/// limit excludes the terminator.
 /// <https://github.com/torvalds/linux/blob/05f7e89ab/net/sched/cls_bpf.c#L28>
 const CLS_BPF_NAME_LEN: usize = 256 + 1;
 
-// These wire structures contain only integers, with all padding represented by
-// explicit fields in the kernel headers.
+// These wire structures contain only integers, with all padding represented by explicit fields in
+// the kernel headers.
 unsafe impl Pod for nlmsghdr {}
 unsafe impl Pod for ifinfomsg {}
 unsafe impl Pod for tcmsg {}
@@ -77,8 +77,8 @@ pub struct NetlinkError(#[from] NetlinkErrorInternal);
 impl NetlinkError {
     /// Returns the raw OS error code, if one is available.
     ///
-    /// Returns `None` if the error does not wrap an OS error (e.g. buffer
-    /// length or header length errors from the netlink attribute parser).
+    /// Returns `None` if the error does not wrap an OS error (e.g. buffer length or header length
+    /// errors from the netlink attribute parser).
     pub fn raw_os_error(&self) -> Option<i32> {
         let Self(inner) = self;
         match inner {
@@ -211,8 +211,8 @@ pub(crate) fn netlink_qdisc_attach(
         (NLM_F_REQUEST | NLM_F_ACK | NLM_F_ECHO | request_flags) as u16,
     )?;
 
-    // find the RTM_NEWTFILTER reply and read the tcm_info and tcm_handle fields
-    // which we'll need to detach
+    // find the RTM_NEWTFILTER reply and read the tcm_info and tcm_handle fields which we'll need
+    // to detach
     //
     // always parse the entire response to ensure we don't miss any replies
     let mut tc_msg: Vec<tcmsg> = Vec::new();
@@ -505,8 +505,8 @@ impl NetlinkMessage {
         let (header, attrs) = data
             .split_at_checked(size_of::<tcmsg>())
             .ok_or_else(|| io::Error::other("RTM_NEWTFILTER payload smaller than tcmsg"))?;
-        // SAFETY: the checked prefix contains a complete tcmsg, whose integer fields
-        // accept any bit pattern.
+        // SAFETY: the checked prefix contains a complete tcmsg, whose integer fields accept any
+        // bit pattern.
         let header = unsafe { ptr::read_unaligned(header.as_ptr().cast()) };
         Ok((header, attrs))
     }

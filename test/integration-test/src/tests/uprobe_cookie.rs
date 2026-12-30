@@ -9,10 +9,9 @@ use aya::{
 
 #[test_log::test]
 fn test_uprobe_cookie() {
-    // Ring buffer sizes are rounded up to a page-sized power-of-two multiple when
-    // the object is loaded. Using 512 here therefore yields a one-page ring
-    // buffer on supported test systems, which is ample for the handful of `u64`
-    // cookie records emitted by this test.
+    // Ring buffer sizes are rounded up to a page-sized power-of-two multiple when the object is
+    // loaded. Using 512 here therefore yields a one-page ring buffer on supported test systems,
+    // which is ample for the handful of `u64` cookie records emitted by this test.
     const RING_BUF_BYTE_SIZE: u32 = 512;
     let Some(mut bpf) = super::map_load_or_expect_unsupported(
         EbpfLoader::new()
@@ -46,9 +45,8 @@ fn test_uprobe_cookie() {
         .unwrap()
     };
 
-    // Note that the arguments we pass to the functions are meaningless, but we
-    // pass the value we expect to see in the ring buffer from the cookie for
-    // readability.
+    // Note that the arguments we pass to the functions are meaningless, but we pass the value we
+    // expect to see in the ring buffer from the cookie for readability.
     let a = attach(prog, PROG_A, 1);
     let _b = attach(prog, PROG_B, 2);
     uprobe_cookie_trigger_ebpf_program_a(1);

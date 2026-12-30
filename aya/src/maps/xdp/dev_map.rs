@@ -17,8 +17,7 @@ use crate::{
 
 /// An array of network devices.
 ///
-/// XDP programs can use this map to redirect to other network
-/// devices.
+/// XDP programs can use this map to redirect to other network devices.
 ///
 /// # Minimum kernel version
 ///
@@ -61,8 +60,8 @@ impl<T: Borrow<MapData>> DevMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_lookup_elem` fails.
     pub fn get(&self, index: u32, flags: u64) -> Result<DevMapValue, MapError> {
         let data = self.inner.borrow();
         check_bounds(data, index)?;
@@ -90,10 +89,9 @@ impl<T: BorrowMut<MapData>> DevMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
-    /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails,
-    /// [`XdpMapError::ChainedProgramNotSupported`] if a program is provided
-    /// but the map uses a 4-byte value layout (no program-fd slot).
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_update_elem` fails, [`XdpMapError::ChainedProgramNotSupported`] if a program is
+    /// provided but the map uses a 4-byte value layout (no program-fd slot).
     pub fn set(
         &mut self,
         index: u32,

@@ -17,8 +17,8 @@ use crate::{
 
 /// A program that can be used to get or set options on sockets.
 ///
-/// [`CgroupSockopt`] programs can be attached to a cgroup and will be called every
-/// time a process executes getsockopt or setsockopt system call.
+/// [`CgroupSockopt`] programs can be attached to a cgroup and will be called every time a process
+/// executes getsockopt or setsockopt system call.
 ///
 /// # Minimum kernel version
 ///
@@ -105,7 +105,8 @@ impl CgroupSockopt {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
+    /// Existing links will not be populated. To work with existing links you should use
+    /// [`crate::programs::links::PinnedLink`].
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.

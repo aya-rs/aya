@@ -17,8 +17,8 @@ use crate::{
 
 /// A program that is called on socket creation, bind and release.
 ///
-/// [`CgroupSock`] programs can be used to allow or deny socket creation from
-/// within a [cgroup], or they can be used to monitor and gather statistics.
+/// [`CgroupSock`] programs can be used to allow or deny socket creation from within a [cgroup], or
+/// they can be used to monitor and gather statistics.
 ///
 /// [cgroup]: https://man7.org/linux/man-pages/man7/cgroups.7.html
 ///
@@ -105,7 +105,8 @@ impl CgroupSock {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
+    /// Existing links will not be populated. To work with existing links you should use
+    /// [`crate::programs::links::PinnedLink`].
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.

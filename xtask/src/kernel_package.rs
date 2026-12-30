@@ -53,8 +53,8 @@ impl KernelPackageContents {
     }
 }
 
-// Require exactly one match; zero or multiple matches mean the package layout
-// or filename rules are not precise enough.
+// Require exactly one match; zero or multiple matches mean the package layout or filename rules are
+// not precise enough.
 fn one<T: Debug>(items: Vec<T>) -> Result<T> {
     <[T; 1]>::try_from(items)
         .map(|[item]| item)
@@ -69,9 +69,9 @@ pub(crate) fn first_component_after<'a>(path: &'a Path, prefix: &str) -> Option<
     }
 }
 
-// Keep each CI cache key from accumulating old packages as versions move
-// forward. Locally, this means reusing the same cache dir for separate runs of
-// the same architecture only keeps the most recent run.
+// Keep each CI cache key from accumulating old packages as versions move forward. Locally, this
+// means reusing the same cache dir for separate runs of the same architecture only keeps the
+// most recent run.
 pub(crate) fn prune_download_dir<'a>(
     output_dir: &Path,
     archives: impl IntoIterator<Item = &'a PathBuf>,
@@ -105,8 +105,8 @@ pub(crate) enum Disposition<T> {
     Unpack(T),
 }
 
-// Unpacks the entries of `archive` that `select` picks into `dest`, recording
-// the destination paths of entries whose disposition names a list.
+// Unpacks the entries of `archive` that `select` picks into `dest`, recording the destination paths
+// of entries whose disposition names a list.
 pub(crate) fn unpack_tar<R, L, S, F>(
     mut archive: tar::Archive<R>,
     label: L,

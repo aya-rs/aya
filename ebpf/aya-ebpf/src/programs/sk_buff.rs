@@ -95,13 +95,12 @@ impl SkBuff {
         }
     }
 
-    /// Reads some bytes from the packet into the specified buffer, returning
-    /// how many bytes were read.
+    /// Reads some bytes from the packet into the specified buffer, returning how many bytes
+    /// were read.
     ///
-    /// Starts reading at `offset` and reads at most `dst.len()` or
-    /// `self.len() - offset` bytes, depending on which one is smaller.
-    /// Returns zero for an empty destination or an offset at the end of the
-    /// packet. An offset past the end of the packet returns an error.
+    /// Starts reading at `offset` and reads at most `dst.len()` or `self.len() - offset` bytes,
+    /// depending on which one is smaller. Returns zero for an empty destination or an offset at the
+    /// end of the packet. An offset past the end of the packet returns an error.
     ///
     /// # Examples
     ///
@@ -111,9 +110,9 @@ impl SkBuff {
         let len = usize::try_from(self.len()).map_err(|core::num::TryFromIntError { .. }| -1)?;
         let len = len.checked_sub(offset).ok_or(-1)?;
         let len = len.min(dst.len());
-        // The helper requires a positive length. LLVM can move an ordinary
-        // zero check ahead of the subtraction, leaving the verifier unable to
-        // prove that the final length is nonzero. Check the actual argument.
+        // The helper requires a positive length. LLVM can move an ordinary zero check ahead of the
+        // subtraction, leaving the verifier unable to prove that the final length is nonzero. Check
+        // the actual argument.
         // https://github.com/torvalds/linux/blob/v6.18/kernel/bpf/verifier.c#L8217-L8221
         if !check_bounds_signed(len as i64, 1, dst.len() as i64) {
             return Ok(0);
@@ -210,9 +209,9 @@ impl SkBuff {
 
     /// Pulls in non-linear data in case the skb is non-linear.
     ///
-    /// Make len bytes from skb readable and writable. If a zero value is passed for
-    /// `len`, then the whole length of the skb is pulled. This helper is only needed
-    /// for reading and writing with direct packet access.
+    /// Make len bytes from skb readable and writable. If a zero value is passed for `len`, then the
+    /// whole length of the skb is pulled. This helper is only needed for reading and writing with
+    /// direct packet access.
     #[inline(always)]
     pub fn pull_data(&self, len: u32) -> Result<(), c_long> {
         let ret = unsafe { bpf_skb_pull_data(self.as_raw_ptr(), len) };
@@ -318,11 +317,11 @@ impl SkBuffContext {
         self.skb.load(offset)
     }
 
-    /// Reads some bytes from the packet into the specified buffer, returning
-    /// how many bytes were read.
+    /// Reads some bytes from the packet into the specified buffer, returning how many bytes
+    /// were read.
     ///
-    /// Starts reading at `offset` and reads at most `dst.len()` or
-    /// `self.len() - offset` bytes, depending on which one is smaller.
+    /// Starts reading at `offset` and reads at most `dst.len()` or `self.len() - offset` bytes,
+    /// depending on which one is smaller.
     ///
     /// # Examples
     ///
@@ -413,9 +412,9 @@ impl SkBuffContext {
 
     /// Pulls in non-linear data in case the skb is non-linear.
     ///
-    /// Make len bytes from skb readable and writable. If a zero value is passed for
-    /// `len`, then the whole length of the skb is pulled. This helper is only needed
-    /// for reading and writing with direct packet access.
+    /// Make len bytes from skb readable and writable. If a zero value is passed for `len`, then the
+    /// whole length of the skb is pulled. This helper is only needed for reading and writing with
+    /// direct packet access.
     ///
     /// # Examples
     ///

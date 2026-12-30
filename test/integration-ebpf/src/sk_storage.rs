@@ -49,7 +49,8 @@ pub(crate) fn sk_storage_connect6(ctx: SockAddrContext) -> i32 {
             // ; let sk = unsafe { sock_addr.__bindgen_anon_1.sk };
             // 0: (79) r2 = *(u64 *)(r1 +64)         ; R1=ctx(off=0,imm=0) R2_w=sock(off=0,imm=0)
             // ; user_family: sock_addr.user_family,
-            // 1: (61) r3 = *(u32 *)(r1 +0)          ; R1=ctx(off=0,imm=0) R3_w=scalar(umax=4294967295,var_off=(0x0; 0xffffffff))
+            // 1: (61) r3 = *(u32 *)(r1 +0)          ; R1=ctx(off=0,imm=0)
+            //     R3_w=scalar(umax=4294967295,var_off=(0x0; 0xffffffff))
             // ; user_ip: Ip::V6(sock_addr.user_ip6),
             // 2: (bf) r4 = r1                       ; R1=ctx(off=0,imm=0) R4_w=ctx(off=0,imm=0)
             // 3: (07) r4 += 8                       ; R4_w=ctx(off=8,imm=0)

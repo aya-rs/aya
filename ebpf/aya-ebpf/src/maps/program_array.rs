@@ -36,20 +36,18 @@ impl ProgramArray {
     ///
     /// # Safety
     ///
-    /// This function is inherently unsafe, since it causes control flow to
-    /// jump into another eBPF program. This can have side effects, such as
-    /// drop methods not being called. Note that tail calling into an eBPF
-    /// program is not the same thing as a function call -- control flow
-    /// never returns to the caller.
+    /// This function is inherently unsafe, since it causes control flow to jump into another eBPF
+    /// program. This can have side effects, such as drop methods not being called. Note that tail
+    /// calling into an eBPF program is not the same thing as a function call -- control flow never
+    /// returns to the caller.
     ///
     /// # Return Value
     ///
-    /// On success, this function does not return into the original program.
-    /// On failure, control returns to the caller. The kernel's
-    /// `bpf_tail_call` helper is declared with `ret_type = RET_VOID` and
-    /// does not write `R0` on failure, so callers cannot distinguish
-    /// between the three failure modes (out-of-bounds index, empty slot,
-    /// or `MAX_TAIL_CALL_CNT` exceeded).
+    /// On success, this function does not return into the original program. On failure, control
+    /// returns to the caller. The kernel's `bpf_tail_call` helper is declared with
+    /// `ret_type = RET_VOID` and does not write `R0` on failure, so callers cannot distinguish
+    /// between the three failure modes (out-of-bounds index, empty slot, or `MAX_TAIL_CALL_CNT`
+    /// exceeded).
     pub unsafe fn tail_call<C: EbpfContext>(&self, ctx: &C, index: u32) {
         // SAFETY: `ctx` and `self.def` are valid pointers managed by aya.
         unsafe {

@@ -7,8 +7,8 @@ use crate::generated::bpf_attach_type;
 pub enum SkReuseportAttachType {
     /// Select a socket for a new packet or connection.
     Select,
-    /// Select a socket for a new packet or connection, or migrate an
-    /// in-flight request to another listener in the reuseport group.
+    /// Select a socket for a new packet or connection, or migrate an in-flight request to another
+    /// listener in the reuseport group.
     SelectOrMigrate,
 }
 

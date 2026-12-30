@@ -6,9 +6,8 @@ use crate::{btf_maps::btf_map_def, insert, lookup, remove};
 btf_map_def!(
     /// A BTF-compatible BPF LPM trie map.
     ///
-    /// An LPM trie stores values keyed by an arbitrary-length prefix and
-    /// supports longest-prefix-match lookups. A common use case is IP routing
-    /// tables.
+    /// An LPM trie stores values keyed by an arbitrary-length prefix and supports
+    /// longest-prefix-match lookups. A common use case is IP routing tables.
     ///
     /// # Minimum kernel version
     ///
@@ -16,16 +15,14 @@ btf_map_def!(
     ///
     /// # `BPF_F_NO_PREALLOC`
     ///
-    /// The kernel rejects LPM tries that do not set `BPF_F_NO_PREALLOC`. The
-    /// default value of `FLAGS` already sets this bit. Callers that override
-    /// `FLAGS` must keep `BPF_F_NO_PREALLOC` set or the map will fail to load
-    /// with `EINVAL`.
+    /// The kernel rejects LPM tries that do not set `BPF_F_NO_PREALLOC`. The default value of
+    /// `FLAGS` already sets this bit. Callers that override `FLAGS` must keep `BPF_F_NO_PREALLOC`
+    /// set or the map will fail to load with `EINVAL`.
     ///
     /// # Key layout
     ///
-    /// Keys are instances of [`Key<K>`], a `#[repr(C, packed)]` struct whose
-    /// first field is a `u32` prefix length (expressed in bits) and whose
-    /// second field is the `K`-typed data to match.
+    /// Keys are instances of [`Key<K>`], a `#[repr(C, packed)]` struct whose first field is a `u32`
+    /// prefix length (expressed in bits) and whose second field is the `K`-typed data to match.
     ///
     /// # Example
     ///
@@ -44,10 +41,9 @@ btf_map_def!(
 );
 
 impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRIES, FLAGS> {
-    // Enforces kernel constraints (kernel/bpf/lpm_trie.c) and value
-    // alignment on the returned reference. `const _: ()` is forbidden in
-    // a generic impl, and a named associated const is lazy without a
-    // reference, hence `let () = Self::CHECK` in every method.
+    // Enforces kernel constraints (kernel/bpf/lpm_trie.c) and value alignment on the returned
+    // reference. `const _: ()` is forbidden in a generic impl, and a named associated const is lazy
+    // without a reference, hence `let () = Self::CHECK` in every method.
     const CHECK: () = {
         assert!(
             size_of::<Key<K>>() >= 5,
@@ -65,18 +61,16 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRI
             MAX_ENTRIES > 0,
             "LPM trie max_entries must be greater than zero."
         );
-        // The kernel stores `V` at offset `size_of::<K>()` inside the trie
-        // node data area (see `trie_lookup_elem` in kernel/bpf/lpm_trie.c,
-        // which returns `found->data + trie->data_size`). Two conditions must
-        // hold for the returned pointer to be naturally aligned for `V`:
+        // The kernel stores `V` at offset `size_of::<K>()` inside the trie node data area (see
+        // `trie_lookup_elem` in kernel/bpf/lpm_trie.c, which returns
+        // `found->data + trie->data_size`). Two conditions must hold for the returned pointer to be
+        // naturally aligned for `V`:
         //
-        // 1. The trie node's `data[]` base must be aligned to
-        //    `align_of::<V>()`. `lpm_trie_node` contains an `rcu_head` and
-        //    raw pointers, so its overall alignment is
-        //    `align_of::<*mut ()>()`, which is 8 on 64-bit Linux. Values with
-        //    stricter alignment would be under-aligned.
-        // 2. The offset `size_of::<K>()` must be a multiple of
-        //    `align_of::<V>()`.
+        // 1. The trie node's `data[]` base must be aligned to `align_of::<V>()`. `lpm_trie_node`
+        //    contains an `rcu_head` and raw pointers, so its overall alignment is `align_of::<*mut
+        //    ()>()`, which is 8 on 64-bit Linux. Values with stricter alignment would be
+        //    under-aligned.
+        // 2. The offset `size_of::<K>()` must be a multiple of `align_of::<V>()`.
         assert!(
             align_of::<V>() <= 8,
             "LPM trie value alignment must be at most 8 bytes.",

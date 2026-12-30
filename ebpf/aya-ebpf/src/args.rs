@@ -42,19 +42,18 @@ pub trait Argument: sealed::Argument {}
 
 impl<T: sealed::Argument> Argument for T {}
 
-/// Coerces a `T` from the `n`th argument from a BTF context where `n` starts
-/// at 0 and increases by 1 for each successive argument.
+/// Coerces a `T` from the `n`th argument from a BTF context where `n` starts at 0 and increases by
+/// 1 for each successive argument.
 pub(crate) fn btf_arg<T: Argument>(ctx: &impl crate::EbpfContext, n: usize) -> T {
-    // BTF arguments are exposed as an array of `usize` where `usize` can
-    // either be treated as a pointer or a primitive type
+    // BTF arguments are exposed as an array of `usize` where `usize` can either be treated as a
+    // pointer or a primitive type
     let ptr: *const usize = ctx.as_ptr().cast();
     let ptr = unsafe { ptr.add(n) };
     T::from_register(unsafe { *ptr as u64 })
 }
 
-/// Registers are as wide as the kernel's `long`. Their conversion to `u64`
-/// zero-extends 32-bit ones, as BPF's narrow loads do [1], so that pointers
-/// keep their value.
+/// Registers are as wide as the kernel's `long`. Their conversion to `u64` zero-extends 32-bit
+/// ones, as BPF's narrow loads do [1], so that pointers keep their value.
 ///
 /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/Documentation/bpf/standardization/instruction-set.rst#L637-L642
 trait PtRegsLayout {
@@ -84,8 +83,8 @@ impl PtRegsLayout for pt_regs {
 #[cfg(bpf_target_arch = "arm")]
 impl PtRegsLayout for pt_regs {
     fn arg_reg(&self, index: usize) -> Option<impl Into<u64>> {
-        // ARM passes the first four arguments in registers and the rest on the
-        // stack. They follow libbpf's __PT_PARM{1..4}_REG mapping (uregs[0..3]).
+        // ARM passes the first four arguments in registers and the rest on the stack. They follow
+        // libbpf's __PT_PARM{1..4}_REG mapping (uregs[0..3]).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/arm/include/uapi/asm/ptrace.h#L124-L152
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L198-L210
         match index {
@@ -228,7 +227,8 @@ impl PtRegsLayout for pt_regs {
 #[cfg(bpf_target_arch = "x86_64")]
 impl PtRegsLayout for pt_regs {
     fn arg_reg(&self, index: usize) -> Option<impl Into<u64>> {
-        // x86-64 arguments mirror libbpf's __PT_PARM{1..6}_REG mapping (rdi, rsi, rdx, rcx, r8, r9).
+        // x86-64 arguments mirror libbpf's __PT_PARM{1..6}_REG mapping (rdi, rsi, rdx, rcx,
+        // r8, r9).
         // https://github.com/torvalds/linux/blob/e5f0a698b/arch/x86/include/asm/ptrace.h#L103-L155
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L134-L152
         match index {
@@ -249,8 +249,8 @@ impl PtRegsLayout for pt_regs {
     }
 }
 
-/// Coerces a `T` from the `n`th argument of a `pt_regs` context where `n` starts
-/// at 0 and increases by 1 for each successive argument.
+/// Coerces a `T` from the `n`th argument of a `pt_regs` context where `n` starts at 0 and increases
+/// by 1 for each successive argument.
 pub(crate) fn arg<T: Argument>(ctx: &pt_regs, n: usize) -> Option<T> {
     ctx.arg_reg(n).map(|reg| T::from_register(reg.into()))
 }
@@ -264,25 +264,25 @@ pub(crate) fn ret<T: Argument>(ctx: &pt_regs) -> T {
 ///
 /// # Safety
 ///
-/// This method is unsafe because it performs raw pointer conversion and makes assumptions
-/// about the structure of the `bpf_raw_tracepoint_args` type. The tracepoint arguments are
-/// represented as an array of `__u64` values. To be precise, the wrapped
-/// `bpf_raw_tracepoint_args` binding defines it as `__IncompleteArrayField<__u64>` and the
-/// original C type as `__u64 args[0]`. This method provides a way to access these arguments
-/// conveniently in Rust using `__IncompleteArrayField<T>::as_slice` to represent that array
-/// as a slice of length n and then retrieve the n-th element of it.
+/// This method is unsafe because it performs raw pointer conversion and makes assumptions about the
+/// structure of the `bpf_raw_tracepoint_args` type. The tracepoint arguments are represented as an
+/// array of `__u64` values. To be precise, the wrapped `bpf_raw_tracepoint_args` binding defines it
+/// as `__IncompleteArrayField<__u64>` and the original C type as `__u64 args[0]`. This method
+/// provides a way to access these arguments conveniently in Rust using
+/// `__IncompleteArrayField<T>::as_slice` to represent that array as a slice of length n and then
+/// retrieve the n-th element of it.
 ///
 /// However, the method does not check the total number of available arguments for a given
-/// tracepoint and assumes that the slice has at least `n` elements, leading to undefined
-/// behavior if this condition is not met. Such check is impossible to do, because the
-/// tracepoint context doesn't contain any information about number of arguments.
+/// tracepoint and assumes that the slice has at least `n` elements, leading to undefined behavior
+/// if this condition is not met. Such check is impossible to do, because the tracepoint context
+/// doesn't contain any information about number of arguments.
 ///
-/// This method also cannot guarantee that the requested type matches the actual value type.
-/// Wrong assumptions about types can lead to undefined behavior. The tracepoint context
-/// doesn't provide any type information.
+/// This method also cannot guarantee that the requested type matches the actual value type. Wrong
+/// assumptions about types can lead to undefined behavior. The tracepoint context doesn't provide
+/// any type information.
 ///
-/// The caller is responsible for ensuring they have accurate knowledge of the arguments
-/// and their respective types for the accessed tracepoint context.
+/// The caller is responsible for ensuring they have accurate knowledge of the arguments and their
+/// respective types for the accessed tracepoint context.
 pub(crate) fn raw_tracepoint_arg<T: Argument>(ctx: &bpf_raw_tracepoint_args, n: usize) -> T {
     // Raw tracepoint arguments are exposed as `__u64 args[0]`.
     // https://github.com/torvalds/linux/blob/e5f0a698b/include/uapi/linux/bpf.h#L7231-L7233
@@ -290,12 +290,11 @@ pub(crate) fn raw_tracepoint_arg<T: Argument>(ctx: &bpf_raw_tracepoint_args, n: 
     // wrapper.
     //
     // The most convenient way of accessing such type in Rust is to use
-    // `__IncompleteArrayField<T>::as_slice` to represent that array as a
-    // slice of length n and then retrieve the n-th element of it.
+    // `__IncompleteArrayField<T>::as_slice` to represent that array as a slice of length n and then
+    // retrieve the n-th element of it.
     //
-    // We don't know how many arguments are there for the given tracepoint,
-    // so we just assume that the slice has at least n elements. The whole
-    // assumption and implementation is unsafe.
+    // We don't know how many arguments are there for the given tracepoint, so we just assume that
+    // the slice has at least n elements. The whole assumption and implementation is unsafe.
     let ptr = ctx.args.as_ptr();
     let ptr = unsafe { ptr.add(n) };
     T::from_register(unsafe { *ptr })

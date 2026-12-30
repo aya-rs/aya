@@ -55,16 +55,15 @@ impl<T: Borrow<MapData>, V: Pod> Array<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_lookup_elem` fails.
     pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError> {
         let data = self.inner.borrow();
         check_bounds(data, *index)?;
         hash_map::get(data, index, flags)
     }
 
-    /// An iterator over the elements of the array. The iterator item type is `Result<V,
-    /// MapError>`.
+    /// An iterator over the elements of the array. The iterator item type is `Result<V, MapError>`.
     pub fn iter(&self) -> impl Iterator<Item = Result<V, MapError>> + '_ {
         (0..self.len()).map(move |i| self.get(&i, 0))
     }
@@ -75,8 +74,8 @@ impl<T: BorrowMut<MapData>, V: Pod> Array<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, value: &V, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;

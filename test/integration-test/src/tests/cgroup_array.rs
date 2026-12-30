@@ -17,8 +17,8 @@ extern "C" fn trigger_current_task_under_cgroup() {
     std::hint::black_box(());
 }
 
-/// Loads the object, or returns `None` if the kernel lacks cgroup arrays. The
-/// maps stay usable after their pins are removed with the directory.
+/// Loads the object, or returns `None` if the kernel lacks cgroup arrays. The maps stay usable
+/// after their pins are removed with the directory.
 fn load_cgroup_array() -> Option<Ebpf> {
     let directory = tempfile::Builder::new()
         .prefix("cgroup-array-pin-")
@@ -43,8 +43,8 @@ fn current_task_under_cgroup(
         return;
     };
 
-    // Load and attach the uprobe first so the loaded program holds a reference
-    // to the cgroup array; the typed map below can then be dropped safely.
+    // Load and attach the uprobe first so the loaded program holds a reference to the cgroup array;
+    // the typed map below can then be dropped safely.
     {
         let program: &mut UProbe = bpf
             .program_mut(prog)
@@ -67,8 +67,8 @@ fn current_task_under_cgroup(
             .unwrap_or_else(|err| panic!("attach {prog}: {err}"));
     }
 
-    // The cgroup root is an ancestor of every task; a fresh child cgroup that
-    // the test process is not moved into is not.
+    // The cgroup root is an ancestor of every task; a fresh child cgroup that the test process is
+    // not moved into is not.
     let root = Cgroup::root().unwrap();
     let not_under = root.create_child(prog).unwrap();
     let under = File::open("/sys/fs/cgroup").expect("open cgroup root");

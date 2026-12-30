@@ -13,12 +13,11 @@ use crate::{
 
 /// A hash map of TCP or UDP sockets.
 ///
-/// A `SockHash` is used to store TCP or UDP sockets. eBPF programs can then be
-/// attached to the map to inspect, filter or redirect network buffers on those
-/// sockets.
+/// A `SockHash` is used to store TCP or UDP sockets. eBPF programs can then be attached to the map
+/// to inspect, filter or redirect network buffers on those sockets.
 ///
-/// A `SockHash` can also be used to redirect packets to sockets contained by the
-/// map using `bpf_redirect_map()`, `bpf_sk_redirect_hash()` etc.
+/// A `SockHash` can also be used to redirect packets to sockets contained by the map using
+/// `bpf_redirect_map()`, `bpf_sk_redirect_hash()` etc.
 ///
 /// # Minimum kernel version
 ///
@@ -83,22 +82,22 @@ impl<T: Borrow<MapData>, K: Pod> SockHash<T, K> {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
-    /// An iterator visiting all key-value pairs in arbitrary order. The
-    /// iterator item type is `Result<(K, V), MapError>`.
+    /// An iterator visiting all key-value pairs in arbitrary order. The iterator item type is
+    /// `Result<(K, V), MapError>`.
     pub fn iter(&self) -> MapIter<'_, K, RawFd, Self> {
         MapIter::new(self)
     }
 
-    /// An iterator visiting all keys in arbitrary order. The iterator element
-    /// type is `Result<K, MapError>`.
+    /// An iterator visiting all keys in arbitrary order. The iterator element type is
+    /// `Result<K, MapError>`.
     pub fn keys(&self) -> MapKeys<'_, K> {
         MapKeys::new(self.inner.borrow())
     }
 
     /// Returns the map's file descriptor.
     ///
-    /// The returned file descriptor can be used to attach programs that work with
-    /// socket maps, like [`SkMsg`](crate::programs::SkMsg) and [`SkSkb`](crate::programs::SkSkb).
+    /// The returned file descriptor can be used to attach programs that work with socket maps, like
+    /// [`SkMsg`](crate::programs::SkMsg) and [`SkSkb`](crate::programs::SkSkb).
     pub fn fd(&self) -> &SockMapFd {
         let fd = self.inner.borrow().fd();
         // TODO(https://github.com/rust-lang/rfcs/issues/3066): avoid this unsafe.

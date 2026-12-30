@@ -85,8 +85,8 @@ fn link_lifetime(#[case] name: &str, #[case] attach_type: bpf_attach_type) {
 fn attached_program(map: &SockMapFd, attach_type: bpf_attach_type) -> Option<u32> {
     let mut program_id = 0;
     let mut count = 1;
-    // SAFETY: Both output pointers refer to writable values, and count describes
-    // the single program-ID slot. Sockmaps allow one program per attach type.
+    // SAFETY: Both output pointers refer to writable values, and count describes the single
+    // program-ID slot. Sockmaps allow one program per attach type.
     let result = unsafe {
         libbpf_rs::libbpf_sys::bpf_prog_query(
             map.as_fd().as_raw_fd(),

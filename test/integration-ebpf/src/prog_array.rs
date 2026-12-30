@@ -16,8 +16,8 @@ use integration_common::prog_array::{
     FAILURE_SENTINEL, RESULT_INDEX, SUCCESS_INDEX, SUCCESS_SENTINEL,
 };
 
-// An unpopulated slot guarantees `bpf_tail_call` falls through to the
-// caller; the entry probe records the sentinel from that path.
+// An unpopulated slot guarantees `bpf_tail_call` falls through to the caller; the entry probe
+// records the sentinel from that path.
 #[btf_map]
 static ARRAY: BtfProgramArray<1, 0> = BtfProgramArray::new();
 
@@ -34,8 +34,7 @@ macro_rules! define_prog_array_tail_call_test {
     ($array_map:ident, $result_map:ident, $entry_probe:ident, $target_probe:ident $(,)?) => {
         #[uprobe]
         fn $entry_probe(ctx: ProbeContext) -> Result<(), c_long> {
-            // A successful tail call never returns here, so this runs
-            // only on failure.
+            // A successful tail call never returns here, so this runs only on failure.
             unsafe {
                 $array_map.tail_call(&ctx, 0);
             }

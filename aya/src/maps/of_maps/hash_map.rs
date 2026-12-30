@@ -46,8 +46,8 @@ impl<T: Borrow<MapData>, K: Pod, V> HashOfMaps<T, K, V> {
         })
     }
 
-    /// An iterator visiting all keys in arbitrary order. The iterator element
-    /// type is `Result<K, MapError>`.
+    /// An iterator visiting all keys in arbitrary order. The iterator element type is
+    /// `Result<K, MapError>`.
     pub fn keys(&self) -> MapKeys<'_, K> {
         MapKeys::new(self.inner.borrow())
     }
@@ -56,14 +56,13 @@ impl<T: Borrow<MapData>, K: Pod, V> HashOfMaps<T, K, V> {
 impl<T: Borrow<MapData>, K: Pod, V: FromMapData> HashOfMaps<T, K, V> {
     /// Returns the inner map associated with the key.
     ///
-    /// The inner map type `V` is determined by the type parameter on the
-    /// `HashOfMaps` itself.
+    /// The inner map type `V` is determined by the type parameter on the `HashOfMaps` itself.
     ///
     /// # File descriptor cost
     ///
-    /// Each call opens a **new file descriptor** to the inner map. The caller
-    /// owns the returned map and its FD is closed on drop. Avoid calling this
-    /// in a tight loop without dropping previous results.
+    /// Each call opens a **new file descriptor** to the inner map. The caller owns the returned map
+    /// and its FD is closed on drop. Avoid calling this in a tight loop without dropping
+    /// previous results.
     pub fn get(&self, key: &K, flags: u64) -> Result<V, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
         let value: Option<u32> =
@@ -100,8 +99,8 @@ impl<T: BorrowMut<MapData>, K: Pod, V> HashOfMaps<T, K, V> {
 impl<K: Pod, V> HashOfMaps<MapData, K, V> {
     /// Pins the map to a BPF filesystem.
     ///
-    /// When a map is pinned it will remain loaded until the corresponding file
-    /// is deleted. All parent directories in the given `path` must already exist.
+    /// When a map is pinned it will remain loaded until the corresponding file is deleted. All
+    /// parent directories in the given `path` must already exist.
     pub fn pin<P: AsRef<Path>>(self, path: P) -> Result<(), PinError> {
         self.inner.pin(path)
     }

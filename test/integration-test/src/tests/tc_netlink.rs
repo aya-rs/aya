@@ -11,13 +11,12 @@ use rstest::rstest;
 
 use crate::TCX;
 
-/// Verify that `classid` set on the initial netlink attach is preserved when
-/// the program is later replaced via [`SchedClassifier::attach_to_link`].
+/// Verify that `classid` set on the initial netlink attach is preserved when the program is later
+/// replaced via [`SchedClassifier::attach_to_link`].
 ///
-/// `cls_bpf_change` allocates a fresh `cls_bpf_prog` on every netlink replace
-/// and only sets `prog->res.classid` if the request carries `TCA_BPF_CLASSID`;
-/// without preservation in [`NlOptions::classid`] the binding would be
-/// silently cleared on program replacement.
+/// `cls_bpf_change` allocates a fresh `cls_bpf_prog` on every netlink replace and only sets
+/// `prog->res.classid` if the request carries `TCA_BPF_CLASSID`; without preservation in
+/// [`NlOptions::classid`] the binding would be silently cleared on program replacement.
 #[test_log::test]
 fn netlink_attach_to_link_preserves_classid() {
     let _netns = NetNsGuard::new().unwrap();
@@ -53,8 +52,8 @@ fn netlink_attach_to_link_preserves_classid() {
     assert_eq!(new_link.classid().unwrap(), Some(classid));
 }
 
-/// Verify that [`TcHandle::AUTO_ASSIGN`] triggers kernel allocation: the
-/// handle reported after attach must differ from the sentinel.
+/// Verify that [`TcHandle::AUTO_ASSIGN`] triggers kernel allocation: the handle reported after
+/// attach must differ from the sentinel.
 #[test_log::test]
 fn netlink_attach_auto_assigns_handle() {
     let _netns = NetNsGuard::new().unwrap();
@@ -109,8 +108,8 @@ fn netlink_attach_preserves_explicit_handle() {
     assert_eq!(link.handle().unwrap(), handle);
 }
 
-// The kernel's NLA_NUL_STRING limit excludes the trailing NUL. Adjacent lengths
-// also exercise the padding between TCA_BPF_NAME and TCA_BPF_FLAGS.
+// The kernel's NLA_NUL_STRING limit excludes the trailing NUL. Adjacent lengths also exercise the
+// padding between TCA_BPF_NAME and TCA_BPF_FLAGS.
 #[rstest]
 #[case::unaligned(254, true)]
 #[case::aligned(255, true)]

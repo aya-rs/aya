@@ -10,13 +10,11 @@ use crate::programs::{
     load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
-/// A program that can be attached to the entry point of (almost) any kernel
-/// function.
+/// A program that can be attached to the entry point of (almost) any kernel function.
 ///
-/// [`FEntry`] programs are similar to [kprobes](crate::programs::KProbe), but
-/// the difference is that fentry has practically zero overhead to call before
-/// kernel function. Fentry programs can be also attached to other eBPF
-/// programs.
+/// [`FEntry`] programs are similar to [kprobes](crate::programs::KProbe), but the difference is
+/// that fentry has practically zero overhead to call before kernel function. Fentry programs can be
+/// also attached to other eBPF programs.
 ///
 /// # Minimum kernel version
 ///
@@ -56,9 +54,8 @@ impl FEntry {
 
     /// Loads the program inside the kernel.
     ///
-    /// Loads the program so it's executed when the kernel function `fn_name`
-    /// is entered. The `btf` argument must contain the BTF info for the
-    /// running kernel.
+    /// Loads the program so it's executed when the kernel function `fn_name` is entered. The `btf`
+    /// argument must contain the BTF info for the running kernel.
     pub fn load(&mut self, fn_name: &str, btf: &Btf) -> Result<(), ProgramError> {
         let Self { data } = self;
         data.attach_btf_id = Some(btf.id_by_type_name_kind(fn_name, BtfKind::Func)?);

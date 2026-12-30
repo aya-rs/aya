@@ -26,8 +26,8 @@ use crate::{
 /// Perf buffer error.
 #[derive(Error, Debug)]
 pub enum PerfBufferError {
-    /// The page count passed to
-    /// [`PerfEventArrayBuffer::open`](super::PerfEventArrayBuffer::open) is invalid.
+    /// The page count passed to [`PerfEventArrayBuffer::open`](super::PerfEventArrayBuffer::open)
+    /// is invalid.
     #[error("invalid page count {page_count}, the value must be a power of two")]
     InvalidPageCount {
         /// the page count
@@ -61,20 +61,18 @@ pub enum PerfBufferError {
 
 /// An event read from a perf event array buffer.
 ///
-/// Yielded by [`PerfEventArrayBuffer::try_fold`], [`PerfEventArrayBuffer::fold`],
-/// and [`PerfEventArrayBuffer::for_each`].
+/// Yielded by [`PerfEventArrayBuffer::try_fold`], [`PerfEventArrayBuffer::fold`], and
+/// [`PerfEventArrayBuffer::for_each`].
 ///
 /// [`PerfEventArrayBuffer::try_fold`]: super::PerfEventArrayBuffer::try_fold
 /// [`PerfEventArrayBuffer::fold`]: super::PerfEventArrayBuffer::fold
 /// [`PerfEventArrayBuffer::for_each`]: super::PerfEventArrayBuffer::for_each
 #[derive(Debug)]
 pub enum PerfEvent<'a> {
-    /// A sample emitted by `bpf_perf_event_output()`. The bytes are exposed
-    /// as up to two slices borrowed directly from the kernel-mapped ring
-    /// buffer; the second slice is empty for samples that fit contiguously,
-    /// and both are populated when a sample straddles the ring boundary. The
-    /// bytes include any kernel-side alignment padding that follows the
-    /// payload.
+    /// A sample emitted by `bpf_perf_event_output()`. The bytes are exposed as up to two slices
+    /// borrowed directly from the kernel-mapped ring buffer; the second slice is empty for samples
+    /// that fit contiguously, and both are populated when a sample straddles the ring boundary. The
+    /// bytes include any kernel-side alignment padding that follows the payload.
     #[doc(alias = "PERF_RECORD_SAMPLE")]
     Sample {
         /// First chunk of the sample, or the entire sample when it does not wrap.
@@ -82,8 +80,7 @@ pub enum PerfEvent<'a> {
         /// Second chunk; empty unless the sample straddles the ring boundary.
         tail: &'a [u8],
     },
-    /// A signal from the kernel that samples were dropped because the ring
-    /// buffer was full.
+    /// A signal from the kernel that samples were dropped because the ring buffer was full.
     #[doc(alias = "PERF_RECORD_LOST")]
     Lost {
         /// Number of dropped samples.
@@ -105,13 +102,13 @@ impl PerfEventArrayBuffer {
     ///
     /// `page_count` must be a power of two.
     ///
-    /// The buffer must be inserted into a [`PerfEventArray`](super::PerfEventArray)
-    /// before an eBPF program can write events to it.
+    /// The buffer must be inserted into a [`PerfEventArray`](super::PerfEventArray) before an eBPF
+    /// program can write events to it.
     ///
     /// # Errors
     ///
-    /// Returns [`PerfBufferError`] if `page_count` is invalid, or if the perf
-    /// event array buffer cannot be opened, mapped, or enabled.
+    /// Returns [`PerfBufferError`] if `page_count` is invalid, or if the perf event array buffer
+    /// cannot be opened, mapped, or enabled.
     pub fn open(cpu: u32, page_count: usize) -> Result<Self, PerfBufferError> {
         if !page_count.is_power_of_two() {
             return Err(PerfBufferError::InvalidPageCount { page_count });
@@ -157,49 +154,45 @@ impl PerfEventArrayBuffer {
         self.mmap.ptr().cast()
     }
 
-    /// Read `data_head`, the kernel's producer position. Pairs with the
-    /// kernel's `smp_wmb() + WRITE_ONCE()` publish [1].
+    /// Read `data_head`, the kernel's producer position. Pairs with the kernel's
+    /// `smp_wmb() + WRITE_ONCE()` publish [1].
     ///
     /// [1]: https://github.com/torvalds/linux/blob/05f7e89ab/kernel/events/ring_buffer.c#L113-L114
     fn data_head(&self) -> u64 {
-        // SAFETY: `self.buf()` points to the mmap'd `perf_event_mmap_page` for
-        // the lifetime of `self`, so the field projection is in-bounds and
-        // aligned.
+        // SAFETY: `self.buf()` points to the mmap'd `perf_event_mmap_page` for the lifetime of
+        // `self`, so the field projection is in-bounds and aligned.
         let ptr = unsafe { &raw const (*self.buf().as_ptr()).data_head };
-        // SAFETY: the kernel writes `data_head` concurrently; a plain read
-        // would be UB.
+        // SAFETY: the kernel writes `data_head` concurrently; a plain read would be UB.
         let value = unsafe { ptr::read_volatile(ptr) };
         atomic::fence(Ordering::Acquire);
         value
     }
 
-    /// Read `data_tail`, the userspace consumer position. Userspace is the
-    /// sole writer, so a plain read suffices.
+    /// Read `data_tail`, the userspace consumer position. Userspace is the sole writer, so a plain
+    /// read suffices.
     fn data_tail(&self) -> u64 {
-        // SAFETY: `self.buf()` points to the mmap'd `perf_event_mmap_page`
-        // for the lifetime of `self`. Only userspace writes this field, so
-        // there is no concurrent kernel write to race with.
+        // SAFETY: `self.buf()` points to the mmap'd `perf_event_mmap_page` for the lifetime of
+        // `self`. Only userspace writes this field, so there is no concurrent kernel write to
+        // race with.
         unsafe { (*self.buf().as_ptr()).data_tail }
     }
 
-    /// Mutable pointer to `data_tail`, used by [`try_fold`] to commit the
-    /// local position with a release-store on scope exit.
+    /// Mutable pointer to `data_tail`, used by [`try_fold`] to commit the local position with a
+    /// release-store on scope exit.
     ///
     /// [`try_fold`]: Self::try_fold
     fn data_tail_ptr(&mut self) -> NonNull<u64> {
-        // SAFETY: `self.buf()` points to the mmap'd `perf_event_mmap_page` for
-        // the lifetime of `self`, so the field projection is in-bounds and
-        // aligned.
+        // SAFETY: `self.buf()` points to the mmap'd `perf_event_mmap_page` for the lifetime of
+        // `self`, so the field projection is in-bounds and aligned.
         let ptr = unsafe { &raw mut (*self.buf().as_ptr()).data_tail };
-        // SAFETY: `self.buf()` is `NonNull`, so a field projection within it
-        // is non-null.
+        // SAFETY: `self.buf()` is `NonNull`, so a field projection within it is non-null.
         unsafe { NonNull::new_unchecked(ptr) }
     }
 
     /// Pointer to the start of the data pages following the header page.
     const fn data_pages(&self) -> *const u8 {
-        // SAFETY: the mmap spans `page_size + size` bytes; the data area
-        // starts at offset `page_size`.
+        // SAFETY: the mmap spans `page_size + size` bytes; the data area starts at offset
+        // `page_size`.
         unsafe { self.buf().as_ptr().byte_add(self.page_size) }.cast::<u8>()
     }
 
@@ -208,8 +201,8 @@ impl PerfEventArrayBuffer {
         self.data_head() != self.data_tail()
     }
 
-    /// Applies `f` to available events as long as it returns
-    /// [`ControlFlow::Continue`], producing a single, final value.
+    /// Applies `f` to available events as long as it returns [`ControlFlow::Continue`], producing a
+    /// single, final value.
     pub fn try_fold<B, C, F>(&mut self, init: C, mut f: F) -> ControlFlow<B, C>
     where
         F: FnMut(C, PerfEvent<'_>) -> ControlFlow<B, C>,
@@ -220,9 +213,9 @@ impl PerfEventArrayBuffer {
         let initial_tail = self.data_tail();
         let data_tail_ptr = self.data_tail_ptr();
 
-        // Defer the userspace release-store of `data_tail` to scope exit so
-        // it pairs with the kernel's `READ_ONCE()` [1] in one SeqCst barrier
-        // instead of per event, and remains panic-safe.
+        // Defer the userspace release-store of `data_tail` to scope exit so it pairs with the
+        // kernel's `READ_ONCE()` [1] in one SeqCst barrier instead of per event, and
+        // remains panic-safe.
         //
         // [1]: https://github.com/torvalds/linux/blob/05f7e89ab/kernel/events/ring_buffer.c#L202
         let mut guard = scopeguard::guard(initial_tail, |tail| {
@@ -246,10 +239,9 @@ impl PerfEventArrayBuffer {
                 0,
                 "perf records are 8-byte aligned (event_start={event_start})"
             );
-            // SAFETY: the kernel pads each record to 8 bytes [1] and the
-            // buffer is page-aligned, so `base + event_start` is aligned for
-            // `perf_event_header` and the 8-byte header fits before the wrap
-            // boundary.
+            // SAFETY: the kernel pads each record to 8 bytes [1] and the buffer is page-aligned, so
+            // `base + event_start` is aligned for `perf_event_header` and the 8-byte header fits
+            // before the wrap boundary.
             //
             // [1]: https://github.com/torvalds/linux/blob/05f7e89ab/kernel/events/core.c#L8451
             let event: perf_event_header = unsafe { ptr::read(base.add(event_start).cast()) };
@@ -257,15 +249,14 @@ impl PerfEventArrayBuffer {
 
             let perf_event = match event.type_ {
                 x if x == PERF_RECORD_SAMPLE as u32 => {
-                    // The `u32` size prefix follows the header at an 8-aligned
-                    // offset, so it never spans the wrap.
+                    // The `u32` size prefix follows the header at an 8-aligned offset, so it never
+                    // spans the wrap.
                     let size_offset = (event_start + size_of::<perf_event_header>()) % mmap_size;
                     // SAFETY: same kernel-alignment guarantee as the header read.
                     let sample_size: u32 = unsafe { ptr::read(base.add(size_offset).cast()) };
                     let sample_size = sample_size as usize;
 
-                    // The sample payload follows the size prefix and may span
-                    // the wrap.
+                    // The sample payload follows the size prefix and may span the wrap.
                     let sample_start =
                         (event_start + size_of::<perf_event_header>() + size_of::<u32>())
                             % mmap_size;
@@ -274,16 +265,15 @@ impl PerfEventArrayBuffer {
                         (sample_start + sample_size).checked_sub(mmap_size)
                     {
                         let first = mmap_size - sample_start;
-                        // SAFETY: `[sample_start, mmap_size)` and `[0, second)`
-                        // are disjoint ranges within the mmap region; the
-                        // kernel will not overwrite them until `data_tail`
-                        // is committed on scope exit.
+                        // SAFETY: `[sample_start, mmap_size)` and `[0, second)` are disjoint ranges
+                        // within the mmap region; the kernel will not overwrite them until
+                        // `data_tail` is committed on scope exit.
                         let head = unsafe { slice::from_raw_parts(base.add(sample_start), first) };
                         let tail = unsafe { slice::from_raw_parts(base, second) };
                         (head, tail)
                     } else {
-                        // SAFETY: same as above; `sample_start + sample_size
-                        // <= mmap_size`, contiguous within mmap.
+                        // SAFETY: same as above; `sample_start + sample_size <= mmap_size`,
+                        // contiguous within mmap.
                         let head =
                             unsafe { slice::from_raw_parts(base.add(sample_start), sample_size) };
                         (head, &[][..])
@@ -291,23 +281,21 @@ impl PerfEventArrayBuffer {
                     PerfEvent::Sample { head, tail }
                 }
                 x if x == PERF_RECORD_LOST as u32 => {
-                    // `PERF_RECORD_LOST` layout is
-                    // `{ header, u64 id, u64 lost, sample_id }` [1]; skip past
-                    // `id` to read the `lost` count.
+                    // `PERF_RECORD_LOST` layout is `{ header, u64 id, u64 lost, sample_id }` [1];
+                    // skip past `id` to read the `lost` count.
                     //
                     // [1]: https://github.com/torvalds/linux/blob/05f7e89ab/include/uapi/linux/perf_event.h#L906-L914
                     let lost_offset =
                         (event_start + size_of::<perf_event_header>() + size_of::<u64>())
                             % mmap_size;
-                    // SAFETY: same kernel-alignment guarantee as the header read; the
-                    // fixed 8-byte field at an 8-aligned offset cannot span the wrap.
+                    // SAFETY: same kernel-alignment guarantee as the header read; the fixed 8-byte
+                    // field at an 8-aligned offset cannot span the wrap.
                     let count: u64 = unsafe { ptr::read(base.add(lost_offset).cast()) };
                     PerfEvent::Lost { count }
                 }
                 event_type => {
-                    // `PerfEventArrayBuffer::open` configures `SoftwareEvent::BpfOutput`
-                    // with no side-band attr flags [1]; the kernel only emits
-                    // SAMPLE and LOST.
+                    // `PerfEventArrayBuffer::open` configures `SoftwareEvent::BpfOutput` with no
+                    // side-band attr flags [1]; the kernel only emits SAMPLE and LOST.
                     //
                     // [1]: https://github.com/torvalds/linux/blob/05f7e89ab/kernel/events/core.c#L5182-L5200
                     debug_assert!(false, "unexpected perf record type: {event_type}");
@@ -324,8 +312,7 @@ impl PerfEventArrayBuffer {
         ControlFlow::Continue(acc)
     }
 
-    /// Folds each available event into an accumulator by applying `f`,
-    /// returning the final result.
+    /// Folds each available event into an accumulator by applying `f`, returning the final result.
     pub fn fold<C, F>(&mut self, init: C, mut f: F) -> C
     where
         F: FnMut(C, PerfEvent<'_>) -> C,
@@ -395,8 +382,8 @@ mod tests {
     }
 
     fn mmap_page(buf: &mut MMappedBuf) -> &mut perf_event_mmap_page {
-        // SAFETY: `buf` is aligned for `perf_event_mmap_page` and contains two
-        // pages, so the first page can hold the metadata.
+        // SAFETY: `buf` is aligned for `perf_event_mmap_page` and contains two pages, so the first
+        // page can hold the metadata.
         unsafe { &mut *buf.as_mut_ptr().cast() }
     }
 
@@ -536,11 +523,10 @@ mod tests {
         assert_eq!(events, [0xCAFEBABE]);
     }
 
-    // The `write` helper sets `data_head` to the post-write absolute byte
-    // offset, which is convenient for non-wrapping records but does not match
-    // the kernel-side semantics of monotonic `data_head`/`data_tail` counters.
-    // Wrap fixtures fix `data_head` up afterwards to match the real kernel
-    // contract (tail + total_event_size).
+    // The `write` helper sets `data_head` to the post-write absolute byte offset, which is
+    // convenient for non-wrapping records but does not match the kernel-side semantics of monotonic
+    // `data_head`/`data_tail` counters. Wrap fixtures fix `data_head` up afterwards to match the
+    // real kernel contract (tail + total_event_size).
     fn fixture_wrap_data(mmapped_buf: &mut MMappedBuf) -> &'static [u8] {
         let (left, right) = cfg_select! {
             target_endian = "little" => (0xCAFEBABEu32, 0xBAADCAFEu32),

@@ -18,8 +18,7 @@ use crate::{
 
 /// An array of available CPUs.
 ///
-/// XDP programs can use this map to redirect packets to a target
-/// CPU for processing.
+/// XDP programs can use this map to redirect packets to a target CPU for processing.
 ///
 /// # Minimum kernel version
 ///
@@ -125,10 +124,9 @@ impl<T: BorrowMut<MapData>> CpuMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
-    /// [`MapError::SyscallError`] if `bpf_map_update_elem` fails,
-    /// [`XdpMapError::ChainedProgramNotSupported`] if a program is provided
-    /// but the map uses a 4-byte value layout (no program-fd slot).
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_update_elem` fails, [`XdpMapError::ChainedProgramNotSupported`] if a program is
+    /// provided but the map uses a 4-byte value layout (no program-fd slot).
     pub fn set(
         &mut self,
         cpu_index: u32,

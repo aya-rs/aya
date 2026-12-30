@@ -230,12 +230,12 @@ impl<F> BtfFeatureResolver<F> {
 
 /// BPF Type Format metadata.
 ///
-/// BTF is a kind of debug metadata that allows eBPF programs compiled against one kernel version
-/// to be loaded into different kernel versions.
+/// BTF is a kind of debug metadata that allows eBPF programs compiled against one kernel version to
+/// be loaded into different kernel versions.
 ///
-/// Aya automatically loads BTF metadata if you use `Ebpf::load_file`. You
-/// only need to explicitly use this type if you want to load BTF from a non-standard
-/// location or if you are using `Ebpf::load`.
+/// Aya automatically loads BTF metadata if you use `Ebpf::load_file`. You only need to explicitly
+/// use this type if you want to load BTF from a non-standard location or if you are using
+/// `Ebpf::load`.
 #[derive(Clone, Debug)]
 pub struct Btf {
     header: btf_header,
@@ -500,9 +500,8 @@ impl Btf {
             match t {
                 // Fixup PTR for Rust.
                 //
-                // LLVM emits names for Rust pointer types, which the kernel doesn't like.
-                // While I figure out if this needs fixing in the Kernel or LLVM, we'll
-                // do a fixup here.
+                // LLVM emits names for Rust pointer types, which the kernel doesn't like. While I
+                // figure out if this needs fixing in the Kernel or LLVM, we'll do a fixup here.
                 BtfType::Ptr(ptr) => {
                     ptr.name_offset = 0;
                 }
@@ -545,8 +544,8 @@ impl Btf {
                 }
                 // Fixup DATASEC.
                 //
-                // DATASEC sizes aren't always set by LLVM so we need to fix them
-                // here before loading the btf to the kernel.
+                // DATASEC sizes aren't always set by LLVM so we need to fix them here before
+                // loading the btf to the kernel.
                 BtfType::DataSec(d) if features.is_supported(BtfFeature::DataSec) => {
                     // Start DataSec Fixups
                     let name = self.string_at(d.name_offset)?;
@@ -563,20 +562,19 @@ impl Btf {
                     if d.size > 0 {
                         debug!("{kind} {name}: size fixup not required");
                     } else {
-                        // We need to get the size of the section from the ELF file.
-                        // Fortunately, we cached these when parsing it initially
-                        // and we can this up by name in section_infos.
+                        // We need to get the size of the section from the ELF file. Fortunately, we
+                        // cached these when parsing it initially and we can this up by name in
+                        // section_infos.
                         let Some((_, size)) = section_infos.get(&name) else {
                             return Err(BtfError::UnknownSectionSize { section_name: name });
                         };
                         debug!("{kind} {name}: fixup size to {size}");
                         d.size = *size as u32;
 
-                        // The Vec<btf_var_secinfo> contains BTF_KIND_VAR sections
-                        // that need to have their offsets adjusted. To do this,
-                        // we need to get the offset from the ELF file.
-                        // This was also cached during initial parsing and
-                        // we can query by name in symbol_offsets.
+                        // The Vec<btf_var_secinfo> contains BTF_KIND_VAR sections that need to have
+                        // their offsets adjusted. To do this, we need to get the offset from the
+                        // ELF file. This was also cached during initial parsing and we can query by
+                        // name in symbol_offsets.
                         let old_size = d.type_info_size();
                         let mut entries = mem::take(&mut d.entries);
                         let mut section_size = d.size;
@@ -693,11 +691,10 @@ impl Btf {
                         debug!("{kind}: not supported. replacing with TYPEDEF");
                         *t = BtfType::Typedef(Typedef::new(ty.name_offset, ty.btf_type));
                     } else if ty.linkage() == FuncLinkage::Global {
-                        // Sanitize BTF_FUNC_GLOBAL when not supported and ensure that
-                        // memory builtins are marked as static. Globals are type checked
-                        // and verified separately from their callers, while instead we
-                        // want tracking info (eg bound checks) to be propagated to the
-                        // memory builtins.
+                        // Sanitize BTF_FUNC_GLOBAL when not supported and ensure that memory
+                        // builtins are marked as static. Globals are type checked and verified
+                        // separately from their callers, while instead we want tracking info (eg
+                        // bound checks) to be propagated to the memory builtins.
                         if matches!(name.as_ref(), "memset" | "memcpy" | "memmove" | "memcmp") {
                             debug!("changing FUNC {name} linkage to BTF_FUNC_STATIC");
                             ty.set_linkage(FuncLinkage::Static);
@@ -737,9 +734,8 @@ impl Btf {
                     // https://github.com/torvalds/linux/commit/6089fb325.
                     debug!("{kind}: not supported. replacing with UNION");
 
-                    // `ty` is borrowed from `types` and we use that borrow
-                    // below, so we must not borrow it again in the
-                    // get_or_init closure.
+                    // `ty` is borrowed from `types` and we use that borrow below, so we must not
+                    // borrow it again in the get_or_init closure.
                     let is_signed = ty.is_signed();
                     let Enum64 {
                         name_offset,
@@ -798,13 +794,12 @@ impl Btf {
         Ok(())
     }
 
-    /// Fixes up BTF for `.ksyms` datasec entries containing extern kernel symbols and
-    /// makes it acceptable by the kernel:
+    /// Fixes up BTF for `.ksyms` datasec entries containing extern kernel symbols and makes it
+    /// acceptable by the kernel:
     ///
-    /// * Changes linkage of extern functions to `GLOBAL`, fixes parameter names, injects
-    ///   a placeholder variable representing them in datasec.
-    /// * Changes linkage of extern variables to `GLOBAL`, replaces their type
-    ///   with `int`.
+    /// * Changes linkage of extern functions to `GLOBAL`, fixes parameter names, injects a
+    ///   placeholder variable representing them in datasec.
+    /// * Changes linkage of extern variables to `GLOBAL`, replaces their type with `int`.
     pub(crate) fn fixup_ksyms_datasec(
         &mut self,
         datasec_id: u32,
@@ -936,10 +931,10 @@ impl Default for Btf {
 impl Object<'_> {
     /// Fixes up and sanitizes BTF data.
     ///
-    /// Mostly, it removes unsupported types and works around LLVM behaviours.
-    /// `feature_supported` is called only when the object contains non-empty BTF data. The
-    /// predicate it returns is called only when that BTF data requires a feature, and at most once
-    /// for each required feature.
+    /// Mostly, it removes unsupported types and works around LLVM behaviours. `feature_supported`
+    /// is called only when the object contains non-empty BTF data. The predicate it returns is
+    /// called only when that BTF data requires a feature, and at most once for each
+    /// required feature.
     pub fn fixup_and_sanitize_btf<F>(
         &mut self,
         feature_supported: impl FnOnce() -> Option<F>,
@@ -1015,19 +1010,16 @@ impl BtfExt {
                 return Err(BtfError::InvalidHeader);
             }
 
-            // forwards compatibility: if newer headers are bigger
-            // than the pre-generated btf_ext_header we should only
-            // read up to btf_ext_header
+            // forwards compatibility: if newer headers are bigger than the pre-generated
+            // btf_ext_header we should only read up to btf_ext_header
             let len_to_read = len_to_read.min(size_of::<btf_ext_header>());
 
-            // now create our full-fledge header; but start with it
-            // zeroed out so unavailable fields stay as zero on older
-            // BTF.ext sections
+            // now create our full-fledge header; but start with it zeroed out so unavailable fields
+            // stay as zero on older BTF.ext sections
             let mut header = mem::MaybeUninit::<btf_ext_header>::zeroed();
-            // Safety: we have checked that len_to_read is less than
-            // size_of::<btf_ext_header> and less than
-            // data.len(). Additionally, we know that the header has
-            // been initialized so it's safe to call for assume_init.
+            // Safety: we have checked that len_to_read is less than size_of::<btf_ext_header> and
+            // less than data.len(). Additionally, we know that the header has been initialized so
+            // it's safe to call for assume_init.
             unsafe {
                 ptr::copy(data.as_ptr(), header.as_mut_ptr().cast::<u8>(), len_to_read);
                 header.assume_init()
@@ -1260,8 +1252,7 @@ impl<'a> Iterator for SecInfoIter<'a> {
     }
 }
 
-/// [`BtfTypes`] allows for access and manipulation of a
-/// collection of [`BtfType`] objects.
+/// [`BtfTypes`] allows for access and manipulation of a collection of [`BtfType`] objects.
 #[derive(Debug, Clone)]
 pub(crate) struct BtfTypes {
     pub(crate) types: Vec<BtfType>,

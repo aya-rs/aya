@@ -18,9 +18,8 @@ use crate::{
 
 /// A program used to intercept ingress socket buffers.
 ///
-/// [`SkSkb`] programs are attached to [socket maps], and can be used to
-/// inspect, redirect or filter incoming packet. See also [`SockMap`] and
-/// [`SockHash`].
+/// [`SkSkb`] programs are attached to [socket maps], and can be used to inspect, redirect or filter
+/// incoming packet. See also [`SockMap`] and [`SockHash`].
 ///
 /// # Minimum kernel version
 ///
@@ -111,7 +110,8 @@ impl SkSkb {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
+    /// Existing links will not be populated. To work with existing links you should use
+    /// [`crate::programs::links::PinnedLink`].
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.

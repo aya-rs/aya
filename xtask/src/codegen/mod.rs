@@ -116,8 +116,8 @@ impl std::fmt::Display for Architecture {
     }
 }
 
-// sysroot options. Default to ubuntu headers installed by the
-// libc6-dev-{arm64,armel}-cross packages.
+// sysroot options. Default to ubuntu headers installed by the libc6-dev-{arm64,armel}-cross
+// packages.
 #[derive(Parser)]
 #[expect(
     clippy::struct_field_names,

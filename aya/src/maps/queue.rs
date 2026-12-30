@@ -59,8 +59,8 @@ impl<T: BorrowMut<MapData>, V: Pod> Queue<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::ElementNotFound`] if the queue is empty, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_and_delete_elem` fails.
+    /// Returns [`MapError::ElementNotFound`] if the queue is empty, [`MapError::SyscallError`] if
+    /// `bpf_map_lookup_and_delete_elem` fails.
     pub fn pop(&mut self, flags: u64) -> Result<V, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
 

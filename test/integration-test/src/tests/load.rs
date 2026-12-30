@@ -151,8 +151,7 @@ fn is_loaded(id: u32) -> bool {
     loaded_programs()
         .filter_map(|result| match result {
             Ok(program) => Some(program),
-            // A program can be unloaded between BPF_PROG_GET_NEXT_ID and
-            // BPF_PROG_GET_FD_BY_ID.
+            // A program can be unloaded between BPF_PROG_GET_NEXT_ID and BPF_PROG_GET_FD_BY_ID.
             // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L4762-L4777
             Err(ProgramError::SyscallError(SyscallError {
                 call: "bpf_prog_get_fd_by_id",
@@ -351,7 +350,8 @@ fn basic_flow_dissector() {
         crate::TEST,
         program_name,
         attach,
-        KernelVersion::current().unwrap() >= KernelVersion::new(5, 7, 0), // See FlowDissector::attach.
+        // See FlowDissector::attach.
+        KernelVersion::current().unwrap() >= KernelVersion::new(5, 7, 0),
     );
 }
 
@@ -437,7 +437,8 @@ fn pin_tcx_link() {
     assert_unloaded(id);
     assert_loaded(replacement_id);
 
-    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and link)
+    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and
+    // link)
     remove_file(pin_path).unwrap();
     drop(bpf);
     assert_unloaded(replacement_id);
@@ -445,8 +446,8 @@ fn pin_tcx_link() {
 
 #[test_log::test]
 fn pin_cgroup_link() {
-    // bpf_link for cgroup programs requires kernel >= 5.7; below that `attach`
-    // produces a BPF_PROG_ATTACH link, which cannot be pinned or updated.
+    // bpf_link for cgroup programs requires kernel >= 5.7; below that `attach` produces a
+    // BPF_PROG_ATTACH link, which cannot be pinned or updated.
     let kernel_version = KernelVersion::current().unwrap();
     if kernel_version < KernelVersion::new(5, 7, 0) {
         eprintln!("skipping pin_cgroup_link test on kernel {kernel_version:?}");
@@ -492,7 +493,8 @@ fn pin_cgroup_link() {
     assert_unloaded(id);
     assert_loaded(replacement_id);
 
-    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and link)
+    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and
+    // link)
     remove_file(pin_path).unwrap();
     drop(bpf);
     assert_unloaded(replacement_id);
@@ -606,7 +608,8 @@ fn run_pin_program_lifecycle_test<P>(
                 // Unpin the program. It will stay attached since its links were pinned.
                 drop(prog);
 
-                // 4. Load a new version of the program, unpin link, and atomically replace old program
+                // 4. Load a new version of the program, unpin link, and atomically replace old
+                //    program
                 {
                     let link = PinnedLink::from_pin(link_pin).unwrap().unpin().unwrap();
                     // The pin kept the link and its program alive after drop(prog).

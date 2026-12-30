@@ -40,8 +40,8 @@ fn fexit_reads_args_and_return_values_from_prog_test_run_targets(
     #[case] target: &str,
     #[case] index: u32,
 ) {
-    // The fexit program itself requires Linux 5.5, but FExitContext::ret uses
-    // bpf_get_func_ret, which was added in Linux 5.17:
+    // The fexit program itself requires Linux 5.5, but FExitContext::ret uses bpf_get_func_ret,
+    // which was added in Linux 5.17:
     // https://github.com/torvalds/linux/blob/f443e374a/kernel/trace/bpf_trace.c#L1122-L1127
     // https://github.com/torvalds/linux/blob/f443e374a/kernel/trace/bpf_trace.c#L1679-L1683
     let kernel_version = KernelVersion::current().unwrap();
@@ -71,9 +71,9 @@ fn fexit_reads_args_and_return_values_from_prog_test_run_targets(
     let prog: &mut FExit = bpf.program_mut(program).unwrap().try_into().unwrap();
     match prog.load(target, &btf) {
         Ok(()) => {}
-        // The kernel's tracing test-run targets have grown over time. Keep
-        // older kernels useful by skipping only the case whose target is not in
-        // BTF, instead of skipping the whole fexit test.
+        // The kernel's tracing test-run targets have grown over time. Keep older kernels useful by
+        // skipping only the case whose target is not in BTF, instead of skipping the whole
+        // fexit test.
         Err(ProgramError::Btf(BtfError::UnknownBtfTypeName { type_name }))
             if type_name == target =>
         {
@@ -84,11 +84,10 @@ fn fexit_reads_args_and_return_values_from_prog_test_run_targets(
     }
 
     prog.attach().unwrap();
-    // This triggers the kernel's fixed tracing test-run sequence. For FENTRY and
-    // FEXIT, a successful syscall only means that sequence ran; the test-run
-    // retval carries no additional result. The eBPF program checks the traced
-    // function's arguments and return value through FExitContext::{arg,ret}, then
-    // records the result in RESULTS.
+    // This triggers the kernel's fixed tracing test-run sequence. For FENTRY and FEXIT, a
+    // successful syscall only means that sequence ran; the test-run retval carries no additional
+    // result. The eBPF program checks the traced function's arguments and return value through
+    // FExitContext::{arg,ret}, then records the result in RESULTS.
     // https://github.com/torvalds/linux/blob/5200f5f49/net/bpf/test_run.c#L706-L735
     prog.test_run(()).unwrap();
 

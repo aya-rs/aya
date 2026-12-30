@@ -60,19 +60,18 @@ impl<T: Borrow<MapData>, V> ArrayOfMaps<T, V> {
 impl<T: Borrow<MapData>, V: FromMapData> ArrayOfMaps<T, V> {
     /// Returns the inner map stored at the given index.
     ///
-    /// The inner map type `V` is determined by the type parameter on the
-    /// `ArrayOfMaps` itself.
+    /// The inner map type `V` is determined by the type parameter on the `ArrayOfMaps` itself.
     ///
     /// # File descriptor cost
     ///
-    /// Each call opens a **new file descriptor** to the inner map. The caller
-    /// owns the returned map and its FD is closed on drop. Avoid calling this
-    /// in a tight loop without dropping previous results.
+    /// Each call opens a **new file descriptor** to the inner map. The caller owns the returned map
+    /// and its FD is closed on drop. Avoid calling this in a tight loop without dropping
+    /// previous results.
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_lookup_elem` fails.
     pub fn get(&self, index: &u32, flags: u64) -> Result<V, MapError> {
         let data = self.inner.borrow();
         check_bounds(data, *index)?;
@@ -95,8 +94,8 @@ impl<T: BorrowMut<MapData>, V: InnerMap> ArrayOfMaps<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, value: &V, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;
@@ -116,8 +115,8 @@ impl<T: BorrowMut<MapData>, V> ArrayOfMaps<T, V> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds,
-    /// [`MapError::SyscallError`] if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;
@@ -132,8 +131,8 @@ impl<T: BorrowMut<MapData>, V> ArrayOfMaps<T, V> {
 impl<V> ArrayOfMaps<MapData, V> {
     /// Pins the map to a BPF filesystem.
     ///
-    /// When a map is pinned it will remain loaded until the corresponding file
-    /// is deleted. All parent directories in the given `path` must already exist.
+    /// When a map is pinned it will remain loaded until the corresponding file is deleted. All
+    /// parent directories in the given `path` must already exist.
     pub fn pin<P: AsRef<Path>>(self, path: P) -> Result<(), PinError> {
         self.inner.pin(path)
     }

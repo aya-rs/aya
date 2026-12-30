@@ -15,8 +15,7 @@ use crate::{
 
 /// An hashmap of network devices.
 ///
-/// XDP programs can use this map to redirect to other network
-/// devices.
+/// XDP programs can use this map to redirect to other network devices.
 ///
 /// # Minimum kernel version
 ///
@@ -92,8 +91,8 @@ impl<T: BorrowMut<MapData>> DevMapHash<T> {
     /// # Errors
     ///
     /// Returns [`MapError::SyscallError`] if `bpf_map_update_elem` fails,
-    /// [`XdpMapError::ChainedProgramNotSupported`] if a program is provided
-    /// but the map uses a 4-byte value layout (no program-fd slot).
+    /// [`XdpMapError::ChainedProgramNotSupported`] if a program is provided but the map uses a
+    /// 4-byte value layout (no program-fd slot).
     pub fn insert(
         &mut self,
         key: u32,

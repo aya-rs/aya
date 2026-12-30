@@ -15,8 +15,8 @@ use crate::{
 
 /// A program used to decode IR into key events for a lirc device.
 ///
-/// [`LircMode2`] programs can be used to inspect infrared pulses, spaces,
-/// and timeouts received by a lirc IR receiver.
+/// [`LircMode2`] programs can be used to inspect infrared pulses, spaces, and timeouts received by
+/// a lirc IR receiver.
 ///
 /// [lirc]: https://www.kernel.org/doc/html/latest/userspace-api/media/rc/lirc-dev.html
 ///
@@ -71,9 +71,8 @@ impl LircMode2 {
     pub fn attach<T: AsFd>(&mut self, lircdev: T) -> Result<LircLinkId, ProgramError> {
         let prog_fd = self.fd()?;
 
-        // The link is going to own this new file descriptor so we are
-        // going to need a duplicate whose lifetime we manage. Let's
-        // duplicate it prior to attaching it so the new file
+        // The link is going to own this new file descriptor so we are going to need a duplicate
+        // whose lifetime we manage. Let's duplicate it prior to attaching it so the new file
         // descriptor is closed at drop in case it fails to attach.
         let prog_fd = prog_fd.try_clone()?;
         let lircdev_fd = lircdev.as_fd().try_clone_to_owned()?;

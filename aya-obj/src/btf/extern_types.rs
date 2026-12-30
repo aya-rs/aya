@@ -11,8 +11,8 @@ use crate::{
 impl Btf {
     /// Creates a placeholder global variable for `.ksyms` function entries.
     ///
-    /// Kernel BTF datasec entries are variable-oriented, so function entries in `.ksyms`
-    /// need a placeholder variable type during datasec fixup.
+    /// Kernel BTF datasec entries are variable-oriented, so function entries in `.ksyms` need a
+    /// placeholder variable type during datasec fixup.
     pub(crate) fn create_ksym_func_placeholder(&mut self) -> u32 {
         let maybe_int_type_id = self.types().enumerate().find_map(|(idx, t)| match t {
             BtfType::Int(int) if int.size == 4 => Some(idx as u32),
@@ -105,12 +105,12 @@ impl Btf {
             return Err(BtfError::SymbolNotFound { name });
         };
 
-        // Resolve through modifiers (const, volatile, typedef, etc.)
-        // Type ID 0 represents void in BTF
+        // Resolve through modifiers (const, volatile, typedef, etc.) Type ID 0 represents void
+        // in BTF
         let resolved_type_id = self.resolve_type(var_btf_type)?;
 
-        // Typeless ksyms are declared as `extern const void symbol __ksym`
-        // They resolve to void (type_id 0) and are resolved via /proc/kallsyms
+        // Typeless ksyms are declared as `extern const void symbol __ksym` They resolve to void
+        // (type_id 0) and are resolved via /proc/kallsyms
         let is_typeless = !is_func && resolved_type_id == 0;
 
         let mut extern_desc =

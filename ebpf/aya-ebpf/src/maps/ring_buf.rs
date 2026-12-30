@@ -168,8 +168,8 @@ impl RingBuf {
     ///
     /// Returns `None` if the ring buffer is full.
     ///
-    /// The kernel guarantees eight-byte alignment. Reserving a type with a
-    /// greater alignment is a compile-time error:
+    /// The kernel guarantees eight-byte alignment. Reserving a type with a greater alignment is a
+    /// compile-time error:
     ///
     /// ```compile_fail,E0080
     /// use aya_ebpf::maps::RingBuf;
@@ -192,8 +192,8 @@ impl RingBuf {
     /// Unlike [`reserve`], this function can handle dynamically sized types (which is hard to
     /// create in eBPF but still possible, e.g. by slicing an array).
     ///
-    /// The kernel guarantees only eight-byte alignment for the copy in the ring
-    /// buffer, regardless of the input's alignment.
+    /// The kernel guarantees only eight-byte alignment for the copy in the ring buffer, regardless
+    /// of the input's alignment.
     ///
     /// [`reserve`]: RingBuf::reserve
     /// [`submit`]: RingBufEntry::submit

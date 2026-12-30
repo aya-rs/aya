@@ -93,11 +93,10 @@ pub mod helpers;
 pub mod bindings {
     pub use crate::generated::bindings::*;
 
-    // We avoid wrapper types such as `SpinLock` for compatibility with older
-    // kernels. A wrapper works as the map value itself, but using it as a field
-    // of a map value nests `bpf_spin_lock` one level deeper in BTF, even with
-    // `#[repr(transparent)]`. Linux 5.1 introduced `bpf_spin_lock` [1], but
-    // recursive BTF field lookup was only added in Linux 6.11 [2].
+    // We avoid wrapper types such as `SpinLock` for compatibility with older kernels. A wrapper
+    // works as the map value itself, but using it as a field of a map value nests `bpf_spin_lock`
+    // one level deeper in BTF, even with `#[repr(transparent)]`. Linux 5.1 introduced
+    // `bpf_spin_lock` [1], but recursive BTF field lookup was only added in Linux 6.11 [2].
     //
     // [1]: https://github.com/torvalds/linux/commit/d83525ca6
     // [2]: https://github.com/torvalds/linux/commit/64e8ee814
@@ -105,8 +104,8 @@ pub mod bindings {
         /// Creates an unlocked BPF spin lock.
         ///
         /// Use the [`bpf_spin_lock`](crate::helpers::bpf_spin_lock) and
-        /// [`bpf_spin_unlock`](crate::helpers::bpf_spin_unlock) helpers to
-        /// acquire and release the lock.
+        /// [`bpf_spin_unlock`](crate::helpers::bpf_spin_unlock) helpers to acquire and release
+        /// the lock.
         ///
         /// ```
         /// use aya_ebpf_bindings::bindings::bpf_spin_lock;

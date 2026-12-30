@@ -329,8 +329,8 @@ impl PerfBreakpointLength {
     }
 }
 
-/// Type of hardware breakpoint, determines if we break on read, write, or
-/// execute, or if there should be no breakpoint on the given address.
+/// Type of hardware breakpoint, determines if we break on read, write, or execute, or if there
+/// should be no breakpoint on the given address.
 #[derive(Debug, Clone, Copy)]
 pub enum BreakpointConfig {
     /// A memory access breakpoint.
@@ -395,8 +395,8 @@ pub enum PerfEventScope {
 #[derive(Debug, Error)]
 #[error("failed to open perf event at index {event_index}: {io_error}")]
 pub struct PerfEventGroupOpenError {
-    /// The index of the event that failed to open. Zero identifies the group
-    /// leader, and subsequent indices identify members in iteration order.
+    /// The index of the event that failed to open. Zero identifies the group leader, and
+    /// subsequent indices identify members in iteration order.
     pub event_index: usize,
     /// The error returned by `perf_event_open`.
     #[source]
@@ -405,14 +405,13 @@ pub struct PerfEventGroupOpenError {
 
 /// A simultaneous reading from a [`PerfEventGroup`].
 ///
-/// `enabled_nanos` and `running_nanos` can differ when the kernel multiplexes
-/// the group. If `running_nanos` is nonzero, each counter can be normalized as
-/// `u128::from(value) * u128::from(enabled_nanos) / u128::from(running_nanos)`.
-/// A zero `running_nanos` means that the group was never scheduled.
+/// `enabled_nanos` and `running_nanos` can differ when the kernel multiplexes the group. If
+/// `running_nanos` is nonzero, each counter can be normalized as
+/// `u128::from(value) * u128::from(enabled_nanos) / u128::from(running_nanos)`. A zero
+/// `running_nanos` means that the group was never scheduled.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PerfEventGroupRead<'a> {
-    /// Counter values in the same order as the configurations passed to
-    /// [`PerfEventGroup::open`].
+    /// Counter values in the same order as the configurations passed to [`PerfEventGroup::open`].
     pub values: &'a [u64],
     /// Duration in nanoseconds for which the group was enabled.
     pub enabled_nanos: u64,
@@ -422,10 +421,9 @@ pub struct PerfEventGroupRead<'a> {
 
 /// A group of perf events scheduled together by the kernel.
 ///
-/// The kernel attempts to schedule every event in a group simultaneously.
-/// This is useful when values will be compared, such as instructions per
-/// cycle, because every counter covers the same execution intervals. The
-/// group is disabled when it is opened and when it is dropped.
+/// The kernel attempts to schedule every event in a group simultaneously. This is useful when
+/// values will be compared, such as instructions per cycle, because every counter covers the same
+/// execution intervals. The group is disabled when it is opened and when it is dropped.
 ///
 /// # Example
 ///
@@ -467,16 +465,15 @@ impl Drop for PerfEventGroup {
 impl PerfEventGroup {
     /// Opens a perf event group for `scope`.
     ///
-    /// `leader` becomes the group leader. The remaining configurations are
-    /// added as siblings in iteration order.
+    /// `leader` becomes the group leader. The remaining configurations are added as siblings in
+    /// iteration order.
     ///
-    /// The group is opened disabled. Call [`PerfEventGroup::enable`] to start
-    /// counting.
+    /// The group is opened disabled. Call [`PerfEventGroup::enable`] to start counting.
     ///
     /// # Errors
     ///
-    /// Returns [`PerfEventGroupOpenError`] if `perf_event_open` fails. The
-    /// error identifies which event failed to open.
+    /// Returns [`PerfEventGroupOpenError`] if `perf_event_open` fails. The error identifies which
+    /// event failed to open.
     pub fn open(
         leader: PerfEventConfig,
         members: impl IntoIterator<Item = PerfEventConfig>,
@@ -510,12 +507,11 @@ impl PerfEventGroup {
         })
     }
 
-    /// Returns the file descriptors for the leader followed by every group
-    /// member in the order supplied to [`PerfEventGroup::open`].
+    /// Returns the file descriptors for the leader followed by every group member in the order
+    /// supplied to [`PerfEventGroup::open`].
     ///
-    /// These descriptors can be inserted into a
-    /// [`PerfEventArray`](crate::maps::PerfEventArray) with
-    /// [`PerfEventArray::set`](crate::maps::PerfEventArray::set).
+    /// These descriptors can be inserted into a [`PerfEventArray`](crate::maps::PerfEventArray)
+    /// with [`PerfEventArray::set`](crate::maps::PerfEventArray::set).
     pub fn events(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
         iter::once(self.leader.as_fd()).chain(self.members.iter().map(|event| event.as_fd()))
     }
@@ -565,8 +561,7 @@ impl PerfEventGroup {
     ///
     /// # Errors
     ///
-    /// Returns an error if `read` fails or the kernel returns an unexpected
-    /// number of counters.
+    /// Returns an error if `read` fails or the kernel returns an unexpected number of counters.
     pub fn read(&mut self) -> io::Result<PerfEventGroupRead<'_>> {
         perf_event_read(self.leader.as_fd(), &mut self.read_buffer)?;
 
@@ -658,8 +653,8 @@ impl PerfEvent {
 
     /// Attaches to the given perf event.
     ///
-    /// If `inherit` is `true`, any new processes spawned by those processes
-    /// will also automatically be sampled.
+    /// If `inherit` is `true`, any new processes spawned by those processes will also
+    /// automatically be sampled.
     ///
     /// The returned value can be used to detach, see [`Self::detach`].
     pub fn attach(

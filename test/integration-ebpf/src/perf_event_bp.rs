@@ -24,8 +24,8 @@ fn perf_event_bp(ctx: PerfEventContext) -> u32 {
     if TARGET_TGID.get(0) != Some(&tgid) {
         return 0;
     }
-    // On MIPS, the offset of addr depends on the kernel's configuration, so
-    // the bindings leave it out.
+    // On MIPS, the offset of addr depends on the kernel's configuration, so the bindings leave
+    // it out.
     //
     // TODO(https://github.com/aya-rs/aya/issues/349): read it with a CO-RE
     // relocation there.

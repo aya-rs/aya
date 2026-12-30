@@ -76,8 +76,8 @@ fn hash_basic(
     if let Some(range) = &per_cpu_range {
         let mut map: PerCpuHashMap<_, u32, u64> =
             bpf.map_mut(map_name).unwrap().try_into().unwrap();
-        // Distinct value per CPU exercises per-CPU divergence: the
-        // kernel must keep slots independent across CPUs.
+        // Distinct value per CPU exercises per-CPU divergence: the kernel must keep slots
+        // independent across CPUs.
         let expected_per_cpu: Vec<u64> = range.clone().collect();
         map.insert(
             &0u32,

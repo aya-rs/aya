@@ -33,18 +33,16 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
 
     let bindings_builder = || {
         let mut bindgen = builder("bindings.h")
-            // aya-tool uses aya_ebpf::cty. We can't use that here since aya-bpf
-            // depends on aya-ebpf-bindings so it would create a circular dep.
+            // aya-tool uses aya_ebpf::cty. We can't use that here since aya-bpf depends on
+            // aya-ebpf-bindings so it would create a circular dep.
             .ctypes_prefix("::aya_ebpf_cty")
-            // we define our own version which is compatible with both libbpf
-            // and iproute2.
+            // we define our own version which is compatible with both libbpf and iproute2.
             .blocklist_type("bpf_map_def")
-            // BPF_F_LINK is defined twice. Once in an anonymous enum
-            // which bindgen will constify, and once via #define macro
-            // which generates a duplicate const.
+            // BPF_F_LINK is defined twice. Once in an anonymous enum which bindgen will constify,
+            // and once via #define macro which generates a duplicate const.
             .blocklist_var("BPF_F_LINK")
-            // open aya-ebpf-bindings/.../bindings.rs and look for mod
-            // _bindgen, those are anonymous enums
+            // open aya-ebpf-bindings/.../bindings.rs and look for mod _bindgen, those are
+            // anonymous enums
             .constified_enum("BPF_F_.*")
             .constified_enum("BPF_REG_.*")
             .constified_enum("BPF_CSUM_.*")
@@ -89,14 +87,13 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
 
     let src_dir = dir.join("src");
 
-    // Helpers have the BPF target's ABI rather than the kernel's, so they are the
-    // same for every architecture. Their types come from the architectures'
-    // bindings.
+    // Helpers have the BPF target's ABI rather than the kernel's, so they are the same for every
+    // architecture. Their types come from the architectures' bindings.
     {
         let bindings = builder("helpers.h")
-            // The kernel reads and writes helpers' arguments and return values as
-            // the BPF target defines their types [1], which core::ffi's match.
-            // aya-ebpf-cty's types are the kernel's.
+            // The kernel reads and writes helpers' arguments and return values as the BPF target
+            // defines their types [1], which core::ffi's match. aya-ebpf-cty's types are
+            // the kernel's.
             //
             // [1] https://github.com/torvalds/linux/commit/cfe69c50b
             .ctypes_prefix("::core::ffi")
@@ -123,8 +120,8 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
         let target = arch.target();
         bindgen = bindgen.clang_args(["-target", target]);
 
-        // Set the sysroot. This is needed to ensure that the correct arch
-        // specific headers are imported.
+        // Set the sysroot. This is needed to ensure that the correct arch specific headers
+        // are imported.
         let sysroot = arch.sysroot(opts);
         bindgen = bindgen.clang_args(["-I", sysroot.to_str().unwrap()]);
 
@@ -133,11 +130,10 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
 
         let mut tree = parse_str::<syn::File>(&bindings).unwrap();
 
-        // Pointers are 64 bits wide on the BPF target [1], but 32-bit kernels lay
-        // out these structures with 32-bit pointers, so declare pointer fields as
-        // uintptr_t, which aya-ebpf-cty sizes like the kernel's pointers. Unions
-        // are left alone: the uapi pads the pointers in them to 64 bits with
-        // __bpf_md_ptr [2].
+        // Pointers are 64 bits wide on the BPF target [1], but 32-bit kernels lay out these
+        // structures with 32-bit pointers, so declare pointer fields as uintptr_t, which
+        // aya-ebpf-cty sizes like the kernel's pointers. Unions are left alone: the uapi pads the
+        // pointers in them to 64 bits with __bpf_md_ptr [2].
         //
         // [1] https://github.com/llvm/llvm-project/blob/51c50a79a/llvm/lib/TargetParser/TargetDataLayout.cpp#L88-L92
         // [2] https://github.com/libbpf/libbpf/blob/f5dcbae73/include/uapi/linux/bpf.h#L6314-L6318
@@ -162,14 +158,13 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
             | Architecture::X86_64 => {}
         }
 
-        // The kernel hands kprobe and perf event programs its internal pt_regs [1],
-        // which on MIPS isn't the uapi one that ptrace exposes. The header that
-        // defines it only compiles in a configured kernel tree, so spell it out.
+        // The kernel hands kprobe and perf event programs its internal pt_regs [1], which on MIPS
+        // isn't the uapi one that ptrace exposes. The header that defines it only compiles in a
+        // configured kernel tree, so spell it out.
         //
-        // Leave out what follows lo, because its offsets depend on the kernel's
-        // configuration: CONFIG_CPU_HAS_SMARTMIPS adds a field there, and
-        // CONFIG_CPU_CAVIUM_OCTEON adds more at the end. The same goes for what
-        // follows the registers in bpf_perf_event_data.
+        // Leave out what follows lo, because its offsets depend on the kernel's configuration:
+        // CONFIG_CPU_HAS_SMARTMIPS adds a field there, and CONFIG_CPU_CAVIUM_OCTEON adds more at
+        // the end. The same goes for what follows the registers in bpf_perf_event_data.
         //
         // TODO(https://github.com/aya-rs/aya/issues/349): add those fields once
         // programs can relocate their offsets with CO-RE.
@@ -209,8 +204,8 @@ pub(crate) fn codegen(opts: &SysrootOptions, libbpf_dir: &Path) -> Result<()> {
             }
         }
 
-        // The bindings declare the helpers too, for the sake of the types in their
-        // signatures. Those declarations are the only foreign items.
+        // The bindings declare the helpers too, for the sake of the types in their signatures.
+        // Those declarations are the only foreign items.
         tree.items
             .retain(|item| !matches!(item, Item::ForeignMod(_)));
 

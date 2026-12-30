@@ -10,12 +10,11 @@ use crate::programs::{
     load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
-/// Marks a function as a [BTF-enabled raw tracepoint][1] eBPF program that can be attached at
-/// a pre-defined kernel trace point.
+/// Marks a function as a [BTF-enabled raw tracepoint][1] eBPF program that can be attached at a
+/// pre-defined kernel trace point.
 ///
-/// The kernel provides a set of pre-defined trace points that eBPF programs can
-/// be attached to. See `/sys/kernel/debug/tracing/events` for a list of which
-/// events can be traced.
+/// The kernel provides a set of pre-defined trace points that eBPF programs can be attached to. See
+/// `/sys/kernel/debug/tracing/events` for a list of which events can be traced.
 ///
 /// # Minimum kernel version
 ///

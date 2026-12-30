@@ -28,8 +28,8 @@ use super::run_netns_tokio;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(10);
 const TEST_PAYLOAD: &[u8] = b"hello-world";
-// Leave room for one extra byte so an unexpectedly long datagram is not
-// truncated to the expected length.
+// Leave room for one extra byte so an unexpectedly long datagram is not truncated to the
+// expected length.
 const RECV_BUF_LEN: usize = TEST_PAYLOAD.len() + 1;
 
 fn read_hits(hits: &Array<MapData, u64>, index: u32) -> u64 {
@@ -53,8 +53,8 @@ fn reuseport_detach_supported() -> bool {
 fn reuseport_listener(port: u16) -> io::Result<TcpListener> {
     const LISTEN_BACKLOG: u32 = 1;
 
-    // `SO_REUSEPORT` must be set before `bind(2)`. `tokio::net::TcpListener`
-    // is already bound, so create the socket through `TcpSocket` first.
+    // `SO_REUSEPORT` must be set before `bind(2)`. `tokio::net::TcpListener` is already bound, so
+    // create the socket through `TcpSocket` first.
     let socket = TcpSocket::new_v4()?;
     socket.set_reuseport(true)?;
     socket.bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))?;
@@ -72,14 +72,14 @@ fn reuseport_listeners() -> [TcpListener; 2] {
 }
 
 async fn accept_from_either(first: &TcpListener, second: &TcpListener) -> i64 {
-    // Keep these return values aligned with the indexes returned by the eBPF
-    // reuseport selectors. `reuseport_listeners()` binds `first` before
-    // `second`, and the kernel indexes reuseport sockets by group insertion
-    // order, not by the socket used later for SO_ATTACH_REUSEPORT_EBPF:
-    // - first socket becomes socks[0]:
-    //   https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L233-L238
-    // - later sockets are appended at socks[num_socks]:
-    //   https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L124-L130
+    // Keep these return values aligned with the indexes returned by the eBPF reuseport selectors.
+    // `reuseport_listeners()` binds `first` before `second`, and the kernel indexes reuseport
+    // sockets by group insertion order, not by the socket used later for SO_ATTACH_REUSEPORT_EBPF:
+    // - The first socket becomes socks[0] [1].
+    // - Later sockets are appended at socks[num_socks] [2].
+    //
+    // [1] https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L233-L238
+    // [2] https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L124-L130
     timeout(ACCEPT_TIMEOUT, async {
         tokio::select! {
             result = first.accept() => {
@@ -198,8 +198,7 @@ fn socket_filter_attach_types_use_separate_slots() {
             prog.attach(&listener).unwrap();
         }
 
-        // Attaching a regular socket filter must not populate the reuseport
-        // selector slot.
+        // Attaching a regular socket filter must not populate the reuseport selector slot.
         let err = ReusePortSocketFilter::detach(&listener).unwrap_err();
         assert_matches!(
             err,
@@ -220,8 +219,8 @@ fn socket_filter_attach_types_use_separate_slots() {
             prog.attach(&listener).unwrap();
         }
 
-        // A TCP listener is awkward for a regular socket filter path assertion, so
-        // only smoke-test that the reuseport selector actually runs.
+        // A TCP listener is awkward for a regular socket filter path assertion, so only smoke-test
+        // that the reuseport selector actually runs.
         let _client = TcpStream::connect(listener.local_addr().unwrap())
             .await
             .unwrap();
@@ -234,8 +233,8 @@ fn socket_filter_attach_types_use_separate_slots() {
             "reuseport path did not run",
         );
 
-        // Conversely, attaching a reuseport selector must not populate the
-        // socket's regular filter slot.
+        // Conversely, attaching a reuseport selector must not populate the socket's regular
+        // filter slot.
         let err = SocketFilter::detach(&listener).unwrap_err();
         assert_matches!(
             err,
@@ -244,8 +243,7 @@ fn socket_filter_attach_types_use_separate_slots() {
                 io_error,
             }) if io_error.raw_os_error() == Some(ENOENT)
         );
-        // The reuseport selector should still be attached after the wrong detach
-        // type above.
+        // The reuseport selector should still be attached after the wrong detach type above.
         ReusePortSocketFilter::detach(&listener)
             .expect("reuseport selector should still be attached");
 
@@ -309,8 +307,8 @@ fn socket_filter_reuseport_selects_listener_and_detaches() {
         );
         let hits_before_detach = read_hits(&path_hits, REUSEPORT_SELECT_SECOND_HITS_INDEX);
 
-        // Reuseport detach is group-scoped: detaching through `second` clears the
-        // selector for the whole group, including `first`.
+        // Reuseport detach is group-scoped: detaching through `second` clears the selector for the
+        // whole group, including `first`.
         ReusePortSocketFilter::detach(&second).unwrap();
 
         let err = ReusePortSocketFilter::detach(&first).unwrap_err();
@@ -347,8 +345,8 @@ fn socket_filter_reuseport_stays_attached_after_ebpf_drop() {
         let [first, second] = reuseport_listeners();
         let addr = first.local_addr().unwrap();
 
-        // Dropping `Ebpf` at the end of this scope releases local program FDs, but
-        // the reuseport group slot owns the attachment and must keep it active.
+        // Dropping `Ebpf` at the end of this scope releases local program FDs, but the reuseport
+        // group slot owns the attachment and must keep it active.
         let path_hits: Array<_, u64> = {
             let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
             let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
@@ -404,9 +402,8 @@ fn socket_filter_reuseport_replacement_uses_latest_program() {
         let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
         let path_hits: Array<_, u64> = ebpf.take_map("path_hits").unwrap().try_into().unwrap();
 
-        // Drop the mutable program reference before exercising the attachment. The
-        // kernel slot, not a link handle, owns the attachment, so ending this scope
-        // must not detach it.
+        // Drop the mutable program reference before exercising the attachment. The kernel slot, not
+        // a link handle, owns the attachment, so ending this scope must not detach it.
         {
             let first_prog: &mut ReusePortSocketFilter = ebpf
                 .program_mut("select_first")
@@ -489,8 +486,7 @@ async fn socket_filter_reuseport_errors_without_reuseport() {
     prog.load().unwrap();
 
     // A bound listener without `SO_REUSEPORT` has no reuseport group; the
-    // `SO_ATTACH_REUSEPORT_EBPF` path rejects that in `reuseport_attach_prog()`
-    // with `-EINVAL`:
+    // `SO_ATTACH_REUSEPORT_EBPF` path rejects that in `reuseport_attach_prog()` with `-EINVAL`:
     // https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock.c#L1396-L1405
     // https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L698-L700
     let err = prog.attach(&listener).unwrap_err();
@@ -541,8 +537,8 @@ async fn socket_filter_replacement_stays_attached_until_explicit_detach() {
     send_and_assert(&sender, &receiver, TRIM_DELTA_BYTES as usize).await;
     let trim_hits_before_unload = read_hits(&path_hits, TRIM_HITS_INDEX);
     assert!(trim_hits_before_unload > 0, "trim path did not run");
-    // Socket filters use a single per-socket slot, so the second attach
-    // replaces the pass filter instead of running both filters.
+    // Socket filters use a single per-socket slot, so the second attach replaces the pass filter
+    // instead of running both filters.
     assert_eq!(
         read_hits(&path_hits, PASS_HITS_INDEX),
         pass_hits_before_replacement,

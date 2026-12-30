@@ -54,8 +54,8 @@ pub(crate) fn expand(macro_attrs: TokenStream, item: TokenStream) -> Result<Toke
                 format!("expected a section named {expected}"),
             ));
         }
-        // Aya uses the section name as the BPF map name, so enforce
-        // the kernel's character restrictions [1].
+        // Aya uses the section name as the BPF map name, so enforce the kernel's character
+        // restrictions [1].
         //
         // [1]: https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/syscall.c#L1055-L1073
         if !section

@@ -9,8 +9,8 @@ use crate::maps::{MapData, MapError, check_bounds, check_kv_size, hash_map};
 
 /// An array of `AF_XDP` sockets.
 ///
-/// XDP programs can use this map to redirect packets to a target
-/// `AF_XDP` socket using the `XDP_REDIRECT` action.
+/// XDP programs can use this map to redirect packets to a target `AF_XDP` socket using the
+/// `XDP_REDIRECT` action.
 ///
 /// # Minimum kernel version
 ///
@@ -55,14 +55,13 @@ impl<T: Borrow<MapData>> XskMap<T> {
 impl<T: BorrowMut<MapData>> XskMap<T> {
     /// Sets the `AF_XDP` socket at a given index.
     ///
-    /// When redirecting a packet, the `AF_XDP` socket at `index` will receive the packet. Note
-    /// that it will do so only if the socket is bound to the same queue the packet was received
-    /// on.
+    /// When redirecting a packet, the `AF_XDP` socket at `index` will receive the packet. Note that
+    /// it will do so only if the socket is bound to the same queue the packet was received on.
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_update_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_update_elem` fails.
     pub fn set(&mut self, index: u32, socket_fd: impl AsRawFd, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;
@@ -73,8 +72,8 @@ impl<T: BorrowMut<MapData>> XskMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`]
-    /// if `bpf_map_delete_elem` fails.
+    /// Returns [`MapError::OutOfBounds`] if `index` is out of bounds, [`MapError::SyscallError`] if
+    /// `bpf_map_delete_elem` fails.
     pub fn unset(&mut self, index: u32) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;

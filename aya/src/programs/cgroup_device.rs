@@ -18,14 +18,15 @@ use crate::{
 
 /// A program used to watch or prevent device interaction from a cgroup.
 ///
-/// [`CgroupDevice`] programs can be attached to a cgroup and will be called every
-/// time a process inside that cgroup tries to access (e.g. read, write, mknod)
-/// a device (identified through its major and minor number). See
-/// [mknod](https://man7.org/linux/man-pages/man2/mknod.2.html) as a starting point.
+/// [`CgroupDevice`] programs can be attached to a cgroup and will be called every time a process
+/// inside that cgroup tries to access (e.g. read, write, mknod) a device (identified through its
+/// major and minor number). See [mknod](https://man7.org/linux/man-pages/man2/mknod.2.html) as a
+/// starting point.
 ///
 /// # Minimum kernel version
 ///
-/// The minimum kernel version required to use this feature is [4.15](https://github.com/torvalds/linux/commit/ebc614f68).
+/// The minimum kernel version required to use this feature is
+/// [4.15](https://github.com/torvalds/linux/commit/ebc614f68).
 ///
 /// # Examples
 ///

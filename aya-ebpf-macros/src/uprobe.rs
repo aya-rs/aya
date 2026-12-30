@@ -82,8 +82,8 @@ impl UProbe {
             block: _,
         } = item;
         let mut prefix = kind.to_string();
-        // `.multi` must come before `.s` to match libbpf's SEC convention,
-        // e.g. `uprobe.multi.s` rather than `uprobe.s.multi`.
+        // `.multi` must come before `.s` to match libbpf's SEC convention, e.g. `uprobe.multi.s`
+        // rather than `uprobe.s.multi`.
         // https://docs.kernel.org/bpf/libbpf/program_types.html
         if *multi {
             prefix.push_str(".multi");

@@ -213,9 +213,8 @@ impl<W: Write> CpioArchiveBuilder<W> {
         }
     }
 
-    /// Adds a new entry to this archive. The `name` must be relative to the
-    /// root (it must not start with `/`). The `nlink` parameter sets the number
-    /// of hard links for the entry.
+    /// Adds a new entry to this archive. The `name` must be relative to the root (it must not start
+    /// with `/`). The `nlink` parameter sets the number of hard links for the entry.
     fn append(
         &mut self,
         name: &[u8],
@@ -306,8 +305,8 @@ impl<W: Write> CpioArchiveBuilder<W> {
         Ok(())
     }
 
-    /// Adds a directory to this archive. The `path` must be relative to the
-    /// root (it must not start with `/`).
+    /// Adds a directory to this archive. The `path` must be relative to the root (it must not
+    /// start with `/`).
     fn append_dir<P>(&mut self, path: P, mode: Mode, mtime: u32) -> Result<()>
     where
         P: AsRef<Path>,
@@ -323,8 +322,8 @@ impl<W: Write> CpioArchiveBuilder<W> {
         )
     }
 
-    /// Adds a file to this archive, using the contents of `source`. The `path`
-    /// must be relative against the root (it must not start from `/`).
+    /// Adds a file to this archive, using the contents of `source`. The `path` must be relative
+    /// against the root (it must not start from `/`).
     fn append_file<P, S>(&mut self, path: P, source: S, mode: Mode, mtime: u32) -> Result<()>
     where
         P: AsRef<Path>,
@@ -341,8 +340,7 @@ impl<W: Write> CpioArchiveBuilder<W> {
         )
     }
 
-    /// Adds a trailer entry to this archive. The trailer entry must be the
-    /// last one.
+    /// Adds a trailer entry to this archive. The trailer entry must be the last one.
     fn append_trailer(&mut self) -> Result<()> {
         self.append(b"TRAILER!!!", SFlag::empty(), Mode::empty(), 0, None, 1)
     }
@@ -384,14 +382,13 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                 ])
             })
         };
-        // The profiles build into separate directories, so they can build at
-        // once.
+        // The profiles build into separate directories, so they can build at once.
         let (dev, release) = tokio::try_join!(build_profile("dev"), build_profile("release"))?;
         Ok([("dev", dev), ("release", release)])
     };
 
-    // Use --test-threads=1 to prevent tests from interacting with shared
-    // kernel state due to the lack of inter-test isolation.
+    // Use --test-threads=1 to prevent tests from interacting with shared kernel state due to the
+    // lack of inter-test isolation.
     let default_args = ["--test-threads=1"];
     let run_args = default_args
         .iter()
@@ -440,11 +437,10 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
         } => {
             // The user has asked us to run the tests on a VM. This is involved; strap in.
             //
-            // We resolve and unpack Ubuntu Mainline kernels for the requested
-            // architecture while we build the init program and our test
-            // binaries for that architecture, and build an initramfs per kernel and profile
-            // containing that profile's test binaries. We're ready to run the VMs, up to `jobs` at
-            // a time.
+            // We resolve and unpack Ubuntu Mainline kernels for the requested architecture while we
+            // build the init program and our test binaries for that architecture, and build an
+            // initramfs per kernel and profile containing that profile's test binaries. We're ready
+            // to run the VMs, up to `jobs` at a time.
             //
             // We start QEMU with the provided kernel image and the initramfs we built.
             //
@@ -457,8 +453,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
             fs::create_dir_all(&cache_dir).context("failed to create cache dir")?;
             let http_client = HttpClient::new()?;
 
-            // Kernels download concurrently, so a repeated version would write
-            // the same files.
+            // Kernels download concurrently, so a repeated version would write the same files.
             let kernels: BTreeSet<_> = kernels.into_iter().collect();
             let extraction_root = tempfile::tempdir().context("tempdir failed")?;
             let kernel_packages = download_ubuntu_mainline_kernel_packages(
@@ -469,8 +464,7 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                 &kernels,
             );
 
-            // Fixed VM launch configuration for each supported kernel
-            // architecture.
+            // Fixed VM launch configuration for each supported kernel architecture.
             let (guest_arch, machine, cpu, console) = match kernel_arch {
                 // QEMU's host CPU model is max restricted to KVM and HVF, so
                 // it fails to start when QEMU falls back to TCG:
@@ -492,25 +486,22 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     // }
                     // ```
                     //
-                    // but that only works in the presence of KVM or HVF and
-                    // Github arm64 runners do not support nested
-                    // virtualization. Since we aren't doing our own KVM/HVF
-                    // detection (we let QEMU pick the best accelerator), we
-                    // hardcode the emulated cpu.
+                    // but that only works in the presence of KVM or HVF and Github arm64 runners
+                    // do not support nested virtualization. Since we aren't doing our own KVM/HVF
+                    // detection (we let QEMU pick the best accelerator), we hardcode the
+                    // emulated cpu.
                     //
-                    // We use neoverse-n1 since it's relatively new but not
-                    // too new. We used to use "max" and let QEMU pick the
-                    // newest available cpu, until one day that triggered a
-                    // QEMU bug that broke CI.
+                    // We use neoverse-n1 since it's relatively new but not too new. We used to use
+                    // "max" and let QEMU pick the newest available cpu, until one day that
+                    // triggered a QEMU bug that broke CI.
                     "neoverse-n1",
                     "ttyAMA0",
                 ),
             };
 
-            // QEMU aborts with HV_UNSUPPORTED instead of falling back to the
-            // next accelerator when Hypervisor.framework is unavailable, as in
-            // macOS VMs without nested virtualization, so only offer HVF when
-            // the host reports it.
+            // QEMU aborts with HV_UNSUPPORTED instead of falling back to the next accelerator when
+            // Hypervisor.framework is unavailable, as in macOS VMs without nested virtualization,
+            // so only offer HVF when the host reports it.
             let hvf = (cfg!(target_os = "macos")
                 && Command::new("sysctl")
                     .args(["-n", "kern.hv_support"])
@@ -645,9 +636,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     bail!("{cargo:?} failed: {output:?}")
                 }
 
-                // Now our modules.alias file is built, we can recursively
-                // walk the modules directory and add all the files to the
-                // initramfs.
+                // Now our modules.alias file is built, we can recursively walk the modules
+                // directory and add all the files to the initramfs.
                 for entry in WalkDir::new(modules_dir) {
                     let entry = entry.context("read_dir failed")?;
                     let path = entry.path();
@@ -669,17 +659,16 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                     }
                 }
 
-                // Append the required trailer entry as the last one, then
-                // write the initramfs to the output file.
+                // Append the required trailer entry as the last one, then write the initramfs to
+                // the output file.
                 initrd_archive.append_trailer()?;
                 initrd_archive.inner.flush()?;
                 drop(initrd_archive);
 
-                // A VM per profile halves the time to the last result, which
-                // matters most under TCG, where unoptimized dev binaries run
-                // about 2.5x slower than release ones. Each profile's
-                // initramfs is the shared one followed by a second archive with
-                // that profile's binaries; the kernel unpacks them in order.
+                // A VM per profile halves the time to the last result, which matters most under
+                // TCG, where unoptimized dev binaries run about 2.5x slower than release ones. Each
+                // profile's initramfs is the shared one followed by a second archive with that
+                // profile's binaries; the kernel unpacks them in order.
                 for (profile, binaries) in &binaries {
                     let profile_tmp_dir = tempfile::tempdir().context("tempdir failed")?;
                     let profile_initrd_image = profile_tmp_dir.path().join("qemu-initramfs.img");
@@ -738,20 +727,22 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                         });
                     // We sometimes see kernel panics containing:
                     //
-                    // [    0.064000] Kernel panic - not syncing: IO-APIC + timer doesn't work!  Boot with apic=debug and send a report.  Then try booting with the 'noapic' option.
+                    // [    0.064000] Kernel panic - not syncing: IO-APIC + timer doesn't work!
+                    // Boot with apic=debug and send a report.  Then try booting with the 'noapic'
+                    // option.
                     //
                     // Heed the advice and boot with noapic. We don't know why this happens.
                     kernel_args.push(" noapic");
-                    // Activate BPF LSM so `#[lsm]` programs actually run their hooks.
-                    // Without this, `CONFIG_BPF_LSM=y` kernels still leave `bpf`
-                    // out of `/sys/kernel/security/lsm` and LSM tests exercise
-                    // only load/attach, missing runtime regressions.
+                    // Activate BPF LSM so `#[lsm]` programs actually run their hooks. Without this,
+                    // `CONFIG_BPF_LSM=y` kernels still leave `bpf` out of
+                    // `/sys/kernel/security/lsm` and LSM tests exercise only load/attach, missing
+                    // runtime regressions.
                     kernel_args.push(" lsm=bpf");
-                    // A guest whose host stops running it for 21 seconds, the
-                    // default limit, sees RCU stalls although nothing is wrong.
+                    // A guest whose host stops running it for 21 seconds, the default limit, sees
+                    // RCU stalls although nothing is wrong.
                     kernel_args.push(" rcupdate.rcu_cpu_stall_timeout=120");
-                    // Ubuntu Mainline packages can make the initramfs large enough
-                    // that 2G fails to unpack it, leaving a broken rootfs.
+                    // Ubuntu Mainline packages can make the initramfs large enough that 2G fails to
+                    // unpack it, leaving a broken rootfs.
                     qemu.args(["-no-reboot", "-nographic", "-m", "3072M", "-smp", "2"])
                         .arg("-append")
                         .arg(kernel_args)
@@ -764,9 +755,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                 }
             }
 
-            // With one VM at a time, output streams as it arrives; with more,
-            // each VM's output is buffered and printed when it exits so VMs
-            // don't interleave.
+            // With one VM at a time, output streams as it arrives; with more, each VM's output is
+            // buffered and printed when it exits so VMs don't interleave.
             let jobs = jobs.map_or(vms.len(), |jobs| jobs.get().min(vms.len()));
             let errors: Vec<_> = stream::iter(vms)
                 .map(async |(base, profile, kernel_image, qemu, tmp_dir)| {
@@ -783,8 +773,8 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                         let title =
                             format_args!("VM {profile} integration tests on {}", base.display());
                         let github_group = GitHubLogGroup::new(title);
-                        // Outside GitHub Actions there is no group header, so
-                        // print the title to show whose output follows.
+                        // Outside GitHub Actions there is no group header, so print the title to
+                        // show whose output follows.
                         if github_group.is_none() {
                             println!("{title}");
                         }
@@ -843,11 +833,11 @@ impl<R: AsyncBufRead + Unpin> Lines<R> {
         }
     }
 
-    /// Returns the next line, including its line ending if it has one, or
-    /// `None` at the end of `reader`.
+    /// Returns the next line, including its line ending if it has one, or `None` at the end
+    /// of `reader`.
     ///
-    /// Unlike `AsyncBufReadExt::read_line`, this is cancel safe: a partial line
-    /// read before cancellation stays buffered for the next call.
+    /// Unlike `AsyncBufReadExt::read_line`, this is cancel safe: a partial line read before
+    /// cancellation stays buffered for the next call.
     async fn next_line(&mut self) -> io::Result<Option<&[u8]>> {
         let Self {
             reader,
@@ -866,8 +856,8 @@ impl<R: AsyncBufRead + Unpin> Lines<R> {
     }
 }
 
-/// Runs `qemu` until it exits, writing its output to `stdout` and `stderr`, and
-/// returns whether the init program reported success.
+/// Runs `qemu` until it exits, writing its output to `stdout` and `stderr`, and returns whether the
+/// init program reported success.
 async fn run_vm(
     mut qemu: tokio::process::Command,
     stdout: &mut (impl Write + Send),
@@ -936,8 +926,8 @@ async fn run_vm(
             }
         }
 
-        // The init program will print "init: success" or "init: failure" to indicate
-        // the outcome of running the binaries it found in /bin.
+        // The init program will print "init: success" or "init: failure" to indicate the outcome of
+        // running the binaries it found in /bin.
         if is_stdout && let Some(line) = line.strip_prefix(b"init: ") {
             let line = line.trim_ascii_end();
             let previous = match line {

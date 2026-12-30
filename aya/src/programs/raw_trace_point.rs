@@ -10,12 +10,11 @@ use crate::programs::{
 
 /// A program that can be attached at a pre-defined kernel trace point.
 ///
-/// Unlike [`TracePoint`](super::TracePoint), the kernel does not pre-process
-/// the arguments before calling the program.
+/// Unlike [`TracePoint`](super::TracePoint), the kernel does not pre-process the arguments before
+/// calling the program.
 ///
-/// The kernel provides a set of pre-defined trace points that eBPF programs can
-/// be attached to. See`/sys/kernel/debug/tracing/events` for a list of which
-/// events can be traced.
+/// The kernel provides a set of pre-defined trace points that eBPF programs can be attached to.
+/// See`/sys/kernel/debug/tracing/events` for a list of which events can be traced.
 ///
 /// # Minimum kernel version
 ///

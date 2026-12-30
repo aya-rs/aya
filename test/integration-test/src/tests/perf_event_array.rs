@@ -176,8 +176,8 @@ fn read_counter() {
         }
     };
     let advance_counters = |group: &mut PerfEventGroup, previous: [u64; 2]| {
-        // The scheduler clock can stay flat until the next tick, so a fixed
-        // number of instructions does not guarantee that the counters advance.
+        // The scheduler clock can stay flat until the next tick, so a fixed number of instructions
+        // does not guarantee that the counters advance.
         let start = Instant::now();
         loop {
             run_workload();

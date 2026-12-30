@@ -48,8 +48,8 @@ const LD_SO_CACHE_HEADER_NEW: &str = "glibc-ld.so.cache1.1";
 
 /// An user space probe.
 ///
-/// User probes are eBPF programs that can be attached to any userspace
-/// function. They can be of two kinds:
+/// User probes are eBPF programs that can be attached to any userspace function. They can be of
+/// two kinds:
 ///
 /// - `uprobe`: get attached to the *start* of the target functions
 /// - `uretprobe`: get attached to the *return address* of the target functions
@@ -74,14 +74,13 @@ pub(crate) enum AttachMode {
     Unknown,
 }
 
-/// The location in the target object file to which the uprobe is to be
-/// attached.
+/// The location in the target object file to which the uprobe is to be attached.
 #[derive(Debug, Clone, Copy)]
 pub enum UProbeAttachLocation<'a> {
     /// The location of the target function in the target object file.
     Symbol(&'a str),
-    /// The location of the target function in the target object file, offset by
-    /// the given number of bytes.
+    /// The location of the target function in the target object file, offset by the given number
+    /// of bytes.
     SymbolOffset(&'a str, u64),
     /// The offset in the target object file, in bytes.
     AbsoluteOffset(u64),
@@ -142,13 +141,12 @@ pub enum UProbeAttachLocationError {
 impl UProbeAttachLocation<'static> {
     /// Returns an attach location from an ELF virtual address.
     ///
-    /// The kernel expects uprobes and uretprobes to be attached by object file
-    /// offset. If you have already resolved the instruction to an ELF virtual
-    /// address, pass that address together with the virtual address and file
-    /// offset of the section that contains it.
+    /// The kernel expects uprobes and uretprobes to be attached by object file offset. If you have
+    /// already resolved the instruction to an ELF virtual address, pass that address together with
+    /// the virtual address and file offset of the section that contains it.
     ///
-    /// This returns [`UProbeAttachLocation::AbsoluteOffset`] using the same
-    /// address translation used for uprobe attachment:
+    /// This returns [`UProbeAttachLocation::AbsoluteOffset`] using the same address translation
+    /// used for uprobe attachment:
     ///
     /// ```text
     /// file_offset = instruction_address - section_address + section_offset
@@ -156,23 +154,21 @@ impl UProbeAttachLocation<'static> {
     ///
     /// The arguments correspond to ELF values as follows:
     ///
-    /// - `instruction_address`: the instruction virtual address, typically a
-    ///   symbol's `st_value`.
-    /// - `section_address`: the containing section's virtual address
-    ///   (`sh_addr`).
+    /// - `instruction_address`: the instruction virtual address, typically a symbol's `st_value`.
+    /// - `section_address`: the containing section's virtual address (`sh_addr`).
     /// - `section_offset`: the containing section's file offset (`sh_offset`).
     ///
-    /// `instruction_address` must be greater than or equal to
-    /// `section_address`. The caller must pass the `section_address` and
-    /// `section_offset` for the section containing `instruction_address`.
+    /// `instruction_address` must be greater than or equal to `section_address`. The caller must
+    /// pass the `section_address` and `section_offset` for the section containing
+    /// `instruction_address`.
     ///
     /// # Errors
     ///
-    /// Returns [`UProbeAttachLocationError::AddressNotInSection`] if
-    /// `instruction_address` is less than `section_address`.
+    /// Returns [`UProbeAttachLocationError::AddressNotInSection`] if `instruction_address` is less
+    /// than `section_address`.
     ///
-    /// Returns [`UProbeAttachLocationError::FileOffsetOverflow`] if the
-    /// computed file offset does not fit in [`u64`].
+    /// Returns [`UProbeAttachLocationError::FileOffsetOverflow`] if the computed file offset does
+    /// not fit in [`u64`].
     pub fn from_virtual_address(
         instruction_address: u64,
         section_address: u64,
@@ -236,10 +232,9 @@ enum ResolvedPoints {
         offset: u64,
         cookie: Option<u64>,
     },
-    // Keep these as separate arrays to match the uprobe_multi kernel ABI,
-    // which takes offsets and cookies separately. This is private internal
-    // state, so keeping the arrays aligned is controlled here and avoids
-    // splitting a point-oriented representation before link_create.
+    // Keep these as separate arrays to match the uprobe_multi kernel ABI, which takes offsets and
+    // cookies separately. This is private internal state, so keeping the arrays aligned is
+    // controlled here and avoids splitting a point-oriented representation before link_create.
     Many {
         offsets: Vec<u64>,
         cookies: Option<Vec<u64>>,
@@ -314,9 +309,9 @@ where
     // Preserve caller order across mixed absolute and symbolic locations so the resolved offsets
     // remain aligned with cookies.
     let mut pending_offsets = Vec::with_capacity(lower);
-    // `bpf_link_create()` expects either no cookie array at all or a full `u64`
-    // array aligned with the requested attach points (`cnt == offsets.len()`).
-    // Once any point has a cookie, fill in `0` for points that do not.
+    // `bpf_link_create()` expects either no cookie array at all or a full `u64` array aligned with
+    // the requested attach points (`cnt == offsets.len()`). Once any point has a cookie, fill in
+    // `0` for points that do not.
     let mut cookies: Option<Vec<u64>> = None;
     for UProbeAttachPoint { location, cookie } in points {
         let index = pending_offsets.len();
@@ -372,59 +367,52 @@ impl UProbe {
         }
     }
 
-    /// Returns [`ProbeKind::Entry`] if the program is a `uprobe`, or
-    /// [`ProbeKind::Return`] if the program is a `uretprobe`.
+    /// Returns [`ProbeKind::Entry`] if the program is a `uprobe`, or [`ProbeKind::Return`] if the
+    /// program is a `uretprobe`.
     pub const fn kind(&self) -> ProbeKind {
         self.kind
     }
 
     /// Attaches the program to one or more locations.
     ///
-    /// `points` accepts any `IntoIterator` of attachment points. For a single
-    /// point, pass a one-element array such as `["malloc"]`, `[0x10]`, or
-    /// `[UProbeAttachPoint { .. }]`. Each point can carry an optional cookie
-    /// exposed to eBPF through `bpf_get_attach_cookie()`. Empty input is
-    /// rejected with [`UProbeError::EmptyPoints`].
+    /// `points` accepts any `IntoIterator` of attachment points. For a single point, pass a
+    /// one-element array such as `["malloc"]`, `[0x10]`, or `[UProbeAttachPoint { .. }]`. Each
+    /// point can carry an optional cookie exposed to eBPF through `bpf_get_attach_cookie()`. Empty
+    /// input is rejected with [`UProbeError::EmptyPoints`].
     ///
-    /// Symbol offsets are added to the address of the target function.
-    /// Absolute offsets must already be target object file offsets; use
-    /// [`UProbeAttachLocation::from_virtual_address()`] to construct one from an
-    /// ELF virtual address.
+    /// Symbol offsets are added to the address of the target function. Absolute offsets must
+    /// already be target object file offsets; use [`UProbeAttachLocation::from_virtual_address()`]
+    /// to construct one from an ELF virtual address.
     ///
-    /// Symbol locations are resolved from `target` for each call. Aya does not
-    /// cache ELF symbol tables between calls, but resolves multiple symbol
-    /// locations in the same call as a batch. For repeated symbol-based
-    /// attachments, callers can avoid reparsing the object by resolving locations
-    /// externally and passing [`UProbeAttachLocation::AbsoluteOffset`] values
-    /// instead.
+    /// Symbol locations are resolved from `target` for each call. Aya does not cache ELF symbol
+    /// tables between calls, but resolves multiple symbol locations in the same call as a batch.
+    /// For repeated symbol-based attachments, callers can avoid reparsing the object by resolving
+    /// locations externally and passing [`UProbeAttachLocation::AbsoluteOffset`] values instead.
     ///
-    /// On the multi-attach path, if any point has a cookie, Aya passes a full
-    /// cookie array to the kernel; points without cookies are filled with `0`.
-    /// `0` is also what `bpf_get_attach_cookie()` returns when the kernel has
-    /// no cookie for a point.
+    /// On the multi-attach path, if any point has a cookie, Aya passes a full cookie array to the
+    /// kernel; points without cookies are filled with `0`. `0` is also what
+    /// `bpf_get_attach_cookie()` returns when the kernel has no cookie for a point.
     ///
-    /// `target` can be an absolute or relative path to a binary or library, or
-    /// a library name (for example `"libc"`). `scope` specifies which processes
-    /// should trigger the uprobe.
+    /// `target` can be an absolute or relative path to a binary or library, or a library name (for
+    /// example `"libc"`). `scope` specifies which processes should trigger the uprobe.
     ///
-    /// For handles created via `Ebpf::load*`, `attach_mode` is initialized
-    /// from the ELF section kind (`uprobe` or `uprobe.multi`). Handles created
-    /// via `from_pin` or `from_program_info` start in unknown mode, so this
-    /// method first attempts the multi path and falls back to the per-point
-    /// path on mode-related failures.
+    /// For handles created via `Ebpf::load*`, `attach_mode` is initialized from the ELF section
+    /// kind (`uprobe` or `uprobe.multi`). Handles created via `from_pin` or `from_program_info`
+    /// start in unknown mode, so this method first attempts the multi path and falls back to the
+    /// per-point path on mode-related failures.
     ///
     /// Callers that must select or generate the ELF section before loading can use
     /// [`is_uprobe_multi_supported`](crate::sys::is_uprobe_multi_supported) with the
-    /// [`UProbeMultiFeature`](crate::sys::UProbeMultiFeature) required by their intended
-    /// scope before choosing `uprobe.multi`.
+    /// [`UProbeMultiFeature`](crate::sys::UProbeMultiFeature) required by their intended scope
+    /// before choosing `uprobe.multi`.
     ///
     /// The returned value can be used to detach, see [`UProbe::detach`].
     ///
-    /// The cookie is supported since kernel 5.15, and it is made available to
-    /// the eBPF program via the `bpf_get_attach_cookie()` helper.
+    /// The cookie is supported since kernel 5.15, and it is made available to the eBPF program via
+    /// the `bpf_get_attach_cookie()` helper.
     ///
-    /// On the legacy per-point attach path, each point is attached separately and
-    /// one logical link id manages all of them.
+    /// On the legacy per-point attach path, each point is attached separately and one logical link
+    /// id manages all of them.
     pub fn attach<'a, T, I>(
         &mut self,
         points: I,
@@ -446,8 +434,8 @@ impl UProbe {
         };
 
         let (proc_map_pid, perf_event_pid, multi_link_pid) = match scope {
-            // For BPF_TRACE_UPROBE_MULTI link_create, pid=0 means no PID filter
-            // (all processes), so pass 0 for the multi-attach path.
+            // For BPF_TRACE_UPROBE_MULTI link_create, pid=0 means no PID filter (all processes), so
+            // pass 0 for the multi-attach path.
             UProbeScope::AllProcesses => (None, None, 0),
             UProbeScope::CallingProcess => {
                 let pid = std::process::id();
@@ -463,9 +451,9 @@ impl UProbe {
                 (Some(pid), Some(pid), pid)
             }
         };
-        // Keep ProcMap in this scope so resolve_attach_target_basename can return
-        // a path borrowed from the maps buffer without cloning the matched path.
-        // This keeps the borrow alive until attach uses it.
+        // Keep ProcMap in this scope so resolve_attach_target_basename can return a path borrowed
+        // from the maps buffer without cloning the matched path. This keeps the borrow alive until
+        // attach uses it.
         let proc_map;
         // /proc/<pid>/maps entries are matched by basename, so only bare-basename
         // targets can benefit from the lookup; paths with a directory separator
@@ -477,8 +465,8 @@ impl UProbe {
             target
         };
         let (resolved, target_file) = resolve_points(resolved_path, first, points)?;
-        // Symbol offsets belong to the opened inode. Keep the descriptor
-        // alive and let the kernel resolve that same inode at attachment.
+        // Symbol offsets belong to the opened inode. Keep the descriptor alive and let the kernel
+        // resolve that same inode at attachment.
         let descriptor_path = target_file
             .as_ref()
             .map(|file| PathBuf::from(format!("/proc/thread-self/fd/{}", file.as_raw_fd())));
@@ -517,9 +505,9 @@ impl UProbe {
     /// Existing links are not populated. To work with existing links, use
     /// [`crate::programs::links::PinnedLink`].
     ///
-    /// This constructor starts in unknown mode because it does not know
-    /// whether the original program came from an `uprobe` or `uprobe.multi`
-    /// section. As a result, [`Self::attach`] performs runtime mode selection.
+    /// This constructor starts in unknown mode because it does not know whether the original
+    /// program came from an `uprobe` or `uprobe.multi` section. As a result, [`Self::attach`]
+    /// performs runtime mode selection.
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
@@ -560,8 +548,8 @@ impl UProbe {
             ResolvedPoints::Many { offsets, cookies } => {
                 let prog_fd = data.fd()?;
                 let prog_fd = prog_fd.as_fd();
-                // Attach the first point separately because its backend determines whether
-                // the homogeneous link collection is fd-backed or perf-backed.
+                // Attach the first point separately because its backend determines whether the
+                // homogeneous link collection is fd-backed or perf-backed.
                 let Some(&first_offset) = offsets.first() else {
                     return Err(UProbeError::EmptyPoints {
                         target: PathBuf::from(path),
@@ -675,8 +663,8 @@ fn is_basename_only(target: &Path) -> bool {
     target.file_name() == Some(target.as_os_str())
 }
 
-// Resolves a bare basename (a single normal path component) to a concrete
-// path via /proc/<pid>/maps and ld.so.cache.
+// Resolves a bare basename (a single normal path component) to a concrete path via /proc/<pid>/maps
+// and ld.so.cache.
 fn resolve_attach_target_basename<'a, 'b, 'c, T>(
     target: &'a Path,
     proc_map: Option<&'b ProcMap<T>>,
@@ -756,12 +744,11 @@ impl TryFrom<FdLink> for UProbeLink {
 impl UProbeLink {
     /// Returns the underlying fd-backed links when available.
     ///
-    /// A single [`UProbeLink`] may correspond to multiple [`FdLink`] values
-    /// when [`UProbe::attach`] falls back to the legacy single-point attach
-    /// path for multiple attachment points.
+    /// A single [`UProbeLink`] may correspond to multiple [`FdLink`] values when [`UProbe::attach`]
+    /// falls back to the legacy single-point attach path for multiple attachment points.
     ///
-    /// If the underlying link representation is not fd-backed, the original
-    /// [`UProbeLink`] is returned.
+    /// If the underlying link representation is not fd-backed, the original [`UProbeLink`]
+    /// is returned.
     pub fn into_fd_links(self) -> Result<Vec<FdLink>, Self> {
         self.into_inner().into_fd_links().map_err(Self::from)
     }
@@ -805,9 +792,8 @@ fn resolve_pending_offsets(
     path: &Path,
     pending_offsets: Vec<PendingOffset<'_>>,
 ) -> Result<(Vec<u64>, Option<File>), UProbeError> {
-    // Resolve each requested symbol once. Duplicate attach points share the
-    // resolved base offset before their per-point additional offsets are
-    // applied below.
+    // Resolve each requested symbol once. Duplicate attach points share the resolved base offset
+    // before their per-point additional offsets are applied below.
     let mut resolved_symbols = pending_offsets
         .iter()
         .filter_map(|offset| match offset {
@@ -957,8 +943,8 @@ fn try_attach_uprobe_multi_link(
         let errno = io_error.raw_os_error();
         let is_unsupported = match errno {
             Some(code) if code == ENOTSUP || code == EOPNOTSUPP => true,
-            // Multi-uprobe landed in Linux 6.6, older kernels may return EINVAL
-            // for the unknown attach type (see BPF_TRACE_UPROBE_MULTI in
+            // Multi-uprobe landed in Linux 6.6, older kernels may return EINVAL for the unknown
+            // attach type (see BPF_TRACE_UPROBE_MULTI in
             // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042).
             Some(code) if code == EINVAL => {
                 KernelVersion::current().is_ok_and(|kv| kv < KernelVersion::new(6, 6, 0))
@@ -982,14 +968,13 @@ fn try_attach_uprobe_multi_link(
 // BPF_TRACE_UPROBE_MULTI or the legacy single-point perf path.
 //
 // Fallback is appropriate in two cases:
-// - MultiLinkNotSupported: try_attach_uprobe_multi_link() uses this for
-//   kernels that do not implement multi-uprobe links, including older kernels
-//   (< 6.6) that may report the unknown attach type as EINVAL.
-// - bpf_link_create(...)=EINVAL: on kernels that do support multi-uprobe links,
-//   a handle loaded from pin/program info can still hit EINVAL when the loaded
-//   program expects the legacy per-point attach path rather than the multi
-//   attach type. In that case we intentionally retry via the per-point path
-//   instead of surfacing the mode-probing error.
+// - MultiLinkNotSupported: try_attach_uprobe_multi_link() uses this for kernels that do not
+//   implement multi-uprobe links, including older kernels (< 6.6) that may report the unknown
+//   attach type as EINVAL.
+// - bpf_link_create(...)=EINVAL: on kernels that do support multi-uprobe links, a handle loaded
+//   from pin/program info can still hit EINVAL when the loaded program expects the legacy per-point
+//   attach path rather than the multi attach type. In that case we intentionally retry via the
+//   per-point path instead of surfacing the mode-probing error.
 //
 // Other errors indicate a real multi-attach failure and are propagated.
 fn should_fallback_to_single(error: &ProgramError) -> bool {
@@ -1111,8 +1096,8 @@ pub enum ProcMapError {
 
 /// An entry parsed from /proc/`pid`/maps.
 ///
-/// This contains information about a mapped portion of memory
-/// for the process, ranging from address to `address_end`.
+/// This contains information about a mapped portion of memory for the process, ranging from address
+/// to `address_end`.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct ProcMapEntry<'a> {
     #[cfg_attr(not(test), expect(dead_code, reason = "parsed but not exposed"))]
@@ -1132,8 +1117,7 @@ struct ProcMapEntry<'a> {
 
 /// Split a byte slice on ASCII whitespace up to `n` times.
 ///
-/// The last item yielded contains the remainder of the slice and may itself
-/// contain whitespace.
+/// The last item yielded contains the remainder of the slice and may itself contain whitespace.
 fn split_ascii_whitespace_n(s: &[u8], mut n: usize) -> impl Iterator<Item = &[u8]> {
     let mut s = s.trim_ascii_end();
 
@@ -1261,8 +1245,7 @@ impl<T: AsRef<[u8]>> ProcMap<T> {
 
     // Find the full path of a library by its name.
     //
-    // This isn't part of the public API since it's really only useful for
-    // attaching uprobes.
+    // This isn't part of the public API since it's really only useful for attaching uprobes.
     fn find_library_path_by_name(&self, lib: &Path) -> Result<Option<&Path>, ProcMapError> {
         let lib = lib.as_os_str();
         let lib = lib.strip_suffix(OsStr::new(".so")).unwrap_or(lib);
@@ -1613,9 +1596,8 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("symbols.elf");
         fs::write(&path, &bytes).unwrap();
-        // Mix duplicate symbols, per-point additional offsets, and an absolute
-        // offset to verify that batch resolution preserves the original point
-        // order.
+        // Mix duplicate symbols, per-point additional offsets, and an absolute offset to verify
+        // that batch resolution preserves the original point order.
         let mut points = [
             UProbeAttachLocation::SymbolOffset("first", 0x4),
             UProbeAttachLocation::AbsoluteOffset(0x88),
@@ -1683,8 +1665,8 @@ mod tests {
         );
     }
 
-    // Only run this test on with libc dynamically linked so that it can
-    // exercise resolving the path to libc via the current process's memory map.
+    // Only run this test on with libc dynamically linked so that it can exercise resolving the path
+    // to libc via the current process's memory map.
     #[test]
     #[cfg_attr(
         any(miri, not(target_os = "linux"), target_feature = "crt-static"),
@@ -1695,8 +1677,8 @@ mod tests {
         let pid = std::process::id();
         let proc_map = ProcMap::new(pid).expect("failed to get proc map");
 
-        // Now let's resolve the path to libc. It should exist in the current process's memory map and
-        // then in the ld.so.cache.
+        // Now let's resolve the path to libc. It should exist in the current process's memory map
+        // and then in the ld.so.cache.
         assert_matches!(
             resolve_attach_target_basename("libc".as_ref(), Some(&proc_map)),
             Ok(path) => {
@@ -2048,8 +2030,8 @@ mod tests {
             inode: 7215,
             path: Some("/dev/ashmem/CursorWindow: /data/user/0/package/databases/kitefly.db (deleted)"),
         })]
-    // Inode numbers are 64-bit; some filesystems (e.g. overlayfs, remote build sandboxes) hand
-    // out values that do not fit in 32 bits.
+    // Inode numbers are 64-bit; some filesystems (e.g. overlayfs, remote build sandboxes) hand out
+    // values that do not fit in 32 bits.
     #[case::inode_exceeds_u32(
         b"5a033ec5f000-5a033ed35000 r--p 00000000 09:00 8053333832                 /usr/bin/foo",
         ExpectedProcMapEntry {

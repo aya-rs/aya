@@ -20,8 +20,8 @@ fn bpf_probe_read_user_str_bytes() {
 
 #[test_log::test]
 fn bpf_probe_read_user_str_bytes_truncate() {
-    // The helper copies `dest_len - 1` bytes and terminates them, leaving the
-    // rest of the buffer untouched.
+    // The helper copies `dest_len - 1` bytes and terminates them, leaving the rest of the
+    // buffer untouched.
     assert_eq!(read_user_str(b"abcd\0", 3), b"ab");
 }
 
@@ -134,8 +134,8 @@ fn load_and_attach_uprobe(prog_name: &str, func_name: &str, bytes: &[u8]) -> Ebp
     prog.attach([func_name], "/proc/self/exe", UProbeScope::CallingProcess)
         .unwrap();
 
-    // A zeroed buffer would hide a missing terminator, so fill it with a
-    // nonzero byte that the helper must overwrite.
+    // A zeroed buffer would hide a missing terminator, so fill it with a nonzero byte that the
+    // helper must overwrite.
     let mut m = Array::<_, TestResult>::try_from(bpf.map_mut("RESULT").unwrap()).unwrap();
     let fill = TestResult {
         buf: [FILL; RESULT_BUF_LEN],

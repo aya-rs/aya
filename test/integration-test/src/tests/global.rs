@@ -17,8 +17,8 @@ use rstest::rstest;
 #[test_attr(test_log::test)]
 fn concurrent_increments(#[case] program: &str) {
     const INITIAL: u64 = 42;
-    // Our integration tests run with multiple CPUs in CI. Two threads
-    // are enough to give this test a chance to catch lost updates.
+    // Our integration tests run with multiple CPUs in CI. Two threads are enough to give this test
+    // a chance to catch lost updates.
     const THREADS: usize = 2;
     const RUNS_PER_THREAD: u32 = 1_000;
 
@@ -40,8 +40,8 @@ fn concurrent_increments(#[case] program: &str) {
         .unwrap();
     };
     thread::scope(|scope| {
-        // Use the test thread as one worker. Under a memory limit, spawning
-        // a second thread failed and left the first waiting at the barrier.
+        // Use the test thread as one worker. Under a memory limit, spawning a second thread failed
+        // and left the first waiting at the barrier.
         for _ in 1..THREADS {
             scope.spawn(run);
         }
@@ -86,8 +86,8 @@ fn read_only_global() {
     let flags = action.map().info().unwrap().map_flags();
     assert_ne!(flags & BPF_F_RDONLY_PROG, 0);
 
-    // Aya calls BPF_MAP_FREEZE after initializing .rodata, so the kernel
-    // rejects subsequent writes from userspace.
+    // Aya calls BPF_MAP_FREEZE after initializing .rodata, so the kernel rejects subsequent writes
+    // from userspace.
     assert_matches!(
         action.set(0, &XDP_PASS, 0),
         Err(MapError::SyscallError(SyscallError { call, io_error })) => {

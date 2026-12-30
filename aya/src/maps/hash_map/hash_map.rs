@@ -52,14 +52,14 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> HashMap<T, K, V> {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
-    /// An iterator visiting all key-value pairs in arbitrary order. The
-    /// iterator item type is `Result<(K, V), MapError>`.
+    /// An iterator visiting all key-value pairs in arbitrary order. The iterator item type is
+    /// `Result<(K, V), MapError>`.
     pub fn iter(&self) -> MapIter<'_, K, V, Self> {
         MapIter::new(self)
     }
 
-    /// An iterator visiting all keys in arbitrary order. The iterator element
-    /// type is `Result<K, MapError>`.
+    /// An iterator visiting all keys in arbitrary order. The iterator element type is
+    /// `Result<K, MapError>`.
     pub fn keys(&self) -> MapKeys<'_, K> {
         MapKeys::new(self.inner.borrow())
     }

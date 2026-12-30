@@ -73,8 +73,8 @@ pub(crate) fn bpf_create_map(
         u.inner_map_fd = inner_fd.as_raw_fd() as u32;
     }
 
-    // Type IDs are meaningful only with a loaded BTF descriptor. Descriptor
-    // zero is valid, so use the presence of the descriptor to decide.
+    // Type IDs are meaningful only with a loaded BTF descriptor. Descriptor zero is valid, so use
+    // the presence of the descriptor to decide.
     // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L1534-L1547
     if let (aya_obj::Map::Btf(m), Some(btf_fd)) = (def, btf_fd) {
         // Mimic https://github.com/libbpf/libbpf/issues/355
@@ -102,8 +102,8 @@ pub(crate) fn bpf_create_map(
                 u.btf_fd = 0;
             }
             Ok(bpf_map_type::BPF_MAP_TYPE_BLOOM_FILTER) => {
-                // Bloom filters are keyless maps, so the kernel expects a void
-                // key type even when a value BTF type is provided.
+                // Bloom filters are keyless maps, so the kernel expects a void key type even when a
+                // value BTF type is provided.
                 u.btf_key_type_id = 0;
                 u.btf_value_type_id = m.def.btf_value_type_id;
                 u.btf_fd = btf_fd.as_raw_fd() as u32;
@@ -215,8 +215,8 @@ pub(crate) fn bpf_load_program(
     u.license = license.as_ptr().expose_provenance() as u64;
     u.kern_version = *kernel_version;
 
-    // these must be allocated here to ensure the slice outlives the pointer
-    // so .as_ptr below won't point to garbage
+    // these must be allocated here to ensure the slice outlives the pointer so .as_ptr below won't
+    // point to garbage
     let line_info_buf = line_info.line_info_bytes();
     let func_info_buf = func_info.func_info_bytes();
 
@@ -492,9 +492,8 @@ pub(crate) fn bpf_link_create(
         LinkTarget::IfIndex(ifindex) => {
             attr.link_create.__bindgen_anon_2.target_ifindex = ifindex.get();
         }
-        // When attaching to an iterator program, no target FD is needed. In
-        // fact, the kernel explicitly rejects non-zero target FDs for
-        // iterators:
+        // When attaching to an iterator program, no target FD is needed. In fact, the kernel
+        // explicitly rejects non-zero target FDs for iterators:
         // https://github.com/torvalds/linux/blob/adc218676/kernel/bpf/bpf_iter.c#L517-L518
         LinkTarget::Iter | LinkTarget::None => {}
     }
@@ -770,15 +769,14 @@ pub(crate) fn bpf_prog_test_run(
     })
 }
 
-/// Run a loaded [`RawTracePoint`](crate::programs::RawTracePoint) program with
-/// fake tracepoint arguments.
+/// Run a loaded [`RawTracePoint`](crate::programs::RawTracePoint) program with fake
+/// tracepoint arguments.
 ///
 /// Introduced in kernel v5.10.
 ///
-/// The kernel handler (`bpf_prog_test_run_raw_tp`) enforces that `data_in`,
-/// `data_out`, `ctx_out`, `repeat`, and `batch_size` are all zero/NULL,
-/// returning `EINVAL` otherwise. This function only sets the fields the kernel
-/// actually accepts: `ctx_in` (fake tracepoint args) and, optionally,
+/// The kernel handler (`bpf_prog_test_run_raw_tp`) enforces that `data_in`, `data_out`, `ctx_out`,
+/// `repeat`, and `batch_size` are all zero/NULL, returning `EINVAL` otherwise. This function only
+/// sets the fields the kernel actually accepts: `ctx_in` (fake tracepoint args) and, optionally,
 /// `cpu`/`BPF_F_TEST_RUN_ON_CPU`.
 pub(crate) fn bpf_prog_test_run_raw_tp(
     prog_fd: BorrowedFd<'_>,
@@ -805,21 +803,19 @@ pub(crate) fn bpf_prog_test_run_raw_tp(
     })
 }
 
-/// Run a loaded tracing program through the kernel's synthetic fentry/fexit
-/// test path.
+/// Run a loaded tracing program through the kernel's synthetic fentry/fexit test path.
 pub(crate) fn bpf_prog_test_run_tracing(prog_fd: BorrowedFd<'_>) -> Result<(), SyscallError> {
     let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
-    // The tracing test-run handler uses a fixed synthetic call sequence instead
-    // of caller-provided input. It rejects non-zero flags, CPU, and batch size,
-    // so only prog_fd is set here.
+    // The tracing test-run handler uses a fixed synthetic call sequence instead of caller-provided
+    // input. It rejects non-zero flags, CPU, and batch size, so only prog_fd is set here.
     // https://github.com/torvalds/linux/blob/5200f5f49/net/bpf/test_run.c#L699-L715
     let test = unsafe { &mut attr.test };
     test.prog_fd = prog_fd.as_raw_fd() as u32;
 
     invoke_prog_test_run(&mut attr)?;
-    // For fentry/fexit, the tracing test-run handler writes 0 to attr.test.retval
-    // after the fixed synthetic call sequence succeeds. That value carries no
-    // extra information beyond syscall success.
+    // For fentry/fexit, the tracing test-run handler writes 0 to attr.test.retval after the fixed
+    // synthetic call sequence succeeds. That value carries no extra information beyond
+    // syscall success.
     // https://github.com/torvalds/linux/blob/5200f5f49/net/bpf/test_run.c#L695-L732
     Ok(())
 }
@@ -1064,8 +1060,8 @@ fn feature_probe_result(
 }
 
 pub(crate) fn probe_bpf_name() -> io::Result<bool> {
-    // Avoid making the name probe depend on CONFIG_BPF_EVENTS by using the same
-    // socket-filter carrier as libbpf.
+    // Avoid making the name probe depend on CONFIG_BPF_EVENTS by using the same socket-filter
+    // carrier as libbpf.
     // https://github.com/libbpf/libbpf/blob/20ea95b45/src/features.c#L23-L45
     with_trivial_prog(ProgramType::SocketFilter, |attr| {
         let u = unsafe { &mut attr.__bindgen_anon_3 };
@@ -1263,9 +1259,9 @@ pub(crate) fn probe_uprobe_multi_link(feature: UProbeMultiFeature) -> io::Result
             return Ok(true);
         }
 
-        // Follow libbpf's probe for the process-scoped PID-filter fix. Fixed kernels reject
-        // pid == -1 with EINVAL before resolving "/", while affected kernels inspect the path
-        // first and return EBADF. The same fix changes runtime filtering from task identity to
+        // Follow libbpf's probe for the process-scoped PID-filter fix. Fixed kernels reject pid ==
+        // -1 with EINVAL before resolving "/", while affected kernels inspect the path first and
+        // return EBADF. The same fix changes runtime filtering from task identity to
         // address-space identity.
         // https://github.com/libbpf/libbpf/blob/f5dcbae73/src/features.c#L397-L424
         // https://github.com/torvalds/linux/commit/46ba0e49b
@@ -1680,9 +1676,8 @@ pub(crate) fn retry_with_verifier_logs<T>(
         }
         retries += 1;
     };
-    // The kernel reports ENOSPC in place of the load error when the log
-    // doesn't fit. The first attempt runs without a log, so its error is the
-    // real one.
+    // The kernel reports ENOSPC in place of the load error when the log doesn't fit. The first
+    // attempt runs without a log, so its error is the real one.
     let ret = match (ret, first_error) {
         (Err(io_error), Some(first_error)) if io_error.raw_os_error() == Some(ENOSPC) => {
             Err(first_error)
@@ -1763,8 +1758,7 @@ mod tests {
         let calls = Cell::new(0);
         let (ret, verifier_log) = retry_with_verifier_logs(2, |log_buf| {
             calls.set(calls.get() + 1);
-            // Without a log, the load fails with its real error; with one, the
-            // log never fits.
+            // Without a log, the load fails with its real error; with one, the log never fits.
             let errno = if log_buf.is_empty() {
                 EINVAL
             } else {
@@ -1877,9 +1871,9 @@ mod tests {
         assert_eq!(error.raw_os_error(), Some(EIO));
     }
 
-    // A kernel can support multi-uprobe links while still having the PID filtering bug.
-    // Verify that the probe reports LinkCreation as supported and ProcessScopedPidFilter
-    // as unsupported on such kernels.
+    // A kernel can support multi-uprobe links while still having the PID filtering bug. Verify that
+    // the probe reports LinkCreation as supported and ProcessScopedPidFilter as unsupported on
+    // such kernels.
     #[test]
     fn test_probe_uprobe_multi_detects_pid_filter_bug() {
         fn mock_syscall<const INVALID_PID_ERROR: i32>(call: Syscall<'_>) -> SysResult {

@@ -1,7 +1,7 @@
 //! modprobe is used to load kernel modules into the kernel.
 //!
-//! This implementation is incredibly naive and is only designed to work within
-//! the constraints of the test environment. Not for production use.
+//! This implementation is incredibly naive and is only designed to work within the constraints of
+//! the test environment. Not for production use.
 
 use std::{ffi::OsStr, fs::File, io::BufRead, path::Path};
 
@@ -25,9 +25,8 @@ struct Args {
     #[clap(short, long, default_value = "false")]
     quiet: bool,
 
-    /// The name of the module to load.
-    /// This can be either an alias like `net-sched-sch-ingress` or a module
-    /// name like `sch_ingress`.
+    /// The name of the module to load. This can be either an alias like `net-sched-sch-ingress` or
+    /// a module name like `sch_ingress`.
     name: String,
 }
 
@@ -104,8 +103,8 @@ fn resolve_module<T>(
             return use_module(module);
         }
     }
-    // A module need not declare an alias for its own name. The subsequent
-    // module lookup reports an error if neither an alias nor that name exists.
+    // A module need not declare an alias for its own name. The subsequent module lookup reports an
+    // error if neither an alias nor that name exists.
     use_module(name)
 }
 
@@ -113,8 +112,7 @@ fn parse_alias_line(line: &str) -> anyhow::Result<Option<(&str, &str)>> {
     let Some(line) = line.strip_prefix("alias ") else {
         return Ok(None);
     };
-    // modules.alias entries may have spaces in the alias; the final field is
-    // the module name.
+    // modules.alias entries may have spaces in the alias; the final field is the module name.
     let (alias, module) = line
         .rsplit_once(' ')
         .with_context(|| format!("alias line missing module: alias {line}"))?;

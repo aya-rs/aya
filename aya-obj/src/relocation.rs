@@ -293,9 +293,8 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
         // `insn_is_call()` is for internal pseudo-calls.
         let is_call = ins.code == (BPF_JMP | BPF_CALL) as u8;
 
-        // We can't borrow two instructions mutably at once. Start from
-        // modifying the first one, and carry the override of `imm` for the
-        // next instruction if necessary.
+        // We can't borrow two instructions mutably at once. Start from modifying the first one, and
+        // carry the override of `imm` for the next instruction if necessary.
         let ins_next_imm = if is_call {
             ins.set_src_reg(BPF_PSEUDO_KFUNC_CALL as u8);
             if extern_desc.is_resolved {
@@ -349,8 +348,8 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
             })
         };
         if let Some(ins_next_imm) = ins_next_imm {
-            // Non-call extern relocations should always target an ld_imm64 (LDDW),
-            // which occupies two instructions. Guard against malformed relocations.
+            // Non-call extern relocations should always target an ld_imm64 (LDDW), which occupies
+            // two instructions. Guard against malformed relocations.
             let ins_next = instructions.get_mut(ins_index + 1).ok_or(
                 RelocationError::InvalidRelocationOffset {
                     offset: rel.offset,
@@ -537,8 +536,8 @@ impl<'a> FunctionLinker<'a> {
 
     fn link(mut self, program_function: &Function) -> Result<Function, RelocationError> {
         let mut fun = program_function.clone();
-        // relocate calls in the program's main function. As relocation happens,
-        // it will trigger linking in all the callees.
+        // relocate calls in the program's main function. As relocation happens, it will trigger
+        // linking in all the callees.
         self.relocate(&mut fun, program_function)?;
 
         // this now includes the program function plus all the other functions called during
@@ -574,8 +573,7 @@ impl<'a> FunctionLinker<'a> {
         program.instructions.extend(instructions);
         debug!("linked function `{name}` at instruction {start_ins}");
 
-        // link func and line info into the main program
-        // the offset needs to be adjusted
+        // link func and line info into the main program the offset needs to be adjusted
         Self::link_func_and_line_info(program, fun, start_ins);
 
         Ok((start_ins, true))
@@ -589,8 +587,8 @@ impl<'a> FunctionLinker<'a> {
             symbol_table,
             text_sections,
         } = self;
-        // Suspend the caller while visiting each newly linked callee. Keep the
-        // traversal and instruction order of the original depth-first linker.
+        // Suspend the caller while visiting each newly linked callee. Keep the traversal and
+        // instruction order of the original depth-first linker.
         let mut stack = vec![(fun, 0, 0..fun.instructions.len())];
         while let Some((fun, start_ins, mut instructions)) = stack.pop() {
             let Function {
@@ -695,8 +693,8 @@ impl<'a> FunctionLinker<'a> {
                     },
                 );
 
-                // lookup and link the callee if it hasn't been linked already. `callee_ins_index` will
-                // contain the instruction index of the callee inside the program.
+                // lookup and link the callee if it hasn't been linked already. `callee_ins_index`
+                // will contain the instruction index of the callee inside the program.
                 let callee = functions
                     .get(&(callee_section_index, callee_address))
                     .ok_or_else(|| RelocationError::UnknownFunction {
@@ -755,8 +753,8 @@ impl<'a> FunctionLinker<'a> {
             let original_start_off = line_info[0].insn_off;
 
             let line_info = line_info.iter().copied().map(|mut info| {
-                // rebase offsets on top of start, which is the offset of the
-                // function in the program being linked
+                // rebase offsets on top of start, which is the offset of the function in the
+                // program being linked
                 info.insn_off = start as u32 + (info.insn_off - original_start_off);
                 info
             });

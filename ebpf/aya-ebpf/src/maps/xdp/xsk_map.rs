@@ -77,8 +77,8 @@ impl XskMap {
             /// ```
         },
         pinned_docs {
-            /// Creates a [`XskMap`] with a set maximum number of elements that can be pinned to
-            /// the BPF filesystem (bpffs).
+            /// Creates a [`XskMap`] with a set maximum number of elements that can be pinned to the
+            /// BPF filesystem (bpffs).
             ///
             /// # Examples
             ///

@@ -54,8 +54,8 @@ impl ProgramInfo {
     /// The program tag.
     ///
     /// The tag is a SHA sum of the program's instructions which be used as an alternative to
-    /// [`Self::id()`]. A program's ID can vary every time it's loaded or unloaded, but the tag
-    /// will remain the same.
+    /// [`Self::id()`]. A program's ID can vary every time it's loaded or unloaded, but the tag will
+    /// remain the same.
     ///
     /// Introduced in kernel v4.13.
     #[expect(
@@ -166,12 +166,10 @@ impl ProgramInfo {
 
     /// The accumulated time that the program has been actively running.
     ///
-    /// This is not to be confused with the duration since the program was
-    /// first loaded on the host.
+    /// This is not to be confused with the duration since the program was first loaded on the host.
     ///
-    /// Note this field is only updated for as long as
-    /// [`enable_stats`](crate::sys::enable_stats) is enabled
-    /// with [`Stats::RunTime`](crate::sys::Stats::RunTime).
+    /// Note this field is only updated for as long as [`enable_stats`](crate::sys::enable_stats) is
+    /// enabled with [`Stats::RunTime`](crate::sys::Stats::RunTime).
     ///
     /// Introduced in kernel v5.1.
     pub const fn run_time(&self) -> Duration {
@@ -180,9 +178,8 @@ impl ProgramInfo {
 
     /// The accumulated execution count of the program.
     ///
-    /// Note this field is only updated for as long as
-    /// [`enable_stats`](crate::sys::enable_stats) is enabled
-    /// with [`Stats::RunTime`](crate::sys::Stats::RunTime).
+    /// Note this field is only updated for as long as [`enable_stats`](crate::sys::enable_stats) is
+    /// enabled with [`Stats::RunTime`](crate::sys::Stats::RunTime).
     ///
     /// Introduced in kernel v5.1.
     pub const fn run_count(&self) -> u64 {
@@ -208,8 +205,8 @@ impl ProgramInfo {
 
     /// Returns a file descriptor referencing the program.
     ///
-    /// The returned file descriptor can be closed at any time and doing so does
-    /// not influence the life cycle of the program.
+    /// The returned file descriptor can be closed at any time and doing so does not influence the
+    /// life cycle of the program.
     ///
     /// Uses kernel v4.13 features.
     pub fn fd(&self) -> Result<ProgramFd, ProgramError> {
@@ -256,8 +253,8 @@ impl ProgramInfo {
 ///
 /// # Errors
 ///
-/// Returns [`ProgramError::SyscallError`] if any of the syscalls required to either get
-/// next program id, get the program fd, or the [`ProgramInfo`] fail.
+/// Returns [`ProgramError::SyscallError`] if any of the syscalls required to either get next
+/// program id, get the program fd, or the [`ProgramInfo`] fail.
 ///
 /// In cases where iteration can't be performed, for example the caller does not have the necessary
 /// privileges, a single item will be yielded containing the error that occurred.
@@ -291,8 +288,8 @@ pub enum ProgramType {
     /// An unspecified program type.
     #[doc(alias = "BPF_PROG_TYPE_UNSPEC")]
     Unspecified,
-    /// A Socket Filter program type. See [`SocketFilter`](super::socket_filter::SocketFilter)
-    /// for the program implementation.
+    /// A Socket Filter program type. See [`SocketFilter`](super::socket_filter::SocketFilter) for
+    /// the program implementation.
     ///
     /// Introduced in kernel v3.19.
     #[doc(alias = "BPF_PROG_TYPE_SOCKET_FILTER")]
@@ -332,8 +329,8 @@ pub enum ProgramType {
     /// Introduced in kernel v4.9.
     #[doc(alias = "BPF_PROG_TYPE_PERF_EVENT")]
     PerfEvent,
-    /// A cGroup Socket Buffer program type. See [`CgroupSkb`](super::cgroup_skb::CgroupSkb) for
-    /// the program implementation.
+    /// A cGroup Socket Buffer program type. See [`CgroupSkb`](super::cgroup_skb::CgroupSkb) for the
+    /// program implementation.
     ///
     /// Introduced in kernel v4.10.
     #[doc(alias = "BPF_PROG_TYPE_CGROUP_SKB")]
@@ -371,8 +368,8 @@ pub enum ProgramType {
     /// Introduced in kernel v4.14.
     #[doc(alias = "BPF_PROG_TYPE_SK_SKB")]
     SkSkb,
-    /// A cGroup Device program type. See [`CgroupDevice`](super::cgroup_device::CgroupDevice)
-    /// for the program implementation.
+    /// A cGroup Device program type. See [`CgroupDevice`](super::cgroup_device::CgroupDevice) for
+    /// the program implementation.
     ///
     /// Introduced in kernel v4.15.
     #[doc(alias = "BPF_PROG_TYPE_CGROUP_DEVICE")]
@@ -427,14 +424,15 @@ pub enum ProgramType {
     /// Introduced in kernel v5.2.
     #[doc(alias = "BPF_PROG_TYPE_RAW_TRACEPOINT_WRITABLE")]
     RawTracePointWritable,
-    /// A cGroup Socket Option program type. See [`CgroupSockopt`](super::cgroup_sockopt::CgroupSockopt)
-    /// for the program implementation.
+    /// A cGroup Socket Option program type. See
+    /// [`CgroupSockopt`](super::cgroup_sockopt::CgroupSockopt) for the program implementation.
     ///
     /// Introduced in kernel v5.3.
     #[doc(alias = "BPF_PROG_TYPE_CGROUP_SOCKOPT")]
     CgroupSockopt,
-    /// A Tracing program type. See [`FEntry`](super::fentry::FEntry), [`FExit`](super::fexit::FExit),
-    /// and [`BtfTracePoint`](super::tp_btf::BtfTracePoint) for the program implementations.
+    /// A Tracing program type. See [`FEntry`](super::fentry::FEntry),
+    /// [`FExit`](super::fexit::FExit), and [`BtfTracePoint`](super::tp_btf::BtfTracePoint) for the
+    /// program implementations.
     ///
     /// Introduced in kernel v5.5.
     #[doc(alias = "BPF_PROG_TYPE_TRACING")]

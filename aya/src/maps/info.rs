@@ -101,8 +101,8 @@ impl MapInfo {
 
     /// Returns a file descriptor referencing the map.
     ///
-    /// The returned file descriptor can be closed at any time and doing so does
-    /// not influence the life cycle of the map.
+    /// The returned file descriptor can be closed at any time and doing so does not influence the
+    /// life cycle of the map.
     ///
     /// Uses kernel v4.13 features.
     pub fn fd(&self) -> Result<MapFd, MapError> {
@@ -130,8 +130,8 @@ impl MapInfo {
 
 /// Returns an iterator of [`MapInfo`] over all eBPF maps on the host.
 ///
-/// Unlike [`Ebpf::maps`](crate::Ebpf::maps), this includes all maps on the host system, not
-/// just those tied to a specific [`crate::Ebpf`] instance.
+/// Unlike [`Ebpf::maps`](crate::Ebpf::maps), this includes all maps on the host system, not just
+/// those tied to a specific [`crate::Ebpf`] instance.
 ///
 /// Uses kernel v4.13 features.
 ///
@@ -149,8 +149,8 @@ impl MapInfo {
 ///
 /// # Errors
 ///
-/// Returns [`MapError::SyscallError`] if any of the syscalls required to either get
-/// next map id, get the map fd, or the [`MapInfo`] fail.
+/// Returns [`MapError::SyscallError`] if any of the syscalls required to either get next map id,
+/// get the map fd, or the [`MapInfo`] fail.
 ///
 /// In cases where iteration can't be performed, for example the caller does not have the necessary
 /// privileges, a single item will be yielded containing the error that occurred.
@@ -213,8 +213,8 @@ pub enum MapType {
     /// Introduced in kernel v4.8.
     #[doc(alias = "BPF_MAP_TYPE_CGROUP_ARRAY")]
     CgroupArray = bpf_map_type::BPF_MAP_TYPE_CGROUP_ARRAY as isize,
-    /// A Least Recently Used (LRU) Hash map type. See [`HashMap`](super::hash_map::HashMap) for
-    /// the map implementation.
+    /// A Least Recently Used (LRU) Hash map type. See [`HashMap`](super::hash_map::HashMap) for the
+    /// map implementation.
     ///
     /// Introduced in kernel v4.10.
     #[doc(alias = "BPF_MAP_TYPE_LRU_HASH")]

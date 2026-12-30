@@ -186,8 +186,8 @@ fn btf_map_of_maps_get_value(
     assert_eq!(inner_2.get(&0, 0).unwrap(), expected_mut_write);
 }
 
-/// Inserting an inner map into a `HashOfMaps` does not consume the userspace handle:
-/// the original `Array` remains readable and writable after the insert.
+/// Inserting an inner map into a `HashOfMaps` does not consume the userspace handle: the original
+/// `Array` remains readable and writable after the insert.
 #[test_log::test]
 fn btf_hash_of_maps_dynamic() {
     let mut ebpf = Ebpf::load(crate::BTF_MAP_OF_MAPS).unwrap();

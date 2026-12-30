@@ -69,7 +69,6 @@ use crate::{
 ///
 /// # Ok::<(), Error>(())
 /// ```
-///
 #[derive(Debug)]
 #[doc(alias = "BPF_MAP_TYPE_STACK_TRACE")]
 pub struct StackTraceMap<T> {
@@ -77,8 +76,8 @@ pub struct StackTraceMap<T> {
     max_stack_depth: usize,
 }
 
-// A stack trace entry is a single `u64` instruction pointer, matching the
-// kernel layout for `BPF_MAP_TYPE_STACK_TRACE` values.
+// A stack trace entry is a single `u64` instruction pointer, matching the kernel layout for
+// `BPF_MAP_TYPE_STACK_TRACE` values.
 type StackEntry = u64;
 
 impl<T: Borrow<MapData>> StackTraceMap<T> {
@@ -94,9 +93,8 @@ impl<T: Borrow<MapData>> StackTraceMap<T> {
             });
         }
 
-        // BPF_F_STACK_BUILD_ID switches stack entries to
-        // `struct bpf_stack_build_id` (32 bytes), which `get` decodes as
-        // `[u64]` and would silently corrupt. Reject it.
+        // BPF_F_STACK_BUILD_ID switches stack entries to `struct bpf_stack_build_id` (32 bytes),
+        // which `get` decodes as `[u64]` and would silently corrupt. Reject it.
         let flags = data.obj.map_flags();
         if flags & BPF_F_STACK_BUILD_ID != 0 {
             return Err(MapError::UnsupportedMapFlags {
@@ -125,8 +123,8 @@ impl<T: Borrow<MapData>> StackTraceMap<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::KeyNotFound`] if there is no stack trace with the
-    /// given `stack_id`, or [`MapError::SyscallError`] if `bpf_map_lookup_elem` fails.
+    /// Returns [`MapError::KeyNotFound`] if there is no stack trace with the given `stack_id`, or
+    /// [`MapError::SyscallError`] if `bpf_map_lookup_elem` fails.
     pub fn get(&self, stack_id: &u32, flags: u64) -> Result<StackTrace, MapError> {
         let fd = self.inner.borrow().fd().as_fd();
 
@@ -150,14 +148,14 @@ impl<T: Borrow<MapData>> StackTraceMap<T> {
         })
     }
 
-    /// An iterator visiting all (`stack_id`, `stack_trace`) pairs in arbitrary order. The
-    /// iterator item type is `Result<(u32, StackTrace), MapError>`.
+    /// An iterator visiting all (`stack_id`, `stack_trace`) pairs in arbitrary order. The iterator
+    /// item type is `Result<(u32, StackTrace), MapError>`.
     pub fn iter(&self) -> MapIter<'_, u32, StackTrace, Self> {
         MapIter::new(self)
     }
 
-    /// An iterator visiting all the `stack_ids` in arbitrary order. The iterator element
-    /// type is `Result<u32, MapError>`.
+    /// An iterator visiting all the `stack_ids` in arbitrary order. The iterator element type is
+    /// `Result<u32, MapError>`.
     pub fn stack_ids(&self) -> MapKeys<'_, u32> {
         MapKeys::new(self.inner.borrow())
     }

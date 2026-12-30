@@ -125,7 +125,8 @@ fn perf_event_attr(config: PerfEventConfig) -> perf_event_attr {
                             8 => HW_BREAKPOINT_LEN_8,
                             // NB: cannot emit the value because:
                             //
-                            // error[E0015]: cannot call non-const formatting macro in constant functions
+                            // error[E0015]: cannot call non-const formatting macro in constant
+                            // functions
                             _ => panic!("invalid hardware breakpoint size"),
                         }
                     }

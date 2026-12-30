@@ -11,9 +11,8 @@ use crate::maps::{
 
 /// An array of TCP or UDP sockets.
 ///
-/// A `SockMap` is used to store TCP or UDP sockets. eBPF programs can then be
-/// attached to the map to inspect, filter or redirect network buffers on those
-/// sockets.
+/// A `SockMap` is used to store TCP or UDP sockets. eBPF programs can then be attached to the map
+/// to inspect, filter or redirect network buffers on those sockets.
 ///
 /// A `SockMap` can also be used to redirect packets to sockets contained by the
 /// map using `bpf_redirect_map()`, `bpf_sk_redirect_map()` etc.    
@@ -69,8 +68,8 @@ impl<T: Borrow<MapData>> SockMap<T> {
 
     /// Returns the map's file descriptor.
     ///
-    /// The returned file descriptor can be used to attach programs that work with
-    /// socket maps, like [`SkMsg`](crate::programs::SkMsg) and [`SkSkb`](crate::programs::SkSkb).
+    /// The returned file descriptor can be used to attach programs that work with socket maps, like
+    /// [`SkMsg`](crate::programs::SkMsg) and [`SkSkb`](crate::programs::SkSkb).
     pub fn fd(&self) -> &SockMapFd {
         let fd = self.inner.borrow().fd();
         // TODO(https://github.com/rust-lang/rfcs/issues/3066): avoid this unsafe.

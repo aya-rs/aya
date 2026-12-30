@@ -132,8 +132,8 @@ pub(crate) fn attach_perf_event(
     perf_fd: crate::MockableFd,
     event: Option<ProbeEvent>,
 ) -> Result<PerfLink, ProgramError> {
-    // Own both resources in field drop order before either ioctl can fail. Otherwise,
-    // the parameters drop in reverse order, deleting the event while its fd is open.
+    // Own both resources in field drop order before either ioctl can fail. Otherwise, the
+    // parameters drop in reverse order, deleting the event while its fd is open.
     let link = PerfLink { perf_fd, event };
     let PerfLink {
         perf_fd,

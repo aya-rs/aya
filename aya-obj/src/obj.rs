@@ -52,8 +52,7 @@ pub struct Object<'a> {
     pub btf_ext: Option<BtfExt>,
     /// Referenced maps
     pub maps: HashMap<String, Map>,
-    /// A hash map of programs, using the program names parsed
-    /// in [`ProgramSection`]s as keys.
+    /// A hash map of programs, using the program names parsed in [`ProgramSection`]s as keys.
     pub programs: HashMap<String, Program<'a>>,
     /// Functions
     pub functions: BTreeMap<(usize, u64), Function>,
@@ -61,8 +60,8 @@ pub struct Object<'a> {
     pub(crate) symbol_table: HashMap<usize, Symbol>,
     pub(crate) symbols_by_section: HashMap<SectionIndex, Vec<usize>>,
     pub(crate) section_infos: HashMap<String, (SectionIndex, u64)>,
-    // symbol_offset_by_name caches symbols that could be referenced from a
-    // BTF VAR type so the offsets can be fixed up
+    // symbol_offset_by_name caches symbols that could be referenced from a BTF VAR type so the
+    // offsets can be fixed up
     pub(crate) symbol_offset_by_name: HashMap<String, u64>,
 }
 
@@ -138,8 +137,7 @@ pub struct Function {
 ///
 /// Section types are parsed from the section name strings.
 ///
-/// In order for Aya to treat a section as a [`ProgramSection`],
-/// there are a few requirements:
+/// In order for Aya to treat a section as a [`ProgramSection`], there are a few requirements:
 /// - The section must be an executable code section.
 /// - The section name must conform to [Program Types and ELF Sections].
 ///
@@ -170,18 +168,18 @@ pub enum ProgramSection {
     UProbe {
         /// Whether the program is sleepable, parsed from the `.s` suffix.
         sleepable: bool,
-        /// Whether the section name is `uprobe.multi` or `uprobe.multi.s`. Such
-        /// programs are loaded with the `BPF_TRACE_UPROBE_MULTI` attach type
-        /// and attached through a `uprobe_multi` link.
+        /// Whether the section name is `uprobe.multi` or `uprobe.multi.s`. Such programs are
+        /// loaded with the `BPF_TRACE_UPROBE_MULTI` attach type and attached through a
+        /// `uprobe_multi` link.
         multi: bool,
     },
     /// A uretprobe, fired when a userspace function returns (`uretprobe`).
     URetProbe {
         /// Whether the program is sleepable, parsed from the `.s` suffix.
         sleepable: bool,
-        /// Whether the section name is `uretprobe.multi` or `uretprobe.multi.s`. Such
-        /// programs are loaded with the `BPF_TRACE_UPROBE_MULTI` attach type
-        /// and attached through a `uprobe_multi` link.
+        /// Whether the section name is `uretprobe.multi` or `uretprobe.multi.s`. Such programs are
+        /// loaded with the `BPF_TRACE_UPROBE_MULTI` attach type and attached through a
+        /// `uprobe_multi` link.
         multi: bool,
     },
     /// A kernel tracepoint program (`tracepoint`, `tp`).
@@ -190,19 +188,18 @@ pub enum ProgramSection {
     SocketFilter,
     /// An XDP packet processing program (`xdp`).
     Xdp {
-        /// Whether the program supports multi-buffer (fragmented) packets,
-        /// parsed from the `xdp.frags` section name.
+        /// Whether the program supports multi-buffer (fragmented) packets, parsed from the
+        /// `xdp.frags` section name.
         frags: bool,
-        /// The target parsed from the section name: an interface (`xdp`), a
-        /// CPU map (`xdp/cpumap`), or a device map (`xdp/devmap`). For an
-        /// interface, generic, driver, or hardware mode is selected at attach
-        /// time.
+        /// The target parsed from the section name: an interface (`xdp`), a CPU map
+        /// (`xdp/cpumap`), or a device map (`xdp/devmap`). For an interface, generic, driver, or
+        /// hardware mode is selected at attach time.
         attach_type: XdpAttachType,
     },
     /// A program run on messages sent from a socket in a sockmap (`sk_msg`).
     SkMsg,
-    /// A sockmap program that parses a socket stream (`sk_skb/stream_parser`)
-    /// or returns a verdict on it (`sk_skb/stream_verdict`).
+    /// A sockmap program that parses a socket stream (`sk_skb/stream_parser`) or returns a verdict
+    /// on it (`sk_skb/stream_verdict`).
     SkSkbStream {
         /// Whether this program is the stream parser or the stream verdict.
         kind: SkSkbKind,
@@ -211,23 +208,23 @@ pub enum ProgramSection {
     SockOps,
     /// A traffic control (tc) classifier program (`classifier`).
     SchedClassifier,
-    /// A program filtering packets on a cgroup (`cgroup_skb/ingress`,
-    /// `cgroup_skb/egress`, or `cgroup/skb`).
+    /// A program filtering packets on a cgroup (`cgroup_skb/ingress`, `cgroup_skb/egress`, or
+    /// `cgroup/skb`).
     CgroupSkb {
-        /// The attach type parsed from the section name, or `None` when the
-        /// section did not specify a direction.
+        /// The attach type parsed from the section name, or `None` when the section did not
+        /// specify a direction.
         attach_type: Option<CgroupSkbAttachType>,
     },
-    /// A program attached to socket address operations on a cgroup, such as
-    /// `bind` or `connect` (`cgroup/bind4`, `cgroup/connect6`, ...).
+    /// A program attached to socket address operations on a cgroup, such as `bind` or `connect`
+    /// (`cgroup/bind4`, `cgroup/connect6`, ...).
     CgroupSockAddr {
         /// The attach type parsed from the section name.
         attach_type: CgroupSockAddrAttachType,
     },
     /// A program controlling `sysctl` access on a cgroup (`cgroup/sysctl`).
     CgroupSysctl,
-    /// A program attached to `getsockopt`/`setsockopt` on a cgroup
-    /// (`cgroup/getsockopt`, `cgroup/setsockopt`).
+    /// A program attached to `getsockopt`/`setsockopt` on a cgroup (`cgroup/getsockopt`,
+    /// `cgroup/setsockopt`).
     CgroupSockopt {
         /// The attach type parsed from the section name.
         attach_type: CgroupSockoptAttachType,
@@ -247,33 +244,30 @@ pub enum ProgramSection {
     LsmCgroup,
     /// A BTF-typed raw tracepoint program (`tp_btf`).
     BtfTracePoint,
-    /// A program attached to the entry of a kernel function via a BPF
-    /// trampoline (`fentry`).
+    /// A program attached to the entry of a kernel function via a BPF trampoline (`fentry`).
     FEntry {
         /// Whether the program is sleepable, parsed from the `.s` suffix.
         sleepable: bool,
     },
-    /// A program attached to the exit of a kernel function via a BPF
-    /// trampoline (`fexit`).
+    /// A program attached to the exit of a kernel function via a BPF trampoline (`fexit`).
     FExit {
         /// Whether the program is sleepable, parsed from the `.s` suffix.
         sleepable: bool,
     },
     /// A flow dissector program (`flow_dissector`).
     FlowDissector,
-    /// An extension program that replaces a function in another program
-    /// (`freplace`).
+    /// An extension program that replaces a function in another program (`freplace`).
     Extension,
     /// A program selecting a socket for an incoming packet (`sk_lookup`).
     SkLookup,
-    /// A program selecting a socket from a reuseport group (`sk_reuseport`).
-    /// Use `sk_reuseport/migrate` to also select a socket when a listener closes.
+    /// A program selecting a socket from a reuseport group (`sk_reuseport`). Use
+    /// `sk_reuseport/migrate` to also select a socket when a listener closes.
     SkReuseport {
         /// The attach type parsed from the section name.
         attach_type: SkReuseportAttachType,
     },
-    /// A program attached to socket lifecycle events on a cgroup, such as
-    /// socket creation or bind (`cgroup/sock`, `cgroup/post_bind4`, ...).
+    /// A program attached to socket lifecycle events on a cgroup, such as socket creation or bind
+    /// (`cgroup/sock`, `cgroup/post_bind4`, ...).
     CgroupSock {
         /// The attach type parsed from the section name.
         attach_type: CgroupSockAttachType,
@@ -291,8 +285,7 @@ impl FromStr for ProgramSection {
     type Err = ParseError;
 
     fn from_str(section: &str) -> Result<Self, ParseError> {
-        // parse the common case, eg "xdp/program_name" or
-        // "sk_skb/stream_verdict/program_name"
+        // parse the common case, eg "xdp/program_name" or "sk_skb/stream_verdict/program_name"
         let mut pieces = section.split('/');
         let mut next = || {
             pieces
@@ -550,9 +543,8 @@ impl<'a> Object<'a> {
             }
         }
 
-        // .BTF and .BTF.ext sections must be parsed first
-        // as they're required to prepare function and line information
-        // when parsing program sections
+        // .BTF and .BTF.ext sections must be parsed first as they're required to prepare function
+        // and line information when parsing program sections
         if let Some(s) = obj.section_by_name(".BTF") {
             bpf_obj.parse_section(Section::try_from(&s)?)?;
             if let Some(s) = obj.section_by_name(".BTF.ext") {
@@ -995,9 +987,8 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    // Parses multiple map definition contained in a single `maps` section (which is
-    // different from `.maps` which is used for BTF). We can tell where each map is
-    // based on the symbol table.
+    // Parses multiple map definition contained in a single `maps` section (which is different from
+    // `.maps` which is used for BTF). We can tell where each map is based on the symbol table.
     fn parse_maps_section<'symbols, I: Iterator<Item = &'symbols usize>>(
         &self,
         maps: &mut HashMap<String, Map>,
@@ -1082,12 +1073,11 @@ impl<'a> Object<'a> {
             EbpfSectionKind::BtfExt => self.parse_btf_ext(&section)?,
             EbpfSectionKind::BtfMaps => self.parse_btf_maps(&section)?,
             EbpfSectionKind::Maps => {
-                // take out self.maps so we can borrow the iterator below
-                // without cloning or collecting
+                // take out self.maps so we can borrow the iterator below without cloning
+                // or collecting
                 let mut maps = mem::take(&mut self.maps);
 
-                // extract the symbols for the .maps section, we'll need them
-                // during parsing
+                // extract the symbols for the .maps section, we'll need them during parsing
                 let symbols = self
                     .symbols_by_section
                     .get(index)
@@ -1120,9 +1110,9 @@ impl<'a> Object<'a> {
 
     /// Sanitizes BPF functions.
     pub fn sanitize_functions(&mut self, probe_read_kernel_supported: impl FnOnce() -> bool) {
-        // Checking whether the kernel supports the address-space-specific probe-read
-        // helpers can require loading a small BPF program. Defer the check until the
-        // sanitization encounters a call to one of those helpers, then reuse the result.
+        // Checking whether the kernel supports the address-space-specific probe-read helpers can
+        // require loading a small BPF program. Defer the check until the sanitization encounters a
+        // call to one of those helpers, then reuse the result.
         let support = LazyCell::new(probe_read_kernel_supported);
         let probe_read_kernel_supported = || *support;
 
@@ -1278,8 +1268,7 @@ pub enum ParseError {
         address: u64,
     },
 
-    /// While parsing a text section, no symbol starts at the address of the
-    /// next instruction.
+    /// While parsing a text section, no symbol starts at the address of the next instruction.
     #[error("unknown symbol in section `{section_index}` at address {address:#X}")]
     UnknownSymbol {
         /// The index of the text section being parsed.
@@ -1297,9 +1286,9 @@ pub enum ParseError {
         name: Option<String>,
     },
 
-    /// Global data could not be patched into a map, either because the size of
-    /// the provided data does not match the symbol's size, or because the
-    /// symbol's address range lies outside the map's data.
+    /// Global data could not be patched into a map, either because the size of the provided data
+    /// does not match the symbol's size, or because the symbol's address range lies outside
+    /// the map's data.
     #[error("symbol {name} has size `{sym_size}`, but provided data is of size `{data_size}`")]
     InvalidGlobalData {
         /// The name of the symbol.
@@ -1509,8 +1498,8 @@ fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
     Ok(arr.len)
 }
 
-// Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of
-// bytes and are relocated based on their section index.
+// Parse '.bss' '.data' and '.rodata' sections. These sections are arrays of bytes and are relocated
+// based on their section index.
 fn parse_data_map_section(section: &Section<'_, '_>) -> Result<Map, ParseError> {
     let Section {
         index: SectionIndex(section_index),
@@ -1526,8 +1515,7 @@ fn parse_data_map_section(section: &Section<'_, '_>) -> Result<Map, ParseError> 
             let def = bpf_map_def {
                 map_type: BPF_MAP_TYPE_ARRAY as u32,
                 key_size: size_of::<u32>() as u32,
-                // We need to use section.size here since
-                // .bss will always have data.len() == 0
+                // We need to use section.size here since .bss will always have data.len() == 0
                 value_size: *size as u32,
                 max_entries: 1,
                 map_flags: if *kind == EbpfSectionKind::Rodata {
@@ -1548,8 +1536,8 @@ fn parse_data_map_section(section: &Section<'_, '_>) -> Result<Map, ParseError> 
                 map_flags: 0,
                 ..Default::default()
             };
-            // Object::parse checks the aggregate BSS limit before parsing
-            // map sections. That limit fits in usize on supported targets.
+            // Object::parse checks the aggregate BSS limit before parsing map sections. That limit
+            // fits in usize on supported targets.
             let size = *size as usize;
             let mut data = Vec::new();
             data.try_reserve_exact(size)
@@ -1664,8 +1652,8 @@ fn parse_btf_map_def(
 
 /// Parses BTF struct members into a map definition.
 ///
-/// When `is_inner` is true, rejects `values` and `pinning` fields, matching
-/// libbpf behavior for inner map definitions.
+/// When `is_inner` is true, rejects `values` and `pinning` fields, matching libbpf behavior for
+/// inner map definitions.
 fn parse_btf_map_struct(
     btf: &Btf,
     s: &Struct,
@@ -1735,8 +1723,8 @@ fn parse_btf_map_struct(
                         name: map_name.to_owned(),
                     });
                 }
-                // The inner map type is encoded as a zero-length array of pointers
-                // to the inner struct, matching libbpf's parse_btf_map_def().
+                // The inner map type is encoded as a zero-length array of pointers to the inner
+                // struct, matching libbpf's parse_btf_map_def().
                 let arr = match btf.type_by_id(m.btf_type)? {
                     BtfType::Array(Array { array, .. }) => array,
                     other => {
@@ -1783,9 +1771,8 @@ fn parse_btf_map_struct(
 
 /// Parses a [`bpf_map_info`] into a [`Map`].
 pub const fn parse_map_info(info: bpf_map_info, pinned: PinningType) -> Map {
-    // Some BTF maps are keyless, for example bloom filters, and may only set
-    // `btf_value_type_id`. Checking the value type avoids treating those maps
-    // as legacy maps.
+    // Some BTF maps are keyless, for example bloom filters, and may only set `btf_value_type_id`.
+    // Checking the value type avoids treating those maps as legacy maps.
     if info.btf_value_type_id != 0 {
         Map::Btf(BtfMap {
             def: BtfMapDef {

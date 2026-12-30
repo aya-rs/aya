@@ -23,12 +23,12 @@ fn test_64_32_call_relocs(_ctx: ProbeContext) {
     // set_result is already linked, this will just do the forward call
     set_result(1, hint::black_box(2));
 
-    // this will link set_result_backward after set_result. Then will do a
-    // backward call to set_result.
+    // this will link set_result_backward after set_result. Then will do a backward call
+    // to set_result.
     set_result_backward(2, hint::black_box(3));
 
-    // This callee shares an address with an already linked function in a
-    // different section, but must execute its own body.
+    // This callee shares an address with an already linked function in a different section, but
+    // must execute its own body.
     set_result_other_section(hint::black_box(3), hint::black_box(4));
 }
 

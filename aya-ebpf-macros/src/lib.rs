@@ -59,28 +59,25 @@ use xdp::Xdp;
 
 /// Declares an eBPF global and exports its name for `EbpfLoader::override_global`.
 ///
-/// Use `static` for configuration that stays fixed after loading. The macro
-/// wraps the value in [`Global<T>`][Global], which provides a safe `load` method.
+/// Use `static` for configuration that stays fixed after loading. The macro wraps the value in
+/// [`Global<T>`][Global], which provides a safe `load` method.
 ///
-/// Use `static mut` if eBPF programs or userspace may change the value at
-/// runtime. The macro wraps the value in [`GlobalMut<T>`][GlobalMut]. Both
-/// `load` and `store` are unsafe because the caller must synchronize
-/// conflicting accesses.
+/// Use `static mut` if eBPF programs or userspace may change the value at runtime. The macro wraps
+/// the value in [`GlobalMut<T>`][GlobalMut]. Both `load` and `store` are unsafe because the caller
+/// must synchronize conflicting accesses.
 ///
-/// Both declarations expand to an ordinary `static`. By default, the compiler
-/// chooses the section.
+/// Both declarations expand to an ordinary `static`. By default, the compiler chooses the section.
 ///
-/// Use `section = "..."` to specify the full section name. The name may
-/// contain only ASCII letters, digits, underscores, and dots.
+/// Use `section = "..."` to specify the full section name. The name may contain only ASCII letters,
+/// digits, underscores, and dots.
 ///
 /// - `.rodata.<name>` for `static`
 /// - `.data.<name>` for `static mut`
 /// - `.bss.<name>` for `static mut` with an all-zero initializer
 ///
-/// Aya exposes each section as a single-element array map with the same
-/// name. Give a global its own section to access it independently from
-/// userspace. An explicit `link_section` attribute is preserved if you
-/// omit `section`.
+/// Aya exposes each section as a single-element array map with the same name. Give a global its own
+/// section to access it independently from userspace. An explicit `link_section` attribute is
+/// preserved if you omit `section`.
 ///
 /// [Global]: https://docs.rs/aya-ebpf/latest/aya_ebpf/struct.Global.html
 /// [GlobalMut]: https://docs.rs/aya-ebpf/latest/aya_ebpf/struct.GlobalMut.html
@@ -106,9 +103,9 @@ pub fn global(attrs: TokenStream, item: TokenStream) -> TokenStream {
 
 /// Declares a BTF map in the `.maps` section.
 ///
-/// `name = "..."` overrides the exported map name. `pin_by_name` requests
-/// automatic pinning and reuse by the loader, and changes the static's type
-/// to `aya_ebpf::btf_maps::Pinned<OriginalType>`.
+/// `name = "..."` overrides the exported map name. `pin_by_name` requests automatic pinning and
+/// reuse by the loader, and changes the static's type to
+/// `aya_ebpf::btf_maps::Pinned<OriginalType>`.
 #[proc_macro_attribute]
 pub fn btf_map(attrs: TokenStream, item: TokenStream) -> TokenStream {
     match BtfMap::parse(attrs.into(), item.into()) {
@@ -184,8 +181,8 @@ pub fn sk_msg(attrs: TokenStream, item: TokenStream) -> TokenStream {
 
 /// Marks a function as an eBPF XDP program that can be attached to a network interface.
 ///
-/// On some NIC drivers, XDP probes are compatible with jumbo frames through the use of
-/// multi-buffer packets. Programs can opt-in this support by passing the `frags` argument.
+/// On some NIC drivers, XDP probes are compatible with jumbo frames through the use of multi-buffer
+/// packets. Programs can opt-in this support by passing the `frags` argument.
 ///
 /// Use `#[xdp(cpumap)]` for a program chained through a CPU map or `#[xdp(devmap)]` for one chained
 /// through a device map. These flags are mutually exclusive. Either can be combined with `frags`,
@@ -249,9 +246,9 @@ pub fn cgroup_skb(attrs: TokenStream, item: TokenStream) -> TokenStream {
 
 /// Marks a function as a [`CgroupSockAddr`] eBPF program.
 ///
-/// [`CgroupSockAddr`] programs can be used to inspect or modify socket addresses passed to
-/// various syscalls within a [cgroup]. The `attach_type` argument specifies a place to attach
-/// the eBPF program to. See [`CgroupSockAddrAttachType`] for more details.
+/// [`CgroupSockAddr`] programs can be used to inspect or modify socket addresses passed to various
+/// syscalls within a [cgroup]. The `attach_type` argument specifies a place to attach the eBPF
+/// program to. See [`CgroupSockAddrAttachType`] for more details.
 ///
 /// [cgroup]: https://man7.org/linux/man-pages/man7/cgroups.7.html
 /// [`CgroupSockAddrAttachType`]: ../aya/programs/cgroup_sock_addr/enum.CgroupSockAddrAttachType.html
@@ -313,12 +310,11 @@ pub fn perf_event(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as a raw tracepoint eBPF program that can be attached at a
-/// pre-defined kernel trace point.
+/// Marks a function as a raw tracepoint eBPF program that can be attached at a pre-defined kernel
+/// trace point.
 ///
-/// The kernel provides a set of pre-defined trace points that eBPF programs can
-/// be attached to. See `/sys/kernel/debug/tracing/events` for a list of which
-/// events can be traced.
+/// The kernel provides a set of pre-defined trace points that eBPF programs can be attached to. See
+/// `/sys/kernel/debug/tracing/events` for a list of which events can be traced.
 ///
 /// # Minimum kernel version
 ///
@@ -350,19 +346,18 @@ pub fn raw_tracepoint(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as an LSM program that can be attached to Linux LSM hooks.
-/// Used to implement security policy and audit logging.
+/// Marks a function as an LSM program that can be attached to Linux LSM hooks. Used to implement
+/// security policy and audit logging.
 ///
-/// The hook name is the first argument to the macro.
-/// You may also provide `sleepable` to mark the program as sleepable.
-/// Arguments should be comma separated.
+/// The hook name is the first argument to the macro. You may also provide `sleepable` to mark the
+/// program as sleepable. Arguments should be comma separated.
 ///
-/// LSM probes can be attached to the kernel's security hooks to implement mandatory
-/// access control policy and security auditing.
+/// LSM probes can be attached to the kernel's security hooks to implement mandatory access control
+/// policy and security auditing.
 ///
-/// LSM probes require a kernel compiled with `CONFIG_BPF_LSM=y` and `CONFIG_DEBUG_INFO_BTF=y`.
-/// In order for the probes to fire, you also need the BPF LSM to be enabled through your
-/// kernel's boot parameters (like `lsm=lockdown,yama,bpf`).
+/// LSM probes require a kernel compiled with `CONFIG_BPF_LSM=y` and `CONFIG_DEBUG_INFO_BTF=y`. In
+/// order for the probes to fire, you also need the BPF LSM to be enabled through your kernel's boot
+/// parameters (like `lsm=lockdown,yama,bpf`).
 ///
 /// # Minimum kernel version
 ///
@@ -394,18 +389,18 @@ pub fn lsm(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as an LSM program that can be attached to cgroups.
-/// This program will only trigger for workloads in the attached cgroups.
-/// Used to implement security policy and audit logging.
+/// Marks a function as an LSM program that can be attached to cgroups. This program will only
+/// trigger for workloads in the attached cgroups. Used to implement security policy and
+/// audit logging.
 ///
 /// The hook name is the first and only argument to the macro.
 ///
-/// LSM probes can be attached to the kernel's security hooks to implement mandatory
-/// access control policy and security auditing.
+/// LSM probes can be attached to the kernel's security hooks to implement mandatory access control
+/// policy and security auditing.
 ///
-/// LSM probes require a kernel compiled with `CONFIG_BPF_LSM=y` and `CONFIG_DEBUG_INFO_BTF=y`.
-/// In order for the probes to fire, you also need the BPF LSM to be enabled through your
-/// kernel's boot parameters (like `lsm=lockdown,yama,bpf`).
+/// LSM probes require a kernel compiled with `CONFIG_BPF_LSM=y` and `CONFIG_DEBUG_INFO_BTF=y`. In
+/// order for the probes to fire, you also need the BPF LSM to be enabled through your kernel's boot
+/// parameters (like `lsm=lockdown,yama,bpf`).
 ///
 /// # Minimum kernel version
 ///
@@ -437,12 +432,11 @@ pub fn lsm_cgroup(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as a [BTF-enabled raw tracepoint][1] eBPF program that can be attached at
-/// a pre-defined kernel trace point.
+/// Marks a function as a [BTF-enabled raw tracepoint][1] eBPF program that can be attached at a
+/// pre-defined kernel trace point.
 ///
-/// The kernel provides a set of pre-defined trace points that eBPF programs can
-/// be attached to. See `/sys/kernel/debug/tracing/events` for a list of which
-/// events can be traced.
+/// The kernel provides a set of pre-defined trace points that eBPF programs can be attached to. See
+/// `/sys/kernel/debug/tracing/events` for a list of which events can be traced.
 ///
 /// # Minimum kernel version
 ///
@@ -476,8 +470,7 @@ pub fn btf_tracepoint(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as a `SK_SKB` Stream Parser eBPF program that can be attached
-/// to a `SockMap`.
+/// Marks a function as a `SK_SKB` Stream Parser eBPF program that can be attached to a `SockMap`.
 ///
 /// # Minimum kernel version
 ///
@@ -489,25 +482,24 @@ pub fn btf_tracepoint(attrs: TokenStream, item: TokenStream) -> TokenStream {
 /// use aya_ebpf::{macros::stream_parser, programs::SkBuffContext};
 ///
 ///
-///#[stream_parser]
-///fn stream_parser(ctx: SkBuffContext) -> u32 {
+/// #[stream_parser]
+/// fn stream_parser(ctx: SkBuffContext) -> u32 {
 ///    match try_stream_parser(ctx) {
 ///        Ok(ret) => ret,
 ///        Err(ret) => ret,
 ///    }
-///}
+/// }
 ///
-///fn try_stream_parser(ctx: SkBuffContext) -> Result<u32, u32> {
+/// fn try_stream_parser(ctx: SkBuffContext) -> Result<u32, u32> {
 ///    Ok(ctx.len())
-///}
+/// }
 /// ```
 #[proc_macro_attribute]
 pub fn stream_parser(attrs: TokenStream, item: TokenStream) -> TokenStream {
     sk_skb(SkSkbKind::StreamParser, attrs, item)
 }
 
-/// Marks a function as a `SK_SKB` Stream Verdict eBPF program that can be attached
-/// to a `SockMap`.
+/// Marks a function as a `SK_SKB` Stream Verdict eBPF program that can be attached to a `SockMap`.
 ///
 /// # Minimum kernel version
 ///
@@ -519,17 +511,17 @@ pub fn stream_parser(attrs: TokenStream, item: TokenStream) -> TokenStream {
 /// use aya_ebpf::{macros::stream_verdict, programs::SkBuffContext, bindings::sk_action};
 ///
 ///
-///#[stream_verdict]
-///fn stream_verdict(ctx: SkBuffContext) -> u32 {
+/// #[stream_verdict]
+/// fn stream_verdict(ctx: SkBuffContext) -> u32 {
 ///    match try_stream_verdict(ctx) {
 ///        Ok(ret) => ret,
 ///        Err(ret) => ret,
 ///    }
-///}
+/// }
 ///
-///fn try_stream_verdict(_ctx: SkBuffContext) -> Result<u32, u32> {
+/// fn try_stream_verdict(_ctx: SkBuffContext) -> Result<u32, u32> {
 ///    Ok(sk_action::SK_PASS)
-///}
+/// }
 /// ```
 #[proc_macro_attribute]
 pub fn stream_verdict(attrs: TokenStream, item: TokenStream) -> TokenStream {
@@ -544,8 +536,7 @@ fn sk_skb(kind: SkSkbKind, attrs: TokenStream, item: TokenStream) -> TokenStream
     .into()
 }
 
-/// Marks a function as a eBPF Socket Filter program that can be attached to
-/// a socket.
+/// Marks a function as a eBPF Socket Filter program that can be attached to a socket.
 ///
 /// # Minimum kernel version
 ///
@@ -570,12 +561,11 @@ pub fn socket_filter(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as a fentry eBPF program that can be attached to almost
-/// any function inside the kernel.
+/// Marks a function as a fentry eBPF program that can be attached to almost any function inside
+/// the kernel.
 ///
-/// The difference between fentry and kprobe is that fexit has practically zero
-/// overhead to call before kernel function. fentry programs can be also
-/// attached to other eBPF programs.
+/// The difference between fentry and kprobe is that fexit has practically zero overhead to call
+/// before kernel function. fentry programs can be also attached to other eBPF programs.
 ///
 /// # Minimum kernel version
 ///
@@ -614,18 +604,17 @@ pub fn fentry(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as a fexit eBPF program that can be attached to almost
-/// any function inside the kernel.
+/// Marks a function as a fexit eBPF program that can be attached to almost any function inside
+/// the kernel.
 ///
-/// The difference between fexit and kretprobe is that fexit has practically
-/// zero overhead to call after the kernel function returns. Fexit programs can
-/// access arguments, can access the return value with `FExitContext::ret`, and
-/// can also be attached to other eBPF programs.
+/// The difference between fexit and kretprobe is that fexit has practically zero overhead to call
+/// after the kernel function returns. Fexit programs can access arguments, can access the return
+/// value with `FExitContext::ret`, and can also be attached to other eBPF programs.
 ///
 /// # Minimum kernel version
 ///
-/// The minimum kernel version required to use fexit programs is 5.5. Accessing
-/// the return value with `FExitContext::ret` requires Linux 5.17 or later.
+/// The minimum kernel version required to use fexit programs is 5.5. Accessing the return value
+/// with `FExitContext::ret` requires Linux 5.17 or later.
 ///
 /// # Examples
 ///
@@ -665,13 +654,11 @@ pub fn fexit(attrs: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// Flow dissector is a program type that parses metadata out of the packets.
 ///
-/// BPF flow dissectors can be attached per network namespace. These programs
-/// are given a packet and expected to populate the fields of
-/// `FlowDissectorContext::flow_keys`. The return code of the BPF program is
-/// either [`BPF_OK`] to indicate successful dissection, [`BPF_DROP`] to
-/// indicate parsing error, or [`BPF_FLOW_DISSECTOR_CONTINUE`] to indicate that
-/// no custom dissection was performed, and fallback to standard dissector is
-/// requested.
+/// BPF flow dissectors can be attached per network namespace. These programs are given a packet and
+/// expected to populate the fields of `FlowDissectorContext::flow_keys`. The return code of the BPF
+/// program is either [`BPF_OK`] to indicate successful dissection, [`BPF_DROP`] to indicate parsing
+/// error, or [`BPF_FLOW_DISSECTOR_CONTINUE`] to indicate that no custom dissection was performed,
+/// and fallback to standard dissector is requested.
 ///
 /// # Minimum kernel version
 ///
@@ -702,8 +689,7 @@ pub fn flow_dissector(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as an eBPF Socket Lookup program that can be attached to
-/// a network namespace.
+/// Marks a function as an eBPF Socket Lookup program that can be attached to a network namespace.
 ///
 /// # Minimum kernel version
 ///
@@ -729,8 +715,8 @@ pub fn sk_lookup(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as an eBPF Socket Reuseport program that can be attached to
-/// a socket with `SO_REUSEPORT` set.
+/// Marks a function as an eBPF Socket Reuseport program that can be attached to a socket with
+/// `SO_REUSEPORT` set.
 ///
 /// Pass `migrate` to generate a `sk_reuseport/migrate` program section. These
 /// programs use the `BPF_SK_REUSEPORT_SELECT_OR_MIGRATE` attach type, so the
@@ -821,8 +807,7 @@ pub fn sk_reuseport(attrs: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Marks a function as a cgroup device eBPF program that can be attached to a
-/// cgroup.
+/// Marks a function as a cgroup device eBPF program that can be attached to a cgroup.
 ///
 /// # Minimum kernel version
 ///

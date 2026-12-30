@@ -1,6 +1,5 @@
-//! A [ring buffer map][ringbuf] that may be used to receive events from eBPF programs.
-//! As of Linux 5.8, this is the preferred way to transfer per-event data from eBPF
-//! programs to userspace.
+//! A [ring buffer map][ringbuf] that may be used to receive events from eBPF programs. As of Linux
+//! 5.8, this is the preferred way to transfer per-event data from eBPF programs to userspace.
 //!
 //! [ringbuf]: https://www.kernel.org/doc/html/latest/bpf/ringbuf.html
 
@@ -81,10 +80,10 @@ use crate::{
 ///
 /// # Polling
 ///
-/// In the example above the implementations of `poll()`, `poll.readable()`, `guard.inner_mut()`, and
-/// `guard.clear_ready()` are not given. `RingBuf` implements [`AsRawFd`], so you can implement polling
-/// using any crate that can poll file descriptors, like epoll, mio etc. The above example API is
-/// motivated by that of [`tokio::io::unix::AsyncFd`].
+/// In the example above the implementations of `poll()`, `poll.readable()`, `guard.inner_mut()`,
+/// and `guard.clear_ready()` are not given. `RingBuf` implements [`AsRawFd`], so you can implement
+/// polling using any crate that can poll file descriptors, like epoll, mio etc. The above example
+/// API is motivated by that of [`tokio::io::unix::AsyncFd`].
 ///
 /// [`tokio::io::unix::AsyncFd`]: https://docs.rs/tokio/latest/tokio/io/unix/struct.AsyncFd.html
 #[doc(alias = "BPF_MAP_TYPE_RINGBUF")]
@@ -281,8 +280,8 @@ impl ProducerData {
         // cross over the end of the ring buffer.
         //
         // The kernel diagram below shows the layout of the ring buffer. It references "meta pages",
-        // but we only map exactly one producer meta page read-only. The consumer meta page is mapped
-        // read-write elsewhere, and is taken into consideration via the offset parameter.
+        // but we only map exactly one producer meta page read-only. The consumer meta page is
+        // mapped read-write elsewhere, and is taken into consideration via the offset parameter.
         //
         // From kernel/bpf/ringbuf.c[0]:
         //
@@ -298,10 +297,9 @@ impl ProducerData {
         // ------------------------------------------------------
         //                               ^^^^^^^
         //                                  |
-        // Here, no need to worry about special handling of wrapped-around
-        // data due to double-mapped data pages. This works both in kernel and
-        // when mmap()'ed in user-space, simplifying both kernel and
-        // user-space implementations significantly.
+        // Here, no need to worry about special handling of wrapped-around data due to double-mapped
+        // data pages. This works both in kernel and when mmap()'ed in user-space, simplifying both
+        // kernel and user-space implementations significantly.
         //
         // [0]: https://github.com/torvalds/linux/blob/3f01e9fed/kernel/bpf/ringbuf.c#L108-L124
         let len = page_size + 2 * usize::try_from(byte_size).unwrap();
@@ -378,8 +376,8 @@ impl ProducerData {
                 needs_wakeup,
                 ..
             } = consumer;
-            // Refresh the producer position cache if it appears that the consumer is caught up
-            // with the producer position.
+            // Refresh the producer position cache if it appears that the consumer is caught up with
+            // the producer position.
             if *consumer == *producer_cache {
                 if *needs_wakeup {
                     // Ensure either this sees a new record or its producer sees the updated
@@ -442,8 +440,8 @@ impl ProducerData {
 
 // Loads the producer position from the shared memory mmap.
 fn load_producer_pos(producer: &MMap) -> usize {
-    // This value is written using Release by the kernel [1], and should be read with
-    // Acquire to ensure that the prior writes to the entry header are visible.
+    // This value is written using Release by the kernel [1], and should be read with Acquire to
+    // ensure that the prior writes to the entry header are visible.
     //
     // [1]: https://github.com/torvalds/linux/blob/eb26cbb1a/kernel/bpf/ringbuf.c#L447-L448
     unsafe { producer.ptr().cast::<AtomicUsize>().as_ref() }.load(Ordering::Acquire)

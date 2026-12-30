@@ -75,8 +75,8 @@ pub struct BtfMapDef {
 
 /// The pinning type
 ///
-/// Upon pinning a map, a file representation is created for the map,
-/// so that the map can be alive and retrievable across sessions.
+/// Upon pinning a map, a file representation is created for the map, so that the map can be alive
+/// and retrievable across sessions.
 #[repr(u32)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum PinningType {
@@ -248,8 +248,8 @@ impl Map {
 
     /// Returns the symbol index.
     ///
-    /// This is `None` for data maps (.bss, .data and .rodata) since those don't
-    /// need symbols in order to be relocated.
+    /// This is `None` for data maps (.bss, .data and .rodata) since those don't need symbols in
+    /// order to be relocated.
     pub const fn symbol_index(&self) -> Option<usize> {
         match self {
             Self::Legacy(m) => m.symbol_index,
@@ -259,8 +259,8 @@ impl Map {
 
     /// Returns the inner map definition, in case of a map of maps.
     ///
-    /// The inner map is a synthetic object with no ELF presence of its own,
-    /// so neutral metadata values are used.
+    /// The inner map is a synthetic object with no ELF presence of its own, so neutral metadata
+    /// values are used.
     pub fn inner(&self) -> Option<Self> {
         match self {
             Self::Legacy(m) => m.inner_def.as_ref().map(|inner_def| {
@@ -328,9 +328,8 @@ pub struct LegacyMap {
     pub section_kind: EbpfSectionKind,
     /// The symbol index.
     ///
-    /// This is None for data maps (.bss .data and .rodata).  We don't need
-    /// symbols to relocate those since they don't contain multiple maps, but
-    /// are just a flat array of bytes.
+    /// This is None for data maps (.bss .data and .rodata). We don't need symbols to relocate
+    /// those since they don't contain multiple maps, but are just a flat array of bytes.
     pub symbol_index: Option<usize>,
     /// The map data
     pub data: Vec<u8>,

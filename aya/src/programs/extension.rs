@@ -28,8 +28,8 @@ pub enum ExtensionError {
 
 /// A program used to extend existing BPF programs.
 ///
-/// [`Extension`] programs can be loaded to replace a global
-/// function in a program that has already been loaded.
+/// [`Extension`] programs can be loaded to replace a global function in a program that has already
+/// been loaded.
 ///
 /// # Minimum kernel version
 ///
@@ -64,18 +64,17 @@ impl Extension {
 
     /// Loads the extension inside the kernel.
     ///
-    /// Prepares the code included in the extension to replace the code of the function
-    /// `func_name` within the eBPF program represented by the `program` file descriptor.
-    /// This requires that both the [`Extension`] and `program` have had their BTF
-    /// loaded into the kernel.
+    /// Prepares the code included in the extension to replace the code of the function `func_name`
+    /// within the eBPF program represented by the `program` file descriptor. This requires that
+    /// both the [`Extension`] and `program` have had their BTF loaded into the kernel.
     ///
-    /// The BPF verifier requires that we specify the target program and function name
-    /// at load time, so it can identify that the program and target are BTF compatible
-    /// and to enforce this constraint when programs are attached.
+    /// The BPF verifier requires that we specify the target program and function name at load time,
+    /// so it can identify that the program and target are BTF compatible and to enforce this
+    /// constraint when programs are attached.
     ///
-    /// The extension code will be loaded but inactive until it's attached.
-    /// There are no restrictions on what functions may be replaced, so you could replace
-    /// the main entry point of your program with an extension.
+    /// The extension code will be loaded but inactive until it's attached. There are no
+    /// restrictions on what functions may be replaced, so you could replace the main entry point of
+    /// your program with an extension.
     pub fn load(&mut self, program: ProgramFd, func_name: &str) -> Result<(), ProgramError> {
         let Self { data } = self;
         let (btf_fd, btf_id) = get_btf_info(program.as_fd(), func_name)?;
@@ -88,11 +87,11 @@ impl Extension {
 
     /// Attaches the extension.
     ///
-    /// Attaches the extension to the program and function name specified at load time,
-    /// effectively replacing the original target function.
+    /// Attaches the extension to the program and function name specified at load time, effectively
+    /// replacing the original target function.
     ///
-    /// The returned value can be used to detach the extension and restore the
-    /// original function, see [`Extension::detach`].
+    /// The returned value can be used to detach the extension and restore the original function,
+    /// see [`Extension::detach`].
     pub fn attach(&mut self) -> Result<ExtensionLinkId, ProgramError> {
         let prog_fd = self.fd()?;
         let prog_fd = prog_fd.as_fd();
@@ -122,15 +121,15 @@ impl Extension {
 
     /// Attaches the extension to another program.
     ///
-    /// Attaches the extension to a program and/or function other than the one provided
-    /// at load time. You may only attach to another program/function if the BTF
-    /// type signature is identical to that which was verified on load. Attempting to
-    /// attach to an invalid program/function will result in an error.
+    /// Attaches the extension to a program and/or function other than the one provided at load
+    /// time. You may only attach to another program/function if the BTF type signature is identical
+    /// to that which was verified on load. Attempting to attach to an invalid program/function will
+    /// result in an error.
     ///
     /// Once attached, the extension effectively replaces the original target function.
     ///
-    /// The returned value can be used to detach the extension and restore the
-    /// original function, see [`Extension::detach`].
+    /// The returned value can be used to detach the extension and restore the original function,
+    /// see [`Extension::detach`].
     pub fn attach_to_program(
         &mut self,
         program: &ProgramFd,

@@ -12,9 +12,8 @@ use crate::{
 
 /// An array of eBPF program file descriptors used as a jump table.
 ///
-/// eBPF programs can jump to other programs calling `bpf_tail_call(ctx,
-/// prog_array, index)`. You can use [`ProgramArray`] to configure which
-/// programs correspond to which jump indexes.
+/// eBPF programs can jump to other programs calling `bpf_tail_call(ctx, prog_array, index)`. You
+/// can use [`ProgramArray`] to configure which programs correspond to which jump indexes.
 ///
 /// # Minimum kernel version
 ///
@@ -67,8 +66,8 @@ impl<T: Borrow<MapData>> ProgramArray<T> {
 impl<T: BorrowMut<MapData>> ProgramArray<T> {
     /// Sets the target program file descriptor for the given index in the jump table.
     ///
-    /// When an eBPF program calls `bpf_tail_call(ctx, prog_array, index)`, control
-    /// flow will jump to `program`.
+    /// When an eBPF program calls `bpf_tail_call(ctx, prog_array, index)`, control flow will jump
+    /// to `program`.
     pub fn set(&mut self, index: u32, program: &ProgramFd, flags: u64) -> Result<(), MapError> {
         let data = self.inner.borrow_mut();
         check_bounds(data, index)?;

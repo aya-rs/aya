@@ -22,8 +22,8 @@ use crate::{
     },
 };
 
-// Ubuntu documents the Mainline archive as per-tag release directories
-// containing generic/lowlatency kernel .deb packages.
+// Ubuntu documents the Mainline archive as per-tag release directories containing
+// generic/lowlatency kernel .deb packages.
 // https://wiki.ubuntu.com/Kernel/MainlineBuilds
 const UBUNTU_MAINLINE_URL: &str = "https://kernel.ubuntu.com/mainline/";
 const UBUNTU_MAINLINE_IMAGE_PACKAGE_PREFIX: &str = "linux-image-unsigned-";
@@ -58,11 +58,10 @@ async fn ubuntu_mainline_kernel_urls(
 ) -> Result<UbuntuMainlineKernelUrls> {
     const MAX_MAINLINE_BUILD_CANDIDATES: usize = 10;
 
-    // For a line such as 6.6, select the newest v6.6.y build that has
-    // packages for the requested architecture. Ubuntu may publish newer
-    // release directories while architecture artifacts are still missing.
-    // Check only a bounded number of recent builds so an unavailable LTS line
-    // fails instead of degrading indefinitely.
+    // For a line such as 6.6, select the newest v6.6.y build that has packages for the requested
+    // architecture. Ubuntu may publish newer release directories while architecture artifacts are
+    // still missing. Check only a bounded number of recent builds so an unavailable LTS line fails
+    // instead of degrading indefinitely.
     let mut mainline_versions = directory_listing_urls(mainline_html, UBUNTU_MAINLINE_URL)
         .filter_map(|url| {
             let name = url_file_name(url.as_ref()).ok()?;
@@ -102,9 +101,8 @@ async fn ubuntu_mainline_kernel_urls(
             .await
             .with_context(|| format!("failed to list Ubuntu Mainline packages at {base_url}"))?;
 
-        // The VM needs the unsigned image to boot and the matching modules
-        // package for config, System.map, and the module tree. Keep both on
-        // the generic flavor for the same release.
+        // The VM needs the unsigned image to boot and the matching modules package for config,
+        // System.map, and the module tree. Keep both on the generic flavor for the same release.
         let image_prefix = format!(
             "{UBUNTU_MAINLINE_IMAGE_PACKAGE_PREFIX}{}-",
             mainline_version.trim_start_matches('v')
@@ -124,9 +122,9 @@ async fn ubuntu_mainline_kernel_urls(
             let Some((package_name, _)) = file_name.split_once('_') else {
                 continue;
             };
-            // Ubuntu Mainline documents generic and lowlatency kernel packages.
-            // The VM runner uses generic packages, and the unsigned image package
-            // must be paired with the matching generic modules package.
+            // Ubuntu Mainline documents generic and lowlatency kernel packages. The VM runner uses
+            // generic packages, and the unsigned image package must be paired with the matching
+            // generic modules package.
             // https://wiki.ubuntu.com/Kernel/MainlineBuilds
             if !package_name.ends_with("-generic") || !file_name.ends_with(&package_suffix) {
                 continue;
@@ -203,8 +201,8 @@ async fn download_ubuntu_mainline_kernel_archive(
     let urls = ubuntu_mainline_kernel_urls(client, mainline_html, version, architecture)
         .await
         .with_context(|| format!("failed to resolve Ubuntu Mainline kernel {version}"))?;
-    // ETag caching still revalidates each package over the network, so VM
-    // runs require network access even when these files already exist.
+    // ETag caching still revalidates each package over the network, so VM runs require network
+    // access even when these files already exist.
     let (image, modules) = future::try_join(
         client.download_to_dir(&urls.image, output_dir),
         client.download_to_dir(&urls.modules, output_dir),
@@ -229,8 +227,8 @@ async fn download_ubuntu_mainline_kernel_archives(
     fs::create_dir_all(&output_dir)
         .with_context(|| format!("failed to create {}", output_dir.display()))?;
 
-    // Every requested kernel series uses the same release index. Fetch it once
-    // so resolving multiple series does not repeat this network dependency.
+    // Every requested kernel series uses the same release index. Fetch it once so resolving
+    // multiple series does not repeat this network dependency.
     let mainline_html = client
         .get_text(UBUNTU_MAINLINE_URL)
         .await
@@ -267,8 +265,8 @@ where
     let archive_reader = File::open(archive)
         .with_context(|| format!("failed to open the deb package {}", archive.display()))?;
     let mut archive_reader = ar::Archive::new(archive_reader);
-    // `ar` entries are borrowed from the reader, so the reader cannot
-    // implement `Iterator` until iterator associated types can borrow `self`.
+    // `ar` entries are borrowed from the reader, so the reader cannot implement `Iterator` until
+    // iterator associated types can borrow `self`.
     // https://github.com/mdsteele/rust-ar/issues/15
     let mut data_tar_entries = 0;
     while let Some(entry) = archive_reader.next_entry() {
@@ -304,16 +302,15 @@ where
     Ok(state)
 }
 
-// PE/COFF stores the PE header file offset at 0x3c, and the COFF
-// header after the PE signature contains the machine type.
+// PE/COFF stores the PE header file offset at 0x3c, and the COFF header after the PE signature
+// contains the machine type.
 // https://learn.microsoft.com/en-us/windows/win32/debug/pe-format
 const PE_HEADER_OFFSET_OFFSET: u64 = 0x3c;
 const PE_HEADER_SIGNATURE: &[u8; 4] = b"PE\0\0";
 const PE_MACHINE_AARCH64: u16 = 0xaa64;
-// EFI zboot is present in the current Ubuntu Mainline 6.1/6.6/6.12/6.18 LTS
-// arm64 kernels we cover, and these fields have the same layout across those
-// lines. Older 5.10/5.15 arm64 kernels do not carry this header; those fail the
-// zimg check below and continue using the original kernel image.
+// EFI zboot is present in the current Ubuntu Mainline 6.1/6.6/6.12/6.18 LTS arm64 kernels we cover,
+// and these fields have the same layout across those lines. Older 5.10/5.15 arm64 kernels do not
+// carry this header; those fail the zimg check below and continue using the original kernel image.
 // https://github.com/torvalds/linux/blob/7d0a66e4b/drivers/firmware/efi/libstub/zboot-header.S#L14-L30
 const EFI_ZBOOT_MAGIC_OFFSET: usize = 0x04;
 const EFI_ZBOOT_MAGIC: &[u8; 4] = b"zimg";
@@ -423,21 +420,20 @@ fn parse_efi_zboot_header(image: &[u8]) -> Result<Option<EfiZbootHeader<'_>>> {
 }
 
 fn maybe_extract_qemu_arm64_image(kernel_image: &Path) -> Result<PathBuf> {
-    // Keep this workaround narrow: QEMU -kernel handles x86/amd64 PE/COFF
-    // bzImage files, but not the arm64 EFI zboot form handled below.
+    // Keep this workaround narrow: QEMU -kernel handles x86/amd64 PE/COFF bzImage files, but not
+    // the arm64 EFI zboot form handled below.
     if !is_aarch64_pe_image(kernel_image)? {
         return Ok(kernel_image.to_path_buf());
     }
 
-    // Recent Ubuntu Mainline arm64 packages may ship /boot/vmlinuz-* as an
-    // EFI zboot PE/COFF image. QEMU's -kernel path is not a full EFI boot
-    // path, and the QEMU versions used by CI fail before the kernel starts
-    // when that EFI zboot image uses zstd compression:
+    // Recent Ubuntu Mainline arm64 packages may ship /boot/vmlinuz-* as an EFI zboot PE/COFF image.
+    // QEMU's -kernel path is not a full EFI boot path, and the QEMU versions used by CI fail before
+    // the kernel starts when that EFI zboot image uses zstd compression:
     //
     //   unable to handle EFI zboot image with "zstd" compression
     //
-    // The VM runner still wants to use the simple -kernel path, so extract the
-    // embedded raw arm64 Image and pass that to QEMU instead.
+    // The VM runner still wants to use the simple -kernel path, so extract the embedded raw arm64
+    // Image and pass that to QEMU instead.
     let image = fs::read(kernel_image)
         .with_context(|| format!("failed to read {}", kernel_image.display()))?;
     let Some(zboot_header) = parse_efi_zboot_header(&image)? else {

@@ -13,8 +13,8 @@ use crate::{
     sys::{SyscallError, bpf_map_lookup_elem_per_cpu, bpf_map_update_elem_per_cpu},
 };
 
-/// Similar to [`HashMap`](crate::maps::HashMap) but each CPU holds a separate value for a given key. Typically used to
-/// minimize lock contention in eBPF programs.
+/// Similar to [`HashMap`](crate::maps::HashMap) but each CPU holds a separate value for a given
+/// key. Typically used to minimize lock contention in eBPF programs.
 ///
 /// This type can be used with eBPF maps of type `BPF_MAP_TYPE_PERCPU_HASH` and
 /// `BPF_MAP_TYPE_LRU_PERCPU_HASH`.
@@ -69,14 +69,14 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> PerCpuHashMap<T, K, V> {
         values.ok_or(MapError::KeyNotFound)
     }
 
-    /// An iterator visiting all key-value pairs in arbitrary order. The
-    /// iterator item type is `Result<(K, PerCpuValues<V>), MapError>`.
+    /// An iterator visiting all key-value pairs in arbitrary order. The iterator item type is
+    /// `Result<(K, PerCpuValues<V>), MapError>`.
     pub fn iter(&self) -> MapIter<'_, K, PerCpuValues<V>, Self> {
         MapIter::new(self)
     }
 
-    /// An iterator visiting all keys in arbitrary order. The iterator element
-    /// type is `Result<K, MapError>`.
+    /// An iterator visiting all keys in arbitrary order. The iterator element type is
+    /// `Result<K, MapError>`.
     pub fn keys(&self) -> MapKeys<'_, K> {
         MapKeys::new(self.inner.borrow())
     }

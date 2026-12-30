@@ -17,9 +17,8 @@ use crate::{
 
 /// A program used to inspect or filter network activity for a given cgroup.
 ///
-/// [`CgroupSkb`] programs can be used to inspect or filter network activity
-/// generated on all the sockets belonging to a given [cgroup]. They can be
-/// attached to both _ingress_ and _egress_.
+/// [`CgroupSkb`] programs can be used to inspect or filter network activity generated on all the
+/// sockets belonging to a given [cgroup]. They can be attached to both _ingress_ and _egress_.
 ///
 /// [cgroup]: https://man7.org/linux/man-pages/man7/cgroups.7.html
 ///
@@ -75,10 +74,9 @@ impl CgroupSkb {
 
     /// Returns the expected attach type of the program.
     ///
-    /// [`CgroupSkb`] programs can specify the expected attach type in their ELF
-    /// section name, eg `cgroup_skb/ingress` or `cgroup_skb/egress`. This
-    /// method returns `None` for programs defined with the generic section
-    /// `cgroup/skb`.
+    /// [`CgroupSkb`] programs can specify the expected attach type in their ELF section name, eg
+    /// `cgroup_skb/ingress` or `cgroup_skb/egress`. This method returns `None` for programs defined
+    /// with the generic section `cgroup/skb`.
     pub const fn expected_attach_type(&self) -> &Option<CgroupSkbAttachType> {
         &self.attach_type
     }
@@ -123,7 +121,8 @@ impl CgroupSkb {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
+    /// Existing links will not be populated. To work with existing links you should use
+    /// [`crate::programs::links::PinnedLink`].
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.

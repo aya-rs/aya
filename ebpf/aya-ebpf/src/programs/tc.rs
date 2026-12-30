@@ -16,8 +16,8 @@ pub(crate) mod sealed {
 
 /// Map types that [`TcContext::skb_under_cgroup`] can target.
 ///
-/// This trait is sealed; aya implements it for both the legacy
-/// [`crate::maps::CgroupArray`] and the BTF [`crate::btf_maps::CgroupArray`].
+/// This trait is sealed; aya implements it for both the legacy [`crate::maps::CgroupArray`] and the
+/// BTF [`crate::btf_maps::CgroupArray`].
 pub trait CgroupArrayMap: sealed::CgroupArrayMap {}
 
 impl<T: sealed::CgroupArrayMap> CgroupArrayMap for T {}
@@ -55,19 +55,17 @@ impl TcContext {
 
     /// Sets `__sk_buff::tc_classid`.
     ///
-    /// The kernel [stores this field as 16 bits][store], so writes are
-    /// truncated to the minor id.
+    /// The kernel [stores this field as 16 bits][store], so writes are truncated to the minor id.
     ///
-    /// Class routing and pre-population require a netlink `cls_bpf` filter.
-    /// Attach with `aya::programs::tc::SchedClassifier::attach` and
-    /// `TcAttach::Netlink`, setting `NlOptions::classid` to the intended class.
+    /// Class routing and pre-population require a netlink `cls_bpf` filter. Attach with
+    /// `aya::programs::tc::SchedClassifier::attach` and `TcAttach::Netlink`, setting
+    /// `NlOptions::classid` to the intended class.
     ///
-    /// In direct-action mode this provides the minor 16 bits of the
-    /// resulting class id; [the major 16 bits come from the `classid`
-    /// configured on the attached filter][major].
+    /// In direct-action mode this provides the minor 16 bits of the resulting class id;
+    /// [the major 16 bits come from the `classid` configured on the attached filter][major].
     ///
-    /// Before the program runs, [`cls_bpf`][cls_bpf] pre-populates this
-    /// field with that same `classid`.
+    /// Before the program runs, [`cls_bpf`][cls_bpf] pre-populates this field with that
+    /// same `classid`.
     ///
     /// [store]: https://github.com/torvalds/linux/blob/e5f0a698b/net/core/filter.c#L9768-L9781
     /// [major]: https://github.com/torvalds/linux/blob/e5f0a698b/net/sched/cls_bpf.c#L110-L118
@@ -99,11 +97,11 @@ impl TcContext {
         self.skb.load(offset)
     }
 
-    /// Reads some bytes from the packet into the specified buffer, returning
-    /// how many bytes were read.
+    /// Reads some bytes from the packet into the specified buffer, returning how many bytes
+    /// were read.
     ///
-    /// Starts reading at `offset` and reads at most `dst.len()` or
-    /// `self.len() - offset` bytes, depending on which one is smaller.
+    /// Starts reading at `offset` and reads at most `dst.len()` or `self.len() - offset` bytes,
+    /// depending on which one is smaller.
     ///
     /// # Examples
     ///
@@ -209,9 +207,9 @@ impl TcContext {
 
     /// Pulls in non-linear data in case the skb is non-linear.
     ///
-    /// Make len bytes from skb readable and writable. If a zero value is passed for
-    /// `len`, then the whole length of the skb is pulled. This helper is only needed
-    /// for reading and writing with direct packet access.
+    /// Make len bytes from skb readable and writable. If a zero value is passed for `len`, then the
+    /// whole length of the skb is pulled. This helper is only needed for reading and writing with
+    /// direct packet access.
     ///
     /// # Examples
     ///
@@ -243,8 +241,7 @@ impl TcContext {
 
     /// Returns whether the skb is a descendant of the cgroup at `index`.
     ///
-    /// Wraps the `bpf_skb_under_cgroup` helper. This is only callable from
-    /// classifier programs.
+    /// Wraps the `bpf_skb_under_cgroup` helper. This is only callable from classifier programs.
     ///
     /// # Minimum kernel version
     ///

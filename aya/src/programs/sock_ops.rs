@@ -16,9 +16,8 @@ use crate::{
 
 /// A program used to work with sockets.
 ///
-/// [`SockOps`] programs can access or set socket options, connection
-/// parameters, watch connection state changes and more. They are attached to
-/// cgroups.
+/// [`SockOps`] programs can access or set socket options, connection parameters, watch connection
+/// state changes and more. They are attached to cgroups.
 ///
 /// # Minimum kernel version
 ///

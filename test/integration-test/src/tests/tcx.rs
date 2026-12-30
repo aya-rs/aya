@@ -14,9 +14,8 @@ use aya::{
 };
 use rstest::rstest;
 
-/// Attaches `prog` to the ingress of `lo` through TCX, or returns `None` after
-/// asserting that the kernel predates TCX: 6.6 added its attach types, which
-/// older kernels reject as unknown [1].
+/// Attaches `prog` to the ingress of `lo` through TCX, or returns `None` after asserting that the
+/// kernel predates TCX: 6.6 added its attach types, which older kernels reject as unknown [1].
 ///
 /// [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/bpf/syscall.c#L4553-L4558
 pub(super) fn attach_tcx_ingress(
@@ -85,8 +84,8 @@ fn tc_attach(#[case] attach: TcAttach, #[case] expected_tcx: Option<TcAttachType
         const PAYLOAD: &[u8] = b"hello tc";
         assert_eq!(socket.send_to(PAYLOAD, addr).unwrap(), PAYLOAD.len());
         let mut buf = [0; PAYLOAD.len() + 1];
-        // Receiving the datagram ensures both TC hooks have finished before
-        // inspecting the map, including when checking that detach took effect.
+        // Receiving the datagram ensures both TC hooks have finished before inspecting the map,
+        // including when checking that detach took effect.
         let len = socket.recv(&mut buf).unwrap();
         assert_eq!(&buf[..len], PAYLOAD);
     };
@@ -103,9 +102,8 @@ fn tc_attach(#[case] attach: TcAttach, #[case] expected_tcx: Option<TcAttachType
 #[test_log::test]
 fn tcx_attach_does_not_fall_back_to_netlink() {
     let _netns = NetNsGuard::new().unwrap();
-    // Install clsact so netlink can attach this program even while it has a
-    // TCX link. An incorrect fallback would then turn the expected TCX error
-    // into success, failing the assertion below.
+    // Install clsact so netlink can attach this program even while it has a TCX link. An incorrect
+    // fallback would then turn the expected TCX error into success, failing the assertion below.
     qdisc_add_clsact(c"lo").unwrap();
 
     let mut ebpf = Ebpf::load(crate::TCX).unwrap();
@@ -139,8 +137,8 @@ fn tcx_attach_does_not_fall_back_to_netlink() {
 fn tcx_link_order() {
     let _netns = NetNsGuard::new().unwrap();
 
-    // TCX doesn't allow the same program ID to be attached multiple times to the
-    // same interface and direction, so each link needs its own program.
+    // TCX doesn't allow the same program ID to be attached multiple times to the same interface and
+    // direction, so each link needs its own program.
     let load = || {
         let mut ebpf = Ebpf::load(crate::TCX).unwrap();
         let mut prog = assert_matches!(
@@ -156,8 +154,7 @@ fn tcx_link_order() {
         (prog, link_id)
     };
 
-    // The programs own their links, so only `last`, whose link is used below,
-    // needs its ID.
+    // The programs own their links, so only `last`, whose link is used below, needs its ID.
     let mut default = load();
     let Some(_link_id) = attach_tcx_ingress(&mut default, LinkOrder::default()) else {
         return;

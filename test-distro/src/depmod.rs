@@ -1,8 +1,7 @@
-//! depmod is used to build the modules.alias file to assist with loading
-//! kernel modules.
+//! depmod is used to build the modules.alias file to assist with loading kernel modules.
 //!
-//! This implementation is incredibly naive and is only designed to work within
-//! the constraints of the test environment. Not for production use.
+//! This implementation is incredibly naive and is only designed to work within the constraints of
+//! the test environment. Not for production use.
 
 use std::{
     io::BufWriter,

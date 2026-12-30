@@ -71,10 +71,9 @@ pub struct Key<K> {
 impl<K: Pod> Key<K> {
     /// Creates a new key.
     ///
-    /// `prefix_len` is the number of bits in the data to match against.
-    /// `data` is the data in the key which is typically an IPv4 or IPv6 address.
-    /// If using a key to perform a longest prefix match on you would use a `prefix_len`
-    /// of 32 for IPv4 and 128 for IPv6.
+    /// `prefix_len` is the number of bits in the data to match against. `data` is the data in the
+    /// key which is typically an IPv4 or IPv6 address. If using a key to perform a longest prefix
+    /// match on you would use a `prefix_len` of 32 for IPv4 and 128 for IPv6.
     ///
     /// # Examples
     ///
@@ -114,19 +113,19 @@ impl<T: Borrow<MapData>, K: Pod, V: Pod> LpmTrie<T, K, V> {
         })
     }
 
-    /// Returns a copy of the value associated with the longest prefix matching key in the [`LpmTrie`].
+    /// Returns a copy of the value associated with the longest prefix matching key in the
+    /// [`LpmTrie`].
     pub fn get(&self, key: &Key<K>, flags: u64) -> Result<V, MapError> {
         hash_map::get(self.inner.borrow(), key, flags)
     }
 
-    /// An iterator visiting all key-value pairs. The
-    /// iterator item type is `Result<(K, V), MapError>`.
+    /// An iterator visiting all key-value pairs. The iterator item type is
+    /// `Result<(K, V), MapError>`.
     pub fn iter(&self) -> MapIter<'_, Key<K>, V, Self> {
         MapIter::new(self)
     }
 
-    /// An iterator visiting all keys. The iterator element
-    /// type is `Result<Key<K>, MapError>`.
+    /// An iterator visiting all keys. The iterator element type is `Result<Key<K>, MapError>`.
     pub fn keys(&self) -> MapKeys<'_, Key<K>> {
         MapKeys::new(self.inner.borrow())
     }
@@ -149,7 +148,8 @@ impl<T: BorrowMut<MapData>, K: Pod, V: Pod> LpmTrie<T, K, V> {
 
     /// Removes an element from the map.
     ///
-    /// Both the prefix and data must match exactly - this method does not do a longest prefix match.
+    /// Both the prefix and data must match exactly - this method does not do a longest prefix
+    /// match.
     pub fn remove(&mut self, key: &Key<K>) -> Result<(), MapError> {
         hash_map::remove(self.inner.borrow_mut(), key)
     }

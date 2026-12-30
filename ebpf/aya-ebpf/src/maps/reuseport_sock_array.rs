@@ -9,9 +9,9 @@ use crate::{
 
 /// An array of sockets for use with `SO_REUSEPORT` socket selection.
 ///
-/// `ReusePortSockArray` stores sockets that participate in `SO_REUSEPORT`
-/// groups. [`ReusePortSockArray::select_reuseport`] uses this map to choose
-/// which socket should receive the packet.
+/// `ReusePortSockArray` stores sockets that participate in `SO_REUSEPORT` groups.
+/// [`ReusePortSockArray::select_reuseport`] uses this map to choose which socket should receive
+/// the packet.
 ///
 /// # Minimum kernel version
 ///
@@ -31,8 +31,8 @@ impl ReusePortSockArray {
 
     /// Selects a socket from this map using `key`.
     ///
-    /// The map must be populated with sockets from the same `SO_REUSEPORT`
-    /// group before calling this helper.
+    /// The map must be populated with sockets from the same `SO_REUSEPORT` group before calling
+    /// this helper.
     #[inline]
     pub fn select_reuseport(&self, ctx: &SkReuseportContext, key: u32) -> Result<(), c_long> {
         sk_select_reuseport(ctx, self, key)

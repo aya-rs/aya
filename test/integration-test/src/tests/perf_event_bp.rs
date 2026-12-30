@@ -105,8 +105,8 @@ where
         .unwrap();
     prog.load().unwrap();
 
-    // x86 debug registers cannot trigger on read-only watchpoints, so the
-    // kernel rejects `HW_BREAKPOINT_R` outright, see
+    // x86 debug registers cannot trigger on read-only watchpoints, so the kernel rejects
+    // `HW_BREAKPOINT_R` outright, see
     // https://github.com/torvalds/linux/blob/adc218676/arch/x86/kernel/hw_breakpoint.c#L345-L377.
     let type_supported = !(cfg!(target_arch = "x86_64")
         && matches!(
@@ -144,8 +144,8 @@ where
     for scope_group in scope_groups {
         let mut link_ids = Vec::new();
         for scope in *scope_group {
-            // arm64 rejects per-task kernel breakpoints (the scopes that carry
-            // a PID) to avoid single-step bookkeeping, see
+            // arm64 rejects per-task kernel breakpoints (the scopes that carry a PID) to avoid
+            // single-step bookkeeping, see
             // https://github.com/torvalds/linux/blob/adc218676/arch/arm64/kernel/hw_breakpoint.c#L566-L571.
             let scope_supported = type_supported
                 && (!cfg!(target_arch = "aarch64")
@@ -213,9 +213,8 @@ fn get_address(symbols: &HashMap<&str, Vec<u64>>, name: &str) -> Option<u64> {
 )]
 #[test_log::test]
 fn perf_event_bp() {
-    // Search for the address of modprobe_path. Prefer to grab it directly from
-    // kallsyms, but if it's not there we can grab it from System.map and apply
-    // the kaslr offset.
+    // Search for the address of modprobe_path. Prefer to grab it directly from kallsyms, but if
+    // it's not there we can grab it from System.map and apply the kaslr offset.
     const KALLSYMS_PATH: &str = "/proc/kallsyms";
     let kernel_symbols = fs::read_to_string(KALLSYMS_PATH)
         .unwrap_or_else(|error| panic!("fs::read_to_string({KALLSYMS_PATH}): {error:?}"));
@@ -315,8 +314,8 @@ fn perf_event_bp() {
     assert_eq!(modprobe_contents_before, modprobe_contents_after);
 
     let execute_addr = {
-        // `None` rather than `panic!` so the rest of the test stays reachable
-        // on architectures that only build it.
+        // `None` rather than `panic!` so the rest of the test stays reachable on architectures that
+        // only build it.
         const GETPGID_SYMBOL: Option<&str> = cfg_select! {
             target_arch = "x86_64" => Some("__x64_sys_getpgid"),
             target_arch = "aarch64" => Some("__arm64_sys_getpgid"),

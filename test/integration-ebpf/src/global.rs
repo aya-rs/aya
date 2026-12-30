@@ -38,8 +38,8 @@ fn map_lock(_ctx: XdpContext) -> u32 {
         return XDP_ABORTED;
     };
 
-    // SAFETY: Only map_lock runs in this test. All invocations use the lock
-    // at index 0, and userspace reads PACKETS after they finish.
+    // SAFETY: Only map_lock runs in this test. All invocations use the lock at index 0, and
+    // userspace reads PACKETS after they finish.
     unsafe {
         let lock = &raw mut (*entry).lock;
         helpers::bpf_spin_lock(lock);
@@ -51,16 +51,16 @@ fn map_lock(_ctx: XdpContext) -> u32 {
 
 #[xdp]
 fn atomic_add(_ctx: XdpContext) -> u32 {
-    // SAFETY: Only atomic_add runs in this test. All invocations increment
-    // PACKETS atomically, and userspace reads it after they finish.
+    // SAFETY: Only atomic_add runs in this test. All invocations increment PACKETS atomically, and
+    // userspace reads it after they finish.
     unsafe {
         atomic_xadd::<u64, u64, { AtomicOrdering::Relaxed }>(PACKETS.as_ptr(), 1);
     }
     XDP_PASS
 }
 
-// Leave both sections to the compiler. Only ACTION should be writable,
-// even though the eBPF program never calls store().
+// Leave both sections to the compiler. Only ACTION should be writable, even though the eBPF program
+// never calls store().
 #[global]
 static READ_ONLY_ACTION: u32 = XDP_PASS;
 

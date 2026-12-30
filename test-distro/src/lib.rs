@@ -10,9 +10,8 @@ pub enum Compression {
     Zstd,
 }
 
-/// Splits a kernel module's file name into the module name and the
-/// compression of its contents, or returns `None` if the file is not a kernel
-/// module.
+/// Splits a kernel module's file name into the module name and the compression of its contents, or
+/// returns `None` if the file is not a kernel module.
 pub fn parse_module_file_name(file_name: &str) -> Option<(&str, Compression)> {
     let (name, compression) = match file_name.rsplit_once('.') {
         Some((name, "gz")) => (name, Compression::Gzip),

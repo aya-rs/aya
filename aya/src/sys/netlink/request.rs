@@ -1,8 +1,7 @@
 //! Typed requests for the netlink operations used by Aya.
 //!
-//! Constructors select the family header and attribute layout together. Requests
-//! own integer payloads and borrow strings; all headers and payloads stay alive
-//! until writev returns.
+//! Constructors select the family header and attribute layout together. Requests own integer
+//! payloads and borrow strings; all headers and payloads stay alive until writev returns.
 
 use std::ffi::CStr;
 

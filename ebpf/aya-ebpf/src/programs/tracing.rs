@@ -14,10 +14,9 @@ pub(crate) mod sealed {
 
 /// Contexts from which [`bpf_get_stackid`] can be called.
 ///
-/// The kernel verifier restricts `bpf_get_stackid` to program types whose
-/// `get_func_proto` callback returns `&bpf_get_stackid_proto`, either via a
-/// direct `BPF_FUNC_get_stackid` arm or via the `raw_tp_prog_func_proto`
-/// fallthrough chain. This trait is sealed and implemented only for the
+/// The kernel verifier restricts `bpf_get_stackid` to program types whose `get_func_proto` callback
+/// returns `&bpf_get_stackid_proto`, either via a direct `BPF_FUNC_get_stackid` arm or via the
+/// `raw_tp_prog_func_proto` fallthrough chain. This trait is sealed and implemented only for the
 /// aya context types whose underlying `BPF_PROG_TYPE_*` is in that set.
 ///
 /// [`bpf_get_stackid`]: crate::helpers::bpf_get_stackid
@@ -33,8 +32,8 @@ impl<T: sealed::StackIdContext> StackIdContext for T {}
 
 /// Map types that [`StackIdContext::get_stackid`] can target.
 ///
-/// This trait is sealed; aya implements it for both the legacy
-/// [`crate::maps::StackTrace`] and the BTF [`crate::btf_maps::StackTrace`].
+/// This trait is sealed; aya implements it for both the legacy [`crate::maps::StackTrace`] and the
+/// BTF [`crate::btf_maps::StackTrace`].
 pub trait StackTraceMap: sealed::StackTraceMap {}
 
 impl<T: sealed::StackTraceMap> StackTraceMap for T {}
