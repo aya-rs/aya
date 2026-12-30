@@ -1,3 +1,5 @@
+use std::{io, mem, os::fd::AsRawFd as _};
+
 use assert_matches::assert_matches;
 use aya::{
     Ebpf,
@@ -7,6 +9,9 @@ use aya::{
     },
     test_helpers::NetNsGuard,
 };
+use aya_obj::generated::{TC_H_INGRESS, TC_H_MAJ_MASK, TCA_KIND, tcmsg};
+use libc::{nlattr, nlmsgerr, nlmsghdr};
+use nix::sys::socket::{self, AddressFamily, MsgFlags, SockFlag, SockProtocol, SockType};
 use rstest::rstest;
 
 use crate::TCX;
@@ -147,4 +152,86 @@ fn netlink_program_name(#[case] len: usize, #[case] valid: bool) {
             assert_eq!(err.to_string(), "program name exceeds CLS_BPF_NAME_LEN");
         });
     }
+}
+
+/// Verify that adding a clsact qdisc twice returns [`TcError::AlreadyAttached`],
+/// so that callers can share the qdisc with other users of the interface.
+#[test_log::test]
+fn qdisc_add_clsact_twice() {
+    let _netns = NetNsGuard::new().unwrap();
+
+    qdisc_add_clsact(c"lo").unwrap();
+    assert_matches!(qdisc_add_clsact(c"lo"), Err(TcError::AlreadyAttached));
+}
+
+/// Verify that an ingress qdisc is not mistaken for a clsact qdisc. Both use the
+/// same parent and handle, so the kernel returns `EEXIST` for either, but an
+/// ingress qdisc has no egress hook.
+#[test_log::test]
+fn qdisc_add_clsact_with_ingress() {
+    let _netns = NetNsGuard::new().unwrap();
+
+    qdisc_add_ingress_to_loopback();
+    assert_matches!(qdisc_add_clsact(c"lo"), Err(TcError::NetlinkError(err)) => {
+        assert_eq!(err.raw_os_error(), Some(libc::EEXIST));
+    });
+}
+
+/// Aya only adds clsact qdiscs, so send the request for an ingress qdisc here.
+fn qdisc_add_ingress_to_loopback() {
+    #[repr(C)]
+    struct Request {
+        header: nlmsghdr,
+        tc: tcmsg,
+        kind: nlattr,
+        kind_data: [u8; 8],
+    }
+
+    let request = Request {
+        header: nlmsghdr {
+            nlmsg_len: size_of::<Request>() as u32,
+            nlmsg_type: libc::RTM_NEWQDISC,
+            nlmsg_flags: (libc::NLM_F_REQUEST
+                | libc::NLM_F_ACK
+                | libc::NLM_F_CREATE
+                | libc::NLM_F_EXCL) as u16,
+            nlmsg_seq: 1,
+            nlmsg_pid: 0,
+        },
+        tc: tcmsg {
+            tcm_family: libc::AF_UNSPEC as u8,
+            tcm__pad1: 0,
+            tcm__pad2: 0,
+            // Linux assigns index 1 to loopback in every new network namespace.
+            tcm_ifindex: 1,
+            tcm_handle: TC_H_INGRESS & TC_H_MAJ_MASK,
+            tcm_parent: TC_H_INGRESS,
+            tcm_info: 0,
+        },
+        kind: nlattr {
+            nla_len: (size_of::<nlattr>() + size_of::<[u8; 8]>()) as u16,
+            nla_type: TCA_KIND as u16,
+        },
+        kind_data: *b"ingress\0",
+    };
+    // SAFETY: Request consists of integers and has no padding.
+    let request: [u8; size_of::<Request>()] = unsafe { mem::transmute(request) };
+
+    let sock = socket::socket(
+        AddressFamily::Netlink,
+        SockType::Raw,
+        SockFlag::SOCK_CLOEXEC,
+        SockProtocol::NetlinkRoute,
+    )
+    .unwrap();
+    let sent = socket::send(sock.as_raw_fd(), &request, MsgFlags::empty()).unwrap();
+    assert_eq!(sent, request.len());
+
+    let mut reply = [0u8; 4096];
+    let len = socket::recv(sock.as_raw_fd(), &mut reply, MsgFlags::empty()).unwrap();
+    let ack = &reply[size_of::<nlmsghdr>()..len];
+    assert!(ack.len() >= size_of::<nlmsgerr>());
+    // SAFETY: the length was checked, and nlmsgerr accepts any bit pattern.
+    let ack: nlmsgerr = unsafe { ack.as_ptr().cast::<nlmsgerr>().read_unaligned() };
+    assert_eq!(ack.error, 0, "{}", io::Error::from_raw_os_error(-ack.error));
 }

@@ -137,7 +137,8 @@ pub(super) struct Tc<'a, C> {
 enum TcOperation<'a, C> {
     DeleteFilter,
     GetFilter,
-    Clsact,
+    AddClsact,
+    GetClsact,
     Bpf(Bpf<'a, C>),
 }
 
@@ -145,7 +146,14 @@ impl<'a> Tc<'a, ()> {
     pub(super) const fn add_clsact(family_header: tcmsg) -> Self {
         Self {
             family_header,
-            operation: TcOperation::Clsact,
+            operation: TcOperation::AddClsact,
+        }
+    }
+
+    pub(super) const fn get_clsact(family_header: tcmsg) -> Self {
+        Self {
+            family_header,
+            operation: TcOperation::GetClsact,
         }
     }
 
@@ -188,24 +196,8 @@ impl<C: Optional<u32>> Tc<'_, C> {
             TcOperation::GetFilter => {
                 send_without_attrs(sock, libc::RTM_GETTFILTER, flags, family_header)
             }
-            TcOperation::Clsact => {
-                let attr = attr(
-                    generated::TCA_KIND as u16,
-                    Some(c"clsact".to_bytes_with_nul()),
-                );
-                let attrs = [attr_bufs(&attr)];
-                let (header, family_header) =
-                    message(libc::RTM_NEWQDISC, flags, family_header, &attrs);
-                let [kind] = attrs;
-                sock.send([
-                    [
-                        bytes_of(&header),
-                        family_header,
-                        padding(family_header.len()),
-                    ],
-                    kind,
-                ])
-            }
+            TcOperation::AddClsact => send_clsact(sock, libc::RTM_NEWQDISC, flags, family_header),
+            TcOperation::GetClsact => send_clsact(sock, libc::RTM_GETQDISC, flags, family_header),
             TcOperation::Bpf(bpf) => bpf.send(sock, flags, family_header),
         }
     }
@@ -333,6 +325,29 @@ fn send_without_attrs<B: Pod>(
         family_header,
         padding(family_header.len()),
     ]])
+}
+
+fn send_clsact(
+    sock: &NetlinkSocket,
+    message_type: u16,
+    flags: u16,
+    family_header: &tcmsg,
+) -> Result<(), NetlinkErrorInternal> {
+    let attr = attr(
+        generated::TCA_KIND as u16,
+        Some(c"clsact".to_bytes_with_nul()),
+    );
+    let attrs = [attr_bufs(&attr)];
+    let (header, family_header) = message(message_type, flags, family_header, &attrs);
+    let [kind] = attrs;
+    sock.send([
+        [
+            bytes_of(&header),
+            family_header,
+            padding(family_header.len()),
+        ],
+        kind,
+    ])
 }
 
 pub(super) fn message<'a, B: Pod>(

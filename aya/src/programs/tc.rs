@@ -20,6 +20,7 @@ use crate::{
         BpfLinkCreateArgs, LinkTarget, NetlinkError, NetlinkSocket, ProgQueryTarget, SyscallError,
         bpf_link_create, bpf_link_update, bpf_prog_get_fd_by_id, netlink_find_filter_with_name,
         netlink_qdisc_add_clsact, netlink_qdisc_attach, netlink_qdisc_detach,
+        netlink_qdisc_get_clsact,
     },
     util::{KernelVersion, tc_handler_make},
 };
@@ -718,9 +719,27 @@ impl SchedClassifierLink {
 /// Names are resolved in the calling thread's network namespace at the time of
 /// this call. Indices are used without an interface lookup and must refer to an
 /// interface in the same namespace.
+///
+/// # Errors
+///
+/// Returns [`TcError::AlreadyAttached`] if the interface already has a `clsact`
+/// qdisc. Callers that share the interface with other users of the qdisc can
+/// ignore this error.
+///
+/// The `ingress` qdisc occupies the same place as `clsact`, but has no egress
+/// hook. If the interface has one, [`TcError::NetlinkError`] is returned with
+/// the OS error `EEXIST`.
 pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Result<(), TcError> {
     let if_index = interface.into().if_index()?;
-    netlink_qdisc_add_clsact(if_index).map_err(TcError::NetlinkError)
+    netlink_qdisc_add_clsact(if_index).map_err(|err| {
+        // The kernel also returns EEXIST for an ingress qdisc, which has the same
+        // parent and handle as clsact, so check which of them is attached.
+        if err.raw_os_error() == Some(libc::EEXIST) && netlink_qdisc_get_clsact(if_index).is_ok() {
+            TcError::AlreadyAttached
+        } else {
+            TcError::NetlinkError(err)
+        }
+    })
 }
 
 /// Detaches the programs with the given name.
