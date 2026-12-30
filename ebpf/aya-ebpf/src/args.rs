@@ -228,8 +228,8 @@ impl PtRegsLayout for pt_regs {
 #[cfg(bpf_target_arch = "x86_64")]
 impl PtRegsLayout for pt_regs {
     fn arg_reg(&self, index: usize) -> Option<impl Into<u64>> {
-        // x86-64 arguments mirror libbpf's __PT_PARM{1..6}_REG mapping (rdi, rsi, rdx, rcx, r8, r9).
-        // https://github.com/torvalds/linux/blob/e5f0a698b/arch/x86/include/asm/ptrace.h#L103-L155
+        // x86-64 arguments mirror libbpf's __PT_PARM{1..6}_REG mapping (rdi, rsi, rdx, rcx, r8,
+        // r9). https://github.com/torvalds/linux/blob/e5f0a698b/arch/x86/include/asm/ptrace.h#L103-L155
         // https://github.com/torvalds/linux/blob/e5f0a698b/tools/lib/bpf/bpf_tracing.h#L134-L152
         match index {
             0 => Some(self.rdi),

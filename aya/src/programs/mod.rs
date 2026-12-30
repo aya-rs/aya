@@ -532,7 +532,8 @@ impl Program {
 
     /// Returns the file descriptor of a program.
     ///
-    /// Can be used to add a program to a [`crate::maps::ProgramArray`] or attach an [`Extension`] program.
+    /// Can be used to add a program to a [`crate::maps::ProgramArray`] or attach an [`Extension`]
+    /// program.
     pub fn fd(&self) -> Result<&ProgramFd, ProgramError> {
         match self {
             Self::KProbe(p) => p.fd(),
@@ -1143,11 +1144,11 @@ impl TestRunOptions<'_> {
 /// The kernel's `bpf_prog_test_run_raw_tp` handler (v5.10, commit `b84e6faeed1`)
 /// is far more restrictive than the skb/XDP path:
 ///
-/// - `data_in`, `data_out`, `ctx_out`, `repeat`, `batch_size` must all be zero/NULL;
-///   passing any of them returns `EINVAL`.
+/// - `data_in`, `data_out`, `ctx_out`, `repeat`, `batch_size` must all be zero/NULL; passing any of
+///   them returns `EINVAL`.
 /// - `ctx_in` is the only data path: a packed array of `u64` tracepoint arguments.
-/// - CPU pinning via `BPF_F_TEST_RUN_ON_CPU` is supported and is the primary
-///   reason to use `BPF_PROG_TEST_RUN` with raw tracepoints.
+/// - CPU pinning via `BPF_F_TEST_RUN_ON_CPU` is supported and is the primary reason to use
+///   `BPF_PROG_TEST_RUN` with raw tracepoints.
 ///
 /// This struct deliberately omits the forbidden fields so misuse is a
 /// compile-time error rather than a runtime `EINVAL`.

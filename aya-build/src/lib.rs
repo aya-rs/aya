@@ -283,7 +283,8 @@ pub enum Toolchain<'a> {
     Nightly,
     /// A custom toolchain e.g. `nightly-2021-01-01`.
     ///
-    /// The toolchain specifier is passed to `rustup run` and therefore should _not_ have a preceding `+`.
+    /// The toolchain specifier is passed to `rustup run` and therefore should _not_ have a
+    /// preceding `+`.
     Custom(&'a str),
 }
 

@@ -34,11 +34,10 @@ const IO_TIMEOUT: Duration = Duration::from_secs(10);
 fn reuseport_listener(port: u16) -> io::Result<TokioTcpListener> {
     // `SO_REUSEPORT` must be set before `bind(2)`. The kernel only adds a
     // socket to a reuseport group during bind:
-    // - Bind requires both the existing and new sockets to have
-    //   `SO_REUSEPORT` set; if either side lacks it, bind fails with
-    //   `EADDRINUSE`.
-    // - Setting `SO_REUSEPORT` after bind is silently ignored; the socket is
-    //   not added to any reuseport group.
+    // - Bind requires both the existing and new sockets to have `SO_REUSEPORT` set; if either side
+    //   lacks it, bind fails with `EADDRINUSE`.
+    // - Setting `SO_REUSEPORT` after bind is silently ignored; the socket is not added to any
+    //   reuseport group.
     // `tokio::net::TcpListener` is already past the pre-bind configuration
     // stage, so the test creates the listener through `TcpSocket` instead.
     let socket = TcpSocket::new_v4()?;
@@ -82,13 +81,11 @@ async fn wait_for_accept_tokio(listeners: &[&TokioTcpListener]) -> (usize, Tokio
 // Reuseport migration inserts connections into the target listener's accept
 // queue, but the two migration paths differ in whether they wake the listener:
 //
-// - Half-open (SYN_RECV) connections migrated via reqsk_timer_handler [1]
-//   complete the handshake on the new listener, so the client's ACK triggers
-//   sk_data_ready() naturally.
+// - Half-open (SYN_RECV) connections migrated via reqsk_timer_handler [1] complete the handshake on
+//   the new listener, so the client's ACK triggers sk_data_ready() naturally.
 //
-// - Fully established connections migrated via inet_csk_listen_stop [2] are
-//   inserted directly into the accept queue [3] without calling
-//   sk_data_ready(), so epoll never sees a READABLE event.
+// - Fully established connections migrated via inet_csk_listen_stop [2] are inserted directly into
+//   the accept queue [3] without calling sk_data_ready(), so epoll never sees a READABLE event.
 //
 // Tokio's accept relies on epoll, so it hangs for the established case.
 // Blocking poll(2)/select(2) would also hang for the same reason.

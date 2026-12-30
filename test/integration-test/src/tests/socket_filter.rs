@@ -76,10 +76,8 @@ async fn accept_from_either(first: &TcpListener, second: &TcpListener) -> i64 {
     // reuseport selectors. `reuseport_listeners()` binds `first` before
     // `second`, and the kernel indexes reuseport sockets by group insertion
     // order, not by the socket used later for SO_ATTACH_REUSEPORT_EBPF:
-    // - first socket becomes socks[0]:
-    //   https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L233-L238
-    // - later sockets are appended at socks[num_socks]:
-    //   https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L124-L130
+    // - first socket becomes socks[0]: https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L233-L238
+    // - later sockets are appended at socks[num_socks]: https://github.com/torvalds/linux/blob/a38297e3f/net/core/sock_reuseport.c#L124-L130
     timeout(ACCEPT_TIMEOUT, async {
         tokio::select! {
             result = first.accept() => {

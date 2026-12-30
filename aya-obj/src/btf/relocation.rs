@@ -564,8 +564,9 @@ fn match_candidate<'target>(
                     enum64_fallback: Some(fallback),
                     ..
                 }) => {
-                    // Local ENUM64 types become UNION types during sanitisation; the fallback retains
-                    // their original variant names so we can line them up with target enums.
+                    // Local ENUM64 types become UNION types during sanitisation; the fallback
+                    // retains their original variant names so we can line them up with target
+                    // enums.
                     match_enum(&mut fallback.variants.iter().map(|variant| variant.name_offset))
                 }
                 _ => Ok(None),

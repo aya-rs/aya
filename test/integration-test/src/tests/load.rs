@@ -351,7 +351,7 @@ fn basic_flow_dissector() {
         crate::TEST,
         program_name,
         attach,
-        KernelVersion::current().unwrap() >= KernelVersion::new(5, 7, 0), // See FlowDissector::attach.
+        KernelVersion::current().unwrap() >= KernelVersion::new(5, 7, 0), /* See FlowDissector::attach. */
     );
 }
 
@@ -437,7 +437,8 @@ fn pin_tcx_link() {
     assert_unloaded(id);
     assert_loaded(replacement_id);
 
-    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and link)
+    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and
+    // link)
     remove_file(pin_path).unwrap();
     drop(bpf);
     assert_unloaded(replacement_id);
@@ -492,7 +493,8 @@ fn pin_cgroup_link() {
     assert_unloaded(id);
     assert_loaded(replacement_id);
 
-    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and link)
+    // Clean up: remove the stale pin file and drop the bpf instance (which drops the program and
+    // link)
     remove_file(pin_path).unwrap();
     drop(bpf);
     assert_unloaded(replacement_id);
@@ -606,7 +608,8 @@ fn run_pin_program_lifecycle_test<P>(
                 // Unpin the program. It will stay attached since its links were pinned.
                 drop(prog);
 
-                // 4. Load a new version of the program, unpin link, and atomically replace old program
+                // 4. Load a new version of the program, unpin link, and atomically replace old
+                //    program
                 {
                     let link = PinnedLink::from_pin(link_pin).unwrap().unpin().unwrap();
                     // The pin kept the link and its program alive after drop(prog).

@@ -70,13 +70,11 @@ impl<K, V, const MAX_ENTRIES: usize, const FLAGS: usize> LpmTrie<K, V, MAX_ENTRI
         // which returns `found->data + trie->data_size`). Two conditions must
         // hold for the returned pointer to be naturally aligned for `V`:
         //
-        // 1. The trie node's `data[]` base must be aligned to
-        //    `align_of::<V>()`. `lpm_trie_node` contains an `rcu_head` and
-        //    raw pointers, so its overall alignment is
-        //    `align_of::<*mut ()>()`, which is 8 on 64-bit Linux. Values with
-        //    stricter alignment would be under-aligned.
-        // 2. The offset `size_of::<K>()` must be a multiple of
-        //    `align_of::<V>()`.
+        // 1. The trie node's `data[]` base must be aligned to `align_of::<V>()`. `lpm_trie_node`
+        //    contains an `rcu_head` and raw pointers, so its overall alignment is `align_of::<*mut
+        //    ()>()`, which is 8 on 64-bit Linux. Values with stricter alignment would be
+        //    under-aligned.
+        // 2. The offset `size_of::<K>()` must be a multiple of `align_of::<V>()`.
         assert!(
             align_of::<V>() <= 8,
             "LPM trie value alignment must be at most 8 bytes.",

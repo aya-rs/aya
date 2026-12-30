@@ -44,8 +44,8 @@ fn use_map_with_rbpf() {
 
     // Initialize maps:
     // - fd: Bitwise OR of the map_id with 0xCAFE00 (used to distinguish fds from indices),
-    // - Note that rbpf does not convert fds into real pointers,
-    //   so we keeps the pointers to our maps in MULTIMAP_MAPS, to be used in helpers.
+    // - Note that rbpf does not convert fds into real pointers, so we keeps the pointers to our
+    //   maps in MULTIMAP_MAPS, to be used in helpers.
     let mut maps = HashMap::new();
     let mut map_instances = vec![vec![0u64]; 6];
     unsafe {

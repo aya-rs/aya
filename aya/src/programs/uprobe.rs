@@ -156,10 +156,8 @@ impl UProbeAttachLocation<'static> {
     ///
     /// The arguments correspond to ELF values as follows:
     ///
-    /// - `instruction_address`: the instruction virtual address, typically a
-    ///   symbol's `st_value`.
-    /// - `section_address`: the containing section's virtual address
-    ///   (`sh_addr`).
+    /// - `instruction_address`: the instruction virtual address, typically a symbol's `st_value`.
+    /// - `section_address`: the containing section's virtual address (`sh_addr`).
     /// - `section_offset`: the containing section's file offset (`sh_offset`).
     ///
     /// `instruction_address` must be greater than or equal to
@@ -982,14 +980,13 @@ fn try_attach_uprobe_multi_link(
 // BPF_TRACE_UPROBE_MULTI or the legacy single-point perf path.
 //
 // Fallback is appropriate in two cases:
-// - MultiLinkNotSupported: try_attach_uprobe_multi_link() uses this for
-//   kernels that do not implement multi-uprobe links, including older kernels
-//   (< 6.6) that may report the unknown attach type as EINVAL.
-// - bpf_link_create(...)=EINVAL: on kernels that do support multi-uprobe links,
-//   a handle loaded from pin/program info can still hit EINVAL when the loaded
-//   program expects the legacy per-point attach path rather than the multi
-//   attach type. In that case we intentionally retry via the per-point path
-//   instead of surfacing the mode-probing error.
+// - MultiLinkNotSupported: try_attach_uprobe_multi_link() uses this for kernels that do not
+//   implement multi-uprobe links, including older kernels (< 6.6) that may report the unknown
+//   attach type as EINVAL.
+// - bpf_link_create(...)=EINVAL: on kernels that do support multi-uprobe links, a handle loaded
+//   from pin/program info can still hit EINVAL when the loaded program expects the legacy per-point
+//   attach path rather than the multi attach type. In that case we intentionally retry via the
+//   per-point path instead of surfacing the mode-probing error.
 //
 // Other errors indicate a real multi-attach failure and are propagated.
 fn should_fallback_to_single(error: &ProgramError) -> bool {
@@ -1695,8 +1692,8 @@ mod tests {
         let pid = std::process::id();
         let proc_map = ProcMap::new(pid).expect("failed to get proc map");
 
-        // Now let's resolve the path to libc. It should exist in the current process's memory map and
-        // then in the ld.so.cache.
+        // Now let's resolve the path to libc. It should exist in the current process's memory map
+        // and then in the ld.so.cache.
         assert_matches!(
             resolve_attach_target_basename("libc".as_ref(), Some(&proc_map)),
             Ok(path) => {

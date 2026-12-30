@@ -695,8 +695,8 @@ impl<'a> FunctionLinker<'a> {
                     },
                 );
 
-                // lookup and link the callee if it hasn't been linked already. `callee_ins_index` will
-                // contain the instruction index of the callee inside the program.
+                // lookup and link the callee if it hasn't been linked already. `callee_ins_index`
+                // will contain the instruction index of the callee inside the program.
                 let callee = functions
                     .get(&(callee_section_index, callee_address))
                     .ok_or_else(|| RelocationError::UnknownFunction {

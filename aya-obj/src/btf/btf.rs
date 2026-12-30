@@ -801,10 +801,9 @@ impl Btf {
     /// Fixes up BTF for `.ksyms` datasec entries containing extern kernel symbols and
     /// makes it acceptable by the kernel:
     ///
-    /// * Changes linkage of extern functions to `GLOBAL`, fixes parameter names, injects
-    ///   a placeholder variable representing them in datasec.
-    /// * Changes linkage of extern variables to `GLOBAL`, replaces their type
-    ///   with `int`.
+    /// * Changes linkage of extern functions to `GLOBAL`, fixes parameter names, injects a
+    ///   placeholder variable representing them in datasec.
+    /// * Changes linkage of extern variables to `GLOBAL`, replaces their type with `int`.
     pub(crate) fn fixup_ksyms_datasec(
         &mut self,
         datasec_id: u32,

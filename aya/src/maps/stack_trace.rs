@@ -69,7 +69,6 @@ use crate::{
 ///
 /// # Ok::<(), Error>(())
 /// ```
-///
 #[derive(Debug)]
 #[doc(alias = "BPF_MAP_TYPE_STACK_TRACE")]
 pub struct StackTraceMap<T> {

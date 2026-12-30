@@ -8,16 +8,17 @@ use std::{
 
 use anyhow::{Context as _, Ok, Result, anyhow};
 use cargo_metadata::{Metadata, MetadataCommand, Package, Target, TargetKind};
-// Keep this build dependency in Cargo's graph to invalidate eBPF artifacts after source changes.
+// Keep this build dependency in Cargo's graph to invalidate eBPF artifacts after source
+// changes.
 use integration_ebpf as _;
 use xtask::{AYA_BUILD_INTEGRATION_BPF, LIBBPF_DIR, exec, install_libbpf_headers_cmd};
 
 /// This file, along with the xtask crate, allows analysis tools such as `cargo check`, `cargo
 /// clippy`, and even `cargo build` to work as users expect. Prior to this file's existence, this
-/// crate's undeclared dependency on artifacts from `integration-ebpf` would cause build (and `cargo check`,
-/// and `cargo clippy`) failures until the user ran certain other commands in the workspace. Conversely,
-/// those same tools (e.g. cargo test --no-run) would produce stale results if run naively because
-/// they'd make use of artifacts from a previous build of `integration-ebpf`.
+/// crate's undeclared dependency on artifacts from `integration-ebpf` would cause build (and `cargo
+/// check`, and `cargo clippy`) failures until the user ran certain other commands in the workspace.
+/// Conversely, those same tools (e.g. cargo test --no-run) would produce stale results if run
+/// naively because they'd make use of artifacts from a previous build of `integration-ebpf`.
 ///
 /// Note that this solution is imperfect: in particular it has to balance correctness with
 /// performance; an environment variable is used to replace true builds of `integration-ebpf` with
@@ -212,7 +213,8 @@ fn main() -> Result<()> {
                 output.push(".BTF=");
                 output.push(dst);
                 exec(
-                    // NB: objcopy doesn't support reading from stdin, so we have to use llvm-objcopy.
+                    // NB: objcopy doesn't support reading from stdin, so we have to use
+                    // llvm-objcopy.
                     Command::new(
                         env::var_os("LLVM_OBJCOPY").unwrap_or_else(|| "llvm-objcopy".into()),
                     )

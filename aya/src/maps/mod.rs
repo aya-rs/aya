@@ -880,7 +880,8 @@ impl MapData {
         Self::create_with_inner_map_fd(obj, name, btf_fd, None)
     }
 
-    /// Creates a new map with the provided `name` and optional `inner_map_fd` for map-of-maps types.
+    /// Creates a new map with the provided `name` and optional `inner_map_fd` for map-of-maps
+    /// types.
     pub(crate) fn create_with_inner_map_fd(
         mut obj: aya_obj::Map,
         name: &str,

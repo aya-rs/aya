@@ -124,8 +124,8 @@ impl KernelVersion {
         (u32::from(major) << 16) + (u32::from(minor) << 8) + u32::from(patch)
     }
 
-    // These (get_ubuntu_kernel_version, parse_ubuntu_kernel_version, read_ubuntu_kernel_version_file)
-    // are ported from https://github.com/torvalds/linux/blob/3f01e9fed/tools/lib/bpf/libbpf_probes.c#L21-L101.
+    // These (get_ubuntu_kernel_version, parse_ubuntu_kernel_version,
+    // read_ubuntu_kernel_version_file) are ported from https://github.com/torvalds/linux/blob/3f01e9fed/tools/lib/bpf/libbpf_probes.c#L21-L101.
     fn get_ubuntu_kernel_version() -> Result<Option<Self>, CurrentKernelVersionError> {
         let content = Self::read_ubuntu_kernel_version_file()?;
         content
@@ -311,7 +311,8 @@ fn parse_cpu_ranges(data: &str) -> Result<Vec<u32>, io::Error> {
 
 /// Loads kernel symbols from `/proc/kallsyms`.
 ///
-/// See [`crate::maps::StackTraceMap`] for an example on how to use this to resolve kernel addresses to symbols.
+/// See [`crate::maps::StackTraceMap`] for an example on how to use this to resolve kernel addresses
+/// to symbols.
 pub fn kernel_symbols() -> Result<BTreeMap<u64, String>, io::Error> {
     let mut reader = BufReader::new(File::open("/proc/kallsyms")?);
     parse_kernel_symbols(&mut reader)
@@ -355,7 +356,8 @@ fn parse_kernel_symbols(reader: impl BufRead) -> Result<BTreeMap<u64, String>, i
 ///
 /// # Errors
 ///
-/// Returns [`std::io::ErrorKind::NotFound`] if the prefix can't be guessed. Returns other [`std::io::Error`] kinds if `/proc/kallsyms` can't be opened or is somehow invalid.
+/// Returns [`std::io::ErrorKind::NotFound`] if the prefix can't be guessed. Returns other
+/// [`std::io::Error`] kinds if `/proc/kallsyms` can't be opened or is somehow invalid.
 #[deprecated(
     since = "0.12.0",
     note = "On some systems - commonly on 64 bit kernels that support running \

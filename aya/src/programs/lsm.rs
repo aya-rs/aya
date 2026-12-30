@@ -61,8 +61,7 @@ impl Lsm {
     ///
     /// # Arguments
     ///
-    /// * `lsm_hook_name` - full name of the LSM hook that the program should
-    ///   be attached to
+    /// * `lsm_hook_name` - full name of the LSM hook that the program should be attached to
     pub fn load(&mut self, lsm_hook_name: &str, btf: &Btf) -> Result<(), ProgramError> {
         let Self { data } = self;
         let type_name = format!("bpf_lsm_{lsm_hook_name}");

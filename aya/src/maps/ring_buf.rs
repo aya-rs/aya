@@ -81,10 +81,10 @@ use crate::{
 ///
 /// # Polling
 ///
-/// In the example above the implementations of `poll()`, `poll.readable()`, `guard.inner_mut()`, and
-/// `guard.clear_ready()` are not given. `RingBuf` implements [`AsRawFd`], so you can implement polling
-/// using any crate that can poll file descriptors, like epoll, mio etc. The above example API is
-/// motivated by that of [`tokio::io::unix::AsyncFd`].
+/// In the example above the implementations of `poll()`, `poll.readable()`, `guard.inner_mut()`,
+/// and `guard.clear_ready()` are not given. `RingBuf` implements [`AsRawFd`], so you can implement
+/// polling using any crate that can poll file descriptors, like epoll, mio etc. The above example
+/// API is motivated by that of [`tokio::io::unix::AsyncFd`].
 ///
 /// [`tokio::io::unix::AsyncFd`]: https://docs.rs/tokio/latest/tokio/io/unix/struct.AsyncFd.html
 #[doc(alias = "BPF_MAP_TYPE_RINGBUF")]
@@ -281,8 +281,8 @@ impl ProducerData {
         // cross over the end of the ring buffer.
         //
         // The kernel diagram below shows the layout of the ring buffer. It references "meta pages",
-        // but we only map exactly one producer meta page read-only. The consumer meta page is mapped
-        // read-write elsewhere, and is taken into consideration via the offset parameter.
+        // but we only map exactly one producer meta page read-only. The consumer meta page is
+        // mapped read-write elsewhere, and is taken into consideration via the offset parameter.
         //
         // From kernel/bpf/ringbuf.c[0]:
         //

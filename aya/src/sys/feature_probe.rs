@@ -309,7 +309,8 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
     //
     // If the program types are supported, but the field is unset, then the following message[0]
     // is emitted to the verifier log:
-    // `Tracing programs must provide btf_id\nprocessed 0 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_states 0 mark_read 0\n\0`
+    // `Tracing programs must provide btf_id\nprocessed 0 insns (limit 1000000) max_states_per_insn
+    // 0 total_states 0 peak_states 0 mark_read 0\n\0`
     //
     // Otherwise, if the program types are not supported, then the verifier log will be empty.
     //
@@ -334,7 +335,8 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
         ProgramType::Tracing => Some("bpf_fentry_test1"),
         // `bpf_lsm_bpf` symbol from:
         // - https://github.com/torvalds/linux/blob/3d77e6a88/include/linux/lsm_hook_defs.h#L364
-        // - or https://github.com/torvalds/linux/blob/f40ddce88/kernel/bpf/bpf_lsm.c#L135 on later versions
+        // - or https://github.com/torvalds/linux/blob/f40ddce88/kernel/bpf/bpf_lsm.c#L135 on later
+        //   versions
         ProgramType::Lsm(_) => Some("bpf_lsm_bpf"),
         _ => None,
     }
@@ -361,8 +363,8 @@ pub fn is_program_supported(program_type: ProgramType) -> Result<bool, ProgramEr
 
         match bpf_prog_load(attr) {
             Err(io_error) => match io_error.raw_os_error() {
-                // Loading may fail for some types (namely tracing, extension, lsm, & struct_ops), so we
-                // perform additional examination on the OS error and/or verifier logs.
+                // Loading may fail for some types (namely tracing, extension, lsm, & struct_ops),
+                // so we perform additional examination on the OS error and/or verifier logs.
                 //
                 // For most types, `EINVAL` typically indicates it is not supported.
                 // However, further examination is required for tracing, extension, and lsm.
@@ -595,7 +597,8 @@ pub fn is_map_supported(map_type: MapType) -> Result<bool, SyscallError> {
         // https://github.com/torvalds/linux/blob/a6f0643e4/kernel/bpf/bpf_inode_storage.c#L179-L191
         Some(EOPNOTSUPP) if map_type == MapType::InodeStorage => Ok(false),
         // These types use fields that may not exist at the kernel's current version. Supplying
-        // `bpf_attr` fields unknown to the kernel triggers `E2BIG` from `bpf_check_uarg_tail_zero()`[0].
+        // `bpf_attr` fields unknown to the kernel triggers `E2BIG` from
+        // `bpf_check_uarg_tail_zero()`[0].
         //
         // [0] https://github.com/torvalds/linux/blob/94710cac0/kernel/bpf/syscall.c#L86-L97
         Some(E2BIG)

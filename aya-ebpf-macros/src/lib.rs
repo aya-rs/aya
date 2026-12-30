@@ -489,17 +489,17 @@ pub fn btf_tracepoint(attrs: TokenStream, item: TokenStream) -> TokenStream {
 /// use aya_ebpf::{macros::stream_parser, programs::SkBuffContext};
 ///
 ///
-///#[stream_parser]
-///fn stream_parser(ctx: SkBuffContext) -> u32 {
+/// #[stream_parser]
+/// fn stream_parser(ctx: SkBuffContext) -> u32 {
 ///    match try_stream_parser(ctx) {
 ///        Ok(ret) => ret,
 ///        Err(ret) => ret,
 ///    }
-///}
+/// }
 ///
-///fn try_stream_parser(ctx: SkBuffContext) -> Result<u32, u32> {
+/// fn try_stream_parser(ctx: SkBuffContext) -> Result<u32, u32> {
 ///    Ok(ctx.len())
-///}
+/// }
 /// ```
 #[proc_macro_attribute]
 pub fn stream_parser(attrs: TokenStream, item: TokenStream) -> TokenStream {
@@ -519,17 +519,17 @@ pub fn stream_parser(attrs: TokenStream, item: TokenStream) -> TokenStream {
 /// use aya_ebpf::{macros::stream_verdict, programs::SkBuffContext, bindings::sk_action};
 ///
 ///
-///#[stream_verdict]
-///fn stream_verdict(ctx: SkBuffContext) -> u32 {
+/// #[stream_verdict]
+/// fn stream_verdict(ctx: SkBuffContext) -> u32 {
 ///    match try_stream_verdict(ctx) {
 ///        Ok(ret) => ret,
 ///        Err(ret) => ret,
 ///    }
-///}
+/// }
 ///
-///fn try_stream_verdict(_ctx: SkBuffContext) -> Result<u32, u32> {
+/// fn try_stream_verdict(_ctx: SkBuffContext) -> Result<u32, u32> {
 ///    Ok(sk_action::SK_PASS)
-///}
+/// }
 /// ```
 #[proc_macro_attribute]
 pub fn stream_verdict(attrs: TokenStream, item: TokenStream) -> TokenStream {

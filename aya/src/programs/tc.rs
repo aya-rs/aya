@@ -191,7 +191,8 @@ impl From<TcAttachType> for TcHandle {
 #[derive(Debug, Default, Hash, Eq, PartialEq)]
 pub struct NlOptions {
     /// Priority assigned to tc program with lower number = higher priority.
-    /// If set to default (0), the system chooses the next highest priority or 49152 if no filters exist yet
+    /// If set to default (0), the system chooses the next highest priority or 49152 if no filters
+    /// exist yet
     pub priority: u16,
     /// Handle used to uniquely identify a program at a given priority level.
     ///
@@ -455,7 +456,8 @@ impl SchedClassifier {
 
     /// Creates a program from a pinned entry on a bpffs.
     ///
-    /// Existing links will not be populated. To work with existing links you should use [`crate::programs::links::PinnedLink`].
+    /// Existing links will not be populated. To work with existing links you should use
+    /// [`crate::programs::links::PinnedLink`].
     ///
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
@@ -684,7 +686,8 @@ impl SchedClassifierLink {
         }
     }
 
-    /// Returns the allocated priority. If none was provided at attach time, this was allocated for you.
+    /// Returns the allocated priority. If none was provided at attach time, this was allocated for
+    /// you.
     ///
     /// # Errors
     ///
@@ -697,7 +700,8 @@ impl SchedClassifierLink {
         }
     }
 
-    /// Returns the assigned handle. If none was provided at attach time, this was allocated for you.
+    /// Returns the assigned handle. If none was provided at attach time, this was allocated for
+    /// you.
     ///
     /// # Errors
     ///

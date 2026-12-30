@@ -17,17 +17,14 @@
 //!
 //! Some of the major features provided include:
 //!
-//! * Support for the **BPF Type Format** (BTF), which is transparently enabled when
-//!   supported by the target kernel. This allows eBPF programs compiled against
-//!   one kernel version to run on different kernel versions without the need to
-//!   recompile.
-//! * Support for function call relocation and global data maps, which
-//!   allows eBPF programs to make **function calls** and use **global variables
-//!   and initializers**.
+//! * Support for the **BPF Type Format** (BTF), which is transparently enabled when supported by
+//!   the target kernel. This allows eBPF programs compiled against one kernel version to run on
+//!   different kernel versions without the need to recompile.
+//! * Support for function call relocation and global data maps, which allows eBPF programs to make
+//!   **function calls** and use **global variables and initializers**.
 //! * **Async support** with both [tokio] and [async-std].
-//! * Easy to deploy and fast to build: aya doesn't require a kernel build or
-//!   compiled headers, and not even a C toolchain; a release build completes in a matter
-//!   of seconds.
+//! * Easy to deploy and fast to build: aya doesn't require a kernel build or compiled headers, and
+//!   not even a C toolchain; a release build completes in a matter of seconds.
 //!
 //! [tokio]: https://docs.rs/tokio
 //! [async-std]: https://docs.rs/async-std

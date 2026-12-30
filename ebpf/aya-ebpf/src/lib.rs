@@ -276,7 +276,8 @@ where
     T: Copy,
 {
     /// Load the contents of this global variable. Internally, uses a [volatile read](ptr::read_volatile) to avoid
-    /// compiler optimizations reordering/removing loads (as would normally be done for a read-only static).
+    /// compiler optimizations reordering/removing loads (as would normally be done for a read-only
+    /// static).
     #[inline]
     pub fn load(&self) -> T {
         unsafe { ptr::read_volatile(self.value.as_ptr()) }

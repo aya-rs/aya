@@ -123,7 +123,8 @@ fn pin_and_reopen_hashmap() {
     let mut hash_from_pin: HashMap<_, u32, u8> = HashMap::try_from(&mut reopened_map).unwrap();
     assert_eq!(hash_from_pin.get(&KEY, 0).unwrap(), INITIAL_VALUE);
 
-    // Try updating data in the map using the pin to verify both maps point and can mutate the same data.
+    // Try updating data in the map using the pin to verify both maps point and can mutate the same
+    // data.
     hash_from_pin.insert(&KEY, &UPDATED_VALUE, 0).unwrap();
     assert_eq!(hash_to_pin.get(&KEY, 0).unwrap(), UPDATED_VALUE);
     assert_eq!(hash_from_pin.get(&KEY, 0).unwrap(), UPDATED_VALUE);

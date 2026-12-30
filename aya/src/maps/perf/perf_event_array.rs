@@ -19,8 +19,8 @@ use crate::maps::{MapData, MapError, PinError, check_bounds, hash_map};
 /// To receive events you need to:
 /// * call [`PerfEventArrayBuffer::open`](super::PerfEventArrayBuffer::open)
 /// * insert the buffer into the map with [`PerfEventArray::set`]
-/// * poll the returned [`PerfEventArrayBuffer`](super::PerfEventArrayBuffer) to
-///   be notified when events are inserted in the buffer
+/// * poll the returned [`PerfEventArrayBuffer`](super::PerfEventArrayBuffer) to be notified when
+///   events are inserted in the buffer
 /// * drain events with [`PerfEventArrayBuffer::for_each`](super::PerfEventArrayBuffer::for_each)
 ///   (or [`fold`]/[`try_fold`])
 ///

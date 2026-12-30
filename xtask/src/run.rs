@@ -738,7 +738,9 @@ pub(crate) async fn run(opts: Options, workspace_root: &Path, target_dir: &Path)
                         });
                     // We sometimes see kernel panics containing:
                     //
-                    // [    0.064000] Kernel panic - not syncing: IO-APIC + timer doesn't work!  Boot with apic=debug and send a report.  Then try booting with the 'noapic' option.
+                    // [    0.064000] Kernel panic - not syncing: IO-APIC + timer doesn't work!
+                    // Boot with apic=debug and send a report.  Then try booting with the 'noapic'
+                    // option.
                     //
                     // Heed the advice and boot with noapic. We don't know why this happens.
                     kernel_args.push(" noapic");

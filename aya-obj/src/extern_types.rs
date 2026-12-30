@@ -716,7 +716,8 @@ mod tests {
         use super::*;
 
         impl Object<'_> {
-            /// Resolves typeless ksym addresses by matching symbol names against parsed kallsyms lines.
+            /// Resolves typeless ksym addresses by matching symbol names against parsed kallsyms
+            /// lines.
             fn resolve_kallsyms_from_lines<I, S, U>(
                 &mut self,
                 lines: I,

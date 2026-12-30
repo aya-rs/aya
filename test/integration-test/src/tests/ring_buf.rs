@@ -143,8 +143,8 @@ fn ring_buf(#[case] n: usize) {
             data,
         ) = WithData::new(n, variant);
 
-        // Note that after expected_capacity has been submitted, reserve calls in the probe will fail
-        // and the probe will give up.
+        // Note that after expected_capacity has been submitted, reserve calls in the probe will
+        // fail and the probe will give up.
         let expected_capacity = RING_BUF_MAX_ENTRIES - 1;
 
         // Call the function that the uprobe is attached to with the data.
@@ -178,8 +178,8 @@ fn ring_buf(#[case] n: usize) {
         // Make sure that there is nothing else in the ring_buf.
         assert_matches!(ring_buf.next(), None);
 
-        // Ensure that the data that was read matches what was passed, and the rejected count was set
-        // properly.
+        // Ensure that the data that was read matches what was passed, and the rejected count was
+        // set properly.
         assert_eq!(seen, expected);
         let Registers { dropped, rejected } = regs.get(&0, 0).unwrap();
         assert_eq!(dropped, expected_dropped);

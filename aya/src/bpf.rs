@@ -244,7 +244,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub const fn allow_unsupported_maps(&mut self) -> &mut Self {
         self.allow_unsupported_maps = true;
         self
@@ -268,7 +267,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub fn default_map_pin_directory<P: AsRef<Path>>(&mut self, path: P) -> &mut Self {
         self.default_map_pin_directory = Some(path.as_ref().to_owned());
         self
@@ -276,7 +274,8 @@ impl<'a> EbpfLoader<'a> {
 
     /// Override the value of a global variable.
     ///
-    /// If the `must_exist` argument is `true`, [`EbpfLoader::load`] will fail with [`ParseError::SymbolNotFound`] if the loaded object code does not contain the variable.
+    /// If the `must_exist` argument is `true`, [`EbpfLoader::load`] will fail with
+    /// [`ParseError::SymbolNotFound`] if the loaded object code does not contain the variable.
     ///
     /// In Rust eBPF programs, apply [`#[global]`][global] to a `static` for read-only
     /// configuration or a `static mut` for state that can change at runtime.
@@ -302,7 +301,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub fn override_global<T: Into<GlobalData<'a>>>(
         &mut self,
         name: &'a str,
@@ -339,7 +337,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub fn map_max_entries(&mut self, name: &'a str, size: u32) -> &mut Self {
         self.max_entries.insert(name, size);
         self
@@ -372,7 +369,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub fn map_pin_path<P: Into<Cow<'a, Path>>>(&mut self, name: &'a str, path: P) -> &mut Self {
         self.map_pin_path_by_name.insert(name, path.into());
         self
@@ -394,7 +390,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub fn extension(&mut self, name: &'a str) -> &mut Self {
         self.extensions.insert(name);
         self
@@ -412,7 +407,6 @@ impl<'a> EbpfLoader<'a> {
     ///     .load_file("file.o")?;
     /// # Ok::<(), aya::EbpfError>(())
     /// ```
-    ///
     pub const fn verifier_log_level(&mut self, level: VerifierLogLevel) -> &mut Self {
         self.verifier_log_level = level;
         self
@@ -631,7 +625,8 @@ impl<'a> EbpfLoader<'a> {
             }
             let btf_fd = btf_fd.as_deref().map(|fd| fd.as_fd());
 
-            // Defer inner map creation to avoid a BPF_MAP_CREATE when the outer map is already pinned.
+            // Defer inner map creation to avoid a BPF_MAP_CREATE when the outer map is already
+            // pinned.
             let mut inner_map = if is_map_of_maps(map_type) {
                 let map_obj = map_obj.inner().ok_or_else(|| {
                     EbpfError::MapError(MapError::MissingInnerMapDefinition {

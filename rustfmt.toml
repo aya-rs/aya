@@ -1,5 +1,7 @@
+comment_width = 100
 group_imports = "StdExternalCrate"
 imports_granularity = "Crate"
 reorder_imports = true
 style_edition = "2027"
 unstable_features = true
+wrap_comments = true
