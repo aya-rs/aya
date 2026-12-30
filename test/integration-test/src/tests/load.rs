@@ -1,11 +1,12 @@
 use std::{
-    convert::TryInto as _, fs::remove_file, num::NonZeroU32, path::Path, thread, time::Duration,
+    convert::TryInto as _, fs::remove_file, num::NonZeroU32, os::fd::AsFd as _, path::Path, thread,
+    time::Duration,
 };
 
 use assert_matches::assert_matches;
 use aya::{
     Ebpf, EbpfLoader,
-    maps::{Array, MapData, MapError, MapInfo, RingBuf},
+    maps::{Array, IterableMap as _, MapData, MapError, MapInfo, RingBuf},
     pin::{PinError, PinnedObjectError},
     programs::{
         CgroupAttachMode, CgroupSockAddr, FlowDissector, KProbe, LinkOrder, ProbeKind, Program,
@@ -447,6 +448,28 @@ fn pinned_program_is_only_a_program() {
     );
     assert_matches!(
         MapInfo::from_pin(&path),
+        Err(MapError::PinnedObjectError(PinnedObjectError::UnexpectedKind(kind))) => {
+            assert_eq!(kind.as_os_str(), "anon_inode:bpf-prog");
+        }
+    );
+}
+
+#[test_log::test]
+fn map_from_fd() {
+    let map = Array::<MapData, u32>::create(1, 0).unwrap();
+    let map_fd = map.map().fd().as_fd().try_clone_to_owned().unwrap();
+    let reopened = MapData::from_fd(map_fd).unwrap();
+    assert_eq!(
+        reopened.info().unwrap().id(),
+        map.map().info().unwrap().id()
+    );
+
+    let mut bpf = Ebpf::load(crate::SIMPLE_PROG).unwrap();
+    let program: &mut SocketFilter = bpf.program_mut("simple_prog").unwrap().try_into().unwrap();
+    program.load().unwrap();
+    let program_fd = program.fd().unwrap().as_fd().try_clone_to_owned().unwrap();
+    assert_matches!(
+        MapData::from_fd(program_fd),
         Err(MapError::PinnedObjectError(PinnedObjectError::UnexpectedKind(kind))) => {
             assert_eq!(kind.as_os_str(), "anon_inode:bpf-prog");
         }

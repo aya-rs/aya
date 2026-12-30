@@ -159,10 +159,10 @@ pub(crate) enum PinnedKind {
 }
 
 impl PinnedKind {
-    /// Checks that [`bpf_get_object`] opened an object of this kind.
+    /// Checks that `fd` refers to an object of this kind.
     ///
-    /// The kernel opens any pinned object, and only the name of the file tells
-    /// which kind it is [1]. bpftool does the same [2].
+    /// [`bpf_get_object`] opens any pinned object, and only the name of the file
+    /// tells which kind it is [1]. bpftool does the same [2].
     ///
     /// [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L3461-L3466
     /// [2]: https://github.com/torvalds/linux/blob/7d0a66e4b/tools/bpf/bpftool/common.c#L456-L483
