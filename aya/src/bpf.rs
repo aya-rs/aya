@@ -515,7 +515,7 @@ impl<'a> EbpfLoader<'a> {
                             | ProgramSection::SkMsg
                             | ProgramSection::SkSkbStream { kind: _ }
                             | ProgramSection::SockOps
-                            | ProgramSection::SchedClassifier
+                            | ProgramSection::SchedClassifier { attach_type: _ }
                             | ProgramSection::CgroupSkb { attach_type: _ }
                             | ProgramSection::CgroupSockAddr { attach_type: _ }
                             | ProgramSection::CgroupSysctl
@@ -810,7 +810,7 @@ impl<'a> EbpfLoader<'a> {
                         ProgramSection::SockOps => Program::SockOps(SockOps {
                             data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
                         }),
-                        ProgramSection::SchedClassifier => {
+                        ProgramSection::SchedClassifier { attach_type: _ } => {
                             Program::SchedClassifier(SchedClassifier {
                                 data: ProgramData::new(prog_name, obj, btf_fd, *verifier_log_level),
                             })
