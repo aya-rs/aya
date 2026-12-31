@@ -2437,6 +2437,7 @@ pub use aya::programs::CgroupSockAttachType
 pub use aya::programs::CgroupSockoptAttachType
 pub use aya::programs::SkReuseportAttachType
 pub use aya::programs::SkSkbKind
+pub use aya::programs::TcAttachType
 pub mod aya::programs::cgroup_device
 pub struct aya::programs::cgroup_device::CgroupDevice
 impl aya::programs::cgroup_device::CgroupDevice
@@ -5317,16 +5318,17 @@ impl core::marker::UnsafeUnpin for aya::programs::socket_filter::SocketFilter wh
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::socket_filter::SocketFilter where alloc::string::String: core::panic::unwind_safe::RefUnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::RefUnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, core::sync::atomic::Atomic<usize>: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::socket_filter::SocketFilter where &'static str: core::panic::unwind_safe::UnwindSafe, alloc::string::String: core::panic::unwind_safe::UnwindSafe, &'static core::ffi::c_str::CStr: core::panic::unwind_safe::UnwindSafe, alloc::ffi::c_str::CString: core::panic::unwind_safe::UnwindSafe, alloc::raw_vec::RawVecInner: core::panic::unwind_safe::UnwindSafe, core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, core::ptr::non_null::NonNull<u8>: core::panic::unwind_safe::UnwindSafe, alloc::rcs::arc::Arc<MockableFd>: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub mod aya::programs::tc
+pub use aya::programs::tc::TcAttachType
 pub enum aya::programs::tc::TcAttach
-pub aya::programs::tc::TcAttach::Auto(aya::programs::tc::TcAttachType)
+pub aya::programs::tc::TcAttach::Auto(aya_obj::programs::tc::TcAttachType)
 pub aya::programs::tc::TcAttach::Netlink
 pub aya::programs::tc::TcAttach::Netlink::options: aya::programs::tc::NlOptions
 pub aya::programs::tc::TcAttach::Netlink::parent: aya::programs::tc::TcHandle
 pub aya::programs::tc::TcAttach::Tcx
-pub aya::programs::tc::TcAttach::Tcx::attach_type: aya::programs::tc::TcAttachType
+pub aya::programs::tc::TcAttach::Tcx::attach_type: aya_obj::programs::tc::TcAttachType
 pub aya::programs::tc::TcAttach::Tcx::order: aya::programs::links::LinkOrder
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcAttach
-pub fn aya::programs::tc::TcAttach::from(aya::programs::tc::TcAttachType) -> Self
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya::programs::tc::TcAttach
+pub fn aya::programs::tc::TcAttach::from(aya_obj::programs::tc::TcAttachType) -> Self
 impl core::fmt::Debug for aya::programs::tc::TcAttach
 pub fn aya::programs::tc::TcAttach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::tc::TcAttach
@@ -5338,33 +5340,6 @@ impl core::marker::Unpin for aya::programs::tc::TcAttach where core::num::niche_
 impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
-pub enum aya::programs::tc::TcAttachType
-pub aya::programs::tc::TcAttachType::Egress
-pub aya::programs::tc::TcAttachType::Ingress
-impl core::clone::Clone for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::clone(&self) -> Self
-impl core::cmp::Eq for aya::programs::tc::TcAttachType
-impl core::cmp::PartialEq for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::eq(&self, &Self) -> bool
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcAttach
-pub fn aya::programs::tc::TcAttach::from(aya::programs::tc::TcAttachType) -> Self
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcHandle
-pub fn aya::programs::tc::TcHandle::from(aya::programs::tc::TcAttachType) -> Self
-impl core::fmt::Debug for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::Copy for aya::programs::tc::TcAttachType
-impl core::marker::StructuralPartialEq for aya::programs::tc::TcAttachType
-impl core::marker::Forget for aya::programs::tc::TcAttachType
-impl core::marker::Freeze for aya::programs::tc::TcAttachType
-impl core::marker::Move for aya::programs::tc::TcAttachType
-impl core::marker::Send for aya::programs::tc::TcAttachType
-impl core::marker::Sync for aya::programs::tc::TcAttachType
-impl core::marker::Unpin for aya::programs::tc::TcAttachType
-impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttachType
-impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttachType
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttachType
 pub enum aya::programs::tc::TcError
 pub aya::programs::tc::TcError::AlreadyAttached
 pub aya::programs::tc::TcError::InvalidLinkOperation
@@ -5424,7 +5399,7 @@ pub fn aya::programs::tc::SchedClassifier::attach<'a>(&mut self, impl core::conv
 pub fn aya::programs::tc::SchedClassifier::attach_to_link(&mut self, aya::programs::tc::SchedClassifierLink) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
+pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya_obj::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 impl aya::programs::tc::SchedClassifier
 pub fn aya::programs::tc::SchedClassifier::detach(&mut self, aya::programs::tc::SchedClassifierLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::take_link(&mut self, aya::programs::tc::SchedClassifierLinkId) -> core::result::Result<aya::programs::tc::SchedClassifierLink, aya::programs::ProgramError>
@@ -5534,10 +5509,10 @@ pub fn aya::programs::tc::TcHandle::clone(&self) -> Self
 impl core::cmp::Eq for aya::programs::tc::TcHandle
 impl core::cmp::PartialEq for aya::programs::tc::TcHandle
 pub fn aya::programs::tc::TcHandle::eq(&self, &Self) -> bool
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcHandle
-pub fn aya::programs::tc::TcHandle::from(aya::programs::tc::TcAttachType) -> Self
 impl core::convert::From<aya::programs::tc::TcHandle> for u32
 pub fn u32::from(aya::programs::tc::TcHandle) -> Self
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya::programs::tc::TcHandle
+pub fn aya::programs::tc::TcHandle::from(aya_obj::programs::tc::TcAttachType) -> Self
 impl core::convert::From<u32> for aya::programs::tc::TcHandle
 pub fn aya::programs::tc::TcHandle::from(u32) -> Self
 impl core::default::Default for aya::programs::tc::TcHandle
@@ -6665,15 +6640,15 @@ impl core::marker::UnsafeUnpin for aya::programs::socket_filter::SocketFilterErr
 impl !core::panic::unwind_safe::RefUnwindSafe for aya::programs::socket_filter::SocketFilterError
 impl !core::panic::unwind_safe::UnwindSafe for aya::programs::socket_filter::SocketFilterError
 pub enum aya::programs::TcAttach
-pub aya::programs::TcAttach::Auto(aya::programs::tc::TcAttachType)
+pub aya::programs::TcAttach::Auto(aya_obj::programs::tc::TcAttachType)
 pub aya::programs::TcAttach::Netlink
 pub aya::programs::TcAttach::Netlink::options: aya::programs::tc::NlOptions
 pub aya::programs::TcAttach::Netlink::parent: aya::programs::tc::TcHandle
 pub aya::programs::TcAttach::Tcx
-pub aya::programs::TcAttach::Tcx::attach_type: aya::programs::tc::TcAttachType
+pub aya::programs::TcAttach::Tcx::attach_type: aya_obj::programs::tc::TcAttachType
 pub aya::programs::TcAttach::Tcx::order: aya::programs::links::LinkOrder
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcAttach
-pub fn aya::programs::tc::TcAttach::from(aya::programs::tc::TcAttachType) -> Self
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya::programs::tc::TcAttach
+pub fn aya::programs::tc::TcAttach::from(aya_obj::programs::tc::TcAttachType) -> Self
 impl core::fmt::Debug for aya::programs::tc::TcAttach
 pub fn aya::programs::tc::TcAttach::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for aya::programs::tc::TcAttach
@@ -6685,33 +6660,6 @@ impl core::marker::Unpin for aya::programs::tc::TcAttach where core::num::niche_
 impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::marker::UnsafeUnpin, InternalBitFlags: core::marker::UnsafeUnpin
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
-pub enum aya::programs::TcAttachType
-pub aya::programs::TcAttachType::Egress
-pub aya::programs::TcAttachType::Ingress
-impl core::clone::Clone for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::clone(&self) -> Self
-impl core::cmp::Eq for aya::programs::tc::TcAttachType
-impl core::cmp::PartialEq for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::eq(&self, &Self) -> bool
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcAttach
-pub fn aya::programs::tc::TcAttach::from(aya::programs::tc::TcAttachType) -> Self
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcHandle
-pub fn aya::programs::tc::TcHandle::from(aya::programs::tc::TcAttachType) -> Self
-impl core::fmt::Debug for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for aya::programs::tc::TcAttachType
-pub fn aya::programs::tc::TcAttachType::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::Copy for aya::programs::tc::TcAttachType
-impl core::marker::StructuralPartialEq for aya::programs::tc::TcAttachType
-impl core::marker::Forget for aya::programs::tc::TcAttachType
-impl core::marker::Freeze for aya::programs::tc::TcAttachType
-impl core::marker::Move for aya::programs::tc::TcAttachType
-impl core::marker::Send for aya::programs::tc::TcAttachType
-impl core::marker::Sync for aya::programs::tc::TcAttachType
-impl core::marker::Unpin for aya::programs::tc::TcAttachType
-impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttachType
-impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttachType
-impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttachType
 pub enum aya::programs::TcError
 pub aya::programs::TcError::AlreadyAttached
 pub aya::programs::TcError::InvalidLinkOperation
@@ -7700,7 +7648,7 @@ pub fn aya::programs::tc::SchedClassifier::attach<'a>(&mut self, impl core::conv
 pub fn aya::programs::tc::SchedClassifier::attach_to_link(&mut self, aya::programs::tc::SchedClassifierLink) -> core::result::Result<aya::programs::tc::SchedClassifierLinkId, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::from_pin<P: core::convert::AsRef<std::path::Path>>(P) -> core::result::Result<Self, aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::load(&mut self) -> core::result::Result<(), aya::programs::ProgramError>
-pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
+pub fn aya::programs::tc::SchedClassifier::query_tcx<'a>(impl core::convert::Into<aya::programs::NetworkInterface<'a>>, aya_obj::programs::tc::TcAttachType) -> core::result::Result<(u64, alloc::vec::Vec<aya::programs::ProgramInfo>), aya::programs::ProgramError>
 impl aya::programs::tc::SchedClassifier
 pub fn aya::programs::tc::SchedClassifier::detach(&mut self, aya::programs::tc::SchedClassifierLinkId) -> core::result::Result<(), aya::programs::ProgramError>
 pub fn aya::programs::tc::SchedClassifier::take_link(&mut self, aya::programs::tc::SchedClassifierLinkId) -> core::result::Result<aya::programs::tc::SchedClassifierLink, aya::programs::ProgramError>
@@ -7972,10 +7920,10 @@ pub fn aya::programs::tc::TcHandle::clone(&self) -> Self
 impl core::cmp::Eq for aya::programs::tc::TcHandle
 impl core::cmp::PartialEq for aya::programs::tc::TcHandle
 pub fn aya::programs::tc::TcHandle::eq(&self, &Self) -> bool
-impl core::convert::From<aya::programs::tc::TcAttachType> for aya::programs::tc::TcHandle
-pub fn aya::programs::tc::TcHandle::from(aya::programs::tc::TcAttachType) -> Self
 impl core::convert::From<aya::programs::tc::TcHandle> for u32
 pub fn u32::from(aya::programs::tc::TcHandle) -> Self
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya::programs::tc::TcHandle
+pub fn aya::programs::tc::TcHandle::from(aya_obj::programs::tc::TcAttachType) -> Self
 impl core::convert::From<u32> for aya::programs::tc::TcHandle
 pub fn aya::programs::tc::TcHandle::from(u32) -> Self
 impl core::default::Default for aya::programs::tc::TcHandle
