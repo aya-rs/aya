@@ -1335,6 +1335,8 @@ impl core::convert::From<aya_obj::programs::sk_reuseport::SkReuseportAttachType>
 pub fn aya_obj::generated::bpf_attach_type::from(aya_obj::programs::sk_reuseport::SkReuseportAttachType) -> Self
 impl core::convert::From<aya_obj::programs::sk_skb::SkSkbKind> for aya_obj::generated::bpf_attach_type
 pub fn aya_obj::generated::bpf_attach_type::from(aya_obj::programs::sk_skb::SkSkbKind) -> Self
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya_obj::generated::bpf_attach_type
+pub fn aya_obj::generated::bpf_attach_type::from(aya_obj::programs::tc::TcAttachType) -> Self
 impl core::convert::From<aya_obj::programs::xdp::XdpAttachType> for aya_obj::generated::bpf_attach_type
 pub fn aya_obj::generated::bpf_attach_type::from(aya_obj::programs::xdp::XdpAttachType) -> Self
 impl core::convert::TryFrom<u32> for aya_obj::generated::bpf_attach_type
@@ -5760,6 +5762,32 @@ impl core::marker::Unpin for aya_obj::programs::sk_skb::SkSkbKind
 impl core::marker::UnsafeUnpin for aya_obj::programs::sk_skb::SkSkbKind
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::programs::sk_skb::SkSkbKind
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::programs::sk_skb::SkSkbKind
+pub mod aya_obj::programs::tc
+pub enum aya_obj::programs::tc::TcAttachType
+pub aya_obj::programs::tc::TcAttachType::Egress
+pub aya_obj::programs::tc::TcAttachType::Ingress
+impl core::clone::Clone for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::clone(&self) -> Self
+impl core::cmp::Eq for aya_obj::programs::tc::TcAttachType
+impl core::cmp::PartialEq for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::eq(&self, &Self) -> bool
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya_obj::generated::bpf_attach_type
+pub fn aya_obj::generated::bpf_attach_type::from(aya_obj::programs::tc::TcAttachType) -> Self
+impl core::fmt::Debug for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for aya_obj::programs::tc::TcAttachType
+impl core::marker::StructuralPartialEq for aya_obj::programs::tc::TcAttachType
+impl core::marker::Forget for aya_obj::programs::tc::TcAttachType
+impl core::marker::Freeze for aya_obj::programs::tc::TcAttachType
+impl core::marker::Move for aya_obj::programs::tc::TcAttachType
+impl core::marker::Send for aya_obj::programs::tc::TcAttachType
+impl core::marker::Sync for aya_obj::programs::tc::TcAttachType
+impl core::marker::Unpin for aya_obj::programs::tc::TcAttachType
+impl core::marker::UnsafeUnpin for aya_obj::programs::tc::TcAttachType
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::programs::tc::TcAttachType
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::programs::tc::TcAttachType
 pub mod aya_obj::programs::xdp
 pub enum aya_obj::programs::xdp::XdpAttachType
 pub aya_obj::programs::xdp::XdpAttachType::CpuMap
@@ -5909,6 +5937,31 @@ impl core::marker::Unpin for aya_obj::programs::sk_skb::SkSkbKind
 impl core::marker::UnsafeUnpin for aya_obj::programs::sk_skb::SkSkbKind
 impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::programs::sk_skb::SkSkbKind
 impl core::panic::unwind_safe::UnwindSafe for aya_obj::programs::sk_skb::SkSkbKind
+pub enum aya_obj::programs::TcAttachType
+pub aya_obj::programs::TcAttachType::Egress
+pub aya_obj::programs::TcAttachType::Ingress
+impl core::clone::Clone for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::clone(&self) -> Self
+impl core::cmp::Eq for aya_obj::programs::tc::TcAttachType
+impl core::cmp::PartialEq for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::eq(&self, &Self) -> bool
+impl core::convert::From<aya_obj::programs::tc::TcAttachType> for aya_obj::generated::bpf_attach_type
+pub fn aya_obj::generated::bpf_attach_type::from(aya_obj::programs::tc::TcAttachType) -> Self
+impl core::fmt::Debug for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for aya_obj::programs::tc::TcAttachType
+pub fn aya_obj::programs::tc::TcAttachType::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for aya_obj::programs::tc::TcAttachType
+impl core::marker::StructuralPartialEq for aya_obj::programs::tc::TcAttachType
+impl core::marker::Forget for aya_obj::programs::tc::TcAttachType
+impl core::marker::Freeze for aya_obj::programs::tc::TcAttachType
+impl core::marker::Move for aya_obj::programs::tc::TcAttachType
+impl core::marker::Send for aya_obj::programs::tc::TcAttachType
+impl core::marker::Sync for aya_obj::programs::tc::TcAttachType
+impl core::marker::Unpin for aya_obj::programs::tc::TcAttachType
+impl core::marker::UnsafeUnpin for aya_obj::programs::tc::TcAttachType
+impl core::panic::unwind_safe::RefUnwindSafe for aya_obj::programs::tc::TcAttachType
+impl core::panic::unwind_safe::UnwindSafe for aya_obj::programs::tc::TcAttachType
 pub enum aya_obj::programs::XdpAttachType
 pub aya_obj::programs::XdpAttachType::CpuMap
 pub aya_obj::programs::XdpAttachType::DevMap

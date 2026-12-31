@@ -2,11 +2,10 @@
 use std::{ffi::CString, io, num::NonZeroU32, os::fd::AsFd as _, path::Path};
 
 use aya_obj::generated::{
-    TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS,
-    bpf_attach_type::{self, BPF_TCX_EGRESS, BPF_TCX_INGRESS},
-    bpf_link_type,
+    TC_H_CLSACT, TC_H_MIN_EGRESS, TC_H_MIN_INGRESS, bpf_link_type,
     bpf_prog_type::BPF_PROG_TYPE_SCHED_CLS,
 };
+pub use aya_obj::programs::TcAttachType;
 use thiserror::Error;
 
 use super::{FdLink, ProgramInfo};
@@ -24,15 +23,6 @@ use crate::{
     },
     util::{KernelVersion, tc_handler_make},
 };
-
-/// Traffic control attach type.
-#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq)]
-pub enum TcAttachType {
-    /// Attach to ingress.
-    Ingress,
-    /// Attach to egress.
-    Egress,
-}
 
 /// A network traffic control classifier.
 ///
@@ -97,15 +87,6 @@ pub enum TcError {
     /// operation not supported for programs loaded via tcx.
     #[error("operation not supported for programs loaded via tcx")]
     InvalidLinkOperation,
-}
-
-impl TcAttachType {
-    const fn bpf_attach_type(self) -> bpf_attach_type {
-        match self {
-            Self::Ingress => BPF_TCX_INGRESS,
-            Self::Egress => BPF_TCX_EGRESS,
-        }
-    }
 }
 
 /// Attachment backend and target for a [`SchedClassifier`].
@@ -437,7 +418,7 @@ impl SchedClassifier {
         let link_fd = bpf_link_create(
             prog_fd.as_fd(),
             LinkTarget::IfIndex(if_index),
-            attach_type.bpf_attach_type(),
+            attach_type,
             order.flags.bits(),
             Some(BpfLinkCreateArgs::Tcx(&order.link_ref)),
         )
@@ -502,7 +483,7 @@ impl SchedClassifier {
 
         let (revision, prog_ids) = query(
             ProgQueryTarget::IfIndex(if_index),
-            attach_type.bpf_attach_type(),
+            attach_type.into(),
             0,
             &mut None,
         )?;
