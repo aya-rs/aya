@@ -28,7 +28,7 @@ use crate::{
     maps::{BtfMap, BtfMapDef, LegacyMap, Map, PinningType, bpf_map_def},
     programs::{
         CgroupSkbAttachType, CgroupSockAddrAttachType, CgroupSockAttachType,
-        CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, XdpAttachType,
+        CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, TcAttachType, XdpAttachType,
     },
     relocation::{INS_SIZE, Relocation, Symbol},
     util::HashMap,
@@ -209,8 +209,13 @@ pub enum ProgramSection {
     },
     /// A program invoked for socket operation callbacks (`sockops`).
     SockOps,
-    /// A traffic control (tc) classifier program (`classifier`).
-    SchedClassifier,
+    /// A traffic control (tc) classifier program (`classifier`, `tc`,
+    /// `tc/ingress`, `tcx/egress`, ...).
+    SchedClassifier {
+        /// The attach type parsed from the section name, or `None` when the
+        /// section did not specify a direction.
+        attach_type: Option<TcAttachType>,
+    },
     /// A program filtering packets on a cgroup (`cgroup_skb/ingress`,
     /// `cgroup_skb/egress`, or `cgroup/skb`).
     CgroupSkb {
@@ -369,7 +374,19 @@ impl FromStr for ProgramSection {
                 Self::SkSkbStream { kind }
             }
             "sockops" => Self::SockOps,
-            "classifier" => Self::SchedClassifier,
+            "classifier" => Self::SchedClassifier { attach_type: None },
+            "tc" | "tcx" => Self::SchedClassifier {
+                attach_type: match section {
+                    "tc" => None,
+                    "tc/ingress" | "tcx/ingress" => Some(TcAttachType::Ingress),
+                    "tc/egress" | "tcx/egress" => Some(TcAttachType::Egress),
+                    _ => {
+                        return Err(ParseError::InvalidProgramSection {
+                            section: section.to_owned(),
+                        });
+                    }
+                },
+            },
             "cgroup_skb" => {
                 let name = next()?;
                 let attach_type = Some(match name {
@@ -2616,6 +2633,50 @@ mod tests {
                 section: ProgramSection::SocketFilter,
                 ..
             })
+        );
+    }
+
+    #[rstest]
+    #[case::classifier("classifier", None)]
+    #[case::classifier_named("classifier/foo", None)]
+    #[case::tc("tc", None)]
+    #[case::tc_ingress("tc/ingress", Some(TcAttachType::Ingress))]
+    #[case::tc_egress("tc/egress", Some(TcAttachType::Egress))]
+    #[case::tcx_ingress("tcx/ingress", Some(TcAttachType::Ingress))]
+    #[case::tcx_egress("tcx/egress", Some(TcAttachType::Egress))]
+    fn test_parse_section_sched_classifier(
+        #[case] section: &'static str,
+        #[case] expected: Option<TcAttachType>,
+    ) {
+        let mut obj = fake_obj();
+        fake_sym(&mut obj, 0, 0, "foo", FAKE_INS_LEN);
+
+        assert_matches!(
+            obj.parse_section(fake_section(
+                EbpfSectionKind::Program,
+                section,
+                bytes_of(&fake_ins()),
+                None
+            )),
+            Ok(())
+        );
+        assert_matches!(
+            obj.programs.get("foo"),
+            Some(Program {
+                section: ProgramSection::SchedClassifier { attach_type },
+                ..
+            }) if *attach_type == expected
+        );
+    }
+
+    #[rstest]
+    #[case::tcx_without_direction("tcx")]
+    #[case::tc_unknown_direction("tc/foo")]
+    #[case::tc_named("tc/ingress/foo")]
+    fn test_parse_section_sched_classifier_invalid(#[case] section: &str) {
+        assert_matches!(
+            section.parse::<ProgramSection>(),
+            Err(ParseError::InvalidProgramSection { section: name }) if name == section
         );
     }
 
