@@ -6,7 +6,6 @@ use aya_obj::generated::{bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_CGROUP_SOCK
 pub use aya_obj::programs::CgroupSockAddrAttachType;
 
 use crate::{
-    VerifierLogLevel,
     programs::{
         CgroupAttachMode, FdLink, Link, LinkError, ProgAttachLink, ProgramData, ProgramError,
         ProgramType, define_link_wrapper, id_as_key, impl_try_from_fdlink, impl_try_into_fdlink,
@@ -152,7 +151,7 @@ impl CgroupSockAddr {
         path: P,
         attach_type: CgroupSockAddrAttachType,
     ) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data, attach_type })
     }
 }

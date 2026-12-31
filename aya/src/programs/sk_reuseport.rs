@@ -11,11 +11,8 @@ pub use aya_obj::programs::SkReuseportAttachType;
 use libc::{SO_ATTACH_REUSEPORT_EBPF, SO_DETACH_REUSEPORT_BPF, SOL_SOCKET, setsockopt};
 use thiserror::Error;
 
-use crate::{
-    VerifierLogLevel,
-    programs::{
-        ProgramData, ProgramError, ProgramType, links::FdLink, load_program_with_attach_type,
-    },
+use crate::programs::{
+    ProgramData, ProgramError, ProgramType, links::FdLink, load_program_with_attach_type,
 };
 
 macro_rules! setsockopt_reuseport {
@@ -202,7 +199,7 @@ impl SkReuseport {
         path: P,
         attach_type: SkReuseportAttachType,
     ) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data, attach_type })
     }
 }

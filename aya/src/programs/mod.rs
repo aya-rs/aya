@@ -442,7 +442,7 @@ impl Program {
             Self::PerfEvent(_) => ProgramType::PerfEvent,
             Self::RawTracePoint(_) => ProgramType::RawTracePoint,
             Self::Lsm(_) => ProgramType::Lsm(LsmAttachType::Mac),
-            Self::LsmCgroup(_) => ProgramType::Lsm(LsmAttachType::Cgroup),
+            Self::LsmCgroup(_) => LsmCgroup::PROGRAM_TYPE,
             // The following program types are a subset of `TRACING` programs:
             //
             // - `BPF_TRACE_RAW_TP` (`BtfTracePoint`)
@@ -774,7 +774,7 @@ impl<T: Link> ProgramData<T> {
 
     pub(crate) fn from_pinned_path<P: AsRef<Path>>(
         path: P,
-        verifier_log_level: VerifierLogLevel,
+        expected_type: ProgramType,
     ) -> Result<Self, ProgramError> {
         use std::os::unix::ffi::OsStrExt as _;
 
@@ -784,13 +784,16 @@ impl<T: Link> ProgramData<T> {
         PinnedKind::Program.check(fd.as_fd())?;
 
         let info = ProgramInfo::new_from_fd(fd.as_fd())?;
+        if info.program_type() != expected_type.into() {
+            return Err(ProgramError::UnexpectedProgramType);
+        }
         let name = info.name_as_str().map(ToOwned::to_owned).map(Into::into);
         Self::from_bpf_prog_info(
             name,
             ProgramFd(fd),
             Some(path.as_ref()),
             info.0,
-            verifier_log_level,
+            VerifierLogLevel::default(),
         )
     }
 }
@@ -1379,7 +1382,7 @@ macro_rules! impl_from_pin {
                 /// On drop, any managed links are detached and the program is unloaded. This will not result in
                 /// the program being unloaded from the kernel if it is still pinned.
                 pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-                    let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+                    let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
                     Ok(Self { data })
                 }
             }

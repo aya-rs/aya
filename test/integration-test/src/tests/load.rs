@@ -451,6 +451,11 @@ fn pinned_program_is_only_a_program() {
             assert_eq!(kind.as_os_str(), "anon_inode:bpf-prog");
         }
     );
+
+    assert_matches!(
+        KProbe::from_pin(&path, ProbeKind::Entry),
+        Err(ProgramError::UnexpectedProgramType)
+    );
 }
 
 #[test_log::test]

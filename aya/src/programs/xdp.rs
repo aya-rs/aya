@@ -18,7 +18,6 @@ use aya_obj::{
 use thiserror::Error;
 
 use crate::{
-    VerifierLogLevel,
     programs::{
         FdLink, Link, NetworkInterface, ProgramData, ProgramError, ProgramType,
         define_link_wrapper, id_as_key, impl_try_from_fdlink, impl_try_into_fdlink, load_program,
@@ -219,7 +218,7 @@ impl Xdp {
         path: P,
         attach_type: XdpAttachType,
     ) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data, attach_type })
     }
 
