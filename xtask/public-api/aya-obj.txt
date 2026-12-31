@@ -5495,6 +5495,7 @@ pub aya_obj::obj::ProgramSection::LsmCgroup
 pub aya_obj::obj::ProgramSection::PerfEvent
 pub aya_obj::obj::ProgramSection::RawTracePoint
 pub aya_obj::obj::ProgramSection::SchedClassifier
+pub aya_obj::obj::ProgramSection::SchedClassifier::attach_type: core::option::Option<aya_obj::programs::tc::TcAttachType>
 pub aya_obj::obj::ProgramSection::SkLookup
 pub aya_obj::obj::ProgramSection::SkMsg
 pub aya_obj::obj::ProgramSection::SkReuseport
@@ -6236,6 +6237,7 @@ pub aya_obj::ProgramSection::LsmCgroup
 pub aya_obj::ProgramSection::PerfEvent
 pub aya_obj::ProgramSection::RawTracePoint
 pub aya_obj::ProgramSection::SchedClassifier
+pub aya_obj::ProgramSection::SchedClassifier::attach_type: core::option::Option<aya_obj::programs::tc::TcAttachType>
 pub aya_obj::ProgramSection::SkLookup
 pub aya_obj::ProgramSection::SkMsg
 pub aya_obj::ProgramSection::SkReuseport
