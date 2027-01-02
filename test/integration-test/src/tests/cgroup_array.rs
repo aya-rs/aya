@@ -2,11 +2,9 @@ use std::{fs::File, os::fd::AsRawFd as _};
 
 use aya::{
     Ebpf, EbpfLoader,
-    maps::{Array, CgroupArray, MapType},
+    maps::{Array, CgroupArray},
     programs::{SchedClassifier, UProbe, uprobe::UProbeScope},
-    sys::BpfHelper,
     test_helpers::Cgroup,
-    util::KernelVersion,
 };
 use integration_common::cgroup_array::{NOT_UNDER_INDEX, TestResult, UNDER_INDEX};
 use rstest::rstest;
@@ -17,17 +15,17 @@ extern "C" fn trigger_current_task_under_cgroup() {
     std::hint::black_box(());
 }
 
-/// Loads the object, or returns `None` if the kernel lacks cgroup arrays. The
-/// maps stay usable after their pins are removed with the directory.
-fn load_cgroup_array() -> Option<Ebpf> {
+/// Loads the object. The maps stay usable after their pins are removed with the
+/// directory.
+fn load_cgroup_array() -> Ebpf {
     let directory = tempfile::Builder::new()
         .prefix("cgroup-array-pin-")
         .tempdir_in("/sys/fs/bpf")
         .unwrap();
-    let loaded = EbpfLoader::new()
+    EbpfLoader::new()
         .default_map_pin_directory(directory.path())
-        .load(crate::CGROUP_ARRAY);
-    super::map_load_or_expect_unsupported(loaded, &[MapType::CgroupArray])
+        .load(crate::CGROUP_ARRAY)
+        .unwrap()
 }
 
 #[rstest]
@@ -39,9 +37,7 @@ fn current_task_under_cgroup(
     #[case] result_map: &str,
     #[case] prog: &str,
 ) {
-    let Some(mut bpf) = load_cgroup_array() else {
-        return;
-    };
+    let mut bpf = load_cgroup_array();
 
     // Load and attach the uprobe first so the loaded program holds a reference
     // to the cgroup array; the typed map below can then be dropped safely.
@@ -51,13 +47,9 @@ fn current_task_under_cgroup(
             .unwrap_or_else(|| panic!("missing program {prog}"))
             .try_into()
             .unwrap_or_else(|err| panic!("program {prog} is not a uprobe: {err}"));
-        if !super::load_with_helper(
-            program,
-            BpfHelper::BPF_FUNC_current_task_under_cgroup,
-            KernelVersion::new(4, 9, 0),
-        ) {
-            return;
-        }
+        program
+            .load()
+            .unwrap_or_else(|err| panic!("load {prog}: {err}"));
         program
             .attach(
                 ["trigger_current_task_under_cgroup"],
@@ -97,9 +89,7 @@ fn current_task_under_cgroup(
 
 #[test_log::test]
 fn skb_under_cgroup_loads() {
-    let Some(mut bpf) = load_cgroup_array() else {
-        return;
-    };
+    let mut bpf = load_cgroup_array();
 
     let program: &mut SchedClassifier = bpf
         .program_mut("skb_under_cgroup")

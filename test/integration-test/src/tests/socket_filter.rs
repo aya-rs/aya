@@ -8,9 +8,7 @@ use assert_matches::assert_matches;
 use aya::{
     Ebpf,
     maps::{Array, MapData},
-    programs::{ProgramError, ProgramType, ReusePortSocketFilter, SocketFilter, SocketFilterError},
-    sys::is_program_supported,
-    util::KernelVersion,
+    programs::{ProgramError, ReusePortSocketFilter, SocketFilter, SocketFilterError},
 };
 use integration_common::socket_filter::{
     PASS_HITS_INDEX, REUSEPORT_FIRST_LISTENER_INDEX, REUSEPORT_SECOND_LISTENER_INDEX,
@@ -34,20 +32,6 @@ const RECV_BUF_LEN: usize = TEST_PAYLOAD.len() + 1;
 
 fn read_hits(hits: &Array<MapData, u64>, index: u32) -> u64 {
     hits.get(&index, 0).unwrap()
-}
-
-fn reuseport_detach_supported() -> bool {
-    let kernel_version = KernelVersion::current().unwrap();
-    // `SO_DETACH_REUSEPORT_BPF` is handled starting in Linux 5.3:
-    // https://github.com/torvalds/linux/blob/4d856f72c/net/core/sock.c#L1042-L1044
-    if kernel_version < KernelVersion::new(5, 3, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, SO_DETACH_REUSEPORT_BPF requires 5.3"
-        );
-        return false;
-    }
-
-    true
 }
 
 fn reuseport_listener(port: u16) -> io::Result<TcpListener> {
@@ -114,11 +98,6 @@ async fn send_and_assert(sender: &UnixDatagram, receiver: &UnixDatagram, trim_by
 
 #[test_log::test(tokio::test)]
 async fn socket_filter_program_can_pass_packets() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
     let (sender, receiver) = UnixDatagram::pair().unwrap();
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
@@ -140,11 +119,6 @@ async fn socket_filter_program_can_pass_packets() {
 
 #[test_log::test(tokio::test)]
 async fn socket_filter_program_can_trim_packets_and_detach() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
     let (sender, receiver) = UnixDatagram::pair().unwrap();
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
@@ -173,15 +147,6 @@ async fn socket_filter_program_can_trim_packets_and_detach() {
 
 #[test_log::test]
 fn socket_filter_attach_types_use_separate_slots() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
-    if !reuseport_detach_supported() {
-        return;
-    }
-
     run_netns_tokio(async || {
         let listener = reuseport_listener(0).expect("failed to create reuseport listener");
 
@@ -274,15 +239,6 @@ fn socket_filter_attach_types_use_separate_slots() {
 
 #[test_log::test]
 fn socket_filter_reuseport_selects_listener_and_detaches() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
-    if !reuseport_detach_supported() {
-        return;
-    }
-
     run_netns_tokio(async || {
         let [first, second] = reuseport_listeners();
         let addr = first.local_addr().unwrap();
@@ -334,15 +290,6 @@ fn socket_filter_reuseport_selects_listener_and_detaches() {
 
 #[test_log::test]
 fn socket_filter_reuseport_stays_attached_after_ebpf_drop() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
-    if !reuseport_detach_supported() {
-        return;
-    }
-
     run_netns_tokio(async || {
         let [first, second] = reuseport_listeners();
         let addr = first.local_addr().unwrap();
@@ -388,15 +335,6 @@ fn socket_filter_reuseport_stays_attached_after_ebpf_drop() {
 
 #[test_log::test]
 fn socket_filter_reuseport_replacement_uses_latest_program() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
-    if !reuseport_detach_supported() {
-        return;
-    }
-
     run_netns_tokio(async || {
         let [first, second] = reuseport_listeners();
         let addr = first.local_addr().unwrap();
@@ -465,19 +403,6 @@ fn socket_filter_reuseport_replacement_uses_latest_program() {
 
 #[test_log::test(tokio::test)]
 async fn socket_filter_reuseport_errors_without_reuseport() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(4, 6, 0) {
-        eprintln!(
-            "skipping test on kernel {kernel_version:?}, TCP SO_ATTACH_REUSEPORT_EBPF requires 4.6"
-        );
-        return;
-    }
-
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
@@ -505,11 +430,6 @@ async fn socket_filter_reuseport_errors_without_reuseport() {
 
 #[test_log::test(tokio::test)]
 async fn socket_filter_replacement_stays_attached_until_explicit_detach() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
     let (sender, receiver) = UnixDatagram::pair().unwrap();
 
     let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();
@@ -575,11 +495,6 @@ async fn socket_filter_replacement_stays_attached_until_explicit_detach() {
 
 #[test_log::test(tokio::test)]
 async fn socket_filter_stays_attached_after_ebpf_drop() {
-    if !is_program_supported(ProgramType::SocketFilter).unwrap() {
-        eprintln!("skipping test - socket_filter program not supported");
-        return;
-    }
-
     let (sender, receiver) = UnixDatagram::pair().unwrap();
     let path_hits: Array<_, u64> = {
         let mut ebpf = Ebpf::load(crate::SOCKET_FILTER).unwrap();

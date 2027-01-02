@@ -195,6 +195,11 @@ specifies the unsupported result, assert that result instead of returning early.
 Tests may skip when the environment genuinely cannot exercise their contract;
 make the reason clear.
 
+The integration tests require a kernel at least as new as the oldest one that CI
+runs, with the options in `test/kernel/*.config`. Do not handle older kernels,
+except in `feature_probe.rs`, which records the version that introduced each
+feature. Tests may also check what happens without one of the options.
+
 Prefer `rstest` for parameterized tests; tests that do not need parameterization
 can use their usual test attributes. When combining `rstest` with `test_log` or
 `tokio`, use explicit `#[test_attr(...)]` wrappers to select the intended test

@@ -29,6 +29,8 @@
 //!   compiled headers, and not even a C toolchain; a release build completes in a matter
 //!   of seconds.
 //!
+//! See the README for the [supported kernels](https://github.com/aya-rs/aya#supported-kernels).
+//!
 //! [tokio]: https://docs.rs/tokio
 //! [async-std]: https://docs.rs/async-std
 

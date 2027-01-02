@@ -349,12 +349,7 @@ fn basic_flow_dissector() {
         let net_ns = std::fs::File::open("/proc/self/ns/net").unwrap();
         prog.attach(net_ns).unwrap()
     };
-    run_unload_program_test(
-        crate::TEST,
-        program_name,
-        attach,
-        KernelVersion::current().unwrap() >= KernelVersion::new(5, 7, 0), // See FlowDissector::attach.
-    );
+    run_unload_program_test(crate::TEST, program_name, attach, true);
 }
 
 #[test_log::test]
@@ -511,14 +506,6 @@ fn pin_tcx_link() {
 
 #[test_log::test]
 fn pin_cgroup_link() {
-    // bpf_link for cgroup programs requires kernel >= 5.7; below that `attach`
-    // produces a BPF_PROG_ATTACH link, which cannot be pinned or updated.
-    let kernel_version = KernelVersion::current().unwrap();
-    if kernel_version < KernelVersion::new(5, 7, 0) {
-        eprintln!("skipping pin_cgroup_link test on kernel {kernel_version:?}");
-        return;
-    }
-
     use aya::test_helpers::Cgroup;
     let _netns = NetNsGuard::new().unwrap();
     let root_cgroup = Cgroup::root().unwrap();
