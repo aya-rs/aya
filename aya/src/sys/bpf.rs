@@ -197,6 +197,18 @@ fn read_fd_link(fd: BorrowedFd<'_>) -> io::Result<PathBuf> {
     }
 }
 
+pub(crate) fn bpf_token_create(
+    bpffs_fd: BorrowedFd<'_>,
+    flags: u32,
+) -> io::Result<crate::MockableFd> {
+    let mut attr = unsafe { mem::zeroed::<bpf_attr>() };
+    let u = unsafe { &mut attr.token_create };
+    u.bpffs_fd = bpffs_fd.as_raw_fd() as u32;
+    u.flags = flags;
+    // SAFETY: BPF_TOKEN_CREATE returns a new file descriptor.
+    unsafe { fd_sys_bpf(bpf_cmd::BPF_TOKEN_CREATE, &mut attr) }
+}
+
 pub(crate) struct EbpfLoadProgramAttrs<'a> {
     pub(crate) ty: bpf_prog_type,
     pub(crate) insns: &'a [bpf_insn],
