@@ -709,16 +709,13 @@ impl<'a> Object<'a> {
                     .ok_or_else(|| ParseError::MapNotFound {
                         index: symbol.section_index.unwrap_or(0),
                     })?;
-                let start = symbol.address as usize;
-                let end = start + symbol.size as usize;
-                if start > end || end > map.data().len() {
-                    return Err(ParseError::InvalidGlobalData {
+                let range = symbol_range(symbol.address, symbol.size, 0, map.data().len())
+                    .ok_or_else(|| ParseError::InvalidGlobalData {
                         name: name.to_string(),
                         sym_size: symbol.size,
                         data_size: data.len(),
-                    });
-                }
-                map.data_mut()[start..end].copy_from_slice(data);
+                    })?;
+                map.data_mut()[range].copy_from_slice(data);
             } else if must_exist {
                 return Err(ParseError::SymbolNotFound {
                     name: name.to_owned(),
@@ -3285,6 +3282,36 @@ mod tests {
         .unwrap();
 
         assert_eq!(obj.maps[".rodata"].data(), b"[new]");
+    }
+
+    #[test]
+    fn test_patch_map_data_rejects_overflowing_symbol_range() {
+        let mut obj = fake_obj();
+        let section = fake_section(EbpfSectionKind::Rodata, ".rodata", b"abcd", Some(1));
+        let symbol = Symbol {
+            index: 2,
+            section_index: Some(section.index.0),
+            name: Some("overflow".to_owned()),
+            address: u64::MAX - 1,
+            size: 4,
+            is_definition: true,
+            kind: SymbolKind::Data,
+            is_weak: false,
+        };
+        obj.symbol_table.insert(symbol.index, symbol);
+        obj.parse_section(section).unwrap();
+
+        let err = obj
+            .patch_map_data(&HashMap::from([("overflow", (b"new!".as_slice(), true))]))
+            .unwrap_err();
+        assert_matches!(
+            err,
+            ParseError::InvalidGlobalData {
+                ref name,
+                sym_size: 4,
+                data_size: 4,
+            } if name == "overflow"
+        );
     }
 
     #[test]

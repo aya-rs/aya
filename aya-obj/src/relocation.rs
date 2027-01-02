@@ -1,9 +1,6 @@
 //! Program relocation handling.
 
-use std::{
-    borrow::ToOwned as _,
-    collections::{BTreeMap, hash_map::Entry},
-};
+use std::{borrow::ToOwned as _, collections::BTreeMap};
 
 use log::debug;
 use object::{SectionIndex, SymbolKind};
@@ -565,18 +562,27 @@ impl<'a> FunctionLinker<'a> {
         if func_info.func_info.is_empty() != program.func_info.func_info.is_empty() {
             return Err(RelocationError::FunctionInfoMismatch { name: name.clone() });
         }
-        let start_ins = match linked_functions.entry((*section_index, *address)) {
-            Entry::Occupied(entry) => return Ok((*entry.get(), false)),
-            Entry::Vacant(entry) => *entry.insert(program.instructions.len()),
-        };
+        if let Some(&start_ins) = linked_functions.get(&(*section_index, *address)) {
+            return Ok((start_ins, false));
+        }
 
+        // Validate and rebase BTF metadata before mutating the program so a
+        // malformed callee does not leave partial instructions behind.
+        let start_ins = program.instructions.len();
+        let (rebased_func_info, rebased_line_info) =
+            Self::rebase_func_and_line_info(fun, start_ins)?;
+
+        linked_functions.insert((*section_index, *address), start_ins);
         // Append the function once and use its instruction offset for pc-relative calls.
         program.instructions.extend(instructions);
         debug!("linked function `{name}` at instruction {start_ins}");
 
-        // link func and line info into the main program
-        // the offset needs to be adjusted
-        Self::link_func_and_line_info(program, fun, start_ins);
+        program.func_info.func_info.extend(rebased_func_info);
+        program.func_info.num_info = program.func_info.func_info.len() as u32;
+        if !rebased_line_info.is_empty() {
+            program.line_info.line_info.extend(rebased_line_info);
+            program.line_info.num_info = program.line_info.line_info.len() as u32;
+        }
 
         Ok((start_ins, true))
     }
@@ -739,31 +745,53 @@ impl<'a> FunctionLinker<'a> {
         Ok(())
     }
 
-    fn link_func_and_line_info(program: &mut Function, fun: &Function, start: usize) {
+    fn rebase_func_and_line_info(
+        fun: &Function,
+        start: usize,
+    ) -> Result<
+        (
+            Vec<crate::generated::bpf_func_info>,
+            Vec<crate::generated::bpf_line_info>,
+        ),
+        RelocationError,
+    > {
         let func_info = &fun.func_info.func_info;
-        let func_info = func_info.iter().copied().map(|mut info| {
-            // `start` is the new instruction offset of `fun` within `program`
-            info.insn_off = start as u32;
-            info
-        });
-        program.func_info.func_info.extend(func_info);
-        program.func_info.num_info = program.func_info.func_info.len() as u32;
-
         let line_info = &fun.line_info.line_info;
-        if !line_info.is_empty() {
-            // this is the original offset
-            let original_start_off = line_info[0].insn_off;
+        if func_info.is_empty() && line_info.is_empty() {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let mismatch = || RelocationError::FunctionInfoMismatch {
+            name: fun.name.clone(),
+        };
+        let start = u32::try_from(start).map_err(|std::num::TryFromIntError { .. }| mismatch())?;
 
-            let line_info = line_info.iter().copied().map(|mut info| {
+        let rebased_func_info = func_info
+            .iter()
+            .copied()
+            .map(|mut info| {
+                // `start` is the new instruction offset of `fun` within `program`
+                info.insn_off = start;
+                info
+            })
+            .collect();
+
+        let mut rebased_line_info = Vec::with_capacity(line_info.len());
+        if let Some(first) = line_info.first() {
+            // this is the original offset
+            let original_start_off = first.insn_off;
+            for mut info in line_info.iter().copied() {
                 // rebase offsets on top of start, which is the offset of the
                 // function in the program being linked
-                info.insn_off = start as u32 + (info.insn_off - original_start_off);
-                info
-            });
-
-            program.line_info.line_info.extend(line_info);
-            program.line_info.num_info = program.line_info.line_info.len() as u32;
+                let relative_off = info
+                    .insn_off
+                    .checked_sub(original_start_off)
+                    .ok_or_else(mismatch)?;
+                info.insn_off = start.checked_add(relative_off).ok_or_else(mismatch)?;
+                rebased_line_info.push(info);
+            }
         }
+
+        Ok((rebased_func_info, rebased_line_info))
     }
 }
 
@@ -1251,6 +1279,54 @@ mod test {
                 offset: 0,
                 relocation_number: 0,
             }
+        ));
+    }
+
+    #[test]
+    fn test_link_rejects_unsorted_line_info() {
+        let mut call = ins(&[(BPF_JMP | BPF_CALL) as u8, 0, 0, 0, 0, 0, 0, 0]);
+        call.set_src_reg(BPF_PSEUDO_CALL as u8);
+        call.imm = 1;
+        let exit = ins(&[
+            (BPF_JMP | crate::generated::BPF_EXIT) as u8,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        let caller = fake_func("caller", vec![call, exit]);
+        let mut callee = fake_func("callee", vec![exit]);
+        callee.section_offset = 2 * INS_SIZE;
+        callee.address = callee.section_offset as u64;
+        callee.line_info.line_info = vec![
+            crate::generated::bpf_line_info {
+                insn_off: 5,
+                file_name_off: 0,
+                line_off: 0,
+                line_col: 0,
+            },
+            crate::generated::bpf_line_info {
+                insn_off: 2,
+                file_name_off: 0,
+                line_off: 0,
+                line_col: 0,
+            },
+        ];
+        let functions = BTreeMap::from([((0, callee.address), callee)]);
+        let err = FunctionLinker::new(
+            &functions,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashSet::new(),
+        )
+        .link(&caller)
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            RelocationError::FunctionInfoMismatch { ref name } if name == "callee"
         ));
     }
 }
