@@ -1,13 +1,14 @@
 //! LSM probes.
 
 use aya_obj::{
+    SectionTarget,
     btf::{Btf, BtfKind},
     generated::{bpf_attach_type::BPF_LSM_MAC, bpf_prog_type::BPF_PROG_TYPE_LSM},
 };
 
 use crate::programs::{
-    FdLink, FdLinkId, LsmAttachType, ProgramData, ProgramError, ProgramType, define_link_wrapper,
-    load_program_with_attach_type, utils::attach_raw_tracepoint,
+    AttachTarget, FdLink, FdLinkId, LsmAttachType, ProgramData, ProgramError, ProgramType,
+    define_link_wrapper, load_program_with_attach_type, utils::attach_raw_tracepoint,
 };
 
 /// A program that attaches to Linux LSM hooks. Used to implement security policy and
@@ -62,10 +63,21 @@ impl Lsm {
     /// # Arguments
     ///
     /// * `lsm_hook_name` - full name of the LSM hook that the program should
-    ///   be attached to
-    pub fn load(&mut self, lsm_hook_name: &str, btf: &Btf) -> Result<(), ProgramError> {
+    ///   be attached to, or [`AttachTarget::FromSection`] to infer it from the
+    ///   ELF section name (for example `lsm/security_bprm_exec`).
+    pub fn load<'a>(
+        &mut self,
+        lsm_hook_name: impl Into<AttachTarget<&'a str>>,
+        btf: &Btf,
+    ) -> Result<(), ProgramError> {
         let Self { data } = self;
-        let type_name = format!("bpf_lsm_{lsm_hook_name}");
+        let type_name = match lsm_hook_name.into() {
+            AttachTarget::Explicit(lsm_hook_name) => format!("bpf_lsm_{lsm_hook_name}"),
+            AttachTarget::FromSection => match data.section_target()? {
+                SectionTarget::Lsm(lsm_hook_name) => format!("bpf_lsm_{lsm_hook_name}"),
+                _ => return Err(data.unsupported_section_target()),
+            },
+        };
         data.attach_btf_id = Some(btf.id_by_type_name_kind(type_name.as_str(), BtfKind::Func)?);
         load_program_with_attach_type(BPF_PROG_TYPE_LSM, BPF_LSM_MAC, data)
     }
