@@ -1,6 +1,5 @@
 use std::{
     borrow::{Cow, ToOwned as _},
-    cell::OnceCell,
     ffi::{CStr, FromBytesUntilNulError},
     format, mem, ptr,
 };
@@ -531,8 +530,8 @@ impl Btf {
     where
         F: FnMut(BtfFeature) -> bool,
     {
-        let enum64_placeholder_id = OnceCell::new();
-        let filler_var_id = OnceCell::new();
+        let mut enum64_placeholder_id = None;
+        let mut filler_var_id = None;
         for i in 0..types.types.len() {
             let t = &mut types.types[i];
             let kind = t.kind();
@@ -658,7 +657,7 @@ impl Btf {
                             && (section_size == 0
                                 || !features.is_supported(BtfFeature::DataSecZero))
                         {
-                            let filler_var_id = *filler_var_id.get_or_init(|| {
+                            let filler_var_id = *filler_var_id.get_or_insert_with(|| {
                                 let filler_type_name = self.add_string("__aya_datasec_filler_type");
                                 let filler_type_id = add_type(
                                     &mut self.header,
@@ -854,7 +853,7 @@ impl Btf {
 
                     // The rewritten UNION still needs a concrete member type. Share a single
                     // synthetic INT placeholder between every downgraded ENUM64.
-                    let placeholder_id = enum64_placeholder_id.get_or_init(|| {
+                    let placeholder_id = enum64_placeholder_id.get_or_insert_with(|| {
                         let placeholder_name = self.add_string("enum64_placeholder");
                         add_type(
                             &mut self.header,
