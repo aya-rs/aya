@@ -10,7 +10,7 @@ use object::{SectionIndex, SymbolKind};
 
 use crate::{
     EbpfSectionKind,
-    extern_types::ExternDesc,
+    extern_types::{ExternDesc, ExternResolution},
     generated::{
         BPF_CALL, BPF_DW, BPF_IMM, BPF_JMP, BPF_K, BPF_LD, BPF_PSEUDO_BTF_ID, BPF_PSEUDO_CALL,
         BPF_PSEUDO_FUNC, BPF_PSEUDO_KFUNC_CALL, BPF_PSEUDO_MAP_FD, BPF_PSEUDO_MAP_VALUE, bpf_insn,
@@ -125,17 +125,16 @@ pub(crate) struct Symbol {
     pub(crate) address: u64,
     pub(crate) size: u64,
     pub(crate) is_definition: bool,
+    /// Whether this refers to a function or variable of the kernel.
+    pub(crate) is_extern: bool,
     pub(crate) kind: SymbolKind,
     pub(crate) is_weak: bool,
 }
 
 impl Symbol {
-    /// Returns true if this symbol is an extern (undefined) symbol
-    pub(crate) fn is_extern(&self) -> bool {
-        self.section_index.is_none()
-            && self.name.is_some()
-            && !self.is_definition
-            && self.kind == SymbolKind::Unknown
+    /// Returns the name if this symbol is an extern.
+    pub(crate) fn extern_name(&self) -> Option<&str> {
+        self.name.as_deref().filter(|_name| self.is_extern)
     }
 }
 
@@ -182,10 +181,13 @@ impl Object<'_> {
         };
 
         for (name, extern_desc) in obj_btf.externs.iter() {
-            debug!(
-                "extern '{}': resolved={}, btf_id={:?}",
-                name, extern_desc.is_resolved, extern_desc.kernel_btf_id
-            );
+            // The kernel hides its addresses from most users, so keep them out of the log.
+            let resolution = match extern_desc.resolution {
+                None => "none",
+                Some(ExternResolution::BtfId(_)) => "BTF id",
+                Some(ExternResolution::Address(_)) => "address",
+            };
+            debug!("extern '{name}': resolution={resolution}");
         }
 
         for function in self.functions.values_mut() {
@@ -276,16 +278,14 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
             })?;
 
         // Only process extern symbols
-        if !sym.is_extern() {
+        let Some(extern_name) = sym.extern_name() else {
             continue;
-        }
-
-        let extern_name = sym.name.as_ref().expect("extern symbol must have a name");
+        };
         let extern_desc =
             externs
                 .get(extern_name)
                 .ok_or_else(|| RelocationError::ExternNotFound {
-                    name: extern_name.clone(),
+                    name: extern_name.to_owned(),
                 })?;
 
         let ins = &mut instructions[ins_index];
@@ -298,19 +298,18 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
         // next instruction if necessary.
         let ins_next_imm = if is_call {
             ins.set_src_reg(BPF_PSEUDO_KFUNC_CALL as u8);
-            if extern_desc.is_resolved {
-                let kernel_btf_id = extern_desc
-                    .kernel_btf_id
-                    .expect("resolved extern must have kernel_btf_id");
-                ins.imm = kernel_btf_id as i32;
-                ins.off = 0; // btf_fd_idx, typically 0 for vmlinux
-            } else if extern_desc.is_weak {
+            match extern_desc.resolution {
+                Some(ExternResolution::BtfId(btf_id)) => {
+                    ins.imm = btf_id as i32;
+                    ins.off = 0; // btf_fd_idx, typically 0 for vmlinux
+                }
                 // Unresolved weak kfunc call
-                poison_kfunc_call(ins, rel.symbol_index);
-            } else {
-                return Err(RelocationError::UnresolvableSymbol {
-                    name: extern_name.clone(),
-                });
+                None if extern_desc.is_weak => poison_kfunc_call(ins, rel.symbol_index),
+                None | Some(ExternResolution::Address(_)) => {
+                    return Err(RelocationError::UnresolvableSymbol {
+                        name: extern_name.to_owned(),
+                    });
+                }
             }
             None
         } else {
@@ -321,29 +320,29 @@ fn patch_extern_relocations<'a, I: Iterator<Item = &'a Relocation>>(
                 });
             }
 
-            Some(match (extern_desc.kernel_btf_id, extern_desc.ksym_addr) {
+            Some(match extern_desc.resolution {
                 // symbol found in kernel BTF
-                (Some(btf_id), _) => {
+                Some(ExternResolution::BtfId(btf_id)) => {
                     ins.set_src_reg(BPF_PSEUDO_BTF_ID as u8);
                     ins.imm = btf_id as i32;
                     0 // vmlinux
                 }
-                // fallback to kallsyms (BTF missing but address found)
-                (None, Some(addr)) => {
+                // typeless symbol found in kallsyms
+                Some(ExternResolution::Address(addr)) => {
                     ins.set_src_reg(0); // Standard 64-bit absolute load
                     ins.imm = (addr & 0xFFFFFFFF) as i32;
                     (addr >> 32) as i32
                 }
                 // weak symbol not found, null-patch
-                (None, None) if extern_desc.is_weak => {
+                None if extern_desc.is_weak => {
                     ins.set_src_reg(0);
                     ins.imm = 0;
                     0
                 }
                 // strong symbol not found anywhere
-                _ => {
+                None => {
                     return Err(RelocationError::UnresolvableSymbol {
-                        name: extern_name.clone(),
+                        name: extern_name.to_owned(),
                     });
                 }
             })
@@ -432,6 +431,7 @@ fn relocate_maps<'a, I: Iterator<Item = &'a Relocation>>(
             address,
             size: _,
             is_definition: _,
+            is_extern: _,
             kind: _,
             is_weak: _,
         } = sym;
@@ -621,7 +621,7 @@ impl<'a> FunctionLinker<'a> {
                              symbol_index,
                          }| {
                             let symbol = symbol_table.get(&symbol_index)?;
-                            if symbol.is_extern() {
+                            if symbol.extern_name().is_some() {
                                 return None;
                             }
                             let &Symbol {
@@ -631,6 +631,7 @@ impl<'a> FunctionLinker<'a> {
                                 address,
                                 size: _,
                                 is_definition: _,
+                                is_extern: _,
                                 kind,
                                 is_weak: _,
                             } = symbol;
@@ -798,6 +799,7 @@ mod test {
             address,
             size,
             is_definition: false,
+            is_extern: false,
             kind: SymbolKind::Data,
             is_weak: false,
         }
@@ -811,12 +813,13 @@ mod test {
             address: 0,
             size: 0,
             is_definition: false,
+            is_extern: true,
             kind: SymbolKind::Unknown,
             is_weak,
         }
     }
 
-    fn ins(bytes: &[u8]) -> bpf_insn {
+    fn ins(bytes: &[u8; INS_SIZE]) -> bpf_insn {
         unsafe { core::ptr::read_unaligned(bytes.as_ptr().cast()) }
     }
 
@@ -1065,11 +1068,8 @@ mod test {
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
-                is_resolved: false,
-                kernel_btf_id: None,
-                ksym_addr: None,
+                resolution: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1105,11 +1105,8 @@ mod test {
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: false,
-                is_resolved: false,
-                kernel_btf_id: None,
-                ksym_addr: None,
+                resolution: None,
                 type_id: Some(1),
-                essential_name: None,
             },
         )]);
 
@@ -1129,11 +1126,8 @@ mod test {
         let mut fun = fake_func(
             "test",
             vec![
-                ins(&[
-                    0x18, 0x01, 0x00, 0x00, 0xaa, 0xbb, 0xcc, 0xdd, 0x00, 0x00, 0x00, 0x00, 0x11,
-                    0x22, 0x33, 0x44,
-                ]),
-                ins(&[0; 8]),
+                ins(&[0x18, 0x11, 0x00, 0x00, 0xaa, 0xbb, 0xcc, 0xdd]),
+                ins(&[0x00, 0x00, 0x00, 0x00, 0x11, 0x22, 0x33, 0x44]),
             ],
         );
 
@@ -1150,11 +1144,8 @@ mod test {
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
-                is_resolved: false,
-                kernel_btf_id: None,
-                ksym_addr: None,
+                resolution: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1187,11 +1178,8 @@ mod test {
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
-                is_resolved: false,
-                kernel_btf_id: None,
-                ksym_addr: None,
+                resolution: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 
@@ -1232,11 +1220,8 @@ mod test {
                 extern_type: ExternType::Ksym,
                 btf_id: 1,
                 is_weak: true,
-                is_resolved: false,
-                kernel_btf_id: None,
-                ksym_addr: None,
+                resolution: None,
                 type_id: None,
-                essential_name: None,
             },
         )]);
 

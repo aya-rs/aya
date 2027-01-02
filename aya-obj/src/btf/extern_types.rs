@@ -142,17 +142,8 @@ impl Object<'_> {
 
         let mut symbols_by_name = HashMap::new();
         for symbol in self.symbol_table.values() {
-            let Symbol {
-                index: _,
-                section_index: _,
-                name,
-                address: _,
-                size: _,
-                is_definition: _,
-                kind: _,
-                is_weak: _,
-            } = symbol;
-            if let Some(name) = name.as_deref() {
+            // Another symbol of the object may have the same name.
+            if let Some(name) = symbol.extern_name() {
                 symbols_by_name.entry(name).or_insert(symbol);
             }
         }
