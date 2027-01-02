@@ -157,7 +157,6 @@ dependencies = [
  "aya-ebpf-bindings",
  "aya-ebpf-cty",
  "aya-ebpf-macros",
- "rustversion",
 ]
 
 [[package]]
