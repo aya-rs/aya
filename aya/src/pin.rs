@@ -28,16 +28,17 @@ pub enum PinError {
     SyscallError(#[from] SyscallError),
 }
 
-/// An error that occurs when checking what kind of object is pinned at a path.
+/// An error that occurs when checking the kind of an object that was opened from
+/// a path or received as a file descriptor.
 #[derive(Error, Debug)]
 pub enum PinnedObjectError {
     /// Failed to read the kind of the object from procfs.
-    #[error("failed to read the kind of the pinned object, which requires procfs at /proc")]
+    #[error("failed to read the kind of the object, which requires procfs at /proc")]
     ReadKind(#[source] std::io::Error),
-    /// The pinned object is not of the expected kind.
+    /// The object is not of the expected kind.
     ///
     /// Contains the name that the kernel gives to the open file, such as
     /// `anon_inode:bpf-map`.
-    #[error("unexpected kind of pinned object `{}`", .0.display())]
+    #[error("unexpected kind of object `{}`", .0.display())]
     UnexpectedKind(std::path::PathBuf),
 }

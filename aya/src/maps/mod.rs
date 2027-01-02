@@ -1083,8 +1083,16 @@ impl MapData {
     /// If loading from a BPF Filesystem (bpffs) you should use [`Map::from_pin`](crate::maps::MapData::from_pin).
     /// This API is intended for cases where you have received a valid BPF FD from some other means.
     /// For example, you received an FD over Unix Domain Socket.
+    ///
+    /// Requires procfs, to check what the FD refers to.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PinnedObjectError::UnexpectedKind`] if the FD does not refer to a map.
     pub fn from_fd(fd: OwnedFd) -> Result<Self, MapError> {
         let fd = crate::MockableFd::from_fd(fd);
+        PinnedKind::Map.check(fd.as_fd())?;
+
         Self::from_fd_inner(fd)
     }
 
