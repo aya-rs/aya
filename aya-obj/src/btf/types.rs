@@ -1,11 +1,14 @@
 #![expect(clippy::unused_self, reason = "these APIs are horrible")]
 #![expect(missing_docs, reason = "TODO")]
 
-use std::{fmt::Display, ptr, string::ToString as _};
+use std::{fmt::Display, num::NonZeroU32, ptr};
 
 use object::{Endian as _, Endianness};
 
-use crate::btf::{Btf, BtfError, MAX_RESOLVE_DEPTH};
+use crate::{
+    btf::{BtfError, MAX_RESOLVE_DEPTH, Type},
+    generated::BTF_INT_SIGNED,
+};
 
 #[derive(Clone, Debug)]
 pub enum BtfType {
@@ -378,8 +381,14 @@ impl Int {
         }
     }
 
+    // TODO: Remove directive this when this crate is pub
+    #[cfg(test)]
     pub(crate) fn encoding(&self) -> IntEncoding {
         ((self.data & 0x0f000000) >> 24).into()
+    }
+
+    pub(crate) const fn is_signed(&self) -> bool {
+        (self.data >> 24) & BTF_INT_SIGNED != 0
     }
 
     pub(crate) const fn offset(&self) -> u32 {
@@ -632,39 +641,29 @@ impl Struct {
         }
     }
 
-    pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> usize {
-        let k_flag = self.info >> 31 == 1;
-        let bit_offset = if k_flag {
-            member.offset & 0xFFFFFF
-        } else {
-            member.offset
-        };
-
-        bit_offset as usize
-    }
-
-    pub(crate) const fn member_bit_field_size(&self, member: &BtfMember) -> usize {
-        let k_flag = (self.info >> 31) == 1;
-        let size = if k_flag { member.offset >> 24 } else { 0 };
-
-        size as usize
+    #[cfg(test)]
+    pub(crate) const fn with_bitfields(mut self) -> Self {
+        self.info |= 1 << 31;
+        self
     }
 }
 
-/// Snapshot of a single `ENUM64` variant so we can recover its 64-bit constant
-/// after the type is rewritten into a UNION.
-#[derive(Clone, Debug)]
-pub(crate) struct Enum64VariantFallback {
+/// A decoded member of a struct or union.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Member {
+    pub(crate) name_offset: u32,
+    pub(crate) type_id: u32,
+    pub(crate) bit_offset: u32,
+    /// `None` if this isn't a bitfield.
+    pub(crate) bit_width: Option<NonZeroU32>,
+    /// Whether this is the last member of a struct.
+    pub(crate) trailing: bool,
+}
+
+/// A variant of any kind of enum, with its value extended to 64 bits.
+pub(crate) struct Variant {
     pub(crate) name_offset: u32,
     pub(crate) value: u64,
-}
-
-/// Aggregate of the metadata we need to faithfully reconstruct a downgraded
-/// `ENUM64` during CO-RE relocation.
-#[derive(Clone, Debug)]
-pub(crate) struct Enum64Fallback {
-    pub(crate) signed: bool,
-    pub(crate) variants: Vec<Enum64VariantFallback>,
 }
 
 #[repr(C)]
@@ -674,7 +673,9 @@ pub struct Union {
     info: u32,
     pub(crate) size: u32,
     pub(crate) members: Vec<BtfMember>,
-    pub(crate) enum64_fallback: Option<Enum64Fallback>,
+    /// The original variants, if sanitizing replaced an ENUM64 with this. The members are only
+    /// placeholders then.
+    pub(crate) enum64_fallback: Option<Vec<BtfEnum64>>,
 }
 
 impl Union {
@@ -682,7 +683,7 @@ impl Union {
         name_offset: u32,
         size: u32,
         members: Vec<BtfMember>,
-        enum64_fallback: Option<Enum64Fallback>,
+        enum64_fallback: Option<Vec<BtfEnum64>>,
     ) -> Self {
         let mut info = (BtfKind::Union as u32) << 24;
         info |= (members.len() as u32) & 0xFFFF;
@@ -733,24 +734,6 @@ impl Union {
 
     pub(crate) const fn type_info_size(&self) -> usize {
         size_of::<Fwd>() + size_of::<BtfMember>() * self.members.len()
-    }
-
-    pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> usize {
-        let k_flag = self.info >> 31 == 1;
-        let bit_offset = if k_flag {
-            member.offset & 0xFFFFFF
-        } else {
-            member.offset
-        };
-
-        bit_offset as usize
-    }
-
-    pub(crate) const fn member_bit_field_size(&self, member: &BtfMember) -> usize {
-        let k_flag = (self.info >> 31) == 1;
-        let size = if k_flag { member.offset >> 24 } else { 0 };
-
-        size as usize
     }
 }
 
@@ -1413,31 +1396,141 @@ impl BtfType {
         }
     }
 
+    /// Returns `None` if this isn't an enum.
+    pub(crate) fn variants(&self) -> Option<Box<dyn ExactSizeIterator<Item = Variant> + '_>> {
+        match self {
+            Self::Enum(ty) => Some(Box::new(ty.variants.iter().map(
+                |BtfEnum { name_offset, value }| Variant {
+                    name_offset: *name_offset,
+                    value: if ty.is_signed() {
+                        *value as i32 as u64
+                    } else {
+                        u64::from(*value)
+                    },
+                },
+            ))),
+            Self::Enum64(Enum64 { variants, .. })
+            | Self::Union(Union {
+                enum64_fallback: Some(variants),
+                ..
+            }) => Some(Box::new(variants.iter().map(
+                |BtfEnum64 {
+                     name_offset,
+                     value_low,
+                     value_high,
+                 }| Variant {
+                    name_offset: *name_offset,
+                    value: (u64::from(*value_high) << 32) | u64::from(*value_low),
+                },
+            ))),
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::Array(_)
+            | Self::Struct(_)
+            | Self::Union(Union {
+                enum64_fallback: None,
+                ..
+            })
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => None,
+        }
+    }
+
     pub(crate) const fn is_composite(&self) -> bool {
         matches!(self, Self::Struct(_) | Self::Union(_))
     }
 
-    pub(crate) fn members(&self) -> Option<impl Iterator<Item = &BtfMember>> {
-        match self {
-            Self::Struct(t) => Some(t.members.iter()),
-            Self::Union(t) => Some(t.members.iter()),
-            _ => None,
-        }
+    /// Returns `None` if this isn't a struct or union.
+    pub(crate) fn members(&self) -> Option<impl ExactSizeIterator<Item = Member>> {
+        let (members, info, is_struct) = match self {
+            Self::Struct(Struct {
+                name_offset: _,
+                info,
+                size: _,
+                members,
+            }) => (members, *info, true),
+            Self::Union(Union {
+                name_offset: _,
+                info,
+                size: _,
+                members,
+                enum64_fallback: _,
+            }) => (members, *info, false),
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::Enum(_)
+            | Self::Enum64(_)
+            | Self::Array(_)
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => return None,
+        };
+        let has_bitfields = info >> 31 == 1;
+        let len = members.len();
+        Some(members.iter().enumerate().map(move |(index, member)| {
+            let BtfMember {
+                name_offset,
+                btf_type,
+                offset,
+            } = member;
+            let (bit_offset, bit_width) = if has_bitfields {
+                (offset & 0xFFFFFF, NonZeroU32::new(offset >> 24))
+            } else {
+                (*offset, None)
+            };
+            Member {
+                name_offset: *name_offset,
+                type_id: *btf_type,
+                bit_offset,
+                bit_width,
+                trailing: is_struct && index + 1 == len,
+            }
+        }))
     }
 
-    pub(crate) const fn member_bit_field_size(&self, member: &BtfMember) -> Option<usize> {
+    pub(crate) const fn is_signed(&self) -> bool {
         match self {
-            Self::Struct(t) => Some(t.member_bit_field_size(member)),
-            Self::Union(t) => Some(t.member_bit_field_size(member)),
-            _ => None,
-        }
-    }
-
-    pub(crate) const fn member_bit_offset(&self, member: &BtfMember) -> Option<usize> {
-        match self {
-            Self::Struct(t) => Some(t.member_bit_offset(member)),
-            Self::Union(t) => Some(t.member_bit_offset(member)),
-            _ => None,
+            Self::Int(ty) => ty.is_signed(),
+            Self::Enum(ty) => ty.is_signed(),
+            Self::Enum64(ty) => ty.is_signed(),
+            Self::Unknown
+            | Self::Fwd(_)
+            | Self::Const(_)
+            | Self::Volatile(_)
+            | Self::Restrict(_)
+            | Self::Ptr(_)
+            | Self::Typedef(_)
+            | Self::Func(_)
+            | Self::Float(_)
+            | Self::Array(_)
+            | Self::Struct(_)
+            | Self::Union(_)
+            | Self::FuncProto(_)
+            | Self::Var(_)
+            | Self::DataSec(_)
+            | Self::DeclTag(_)
+            | Self::TypeTag(_) => false,
         }
     }
 
@@ -1461,131 +1554,164 @@ const fn type_vlen(info: u32) -> usize {
     (info & 0xFFFF) as usize
 }
 
-pub(crate) fn types_are_compatible(
-    local_btf: &Btf,
-    root_local_id: u32,
-    target_btf: &Btf,
-    root_target_id: u32,
-) -> Result<bool, BtfError> {
-    let mut local_id = root_local_id;
-    let mut target_id = root_target_id;
-    let local_ty = local_btf.type_by_id(local_id)?;
-    let target_ty = target_btf.type_by_id(target_id)?;
+/// Strips the suffix that lets a program declare several versions of a type.
+pub(crate) fn flavorless_name(name: &str) -> &str {
+    name.split_once("___").map_or(name, |(name, _flavor)| name)
+}
 
-    if !local_ty.is_compatible(target_ty) {
-        return Ok(false);
-    }
+const fn int_offsets_are_zero(local: &Int, target: &Int) -> bool {
+    local.offset() == 0 && target.offset() == 0
+}
 
-    for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
-        local_id = local_btf.resolve_type(local_id)?;
-        target_id = target_btf.resolve_type(target_id)?;
-        let local_ty = local_btf.type_by_id(local_id)?;
-        let target_ty = target_btf.type_by_id(target_id)?;
+/// Whether a relocation of the local type can use the target type.
+pub(crate) fn types_are_compatible(local: Type<'_>, target: Type<'_>) -> Result<bool, BtfError> {
+    // `nesting` limits prototypes in the parameters of other ones, separately from the steps to a
+    // type, like libbpf:
+    // https://github.com/torvalds/linux/blob/e02705d32/tools/lib/bpf/relo_core.c#L145-L216
+    fn compare(
+        mut local: Type<'_>,
+        mut target: Type<'_>,
+        nesting: usize,
+    ) -> Result<bool, BtfError> {
+        for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
+            local = local.resolve()?;
+            target = target.resolve()?;
 
-        if !local_ty.is_compatible(target_ty) {
-            return Ok(false);
-        }
-
-        match local_ty {
-            BtfType::Unknown
-            | BtfType::Struct(_)
-            | BtfType::Union(_)
-            | BtfType::Enum(_)
-            | BtfType::Enum64(_)
-            | BtfType::Fwd(_)
-            | BtfType::Float(_) => return Ok(true),
-            BtfType::Int(local) => {
-                if let BtfType::Int(target) = target_ty {
-                    return Ok(local.offset() == 0 && target.offset() == 0);
+            let (local_id, target_id) = match local.ty() {
+                BtfType::Unknown
+                | BtfType::Struct(_)
+                | BtfType::Union(_)
+                | BtfType::Enum(_)
+                | BtfType::Enum64(_)
+                | BtfType::Fwd(_)
+                | BtfType::Float(_) => return Ok(local.ty().is_compatible(target.ty())),
+                BtfType::Int(local) => {
+                    let BtfType::Int(target) = target.ty() else {
+                        return Ok(false);
+                    };
+                    return Ok(int_offsets_are_zero(local, target));
                 }
-            }
-            BtfType::Ptr(local) => {
-                if let BtfType::Ptr(target) = target_ty {
-                    local_id = local.btf_type;
-                    target_id = target.btf_type;
+                BtfType::Ptr(local) => {
+                    let BtfType::Ptr(target) = target.ty() else {
+                        return Ok(false);
+                    };
+                    (local.btf_type, target.btf_type)
                 }
-            }
-            BtfType::Array(Array { array: local, .. }) => {
-                if let BtfType::Array(Array { array: target, .. }) = target_ty {
-                    local_id = local.element_type;
-                    target_id = target.element_type;
+                BtfType::Array(Array { array: local, .. }) => {
+                    let BtfType::Array(Array { array: target, .. }) = target.ty() else {
+                        return Ok(false);
+                    };
+                    (local.element_type, target.element_type)
                 }
-            }
-            BtfType::FuncProto(local) => {
-                if let BtfType::FuncProto(target) = target_ty {
-                    if local.params.len() != target.params.len() {
+                BtfType::FuncProto(local_proto) => {
+                    let BtfType::FuncProto(target_proto) = target.ty() else {
+                        return Ok(false);
+                    };
+                    if local_proto.params.len() != target_proto.params.len() {
                         return Ok(false);
                     }
-
-                    for (l_param, t_param) in local.params.iter().zip(target.params.iter()) {
-                        let local_id = local_btf.resolve_type(l_param.btf_type)?;
-                        let target_id = target_btf.resolve_type(t_param.btf_type)?;
-                        if !types_are_compatible(local_btf, local_id, target_btf, target_id)? {
+                    for (local_param, target_param) in
+                        local_proto.params.iter().zip(&target_proto.params)
+                    {
+                        let Some(nesting) = nesting.checked_sub(1) else {
+                            return Err(BtfError::MaximumTypeDepthReached {
+                                type_id: local.id(),
+                            });
+                        };
+                        let local = local.btf().get(local_param.btf_type)?;
+                        let target = target.btf().get(target_param.btf_type)?;
+                        let compatible = compare(local, target, nesting)?;
+                        if !compatible {
                             return Ok(false);
                         }
                     }
-
-                    local_id = local.return_type;
-                    target_id = target.return_type;
+                    (local_proto.return_type, target_proto.return_type)
                 }
-            }
-            #[expect(clippy::unreachable, reason = "unexpected type")]
-            local_ty => unreachable!("unexpected type {:?}", local_ty),
+                // Not the type of a value, or skipped by `resolve`.
+                BtfType::Func(_)
+                | BtfType::Var(_)
+                | BtfType::DataSec(_)
+                | BtfType::DeclTag(_)
+                | BtfType::Const(_)
+                | BtfType::Volatile(_)
+                | BtfType::Restrict(_)
+                | BtfType::Typedef(_)
+                | BtfType::TypeTag(_) => return Ok(false),
+            };
+            local = local.btf().get(local_id)?;
+            target = target.btf().get(target_id)?;
         }
+
+        Err(BtfError::MaximumTypeDepthReached {
+            type_id: local.id(),
+        })
     }
 
-    Err(BtfError::MaximumTypeDepthReached { type_id: local_id })
+    if !local.ty().is_compatible(target.ty()) {
+        return Ok(false);
+    }
+    compare(local, target, MAX_RESOLVE_DEPTH)
 }
 
+/// Whether a relocation of a field of the local type can use a field of the target type.
 pub(crate) fn fields_are_compatible(
-    local_btf: &Btf,
-    mut local_id: u32,
-    target_btf: &Btf,
-    mut target_id: u32,
+    mut local: Type<'_>,
+    mut target: Type<'_>,
 ) -> Result<bool, BtfError> {
     for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
-        local_id = local_btf.resolve_type(local_id)?;
-        target_id = target_btf.resolve_type(target_id)?;
-        let local_ty = local_btf.type_by_id(local_id)?;
-        let target_ty = target_btf.type_by_id(target_id)?;
+        local = local.resolve()?;
+        target = target.resolve()?;
 
-        if local_ty.is_composite() && target_ty.is_composite() {
-            return Ok(true);
-        }
-
-        if !local_ty.is_compatible(target_ty) {
-            return Ok(false);
-        }
-
-        match local_ty {
+        match local.ty() {
+            BtfType::Struct(_) | BtfType::Union(_) => return Ok(target.ty().is_composite()),
             BtfType::Fwd(_) | BtfType::Enum(_) | BtfType::Enum64(_) => {
-                let flavorless_name =
-                    |name: &str| name.split_once("___").map_or(name, |x| x.0).to_string();
-
-                let local_name = flavorless_name(&local_btf.type_name(local_ty)?);
-                let target_name = flavorless_name(&target_btf.type_name(target_ty)?);
-
-                return Ok(local_name == target_name);
+                if !local.ty().is_compatible(target.ty()) {
+                    return Ok(false);
+                }
+                let local_name = local.name()?;
+                let target_name = target.name()?;
+                return Ok(flavorless_name(&local_name) == flavorless_name(&target_name));
             }
             BtfType::Int(local) => {
-                if let BtfType::Int(target) = target_ty {
-                    return Ok(local.offset() == 0 && target.offset() == 0);
-                }
+                let BtfType::Int(target) = target.ty() else {
+                    return Ok(false);
+                };
+                return Ok(int_offsets_are_zero(local, target));
             }
-            BtfType::Float(_) => return Ok(true),
-            BtfType::Ptr(_) => return Ok(true),
-            BtfType::Array(Array { array: local, .. }) => {
-                if let BtfType::Array(Array { array: target, .. }) = target_ty {
-                    local_id = local.element_type;
-                    target_id = target.element_type;
-                }
+            BtfType::Float(_) | BtfType::Ptr(_) => {
+                return Ok(local.ty().is_compatible(target.ty()));
             }
-            #[expect(clippy::unreachable, reason = "unexpected type")]
-            local_ty => unreachable!("unexpected type {:?}", local_ty),
+            BtfType::Array(Array {
+                array: local_array, ..
+            }) => {
+                let BtfType::Array(Array {
+                    array: target_array,
+                    ..
+                }) = target.ty()
+                else {
+                    return Ok(false);
+                };
+                local = local.btf().get(local_array.element_type)?;
+                target = target.btf().get(target_array.element_type)?;
+            }
+            // Not the type of a field, or skipped by `resolve`.
+            BtfType::Unknown
+            | BtfType::Func(_)
+            | BtfType::FuncProto(_)
+            | BtfType::Var(_)
+            | BtfType::DataSec(_)
+            | BtfType::DeclTag(_)
+            | BtfType::Const(_)
+            | BtfType::Volatile(_)
+            | BtfType::Restrict(_)
+            | BtfType::Typedef(_)
+            | BtfType::TypeTag(_) => return Ok(false),
         }
     }
 
-    Err(BtfError::MaximumTypeDepthReached { type_id: local_id })
+    Err(BtfError::MaximumTypeDepthReached {
+        type_id: local.id(),
+    })
 }
 
 const fn bytes_of<T>(val: &T) -> &[u8] {
@@ -1601,6 +1727,7 @@ mod tests {
     use assert_matches::assert_matches;
 
     use super::*;
+    use crate::btf::Btf;
 
     #[test]
     fn test_read_btf_type_int() {
@@ -1858,10 +1985,98 @@ mod tests {
         let name_offset = btf.add_string("widgets");
         let array_type = btf.add_type(BtfType::Array(Array::new(name_offset, u64t, u32t, 16)));
 
-        assert!(types_are_compatible(&btf, u32t, &btf, u32t).unwrap());
+        let compatible = |local, target| {
+            types_are_compatible(btf.get(local).unwrap(), btf.get(target).unwrap()).unwrap()
+        };
+        assert!(compatible(u32t, u32t));
         // int types are compatible if offsets match. size and encoding aren't compared
-        assert!(types_are_compatible(&btf, u32t, &btf, u64t).unwrap());
-        assert!(types_are_compatible(&btf, array_type, &btf, array_type).unwrap());
+        assert!(compatible(u32t, u64t));
+        assert!(compatible(array_type, array_type));
+    }
+
+    #[test]
+    fn functions_are_incompatible() {
+        let mut btf = Btf::new();
+        let prototype = btf.add_type(BtfType::FuncProto(FuncProto::new(vec![], 0)));
+        let function = btf.add_type(BtfType::Func(Func::new(0, prototype, FuncLinkage::Global)));
+        let function = btf.get(function).unwrap();
+        assert!(!types_are_compatible(function, function).unwrap());
+        assert!(!fields_are_compatible(function, function).unwrap());
+    }
+
+    fn add_pointers(btf: &mut Btf, count: usize, mut id: u32) -> u32 {
+        for _ in 0..count {
+            id = btf.add_type(BtfType::Ptr(Ptr::new(0, id)));
+        }
+        id
+    }
+
+    fn add_prototype(btf: &mut Btf, params: &[u32], return_type: u32) -> u32 {
+        let params = params
+            .iter()
+            .map(|btf_type| BtfParam {
+                name_offset: 0,
+                btf_type: *btf_type,
+            })
+            .collect();
+        btf.add_type(BtfType::FuncProto(FuncProto::new(params, return_type)))
+    }
+
+    // A parameter can be as many steps away from its type as any other type.
+    #[test]
+    fn long_parameter() {
+        let mut btf = Btf::new();
+        let int = btf.add_type(BtfType::Int(Int::new(0, 4, IntEncoding::None, 0)));
+        let param = add_pointers(&mut btf, MAX_RESOLVE_DEPTH - 1, int);
+        let longer = add_pointers(&mut btf, 1, param);
+        let [prototype, longer] = [param, longer].map(|param| add_prototype(&mut btf, &[param], 0));
+        let prototype = btf.get(prototype).unwrap();
+        assert!(types_are_compatible(prototype, prototype).unwrap());
+        let longer = btf.get(longer).unwrap();
+        assert_matches!(
+            types_are_compatible(longer, longer),
+            Err(BtfError::MaximumTypeDepthReached { type_id }) if type_id == int
+        );
+    }
+
+    #[test]
+    fn nested_prototypes() {
+        let mut btf = Btf::new();
+        let mut nest = |mut prototype, count| {
+            for _ in 0..count {
+                let param = add_pointers(&mut btf, 1, prototype);
+                prototype = add_prototype(&mut btf, &[param], 0);
+            }
+            prototype
+        };
+        let innermost = nest(0, 1);
+        let deepest = nest(innermost, MAX_RESOLVE_DEPTH - 1);
+        let deeper = nest(deepest, 1);
+        let deepest = btf.get(deepest).unwrap();
+        assert!(types_are_compatible(deepest, deepest).unwrap());
+        let deeper = btf.get(deeper).unwrap();
+        assert_matches!(
+            types_are_compatible(deeper, deeper),
+            Err(BtfError::MaximumTypeDepthReached { type_id }) if type_id == innermost
+        );
+    }
+
+    #[test]
+    fn recursive_prototype() {
+        let mut btf = Btf::new();
+        // A prototype whose parameter is the prototype itself. Ids are sequential.
+        let id = btf.add_type(BtfType::Unknown) + 1;
+        let param = BtfParam {
+            name_offset: 0,
+            btf_type: id,
+        };
+        let added = btf.add_type(BtfType::FuncProto(FuncProto::new(vec![param], 0)));
+        assert_eq!(added, id);
+        let prototype = btf.get(id).unwrap();
+        assert_matches!(
+            types_are_compatible(prototype, prototype),
+            Err(BtfError::MaximumTypeDepthReached { type_id }) if type_id == id
+        );
     }
 
     #[test]
