@@ -365,7 +365,6 @@ pub(crate) enum WakeupPolicy {
     /// Every N events
     Events(u32),
     /// Every N bytes
-    #[expect(dead_code, reason = "TODO")]
     Watermark(u32),
 }
 
