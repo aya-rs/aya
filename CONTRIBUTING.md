@@ -6,6 +6,7 @@
   * [Ask for Help](#ask-for-help)
   * [Pull Request Lifecycle](#pull-request-lifecycle)
   * [Logical Grouping of Commits](#logical-grouping-of-commits)
+  * [Breaking API Changes](#breaking-api-changes)
   * [Commit message guidelines](#commit-message-guidelines)
   * [Pull Request Checklist](#pull-request-checklist)
   * [Testing Expectations](#testing-expectations)
@@ -116,6 +117,14 @@ compatibility or review benefit.
 Before requesting review, use an interactive rebase to organize checkpoint
 commits into logical changes. Fold subsequent review fixes into the relevant
 commits rather than adding commits such as "Fix review comments".
+
+## Breaking API Changes
+
+We welcome proposals for breaking API changes when the benefits to callers
+justify the cost of migration.
+
+A brief note in the commit message about what breaks and how callers can
+migrate helps reviewers assess the tradeoff.
 
 ## Commit message guidelines
 
