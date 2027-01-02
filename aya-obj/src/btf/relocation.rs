@@ -13,8 +13,8 @@ use object::SectionIndex;
 use crate::{
     Function, Object,
     btf::{
-        Array, Btf, BtfError, BtfKind, BtfMember, BtfType, IntEncoding, MAX_SPEC_LEN, Struct,
-        Union, fields_are_compatible, types_are_compatible,
+        Array, Btf, BtfError, BtfKind, BtfMember, BtfType, IntEncoding, MAX_SPEC_LEN, Struct, Type,
+        Union, fields_are_compatible, flavorless_name, types_are_compatible,
     },
     generated::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_K, BPF_LD, BPF_LDX,
@@ -351,11 +351,7 @@ fn relocate_btf_functions<'target>(
 
             let mut matches = Vec::new();
             for candidate in candidates.iter() {
-                let Candidate {
-                    name,
-                    btf: _,
-                    type_id: _,
-                } = candidate;
+                let Candidate { name, ty: _ } = candidate;
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
                     let comp_rel =
                         ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
@@ -409,10 +405,6 @@ fn relocate_btf_functions<'target>(
     Ok(())
 }
 
-fn flavorless_name(name: &str) -> &str {
-    name.split_once("___").map_or(name, |x| x.0)
-}
-
 // Whether an array access may go past the declared element count.
 fn is_flex_array(btf: &Btf, array_len: u32, parent: &Accessor) -> Result<bool, BtfError> {
     // A zero-length array is a flexible array member, whose real length is only known at runtime,
@@ -437,20 +429,16 @@ type CandidateIndexes<'a> = HashMap<u32, CandidatesByName<'a>>;
 
 fn index_candidates(target_btf: &Btf, kind: BtfKind) -> Result<CandidatesByName<'_>, BtfError> {
     let mut names = CandidatesByName::new();
-    for (type_id, ty) in target_btf.types().enumerate() {
-        if ty.kind() != kind {
+    for ty in target_btf.iter_types() {
+        if ty.ty().kind() != kind {
             continue;
         }
-        let name = target_btf.type_name(ty)?;
+        let name = ty.name()?;
         let key = match &name {
             Cow::Borrowed(name) => Cow::Borrowed(flavorless_name(name)),
             Cow::Owned(name) => Cow::Owned(flavorless_name(name).to_owned()),
         };
-        names.entry(key).or_default().push(Candidate {
-            name,
-            btf: target_btf,
-            type_id: type_id as u32,
-        });
+        names.entry(key).or_default().push(Candidate { name, ty });
     }
     Ok(names)
 }
@@ -493,13 +481,7 @@ fn find_candidates<'target>(
         }
     }
     if allow_enum_match {
-        candidates.sort_unstable_by_key(
-            |Candidate {
-                 name: _,
-                 btf: _,
-                 type_id,
-             }| *type_id,
-        );
+        candidates.sort_unstable_by_key(|Candidate { name: _, ty }| ty.id());
     }
 
     Ok(candidates)
@@ -509,10 +491,12 @@ fn match_candidate<'target>(
     local_spec: &AccessSpec<'_>,
     candidate: &'target Candidate<'_>,
 ) -> Result<Option<AccessSpec<'target>>, RelocationError> {
-    let Candidate { name, btf, type_id } = candidate;
+    let Candidate { name, ty } = candidate;
+    let btf = ty.btf();
+    let type_id = ty.id();
     let mut target_spec = AccessSpec {
         btf,
-        root_type_id: *type_id,
+        root_type_id: type_id,
         relocation: local_spec.relocation,
         parts: Vec::new(),
         accessors: Vec::new(),
@@ -524,14 +508,12 @@ fn match_candidate<'target>(
         | RelocationKind::TypeIdTarget
         | RelocationKind::TypeExists
         | RelocationKind::TypeSize => {
-            if types_are_compatible(local_spec.btf, local_spec.root_type_id, btf, *type_id)? {
-                Ok(Some(target_spec))
-            } else {
-                Ok(None)
-            }
+            let local = local_spec.btf.get(local_spec.root_type_id)?;
+            let compatible = types_are_compatible(local, *ty)?;
+            Ok(compatible.then_some(target_spec))
         }
         RelocationKind::EnumVariantExists | RelocationKind::EnumVariantValue => {
-            let target_id = btf.resolve_type(*type_id)?;
+            let target_id = btf.resolve_type(type_id)?;
 
             let match_enum = |iterator: &mut dyn Iterator<Item = u32>| {
                 // the first accessor is guaranteed to have a name by construction
@@ -577,19 +559,14 @@ fn match_candidate<'target>(
         | RelocationKind::FieldSigned
         | RelocationKind::FieldLShift64
         | RelocationKind::FieldRShift64 => {
-            let mut target_id = *type_id;
+            let mut target_id = type_id;
             for accessor in &local_spec.accessors {
                 target_id = btf.resolve_type(target_id)?;
 
                 if accessor.name.is_some() {
-                    if let Some(next_id) = match_member(
-                        local_spec.btf,
-                        local_spec,
-                        accessor,
-                        btf,
-                        target_id,
-                        &mut target_spec,
-                    )? {
+                    if let Some(next_id) =
+                        match_member(local_spec.btf, accessor, btf, target_id, &mut target_spec)?
+                    {
                         target_id = next_id;
                     } else {
                         return Ok(None);
@@ -631,7 +608,6 @@ fn match_candidate<'target>(
 
 fn match_member<'target>(
     local_btf: &Btf,
-    local_spec: &AccessSpec<'_>,
     local_accessor: &Accessor,
     target_btf: &'target Btf,
     target_id: u32,
@@ -671,7 +647,6 @@ fn match_member<'target>(
         if target_name.is_empty() {
             let ret = match_member(
                 local_btf,
-                local_spec,
                 local_accessor,
                 target_btf,
                 target_member.btf_type,
@@ -683,12 +658,10 @@ fn match_member<'target>(
                 return Ok(ret);
             }
         } else if local_name == target_name {
-            if fields_are_compatible(
-                local_spec.btf,
-                local_member.btf_type,
-                target_btf,
-                target_member.btf_type,
-            )? {
+            let local = local_btf.get(local_member.btf_type)?;
+            let target = target_btf.get(target_member.btf_type)?;
+            let compatible = fields_are_compatible(local, target)?;
+            if compatible {
                 target_spec.bit_offset += bit_offset;
                 target_spec.parts.push(index);
                 target_spec.accessors.push(Accessor {
@@ -976,8 +949,7 @@ fn access_path<'a>(
 #[derive(Clone, Debug)]
 struct Candidate<'a> {
     name: Cow<'a, str>,
-    btf: &'a Btf,
-    type_id: u32,
+    ty: Type<'a>,
 }
 
 #[derive(Debug)]
@@ -1388,5 +1360,901 @@ impl ComputedRelocation {
             size: 0,
             type_id: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use assert_matches::assert_matches;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::{
+        btf::{BtfEnum, BtfEnum64, Enum, Enum64, Int, Ptr},
+        generated::{BPF_MEM, bpf_core_relo_kind::*},
+    };
+
+    // The opcodes of instructions to relocate.
+    const LOAD_U32: u32 = BPF_LDX | BPF_MEM | BPF_W;
+    const LOAD_U64: u32 = BPF_LDX | BPF_MEM | BPF_DW;
+    const ADD_IMMEDIATE: u32 = BPF_ALU64;
+    // This takes two instructions. The opcode of the second one is 0.
+    const LOAD_IMMEDIATE: [u32; 2] = [BPF_LD | BPF_DW, 0];
+
+    // Access strings. The first index is into an array of the type, as for a pointer in C. The others
+    // are of members and array elements.
+    const WHOLE_TYPE: &str = "0";
+    const FIRST_MEMBER: &str = "0:0";
+    // Of an enum, there is only the index of the variant.
+    const FIRST_VARIANT: &str = "0";
+    const SECOND_VARIANT: &str = "1";
+
+    const RELOCATION_NUMBER: usize = 7;
+    /// The immediate of every instruction before the relocation. No relocation results in this value,
+    /// so that tests notice if it isn't replaced.
+    const STALE_IMMEDIATE: i32 = -99;
+
+    /// The bits in a byte, for the offsets of members.
+    const BYTE: u32 = 8;
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct TestInstruction {
+        code: u32,
+        offset: i16,
+        immediate: i32,
+    }
+
+    const POISON: TestInstruction = TestInstruction {
+        code: BPF_JMP | BPF_CALL,
+        offset: 0,
+        immediate: 0xBAD2310,
+    };
+
+    fn with_offset(code: u32, offset: u32) -> TestInstruction {
+        TestInstruction {
+            code,
+            offset: offset.try_into().unwrap(),
+            immediate: STALE_IMMEDIATE,
+        }
+    }
+
+    fn unchanged(code: u32) -> TestInstruction {
+        with_offset(code, 0)
+    }
+
+    fn with_immediate(code: u32, immediate: i32) -> TestInstruction {
+        TestInstruction {
+            code,
+            offset: 0,
+            immediate,
+        }
+    }
+
+    fn add_int(btf: &mut Btf, size: u32, encoding: IntEncoding) -> u32 {
+        btf.add_type(BtfType::Int(Int::new(0, size, encoding, 0)))
+    }
+
+    fn add_u32(btf: &mut Btf) -> u32 {
+        add_int(btf, 4, IntEncoding::None)
+    }
+
+    fn add_array(btf: &mut Btf, element_type: u32, len: u32) -> u32 {
+        btf.add_type(BtfType::Array(Array::new(
+            0,
+            element_type,
+            element_type,
+            len,
+        )))
+    }
+
+    struct TestMember {
+        name: &'static str,
+        type_id: u32,
+        bit_offset: u32,
+        /// Only for a bitfield.
+        bit_width: Option<u32>,
+    }
+
+    fn members<const N: usize>(btf: &mut Btf, members: [TestMember; N]) -> Vec<BtfMember> {
+        members
+            .map(
+                |TestMember {
+                     name,
+                     type_id,
+                     bit_offset,
+                     bit_width,
+                 }| BtfMember {
+                    name_offset: if name.is_empty() {
+                        0
+                    } else {
+                        btf.add_string(name)
+                    },
+                    btf_type: type_id,
+                    offset: (bit_width.unwrap_or(0) << 24) | bit_offset,
+                },
+            )
+            .into()
+    }
+
+    fn add_struct<const N: usize>(
+        btf: &mut Btf,
+        name: &str,
+        size: u32,
+        fields: [TestMember; N],
+    ) -> u32 {
+        let has_bitfields = fields.iter().any(
+            |TestMember {
+                 name: _,
+                 type_id: _,
+                 bit_offset: _,
+                 bit_width,
+             }| bit_width.is_some(),
+        );
+        let members = members(btf, fields);
+        let name = btf.add_string(name);
+        let ty = Struct::new(name, members, size);
+        btf.add_type(BtfType::Struct(if has_bitfields {
+            ty.with_bitfields()
+        } else {
+            ty
+        }))
+    }
+
+    /// The BTF of a program or kernel, and the type in it that the test is about.
+    struct TestBtf {
+        btf: Btf,
+        type_id: u32,
+    }
+
+    impl TestBtf {
+        fn new(add_type: impl FnOnce(&mut Btf) -> u32) -> Self {
+            let mut btf = Btf::new();
+            let type_id = add_type(&mut btf);
+            Self { btf, type_id }
+        }
+    }
+
+    /// A struct named `record` whose only member is `field`, an integer.
+    struct Record {
+        size: u32,
+        int_size: u32,
+        encoding: IntEncoding,
+        bit_offset: u32,
+        /// Only for a bitfield.
+        bit_width: Option<u32>,
+    }
+
+    /// `struct record { u32 field; }`, with padding. Tests only mention what differs from this.
+    const RECORD: Record = Record {
+        size: 16,
+        int_size: 4,
+        encoding: IntEncoding::None,
+        bit_offset: 0,
+        bit_width: None,
+    };
+
+    impl Record {
+        fn add(self, btf: &mut Btf) -> u32 {
+            let Self {
+                size,
+                int_size,
+                encoding,
+                bit_offset,
+                bit_width,
+            } = self;
+            let type_id = add_int(btf, int_size, encoding);
+            let field = TestMember {
+                name: "field",
+                type_id,
+                bit_offset,
+                bit_width,
+            };
+            add_struct(btf, "record", size, [field])
+        }
+
+        fn btf(self) -> TestBtf {
+            TestBtf::new(|btf| self.add(btf))
+        }
+    }
+
+    fn function(section_offset: usize, instructions: Vec<bpf_insn>) -> Function {
+        Function {
+            address: 0,
+            name: "program".to_owned(),
+            section_index: SectionIndex(0),
+            section_offset,
+            instructions,
+            func_info: Default::default(),
+            line_info: Default::default(),
+            func_info_rec_size: 0,
+            line_info_rec_size: 0,
+        }
+    }
+
+    /// Applies a relocation to the first of the instructions, which are given by their opcodes.
+    fn relocate<const N: usize>(
+        local: TestBtf,
+        target_btf: &Btf,
+        kind: u32,
+        access: &str,
+        codes: [u32; N],
+    ) -> Result<[TestInstruction; N], RelocationError> {
+        let TestBtf {
+            btf: mut local_btf,
+            type_id,
+        } = local;
+        let access_str_offset = local_btf.add_string(access);
+        let instructions = codes.map(|code| bpf_insn {
+            code: code as u8,
+            _bitfield_1: bpf_insn::new_bitfield_1(0, 0),
+            off: 0,
+            imm: STALE_IMMEDIATE,
+        });
+        let relocation = Relocation {
+            kind: kind.try_into().unwrap(),
+            ins_offset: 0,
+            type_id,
+            access_str_offset,
+            number: RELOCATION_NUMBER,
+        };
+        let mut functions = BTreeMap::from([((0, 0), function(0, instructions.into()))]);
+        relocate_btf_functions(
+            SectionIndex(0),
+            &mut functions,
+            &[relocation],
+            &local_btf,
+            target_btf,
+            &mut CandidateIndexes::new(),
+            &mut HashMap::new(),
+        )?;
+        let function = functions.remove(&(0, 0)).unwrap();
+        let instructions: [_; N] = function.instructions.try_into().unwrap();
+        Ok(instructions.map(
+            |bpf_insn {
+                 code,
+                 _bitfield_1: _,
+                 off,
+                 imm,
+             }| TestInstruction {
+                code: code.into(),
+                offset: off,
+                immediate: imm,
+            },
+        ))
+    }
+
+    /// Returns the value that a relocation gives to an immediate.
+    fn query(
+        local: TestBtf,
+        target_btf: &Btf,
+        kind: u32,
+        access: &str,
+    ) -> Result<u32, RelocationError> {
+        let [
+            TestInstruction {
+                code,
+                offset,
+                immediate,
+            },
+        ] = relocate(local, target_btf, kind, access, [ADD_IMMEDIATE])?;
+        assert_eq!((code, offset), (ADD_IMMEDIATE, 0));
+        Ok(immediate.cast_unsigned())
+    }
+
+    /// Like `query`, but for a 64-bit immediate.
+    fn query_u64(
+        local: TestBtf,
+        target_btf: &Btf,
+        kind: u32,
+        access: &str,
+    ) -> Result<u64, RelocationError> {
+        let instructions = relocate(local, target_btf, kind, access, LOAD_IMMEDIATE)?;
+        let [(low_code, low), (high_code, high)] = instructions.map(
+            |TestInstruction {
+                 code,
+                 offset,
+                 immediate,
+             }| {
+                assert_eq!(offset, 0);
+                (code, u64::from(immediate.cast_unsigned()))
+            },
+        );
+        assert_eq!([low_code, high_code], LOAD_IMMEDIATE);
+        Ok((high << 32) | low)
+    }
+
+    #[rstest]
+    #[case::load(BPF_LDX | BPF_MEM)]
+    #[case::store(BPF_STX | BPF_MEM)]
+    #[case::store_immediate(BPF_ST | BPF_MEM)]
+    fn field_access(#[case] code: u32) {
+        let local = Record {
+            int_size: 4,
+            bit_offset: 4 * BYTE,
+            ..RECORD
+        };
+        let target = Record {
+            int_size: 8,
+            bit_offset: 8 * BYTE,
+            ..RECORD
+        };
+        let instructions = relocate(
+            local.btf(),
+            &target.btf().btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            FIRST_MEMBER,
+            [code | BPF_W],
+        )
+        .unwrap();
+        assert_eq!(instructions, [with_offset(code | BPF_DW, 8)]);
+    }
+
+    #[test]
+    fn resized_signed_field() {
+        let target = Record {
+            int_size: 8,
+            encoding: IntEncoding::Signed,
+            ..RECORD
+        };
+        let error = relocate(
+            RECORD.btf(),
+            &target.btf().btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            FIRST_MEMBER,
+            [LOAD_U32],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "instruction #0 referenced by relocation #{RELOCATION_NUMBER} is invalid: \
+                 original type  has size 4 but target type  has size 8"
+            )
+        );
+    }
+
+    #[rstest]
+    #[case::offset(BPF_CORE_FIELD_BYTE_OFFSET, 4)]
+    #[case::size(BPF_CORE_FIELD_BYTE_SIZE, 8)]
+    #[case::exists(BPF_CORE_FIELD_EXISTS, 1)]
+    #[case::signed(BPF_CORE_FIELD_SIGNED, 1)]
+    // The field already fills 64 bits.
+    #[case::right_shift(BPF_CORE_FIELD_RSHIFT_U64, 0)]
+    fn field_query(#[case] kind: u32, #[case] expected: u32) {
+        let target = Record {
+            int_size: 8,
+            encoding: IntEncoding::Signed,
+            bit_offset: 4 * BYTE,
+            ..RECORD
+        };
+        let value = query(RECORD.btf(), &target.btf().btf, kind, FIRST_MEMBER).unwrap();
+        assert_eq!(value, expected);
+    }
+
+    // The width of the access doesn't change.
+    #[rstest]
+    #[case::load(BPF_LDX | BPF_MEM | BPF_B)]
+    #[case::store(BPF_STX | BPF_MEM | BPF_B)]
+    fn bitfield_access(#[case] code: u32) {
+        let local = Record {
+            int_size: 1,
+            bit_width: Some(4),
+            ..RECORD
+        };
+        // This is in the second `u32`, which starts at byte 4.
+        let target = Record {
+            int_size: 4,
+            bit_offset: 5 * BYTE,
+            bit_width: Some(4),
+            ..RECORD
+        };
+        let instructions = relocate(
+            local.btf(),
+            &target.btf().btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            FIRST_MEMBER,
+            [code],
+        )
+        .unwrap();
+        assert_eq!(instructions, [with_offset(code, 4)]);
+    }
+
+    #[rstest]
+    #[case::field("2:0", 2 * RECORD.size + 8)]
+    #[case::record("2", 2 * RECORD.size)]
+    fn root_index(#[case] access: &str, #[case] expected: u32) {
+        let target = Record {
+            bit_offset: 8 * BYTE,
+            ..RECORD
+        };
+        let offset = query(
+            RECORD.btf(),
+            &target.btf().btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            access,
+        )
+        .unwrap();
+        assert_eq!(offset, expected);
+    }
+
+    // `u32 field[3]` became `u64 field[target_len]`, at byte 8.
+    #[rstest]
+    #[case::present("0:0:2", 3, with_offset(LOAD_U64, 8 + 2 * 8))]
+    #[case::too_short("0:0:2", 2, POISON)]
+    // A zero-length array is only flexible at the end of a struct.
+    #[case::zero_length("0:0:0", 0, POISON)]
+    fn array_access(
+        #[case] access: &str,
+        #[case] target_len: u32,
+        #[case] expected: TestInstruction,
+    ) {
+        let add_record = |btf: &mut Btf, element_size, byte_offset, len| {
+            let element = add_int(btf, element_size, IntEncoding::None);
+            let array = add_array(btf, element, len);
+            add_struct(
+                btf,
+                "record",
+                64,
+                [
+                    TestMember {
+                        name: "field",
+                        type_id: array,
+                        bit_offset: byte_offset * BYTE,
+                        bit_width: None,
+                    },
+                    TestMember {
+                        name: "last",
+                        type_id: element,
+                        bit_offset: 32 * BYTE,
+                        bit_width: None,
+                    },
+                ],
+            )
+        };
+        let local = TestBtf::new(|btf| add_record(btf, 4, 0, 3));
+        let target = TestBtf::new(|btf| add_record(btf, 8, 8, target_len));
+        let instructions = relocate(
+            local,
+            &target.btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            access,
+            [LOAD_U32],
+        )
+        .unwrap();
+        assert_eq!(instructions, [expected]);
+    }
+
+    // A field can move into and out of anonymous structs.
+    #[rstest]
+    #[case::into(false, FIRST_MEMBER, 8 + 4)]
+    #[case::out_of(true, "0:0:0", 0)]
+    fn moved_across_anonymous_struct(
+        #[case] local_is_nested: bool,
+        #[case] access: &str,
+        #[case] expected: u32,
+    ) {
+        let flat = RECORD.btf();
+        // The field is at byte 4 of the anonymous struct, which is at byte 8.
+        let nested = TestBtf::new(|btf| {
+            let field = TestMember {
+                name: "field",
+                type_id: add_u32(btf),
+                bit_offset: 4 * BYTE,
+                bit_width: None,
+            };
+            let anonymous = TestMember {
+                name: "",
+                type_id: add_struct(btf, "", 8, [field]),
+                bit_offset: 8 * BYTE,
+                bit_width: None,
+            };
+            add_struct(btf, "record", 16, [anonymous])
+        });
+        let (local, target) = if local_is_nested {
+            (nested, flat)
+        } else {
+            (flat, nested)
+        };
+        let offset = query(local, &target.btf, BPF_CORE_FIELD_BYTE_OFFSET, access).unwrap();
+        assert_eq!(offset, expected);
+    }
+
+    // `BPF_CORE_READ_BITFIELD` loads the bytes that contain the bitfield, and shifts the other bits
+    // out of a 64-bit register: first the ones above the field, then the ones below.
+    const BITFIELD_OFFSET: u32 = 38;
+    const BITFIELD_WIDTH: u32 = 3;
+    const BITFIELD_LOAD_OFFSET: u32 = 4;
+    const BITFIELD_LOAD_SIZE: u32 = 2;
+    const BITS_BEFORE_FIELD: u32 = BITFIELD_OFFSET - BITFIELD_LOAD_OFFSET * BYTE;
+
+    #[rstest]
+    #[case::offset(BPF_CORE_FIELD_BYTE_OFFSET, BITFIELD_LOAD_OFFSET)]
+    #[case::size(BPF_CORE_FIELD_BYTE_SIZE, BITFIELD_LOAD_SIZE)]
+    #[case::left_shift(BPF_CORE_FIELD_LSHIFT_U64, cfg_select! {
+        target_endian = "little" => u64::BITS - (BITS_BEFORE_FIELD + BITFIELD_WIDTH),
+        target_endian = "big" => u64::BITS - BITFIELD_LOAD_SIZE * BYTE + BITS_BEFORE_FIELD,
+    })]
+    #[case::right_shift(BPF_CORE_FIELD_RSHIFT_U64, u64::BITS - BITFIELD_WIDTH)]
+    fn bitfield_query(#[case] kind: u32, #[case] expected: u32) {
+        let local = Record {
+            bit_width: Some(5),
+            ..RECORD
+        };
+        // A `u8` doesn't contain the whole field, so the load has 2 bytes.
+        let target = Record {
+            int_size: 1,
+            bit_offset: BITFIELD_OFFSET,
+            bit_width: Some(BITFIELD_WIDTH),
+            ..RECORD
+        };
+        let value = query(local.btf(), &target.btf().btf, kind, FIRST_MEMBER).unwrap();
+        assert_eq!(value, expected);
+    }
+
+    // struct record {
+    //     u32 array[3];
+    //     struct {
+    //         u32 *pointer;
+    //         u32 flexible[];
+    //     }; // 16 bytes after `array`
+    // };
+    #[rstest]
+    #[case::array_element("0:0:2", 2 * 4)]
+    #[case::anonymous_struct("0:1:0", 16)]
+    #[case::flexible_array("0:1:1:5", 16 + 8 + 5 * 4)]
+    fn nested_field(#[case] access: &str, #[case] expected_after_array: u32) {
+        let add_record = |btf: &mut Btf, array_offset| {
+            let int = add_u32(btf);
+            let pointer = TestMember {
+                name: "pointer",
+                type_id: btf.add_type(BtfType::Ptr(Ptr::new(0, int))),
+                bit_offset: 0,
+                bit_width: None,
+            };
+            let flexible = TestMember {
+                name: "flexible",
+                type_id: add_array(btf, int, 0),
+                bit_offset: 8 * BYTE,
+                bit_width: None,
+            };
+            let array = TestMember {
+                name: "array",
+                type_id: add_array(btf, int, 3),
+                bit_offset: array_offset * BYTE,
+                bit_width: None,
+            };
+            let anonymous = TestMember {
+                name: "",
+                type_id: add_struct(btf, "", 8, [pointer, flexible]),
+                bit_offset: (array_offset + 16) * BYTE,
+                bit_width: None,
+            };
+            add_struct(btf, "record", 64, [array, anonymous])
+        };
+        let target_array_offset = 8;
+        let local = TestBtf::new(|btf| add_record(btf, 0));
+        let target = TestBtf::new(|btf| add_record(btf, target_array_offset));
+        let offset = query(local, &target.btf, BPF_CORE_FIELD_BYTE_OFFSET, access).unwrap();
+        assert_eq!(offset, target_array_offset + expected_after_array);
+    }
+
+    #[test]
+    fn type_query() {
+        let (local_size, target_size) = (16, 24);
+        let target = TestBtf::new(|btf| {
+            // The ids differ because of this type.
+            let _type_id = add_u32(btf);
+            Record {
+                size: target_size,
+                ..RECORD
+            }
+            .add(btf)
+        });
+        let local = || {
+            Record {
+                size: local_size,
+                ..RECORD
+            }
+            .btf()
+        };
+        let local_id = local().type_id;
+        assert_ne!(local_id, target.type_id);
+        for (kind, expected) in [
+            (BPF_CORE_TYPE_ID_LOCAL, local_id),
+            (BPF_CORE_TYPE_ID_TARGET, target.type_id),
+            (BPF_CORE_TYPE_EXISTS, 1),
+            (BPF_CORE_TYPE_SIZE, target_size),
+        ] {
+            let value = query_u64(local(), &target.btf, kind, WHOLE_TYPE).unwrap();
+            assert_eq!(value, expected.into(), "relocation kind {kind}");
+        }
+    }
+
+    fn enum_btf(signed: bool, variants: [(&str, u32); 2]) -> TestBtf {
+        TestBtf::new(|btf| add_enum(btf, signed, variants))
+    }
+
+    fn add_enum(btf: &mut Btf, signed: bool, variants: [(&str, u32); 2]) -> u32 {
+        let variants = variants.map(|(name, value)| BtfEnum::new(btf.add_string(name), value));
+        let name = btf.add_string("choice");
+        btf.add_type(BtfType::Enum(Enum::new(name, signed, variants.into())))
+    }
+
+    fn enum64_btf(variants: [(&str, u64); 2]) -> TestBtf {
+        TestBtf::new(|btf| {
+            let variants =
+                variants.map(|(name, value)| BtfEnum64::new(btf.add_string(name), value));
+            let name = btf.add_string("choice");
+            btf.add_type(BtfType::Enum64(Enum64::new(name, false, variants.into())))
+        })
+    }
+
+    // The local enums have these variants. Their values don't matter.
+    const LOCAL_VARIANTS: [(&str, u32); 2] = [("changed", 7), ("removed", 8)];
+    const LOCAL_VARIANTS_U64: [(&str, u64); 2] = [("changed", 7), ("removed", 8)];
+    // It needs both halves of an immediate.
+    const LARGE_VALUE: u64 = (3 << 32) | 2;
+
+    #[rstest]
+    #[case::unsigned(false, u64::from(u32::MAX - 1))]
+    #[case::signed(true, (-2i64).cast_unsigned())]
+    fn enum_value(#[case] signed: bool, #[case] expected: u64) {
+        let target = enum_btf(signed, [("other", 1), ("changed", u32::MAX - 1)]);
+        let value = query_u64(
+            enum_btf(signed, LOCAL_VARIANTS),
+            &target.btf,
+            BPF_CORE_ENUMVAL_VALUE,
+            FIRST_VARIANT,
+        )
+        .unwrap();
+        assert_eq!(value, expected);
+    }
+
+    #[test]
+    fn enum64_value() {
+        let target = enum64_btf([("other", 1), ("changed", LARGE_VALUE)]);
+        let value = query_u64(
+            enum64_btf(LOCAL_VARIANTS_U64),
+            &target.btf,
+            BPF_CORE_ENUMVAL_VALUE,
+            FIRST_VARIANT,
+        )
+        .unwrap();
+        assert_eq!(value, LARGE_VALUE);
+    }
+
+    #[rstest]
+    #[case::present(FIRST_VARIANT, 1)]
+    #[case::missing(SECOND_VARIANT, 0)]
+    fn enum_variant_exists(#[case] access: &str, #[case] expected: u32) {
+        let target = enum_btf(false, [("other", 1), ("changed", 2)]);
+        let exists = query(
+            enum_btf(false, LOCAL_VARIANTS),
+            &target.btf,
+            BPF_CORE_ENUMVAL_EXISTS,
+            access,
+        )
+        .unwrap();
+        assert_eq!(exists, expected);
+    }
+
+    // The target doesn't have the type.
+    #[test]
+    fn missing_target() {
+        let relocate =
+            |kind, codes| relocate(RECORD.btf(), &Btf::new(), kind, FIRST_MEMBER, codes).unwrap();
+        assert_eq!(
+            relocate(BPF_CORE_FIELD_BYTE_OFFSET, [LOAD_U32, ADD_IMMEDIATE]),
+            [POISON, unchanged(ADD_IMMEDIATE)],
+        );
+        assert_eq!(
+            relocate(BPF_CORE_FIELD_BYTE_OFFSET, LOAD_IMMEDIATE),
+            [POISON, POISON],
+        );
+        assert_eq!(
+            relocate(BPF_CORE_FIELD_EXISTS, [ADD_IMMEDIATE, ADD_IMMEDIATE]),
+            [with_immediate(ADD_IMMEDIATE, 0), unchanged(ADD_IMMEDIATE)],
+        );
+    }
+
+    #[test]
+    fn missing_type() {
+        let query = |kind| query(RECORD.btf(), &Btf::new(), kind, WHOLE_TYPE);
+        assert_eq!(query(BPF_CORE_TYPE_EXISTS).unwrap(), 0);
+        for kind in [BPF_CORE_TYPE_ID_TARGET, BPF_CORE_TYPE_SIZE] {
+            assert_matches!(
+                query(kind).unwrap_err(),
+                RelocationError::MissingTargetDefinition { .. }
+            );
+        }
+    }
+
+    // Kernels before 6.0 don't support ENUM64, so it is replaced before loading.
+    fn sanitized_enum64_btf() -> TestBtf {
+        let mut local = enum64_btf(LOCAL_VARIANTS_U64);
+        local
+            .btf
+            .fixup_and_sanitize(&HashMap::new(), &HashMap::new(), |_feature| false)
+            .unwrap();
+        assert_matches!(
+            local.btf.type_by_id(local.type_id).unwrap(),
+            BtfType::Union(_)
+        );
+        local
+    }
+
+    #[rstest]
+    #[case::value(BPF_CORE_ENUMVAL_VALUE, FIRST_VARIANT, LARGE_VALUE)]
+    #[case::exists(BPF_CORE_ENUMVAL_EXISTS, FIRST_VARIANT, 1)]
+    #[case::missing(BPF_CORE_ENUMVAL_EXISTS, SECOND_VARIANT, 0)]
+    fn sanitized_enum64(#[case] kind: u32, #[case] access: &str, #[case] expected: u64) {
+        let target = enum64_btf([("other", 1), ("changed", LARGE_VALUE)]);
+        let value = query_u64(sanitized_enum64_btf(), &target.btf, kind, access).unwrap();
+        assert_eq!(value, expected);
+    }
+
+    #[test]
+    fn missing_value_of_sanitized_enum64() {
+        let target = enum64_btf([("other", 1), ("changed", LARGE_VALUE)]);
+        let instructions = relocate(
+            sanitized_enum64_btf(),
+            &target.btf,
+            BPF_CORE_ENUMVAL_VALUE,
+            SECOND_VARIANT,
+            LOAD_IMMEDIATE,
+        )
+        .unwrap();
+        assert_eq!(instructions, [POISON, POISON]);
+    }
+
+    const BITFIELD_IN_ONE_LOAD: Record = Record {
+        int_size: 4,
+        bit_offset: 24,
+        bit_width: Some(8),
+        ..RECORD
+    };
+    // It ends at bit 72, so no 64-bit load contains it, and its size is unknown.
+    const BITFIELD_IN_TWO_LOADS: Record = Record {
+        int_size: 8,
+        bit_offset: 24,
+        bit_width: Some(48),
+        ..RECORD
+    };
+
+    #[rstest]
+    #[case::first(BITFIELD_IN_ONE_LOAD, BITFIELD_IN_TWO_LOADS, Some(4))]
+    #[case::second(BITFIELD_IN_TWO_LOADS, BITFIELD_IN_ONE_LOAD, None)]
+    #[case::both(BITFIELD_IN_TWO_LOADS, BITFIELD_IN_TWO_LOADS, None)]
+    fn candidate_without_value(
+        #[case] first: Record,
+        #[case] second: Record,
+        #[case] expected: Option<i32>,
+    ) {
+        let mut target_btf = Btf::new();
+        for record in [first, second] {
+            let _type_id = record.add(&mut target_btf);
+        }
+        let instructions = relocate(
+            BITFIELD_IN_ONE_LOAD.btf(),
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_SIZE,
+            FIRST_MEMBER,
+            [ADD_IMMEDIATE],
+        )
+        .unwrap();
+        let expected =
+            expected.map_or(POISON, |immediate| with_immediate(ADD_IMMEDIATE, immediate));
+        assert_eq!(instructions, [expected]);
+    }
+
+    #[test]
+    fn several_types() {
+        let mut target_btf = Btf::new();
+        for _ in 0..2 {
+            let _type_id = RECORD.add(&mut target_btf);
+        }
+        let query = |kind| query(RECORD.btf(), &target_btf, kind, WHOLE_TYPE);
+        assert_eq!(query(BPF_CORE_TYPE_EXISTS).unwrap(), 1);
+        assert_matches!(
+            query(BPF_CORE_TYPE_ID_TARGET).unwrap_err(),
+            RelocationError::ConflictingCandidates { .. }
+        );
+    }
+
+    #[test]
+    fn several_enums() {
+        let mut target_btf = Btf::new();
+        for value in [1, 2] {
+            let _type_id = add_enum(&mut target_btf, false, [("other", 0), ("changed", value)]);
+        }
+        let query = |kind| {
+            let local = enum_btf(false, LOCAL_VARIANTS);
+            query(local, &target_btf, kind, FIRST_VARIANT)
+        };
+        assert_eq!(query(BPF_CORE_ENUMVAL_EXISTS).unwrap(), 1);
+        assert_matches!(
+            query(BPF_CORE_ENUMVAL_VALUE).unwrap_err(),
+            RelocationError::ConflictingCandidates { .. }
+        );
+    }
+
+    #[test]
+    fn offset_too_large() {
+        let offset = i16::MAX.cast_unsigned() + 1;
+        let target = Record {
+            bit_offset: u32::from(offset) * BYTE,
+            ..RECORD
+        };
+        let error = relocate(
+            RECORD.btf(),
+            &target.btf().btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            FIRST_MEMBER,
+            [LOAD_U32],
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "instruction #0 referenced by relocation #{RELOCATION_NUMBER} is invalid: \
+                 value `{offset}` overflows 16 bits offset field"
+            )
+        );
+    }
+
+    // The offset of a member has 24 bits if the struct has bitfields, else 32.
+    #[test]
+    fn large_offset() {
+        let bit_offset = 1 << 24;
+        let target = Record {
+            size: bit_offset / BYTE + 4,
+            bit_offset,
+            ..RECORD
+        };
+        let offset = query(
+            RECORD.btf(),
+            &target.btf().btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            FIRST_MEMBER,
+        )
+        .unwrap();
+        assert_eq!(offset, bit_offset / BYTE);
+    }
+
+    #[rstest]
+    #[case::same_offset([4, 4], Some(4))]
+    #[case::different_offsets([4, 8], None)]
+    fn several_candidates(#[case] byte_offsets: [u32; 2], #[case] expected: Option<u32>) {
+        let mut target_btf = Btf::new();
+        for byte_offset in byte_offsets {
+            let _type_id = Record {
+                bit_offset: byte_offset * BYTE,
+                ..RECORD
+            }
+            .add(&mut target_btf);
+        }
+        let local = TestBtf::new(|btf| {
+            let field = TestMember {
+                name: "field",
+                type_id: add_u32(btf),
+                bit_offset: 0,
+                bit_width: None,
+            };
+            add_struct(btf, "record___flavor", 16, [field])
+        });
+        let result = relocate(
+            local,
+            &target_btf,
+            BPF_CORE_FIELD_BYTE_OFFSET,
+            FIRST_MEMBER,
+            [LOAD_U32],
+        );
+        match expected {
+            Some(offset) => assert_eq!(result.unwrap(), [with_offset(LOAD_U32, offset)]),
+            None => assert_matches!(
+                result.unwrap_err(),
+                RelocationError::ConflictingCandidates { .. }
+            ),
+        }
     }
 }
