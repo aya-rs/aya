@@ -8477,6 +8477,7 @@ impl<'a> core::panic::unwind_safe::UnwindSafe for aya::test_helpers::ChildCgroup
 pub struct aya::test_helpers::NetNsGuard
 impl aya::test_helpers::NetNsGuard
 pub const aya::test_helpers::NetNsGuard::LOOPBACK_IFINDEX: core::num::nonzero::NonZeroU32
+pub fn aya::test_helpers::NetNsGuard::loopback_filter_classid(&self, aya::programs::tc::TcHandle, &core::ffi::c_str::CStr) -> core::result::Result<core::option::Option<aya::programs::tc::TcHandle>, aya::test_helpers::AyaTestError>
 pub fn aya::test_helpers::NetNsGuard::new() -> core::result::Result<Self, aya::test_helpers::AyaTestError>
 pub fn aya::test_helpers::NetNsGuard::new_with_veth((&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6]), (&core::ffi::c_str::CStr, core::net::ip_addr::Ipv4Addr, [u8; 6])) -> aya::test_helpers::AyaTestResult<(Self, std::fs::File)>
 impl core::ops::drop::Drop for aya::test_helpers::NetNsGuard

@@ -17,9 +17,10 @@ use crate::{
         load_program_without_attach_type, query,
     },
     sys::{
-        BpfLinkCreateArgs, LinkTarget, NetlinkError, NetlinkSocket, ProgQueryTarget, SyscallError,
-        bpf_link_create, bpf_link_update, bpf_prog_get_fd_by_id, netlink_find_filter_with_name,
-        netlink_qdisc_add_clsact, netlink_qdisc_attach, netlink_qdisc_detach,
+        BpfFilter, BpfLinkCreateArgs, LinkTarget, NetlinkError, NetlinkSocket, ProgQueryTarget,
+        SyscallError, bpf_link_create, bpf_link_update, bpf_prog_get_fd_by_id,
+        netlink_find_filter_with_name, netlink_qdisc_add_clsact, netlink_qdisc_attach,
+        netlink_qdisc_detach,
     },
     util::{KernelVersion, tc_handler_make},
 };
@@ -725,6 +726,9 @@ pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Resul
 
 /// Detaches the programs with the given name.
 ///
+/// This leaves alone filters that Aya does not create: those on another chain than
+/// the default one, or for a single protocol.
+///
 /// Pass an interface name such as `c"eth0"`, a [`NonZeroU32`] index, or a [`NetworkInterface`].
 ///
 /// Names are resolved in the calling thread's network namespace at the time of
@@ -757,8 +761,14 @@ pub fn qdisc_detach_program<'a>(
         )));
     }
 
-    for (prio, handle) in filter_info {
-        netlink_qdisc_detach(if_index, parent, prio, handle)?;
+    for BpfFilter {
+        priority,
+        handle,
+        #[cfg(feature = "test-helpers")]
+        classid: _,
+    } in filter_info
+    {
+        netlink_qdisc_detach(if_index, parent, priority, handle)?;
     }
 
     Ok(())

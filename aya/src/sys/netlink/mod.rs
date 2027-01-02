@@ -1,21 +1,22 @@
 use std::{
     ffi::{CStr, CString, FromBytesWithNulError},
     io, iter, mem,
-    num::NonZeroU32,
+    num::{NonZeroU16, NonZeroU32},
     os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _},
     ptr,
 };
 
 use aya_obj::generated::{
-    TC_H_CLSACT, TC_H_INGRESS, TC_H_MAJ_MASK, TC_H_UNSPEC, TCA_BPF_FLAG_ACT_DIRECT, TCA_BPF_NAME,
-    TCA_OPTIONS, XDP_FLAGS_REPLACE, XDP_FLAGS_UPDATE_IF_NOEXIST, ifinfomsg,
-    nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
+    TC_H_CLSACT, TC_H_INGRESS, TC_H_MAJ_MASK, TC_H_MIN_MASK, TC_H_UNSPEC, TCA_BPF_FLAG_ACT_DIRECT,
+    TCA_BPF_NAME, TCA_CHAIN, TCA_KIND, TCA_OPTIONS, XDP_FLAGS_REPLACE, XDP_FLAGS_UPDATE_IF_NOEXIST,
+    ifinfomsg, nlmsgerr_attrs::NLMSGERR_ATTR_MSG, tcmsg,
 };
 use libc::{
-    AF_NETLINK, AF_UNSPEC, ETH_P_ALL, NETLINK_CAP_ACK, NETLINK_EXT_ACK, NETLINK_ROUTE, NLA_ALIGNTO,
-    NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_ECHO, NLM_F_EXCL, NLM_F_MULTI,
-    NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK, UIO_MAXIOV,
-    iovec, nlattr, nlmsgerr, nlmsghdr, recv, setsockopt, socket, writev,
+    AF_NETLINK, AF_UNSPEC, ETH_P_ALL, MSG_PEEK, MSG_TRUNC, NETLINK_CAP_ACK, NETLINK_EXT_ACK,
+    NETLINK_ROUTE, NLA_ALIGNTO, NLA_TYPE_MASK, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP,
+    NLM_F_DUMP_INTR, NLM_F_ECHO, NLM_F_EXCL, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR,
+    RTM_NEWTFILTER, SOCK_RAW, SOL_NETLINK, UIO_MAXIOV, iovec, nlattr, nlmsghdr, recv, setsockopt,
+    socket, writev,
 };
 use thiserror::Error;
 
@@ -47,6 +48,9 @@ const NLA_HDR_LEN: usize = size_of::<nlattr>();
 /// <https://github.com/torvalds/linux/blob/05f7e89ab/net/sched/cls_bpf.c#L28>
 const CLS_BPF_NAME_LEN: usize = 256 + 1;
 
+/// The protocol of the filters that Aya attaches, as in `tcmsg::tcm_info`.
+const TC_PROTOCOL: u32 = (ETH_P_ALL as u16).to_be() as u32;
+
 // These wire structures contain only integers, with all padding represented by
 // explicit fields in the kernel headers.
 unsafe impl Pod for nlmsghdr {}
@@ -67,6 +71,8 @@ pub(crate) enum NetlinkErrorInternal {
     IoError(#[from] io::Error),
     #[error(transparent)]
     NlAttrError(#[from] NlAttrError),
+    #[error("the dumped objects changed during the dump")]
+    DumpInterrupted,
 }
 
 /// An error occurred during a netlink operation.
@@ -87,10 +93,28 @@ impl NetlinkError {
             NetlinkErrorInternal::NlAttrError(err) => match err {
                 NlAttrError::BufferLength { .. }
                 | NlAttrError::HeaderLength { .. }
+                | NlAttrError::Duplicate { .. }
                 | NlAttrError::CStrFromBytesWithNul { .. } => None,
             },
+            NetlinkErrorInternal::DumpInterrupted => None,
         }
     }
+}
+
+/// Returns the error that the kernel reported with the given status and attributes.
+fn kernel_error(errno: NonZeroU16, attrs: &[u8]) -> Result<NetlinkErrorInternal, NlAttrError> {
+    let mut messages = Vec::new();
+    for attr in NlAttrsIterator::new(attrs) {
+        let NlAttr { header, data } = attr?;
+        if header.nla_type & NLA_TYPE_MASK as u16 == NLMSGERR_ATTR_MSG as u16 {
+            let message = CStr::from_bytes_with_nul(data)?;
+            messages.push(message.to_owned());
+        }
+    }
+    Ok(NetlinkErrorInternal::Error {
+        messages,
+        source: io::Error::from_raw_os_error(errno.get().into()),
+    })
 }
 
 pub(crate) fn netlink_set_xdp_fd(
@@ -194,10 +218,7 @@ pub(crate) fn netlink_qdisc_attach(
             tcm_ifindex: if_index.get() as i32,
             tcm_handle: handle.into(),
             tcm_parent: parent.into(),
-            tcm_info: tc_handler_make(
-                u32::from(priority) << 16,
-                u32::from((ETH_P_ALL as u16).to_be()),
-            ),
+            tcm_info: tc_handler_make(u32::from(priority) << 16, TC_PROTOCOL),
         },
         request::Bpf::new(
             prog_fd.as_raw_fd() as u32,
@@ -254,10 +275,7 @@ pub(crate) fn netlink_qdisc_detach(
         tcm_ifindex: if_index.get() as i32,
         tcm_handle: handle.into(),
         tcm_parent: parent.into(),
-        tcm_info: tc_handler_make(
-            u32::from(priority) << 16,
-            u32::from((ETH_P_ALL as u16).to_be()),
-        ),
+        tcm_info: tc_handler_make(u32::from(priority) << 16, TC_PROTOCOL),
     })
     .send(&sock, (NLM_F_REQUEST | NLM_F_ACK) as u16)?;
 
@@ -268,12 +286,104 @@ pub(crate) fn netlink_qdisc_detach(
     Ok(())
 }
 
+/// A filter to pass to [`netlink_qdisc_detach`].
+pub(crate) struct BpfFilter {
+    pub(crate) priority: u16,
+    pub(crate) handle: TcHandle,
+    #[cfg(feature = "test-helpers")]
+    pub(crate) classid: Option<TcHandle>,
+}
+
+/// Stores the value of an attribute that a message contains at most once.
+fn set_once<T>(slot: &mut Option<T>, value: T, nla_type: u32) -> Result<(), NlAttrError> {
+    match slot.replace(value) {
+        None => Ok(()),
+        Some(_) => Err(NlAttrError::Duplicate(nla_type)),
+    }
+}
+
+/// Returns the filter in `message` if [`netlink_qdisc_attach`] could have created
+/// it with the given name.
+fn matching_bpf_filter(
+    message: &NetlinkMessage,
+    name: &CStr,
+) -> Result<Option<BpfFilter>, NetlinkErrorInternal> {
+    if message.header.nlmsg_type != RTM_NEWTFILTER {
+        return Ok(None);
+    }
+    let (tc_msg, attrs) = message.tcmsg()?;
+    let mut kind = None;
+    let mut chain = None;
+    let mut options = None;
+    for attr in NlAttrsIterator::new(attrs) {
+        let NlAttr { header, data } = attr?;
+        let nla_type = u32::from(header.nla_type & NLA_TYPE_MASK as u16);
+        match nla_type {
+            TCA_KIND => set_once(&mut kind, data, nla_type)?,
+            TCA_CHAIN => set_once(&mut chain, data, nla_type)?,
+            TCA_OPTIONS => set_once(&mut options, data, nla_type)?,
+            _ => {}
+        }
+    }
+    // The kind determines the meaning of the options.
+    if kind != Some(c"bpf".to_bytes_with_nul()) {
+        return Ok(None);
+    }
+    // Priorities and handles are only unique within a chain. Aya attaches and
+    // detaches on the default one [1], for all protocols. Kernels before 4.13 have
+    // no chains.
+    //
+    // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/net/sched/cls_api.c#L2534
+    if chain.is_some_and(|chain| chain != 0u32.to_ne_bytes())
+        || tc_msg.tcm_info & TC_H_MIN_MASK != TC_PROTOCOL
+    {
+        return Ok(None);
+    }
+    let Some(options) = options else {
+        return Ok(None);
+    };
+
+    let mut filter_name = None;
+    #[cfg(feature = "test-helpers")]
+    let mut classid = None;
+    for option in NlAttrsIterator::new(options) {
+        let NlAttr { header, data } = option?;
+        let nla_type = u32::from(header.nla_type & NLA_TYPE_MASK as u16);
+        match nla_type {
+            TCA_BPF_NAME => {
+                let data = CStr::from_bytes_with_nul(data).map_err(NlAttrError::from)?;
+                set_once(&mut filter_name, data, nla_type)?;
+            }
+            #[cfg(feature = "test-helpers")]
+            aya_obj::generated::TCA_BPF_CLASSID => {
+                let data =
+                    data.try_into()
+                        .map_err(|std::array::TryFromSliceError { .. }| {
+                            NlAttrError::BufferLength {
+                                size: data.len(),
+                                expected: size_of::<u32>(),
+                            }
+                        })?;
+                let data = u32::from_ne_bytes(data).into();
+                set_once(&mut classid, data, nla_type)?;
+            }
+            _ => {}
+        }
+    }
+    Ok((filter_name == Some(name)).then(|| BpfFilter {
+        priority: (tc_msg.tcm_info >> 16) as u16,
+        handle: tc_msg.tcm_handle.into(),
+        #[cfg(feature = "test-helpers")]
+        classid,
+    }))
+}
+
 pub(crate) fn netlink_find_filter_with_name(
     sock: &NetlinkSocket,
     if_index: NonZeroU32,
     parent: TcHandle,
     name: &CStr,
-) -> Result<impl Iterator<Item = Result<(u16, TcHandle), NetlinkError>>, NetlinkError> {
+) -> Result<impl Iterator<Item = Result<BpfFilter, NetlinkError>>, NetlinkError> {
     request::Tc::get_filter(tcmsg {
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
@@ -284,49 +394,12 @@ pub(crate) fn netlink_find_filter_with_name(
         tcm_info: 0,
     })
     .send(sock, (NLM_F_REQUEST | NLM_F_DUMP) as u16)?;
-    let mut resp = sock.recv();
 
-    Ok(iter::from_fn(move || {
-        loop {
-            let msg = resp.next()?;
-            if let Some(result) = (|| {
-                let msg = msg?;
-                if msg.header.nlmsg_type != RTM_NEWTFILTER {
-                    return Ok(None);
-                }
-
-                let (tc_msg, attrs_buf) = msg.tcmsg()?;
-                let priority = (tc_msg.tcm_info >> 16) as u16;
-
-                let mut filter = None;
-                for opt in NlAttrsIterator::new(attrs_buf) {
-                    let opt =
-                        opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                    if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_OPTIONS as u16 {
-                        continue;
-                    }
-                    for opt in NlAttrsIterator::new(opt.data) {
-                        let opt =
-                            opt.map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                        if opt.header.nla_type & NLA_TYPE_MASK as u16 != TCA_BPF_NAME as u16 {
-                            continue;
-                        }
-                        let f_name = CStr::from_bytes_with_nul(opt.data)
-                            .map_err(NlAttrError::CStrFromBytesWithNul)
-                            .map_err(|e| NetlinkError(NetlinkErrorInternal::NlAttrError(e)))?;
-                        if f_name != name {
-                            continue;
-                        }
-                        filter = Some((priority, tc_msg.tcm_handle.into()));
-                    }
-                }
-                Ok(filter)
-            })()
+    Ok(sock.recv().filter_map(|message| {
+        message
+            .and_then(|message| matching_bpf_filter(&message, name))
+            .map_err(NetlinkError)
             .transpose()
-            {
-                break Some(result);
-            }
-        }
     }))
 }
 
@@ -421,66 +494,96 @@ impl NetlinkSocket {
         Ok(())
     }
 
-    fn recv(&self) -> impl Iterator<Item = Result<NetlinkMessage, NetlinkErrorInternal>> {
+    /// Replaces the contents of `buf` with the next datagram.
+    fn recv_datagram(&self, buf: &mut Vec<u8>) -> io::Result<()> {
         let Self { sock } = self;
-        let mut scratch = [0u8; 4096];
-        let mut len = 0;
+        // MSG_TRUNC returns the length of the whole datagram, even if it is longer
+        // than the buffer.
+        let recv = |buf: &mut [u8], flags| {
+            loop {
+                // SAFETY: the kernel writes at most `buf.len()` bytes to `buf`.
+                let len = unsafe {
+                    recv(
+                        sock.as_raw_fd(),
+                        buf.as_mut_ptr().cast(),
+                        buf.len(),
+                        MSG_TRUNC | flags,
+                    )
+                };
+                let len = usize::try_from(len)
+                    .map_err(|std::num::TryFromIntError { .. }| io::Error::last_os_error());
+                match len {
+                    Ok(len) => return Ok(len),
+                    Err(error) => {
+                        if error.kind() != io::ErrorKind::Interrupted {
+                            return Err(error);
+                        }
+                    }
+                }
+            }
+        };
+        let expected = recv(&mut [], MSG_PEEK)?;
+        buf.resize(expected, 0);
+        let len = recv(buf, 0)?;
+        if len != expected {
+            return Err(io::Error::other(format!(
+                "received a netlink datagram of {len} bytes, expected {expected}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn recv(&self) -> impl Iterator<Item = Result<NetlinkMessage, NetlinkErrorInternal>> {
+        let mut datagram = Vec::new();
         let mut offset = 0;
         let mut multipart = true;
         iter::from_fn(move || {
             (|| {
                 loop {
-                    while offset < len {
-                        let message = NetlinkMessage::read(&scratch[offset..len])?;
+                    while offset < datagram.len() {
+                        let message = NetlinkMessage::read(&datagram[offset..])?;
                         offset += (message.header.nlmsg_len as usize)
                             .next_multiple_of(NLA_ALIGNTO as usize);
                         multipart = message.header.nlmsg_flags & NLM_F_MULTI as u16 != 0;
+                        if message.header.nlmsg_flags & NLM_F_DUMP_INTR as u16 != 0 {
+                            return Err(NetlinkErrorInternal::DumpInterrupted);
+                        }
                         return match i32::from(message.header.nlmsg_type) {
                             NLMSG_ERROR => {
-                                let error = message.error.unwrap();
-                                if error.error == 0 {
+                                let (errno, rest) = message.status()?;
+                                let Some(errno) = errno else {
                                     // this is an ACK
                                     continue;
-                                }
-                                let mut messages = Vec::new();
-                                for attr in NlAttrsIterator::new(&message.data) {
-                                    let attr = attr?;
-                                    if attr.header.nla_type & NLA_TYPE_MASK as u16
-                                        != NLMSGERR_ATTR_MSG as u16
-                                    {
-                                        continue;
-                                    }
-                                    let message = CStr::from_bytes_with_nul(attr.data)
-                                        .map_err(NlAttrError::CStrFromBytesWithNul)?;
-                                    messages.push(message.to_owned());
-                                }
-                                let source = io::Error::from_raw_os_error(-error.error);
-                                Err(NetlinkErrorInternal::Error { messages, source })
+                                };
+                                // The header of the request precedes the attributes. The rest
+                                // of the request is absent because of NETLINK_CAP_ACK.
+                                let attrs = rest.get(NLMSG_HDR_LEN..).ok_or_else(|| {
+                                    io::Error::other("NLMSG_ERROR payload smaller than nlmsgerr")
+                                })?;
+                                let error = kernel_error(errno, attrs)?;
+                                Err(error)
                             }
-                            NLMSG_DONE => Ok(None),
+                            NLMSG_DONE => {
+                                // The kernel ends a dump with its status [1].
+                                //
+                                // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/net/netlink/af_netlink.c#L2234-L2240
+                                let (errno, attrs) = message.status()?;
+                                let Some(errno) = errno else {
+                                    return Ok(None);
+                                };
+                                let error = kernel_error(errno, attrs)?;
+                                Err(error)
+                            }
                             _ => Ok(Some(message)),
                         };
                     }
                     if !multipart {
                         return Ok(None);
                     }
-                    let recv_len = unsafe {
-                        recv(
-                            sock.as_raw_fd(),
-                            scratch.as_mut_ptr().cast(),
-                            scratch.len(),
-                            0,
-                        )
-                    };
-                    let recv_len = usize::try_from(recv_len).map_err(
-                        |std::num::TryFromIntError { .. }| {
-                            NetlinkErrorInternal::IoError(io::Error::last_os_error())
-                        },
-                    )?;
-                    if recv_len == 0 {
+                    self.recv_datagram(&mut datagram)?;
+                    if datagram.is_empty() {
                         return Ok(None);
                     }
-                    len = recv_len;
                     offset = 0;
                 }
             })()
@@ -492,16 +595,11 @@ impl NetlinkSocket {
 struct NetlinkMessage {
     header: nlmsghdr,
     data: Vec<u8>,
-    error: Option<nlmsgerr>,
 }
 
 impl NetlinkMessage {
     fn tcmsg(&self) -> Result<(tcmsg, &[u8]), NetlinkErrorInternal> {
-        let Self {
-            header: _header,
-            data,
-            error: _error,
-        } = self;
+        let Self { header: _, data } = self;
         let (header, attrs) = data
             .split_at_checked(size_of::<tcmsg>())
             .ok_or_else(|| io::Error::other("RTM_NEWTFILTER payload smaller than tcmsg"))?;
@@ -509,6 +607,24 @@ impl NetlinkMessage {
         // accept any bit pattern.
         let header = unsafe { ptr::read_unaligned(header.as_ptr().cast()) };
         Ok((header, attrs))
+    }
+
+    /// Splits the payload of `NLMSG_ERROR` or `NLMSG_DONE` into the error, if any, and
+    /// what follows the status.
+    fn status(&self) -> io::Result<(Option<NonZeroU16>, &[u8])> {
+        let Self { header: _, data } = self;
+        let (status, rest) = data
+            .split_first_chunk()
+            .ok_or_else(|| io::Error::other("netlink payload smaller than a status"))?;
+        let status = i32::from_ne_bytes(*status);
+        // The status is 0 or a negated errno, which is at most 4095 [1].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/linux/err.h#L18
+        let errno =
+            u16::try_from(-i64::from(status)).map_err(|std::num::TryFromIntError { .. }| {
+                io::Error::other(format!("invalid netlink status {status}"))
+            })?;
+        Ok((NonZeroU16::new(errno), rest))
     }
 
     fn read(buf: &[u8]) -> io::Result<Self> {
@@ -530,21 +646,9 @@ impl NetlinkMessage {
             .get(NLMSG_HDR_ALIGN_LEN..)
             .ok_or_else(|| io::Error::other("need more data"))?;
 
-        let (rest, error) = if header.nlmsg_type == NLMSG_ERROR as u16 {
-            let (err_buf, rest) = data
-                .split_at_checked(size_of::<nlmsgerr>())
-                .ok_or_else(|| io::Error::other("NLMSG_ERROR but not enough space for nlmsgerr"))?;
-            // Safety: nlmsgerr is POD so read is safe
-            let err: nlmsgerr = unsafe { ptr::read_unaligned(err_buf.as_ptr().cast()) };
-            (rest, Some(err))
-        } else {
-            (data, None)
-        };
-
         Ok(Self {
             header,
-            data: rest.to_vec(),
-            error,
+            data: data.to_vec(),
         })
     }
 }
@@ -611,18 +715,24 @@ pub(crate) enum NlAttrError {
     #[error("invalid nlattr header length `{0}`")]
     HeaderLength(usize),
 
+    #[error("duplicate nlattr of type `{0}`")]
+    Duplicate(u32),
+
     #[error("invalid CStr from bytes with nul: {0}")]
     CStrFromBytesWithNul(#[from] FromBytesWithNulError),
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Read as _, os::unix::net::UnixStream};
+    use std::{
+        io::Read as _,
+        os::unix::net::{UnixDatagram, UnixStream},
+    };
 
     use assert_matches::assert_matches;
     use aya_obj::generated::{
         IFLA_XDP_EXPECTED_FD, IFLA_XDP_FD, IFLA_XDP_FLAGS, TCA_BPF_CLASSID, TCA_BPF_FD,
-        TCA_BPF_FLAGS, TCA_KIND,
+        TCA_BPF_FLAGS,
     };
     use libc::NLA_F_NESTED;
     use rstest::rstest;
@@ -643,10 +753,101 @@ mod tests {
                 nlmsg_pid: 0,
             },
             data: vec![0; payload_len],
-            error: None,
         };
         let err = assert_matches!(msg.tcmsg(), Err(NetlinkErrorInternal::IoError(err)) => err);
         assert_eq!(err.to_string(), "RTM_NEWTFILTER payload smaller than tcmsg");
+    }
+
+    /// Returns a message as the kernel sends it in a dump.
+    fn dump_message(nlmsg_type: u16, flags: i32, payload: &[u8]) -> Vec<u8> {
+        let header = nlmsghdr {
+            nlmsg_len: (NLMSG_HDR_LEN + payload.len()) as u32,
+            nlmsg_type,
+            nlmsg_flags: (NLM_F_MULTI | flags) as u16,
+            nlmsg_seq: 1,
+            nlmsg_pid: 0,
+        };
+        [bytes_of(&header), payload].concat()
+    }
+
+    /// Returns a socket that receives `dump`.
+    fn dump_socket(dump: &[u8]) -> (NetlinkSocket, UnixDatagram) {
+        let (sock, kernel) = UnixDatagram::pair().unwrap();
+        assert_eq!(kernel.send(dump).unwrap(), dump.len());
+        (NetlinkSocket { sock: sock.into() }, kernel)
+    }
+
+    #[rstest]
+    #[case::error(
+        NLMSG_ERROR,
+        0,
+        &[(-libc::EINTR).to_ne_bytes().as_slice(), &[0; NLMSG_HDR_LEN]].concat(),
+        io::ErrorKind::Interrupted
+    )]
+    #[case::truncated_error(NLMSG_ERROR, 0, &(-libc::EINTR).to_ne_bytes(), io::ErrorKind::Other)]
+    #[case::failed(NLMSG_DONE, 0, &(-libc::EINTR).to_ne_bytes(), io::ErrorKind::Interrupted)]
+    #[case::truncated(NLMSG_DONE, 0, &[], io::ErrorKind::Other)]
+    #[case::positive(NLMSG_DONE, 0, &1i32.to_ne_bytes(), io::ErrorKind::Other)]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_recv_failed_dump(
+        #[case] nlmsg_type: i32,
+        #[case] flags: i32,
+        #[case] status: &[u8],
+        #[case] expected: io::ErrorKind,
+    ) {
+        let dump = [
+            dump_message(RTM_NEWTFILTER, 0, &[]),
+            dump_message(nlmsg_type as u16, flags, status),
+        ]
+        .concat();
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let mut messages = sock
+            .recv()
+            .map(|message| message.map(|message| message.header.nlmsg_type));
+        assert_matches!(messages.next(), Some(Ok(RTM_NEWTFILTER)));
+        assert_matches!(
+            messages.next(),
+            Some(Err(
+                NetlinkErrorInternal::Error { source: error, .. }
+                | NetlinkErrorInternal::IoError(error)
+            )) => {
+                assert_eq!(error.kind(), expected);
+            }
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_recv_large_datagram() {
+        const PAYLOAD_LEN: usize = 12 * 1024;
+        let dump = [
+            dump_message(RTM_NEWTFILTER, 0, &[0; PAYLOAD_LEN]),
+            dump_message(NLMSG_DONE as u16, 0, &0i32.to_ne_bytes()),
+        ]
+        .concat();
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let payload_lens: Vec<_> = sock
+            .recv()
+            .map(|message| message.unwrap().data.len())
+            .collect();
+        assert_eq!(payload_lens, [PAYLOAD_LEN]);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_recv_interrupted_dump() {
+        let dump = dump_message(NLMSG_DONE as u16, NLM_F_DUMP_INTR, &0i32.to_ne_bytes());
+        let (sock, _kernel) = dump_socket(&dump);
+
+        let mut messages = sock
+            .recv()
+            .map(|message| message.map(|message| message.header.nlmsg_type));
+        assert_matches!(
+            messages.next(),
+            Some(Err(NetlinkErrorInternal::DumpInterrupted))
+        );
     }
 
     #[test]
@@ -763,6 +964,113 @@ mod tests {
             TCA_BPF_FLAG_ACT_DIRECT
         );
         assert!(iter.next().is_none());
+    }
+
+    /// Returns an attribute with its padding.
+    fn attr(nla_type: u32, data: &[u8]) -> Vec<u8> {
+        let header = nlattr {
+            nla_len: (NLA_HDR_LEN + data.len()) as u16,
+            nla_type: nla_type as u16,
+        };
+        let mut attr = [bytes_of(&header), data].concat();
+        attr.resize(attr.len().next_multiple_of(NLA_ALIGNTO as usize), 0);
+        attr
+    }
+
+    #[rstest]
+    #[case::kind(TCA_KIND, 2, 1, 1, 1)]
+    #[case::chain(TCA_CHAIN, 1, 2, 1, 1)]
+    #[case::options(TCA_OPTIONS, 1, 1, 2, 1)]
+    #[case::name(TCA_BPF_NAME, 1, 1, 1, 2)]
+    fn test_filter_with_duplicate_attribute(
+        #[case] duplicate: u32,
+        #[case] kinds: usize,
+        #[case] chains: usize,
+        #[case] options: usize,
+        #[case] names: usize,
+    ) {
+        let name = c"filter";
+        let body = tcmsg {
+            tcm_family: AF_UNSPEC as u8,
+            tcm__pad1: 0,
+            tcm__pad2: 0,
+            tcm_ifindex: 1,
+            tcm_handle: 7,
+            tcm_parent: TC_H_INGRESS,
+            tcm_info: tc_handler_make(1 << 16, TC_PROTOCOL),
+        };
+        let payload = [
+            bytes_of(&body),
+            &attr(TCA_KIND, c"bpf".to_bytes_with_nul()).repeat(kinds),
+            &attr(TCA_CHAIN, &0u32.to_ne_bytes()).repeat(chains),
+            &attr(
+                TCA_OPTIONS,
+                &attr(TCA_BPF_NAME, name.to_bytes_with_nul()).repeat(names),
+            )
+            .repeat(options),
+        ]
+        .concat();
+        let message = NetlinkMessage::read(&dump_message(RTM_NEWTFILTER, 0, &payload)).unwrap();
+        assert_matches!(
+            matching_bpf_filter(&message, name).map(|filter| filter.is_some()),
+            Err(NetlinkErrorInternal::NlAttrError(NlAttrError::Duplicate(nla_type))) => {
+                assert_eq!(nla_type, duplicate);
+            }
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "requires datagram sockets")]
+    fn test_find_filter_skips_other_filters() {
+        const HANDLE: u32 = 7;
+        const ETH_P_IP: u32 = (libc::ETH_P_IP as u16).to_be() as u32;
+
+        let filter = |priority: u32, protocol, kind: &CStr, chain: u32, option: &[u8]| {
+            let body = tcmsg {
+                tcm_family: AF_UNSPEC as u8,
+                tcm__pad1: 0,
+                tcm__pad2: 0,
+                tcm_ifindex: 1,
+                tcm_handle: HANDLE,
+                tcm_parent: TC_H_INGRESS,
+                tcm_info: tc_handler_make(priority << 16, protocol),
+            };
+            let kind = attr(TCA_KIND, kind.to_bytes_with_nul());
+            let chain = attr(TCA_CHAIN, &chain.to_ne_bytes());
+            let options = attr(TCA_OPTIONS, option);
+            let payload = [bytes_of(&body), &kind, &chain, &options].concat();
+            dump_message(RTM_NEWTFILTER, 0, &payload)
+        };
+
+        let name = c"filter";
+        // TCA_FLOWER_KEY_ETH_SRC_MASK, a MAC address, has the same number [1].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/7d0a66e4b/include/uapi/linux/pkt_cls.h#L423-L431
+        let flower = attr(TCA_BPF_NAME, &[0xff; 6]);
+        let bpf = attr(TCA_BPF_NAME, name.to_bytes_with_nul());
+        let other = attr(TCA_BPF_NAME, c"other".to_bytes_with_nul());
+        let dump = [
+            filter(1, TC_PROTOCOL, c"flower", 0, &flower),
+            filter(2, TC_PROTOCOL, c"bpf", 0, &bpf),
+            filter(3, TC_PROTOCOL, c"bpf", 0, &other),
+            filter(3, TC_PROTOCOL, c"bpf", 1, &bpf),
+            filter(4, ETH_P_IP, c"bpf", 0, &bpf),
+            dump_message(NLMSG_DONE as u16, 0, &0i32.to_ne_bytes()),
+        ]
+        .concat();
+
+        let (sock, _kernel) = dump_socket(&dump);
+        let filters = netlink_find_filter_with_name(
+            &sock,
+            NonZeroU32::MIN,
+            TcHandle::from(TC_H_INGRESS),
+            name,
+        )
+        .unwrap()
+        .map(|filter| filter.map(|filter| (filter.priority, filter.handle)))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+        assert_eq!(filters, [(2, HANDLE.into())]);
     }
 
     #[rstest]
