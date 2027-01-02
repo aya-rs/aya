@@ -12,9 +12,8 @@ use object::{Endian as _, Endianness, SectionIndex};
 use crate::{
     Object,
     btf::{
-        Array, BtfEnum, BtfEnum64, BtfKind, BtfMember, BtfType, Const, DataSec, DataSecEntry, Enum,
-        Enum64, Enum64Fallback, Enum64VariantFallback, FuncInfo, FuncLinkage, Int, IntEncoding,
-        LineInfo, Struct, Typedef, Union, Var, VarLinkage,
+        Array, BtfEnum, BtfKind, BtfMember, BtfType, Const, DataSec, DataSecEntry, Enum, Enum64,
+        FuncInfo, FuncLinkage, Int, IntEncoding, LineInfo, Struct, Typedef, Union, Var, VarLinkage,
         info::{FuncSecInfo, LineSecInfo},
         relocation::Relocation,
     },
@@ -157,6 +156,13 @@ pub enum BtfError {
         name: String,
     },
 
+    /// A BTF extern has both a weak and a strong ELF symbol.
+    #[error("ELF symbol `{name}` is both weak and strong")]
+    ConflictingSymbolBindings {
+        /// The name of the symbols.
+        name: String,
+    },
+
     /// Inner map definition cannot be pinned.
     #[error("BTF map `{name}`: inner map definition cannot be pinned")]
     InnerMapCannotBePinned {
@@ -255,6 +261,66 @@ fn add_type(header: &mut btf_header, types: &mut BtfTypes, btf_type: BtfType) ->
     type_id as u32
 }
 
+/// A type together with the BTF that its ids refer to. Only a [`Btf`] can create one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Type<'a> {
+    btf: &'a Btf,
+    id: u32,
+    ty: &'a BtfType,
+}
+
+impl<'a> Type<'a> {
+    pub(crate) const fn btf(self) -> &'a Btf {
+        self.btf
+    }
+
+    pub(crate) const fn id(self) -> u32 {
+        self.id
+    }
+
+    pub(crate) const fn ty(self) -> &'a BtfType {
+        self.ty
+    }
+
+    /// Skips modifiers and typedefs.
+    pub(crate) fn resolve(self) -> Result<Self, BtfError> {
+        let mut resolved = self;
+        for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
+            let Self { btf, id: _, ty } = resolved;
+            let id = match ty {
+                BtfType::Volatile(ty) => ty.btf_type,
+                BtfType::Const(ty) => ty.btf_type,
+                BtfType::Restrict(ty) => ty.btf_type,
+                BtfType::Typedef(ty) => ty.btf_type,
+                BtfType::TypeTag(ty) => ty.btf_type,
+                BtfType::Unknown
+                | BtfType::Fwd(_)
+                | BtfType::Ptr(_)
+                | BtfType::Func(_)
+                | BtfType::Int(_)
+                | BtfType::Float(_)
+                | BtfType::Enum(_)
+                | BtfType::Enum64(_)
+                | BtfType::Array(_)
+                | BtfType::Struct(_)
+                | BtfType::Union(_)
+                | BtfType::FuncProto(_)
+                | BtfType::Var(_)
+                | BtfType::DataSec(_)
+                | BtfType::DeclTag(_) => return Ok(resolved),
+            };
+            resolved = btf.get(id)?;
+        }
+
+        Err(BtfError::MaximumTypeDepthReached { type_id: self.id })
+    }
+
+    pub(crate) fn name(self) -> Result<Cow<'a, str>, BtfError> {
+        let Self { btf, id: _, ty } = self;
+        btf.type_name(ty)
+    }
+}
+
 impl Btf {
     /// Creates a new empty instance with its header initialized
     pub fn new() -> Self {
@@ -283,6 +349,14 @@ impl Btf {
 
     pub(crate) fn types(&self) -> impl Iterator<Item = &BtfType> {
         self.types.types.iter()
+    }
+
+    pub(crate) fn iter_types(&self) -> impl Iterator<Item = Type<'_>> {
+        self.types().enumerate().map(|(id, ty)| Type {
+            btf: self,
+            id: id as u32,
+            ty,
+        })
     }
 
     /// Adds a string to BTF metadata, returning an offset
@@ -394,8 +468,14 @@ impl Btf {
         self.types.type_by_id(type_id)
     }
 
-    pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<u32, BtfError> {
-        self.types.resolve_type(root_type_id)
+    pub(crate) fn get(&self, id: u32) -> Result<Type<'_>, BtfError> {
+        let ty = self.type_by_id(id)?;
+        Ok(Type { btf: self, id, ty })
+    }
+
+    pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<Type<'_>, BtfError> {
+        let ty = self.get(root_type_id)?;
+        ty.resolve()
     }
 
     pub(crate) fn type_name(&self, ty: &BtfType) -> Result<Cow<'_, str>, BtfError> {
@@ -740,7 +820,6 @@ impl Btf {
                     // `ty` is borrowed from `types` and we use that borrow
                     // below, so we must not borrow it again in the
                     // get_or_init closure.
-                    let is_signed = ty.is_signed();
                     let Enum64 {
                         name_offset,
                         size,
@@ -748,24 +827,6 @@ impl Btf {
                         ..
                     } = ty;
                     let (name_offset, size, variants) = (*name_offset, *size, mem::take(variants));
-
-                    let fallback = Enum64Fallback {
-                        signed: is_signed,
-                        variants: variants
-                            .iter()
-                            .copied()
-                            .map(
-                                |BtfEnum64 {
-                                     name_offset,
-                                     value_high,
-                                     value_low,
-                                 }| Enum64VariantFallback {
-                                    name_offset,
-                                    value: (u64::from(value_high) << 32) | u64::from(value_low),
-                                },
-                            )
-                            .collect(),
-                    };
 
                     // The rewritten UNION still needs a concrete member type. Share a single
                     // synthetic INT placeholder between every downgraded ENUM64.
@@ -788,7 +849,7 @@ impl Btf {
 
                     // Must reborrow here because we borrow `types` above.
                     let t = &mut types.types[i];
-                    *t = BtfType::Union(Union::new(name_offset, size, members, Some(fallback)));
+                    *t = BtfType::Union(Union::new(name_offset, size, members, Some(variants)));
                 }
                 // The type does not need fixing up or sanitization.
                 _ => {}
@@ -1298,36 +1359,6 @@ impl BtfTypes {
             .get(type_id as usize)
             .ok_or(BtfError::UnknownBtfType { type_id })
     }
-
-    pub(crate) fn resolve_type(&self, root_type_id: u32) -> Result<u32, BtfError> {
-        let mut type_id = root_type_id;
-        for () in core::iter::repeat_n((), MAX_RESOLVE_DEPTH) {
-            let ty = self.type_by_id(type_id)?;
-
-            match ty {
-                BtfType::Volatile(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::Const(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::Restrict(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::Typedef(ty) => {
-                    type_id = ty.btf_type;
-                }
-                BtfType::TypeTag(ty) => {
-                    type_id = ty.btf_type;
-                }
-                _ => return Ok(type_id),
-            }
-        }
-
-        Err(BtfError::MaximumTypeDepthReached {
-            type_id: root_type_id,
-        })
-    }
 }
 
 #[derive(Debug)]
@@ -1343,7 +1374,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::btf::{BtfParam, DeclTag, Float, Func, FuncProto, Ptr, TypeTag};
+    use crate::btf::{BtfEnum64, BtfParam, DeclTag, Float, Func, FuncProto, Ptr, TypeTag};
 
     #[test]
     fn test_btf_string_offsets() {
@@ -2406,10 +2437,8 @@ mod tests {
         assert!(u32_def != 0);
 
         let u32_base = btf.resolve_type(u32_def).unwrap();
-        assert!(u32_base != 0);
-
-        let u32_ty = btf.type_by_id(u32_base).unwrap();
-        assert_eq!(u32_ty.kind(), BtfKind::Int);
+        assert!(u32_base.id() != 0);
+        assert_eq!(u32_base.ty().kind(), BtfKind::Int);
     }
 
     #[test]

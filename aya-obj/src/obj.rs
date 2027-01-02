@@ -30,7 +30,7 @@ use crate::{
         CgroupSkbAttachType, CgroupSockAddrAttachType, CgroupSockAttachType,
         CgroupSockoptAttachType, SkReuseportAttachType, SkSkbKind, TcAttachType, XdpAttachType,
     },
-    relocation::{INS_SIZE, Relocation, Symbol},
+    relocation::{ExternBinding, INS_SIZE, Relocation, Symbol},
     util::HashMap,
 };
 
@@ -549,7 +549,7 @@ impl<'a> Object<'a> {
                     size: symbol.size(),
                     is_definition: symbol.is_definition(),
                     kind: symbol.kind(),
-                    is_weak: symbol.is_weak(),
+                    extern_binding: ExternBinding::of(&symbol),
                 };
                 bpf_obj.symbol_table.insert(index, sym);
                 if let Some(section_idx) = symbol.section().index() {
@@ -806,7 +806,7 @@ impl<'a> Object<'a> {
             size,
             is_definition: _,
             kind: _,
-            is_weak: _,
+            extern_binding: _,
         } = symbol;
         let range =
             symbol_range(*address, *size, *section_address, data.len()).ok_or_else(|| {
@@ -868,7 +868,7 @@ impl<'a> Object<'a> {
                 size: _,
                 is_definition,
                 kind,
-                is_weak: _,
+                extern_binding: _,
             } = sym;
             if *is_definition && *kind == SymbolKind::Text && *section_index == Some(section_number)
             {
@@ -905,7 +905,7 @@ impl<'a> Object<'a> {
                 size,
                 is_definition: _,
                 kind: _,
-                is_weak: _,
+                extern_binding: _,
             } = sym;
             let range = symbol_range(address, *size, *section_address, data.len())
                 .filter(|range| !range.is_empty())
@@ -1047,7 +1047,7 @@ impl<'a> Object<'a> {
                 size,
                 is_definition: _,
                 kind: _,
-                is_weak: _,
+                extern_binding: _,
             } = sym;
             let name = name
                 .as_ref()
@@ -1507,21 +1507,12 @@ fn parse_version(data: &[u8], endianness: Endianness) -> Result<Option<u32>, Par
 // type_id should be a PTR to an ARRAY.
 // the value is encoded in the array nr_elems field.
 fn get_map_field(btf: &Btf, type_id: u32) -> Result<u32, BtfError> {
-    let pty = match &btf.type_by_id(type_id)? {
-        BtfType::Ptr(pty) => pty,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let BtfType::Ptr(pty) = btf.type_by_id(type_id)? else {
+        return Err(BtfError::UnexpectedBtfType { type_id });
     };
-    let arr = match &btf.type_by_id(pty.btf_type)? {
-        BtfType::Array(Array { array, .. }) => array,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let type_id = pty.btf_type;
+    let BtfType::Array(Array { array: arr, .. }) = btf.type_by_id(type_id)? else {
+        return Err(BtfError::UnexpectedBtfType { type_id });
     };
     Ok(arr.len)
 }
@@ -1655,24 +1646,18 @@ fn parse_btf_map_def(
     btf: &Btf,
     info: &DataSecEntry,
 ) -> Result<(String, BtfMapDef, Option<BtfMapDef>), BtfError> {
-    let ty = match btf.type_by_id(info.btf_type)? {
-        BtfType::Var(var) => var,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let BtfType::Var(ty) = btf.type_by_id(info.btf_type)? else {
+        return Err(BtfError::UnexpectedBtfType {
+            type_id: info.btf_type,
+        });
     };
     let map_name = btf.string_at(ty.name_offset)?;
 
     let root_type = btf.resolve_type(ty.btf_type)?;
-    let s = match btf.type_by_id(root_type)? {
-        BtfType::Struct(s) => s,
-        other => {
-            return Err(BtfError::UnexpectedBtfType {
-                type_id: other.btf_type().unwrap_or(0),
-            });
-        }
+    let BtfType::Struct(s) = root_type.ty() else {
+        return Err(BtfError::UnexpectedBtfType {
+            type_id: root_type.id(),
+        });
     };
 
     let (map_def, inner_def) = parse_btf_map_struct(btf, s, &map_name, false)?;
@@ -1754,36 +1739,27 @@ fn parse_btf_map_struct(
                 }
                 // The inner map type is encoded as a zero-length array of pointers
                 // to the inner struct, matching libbpf's parse_btf_map_def().
-                let arr = match btf.type_by_id(m.btf_type)? {
-                    BtfType::Array(Array { array, .. }) => array,
-                    other => {
-                        return Err(BtfError::UnexpectedBtfType {
-                            type_id: other.btf_type().unwrap_or(0),
-                        });
-                    }
+                let BtfType::Array(Array { array: arr, .. }) = btf.type_by_id(m.btf_type)? else {
+                    return Err(BtfError::UnexpectedBtfType {
+                        type_id: m.btf_type,
+                    });
                 };
                 if arr.len != 0 {
                     return Err(BtfError::InvalidValuesSpec {
                         name: map_name.to_owned(),
                     });
                 }
-                let elem_type_id = btf.resolve_type(arr.element_type)?;
-                let ptr = match btf.type_by_id(elem_type_id)? {
-                    BtfType::Ptr(ptr) => ptr,
-                    other => {
-                        return Err(BtfError::UnexpectedBtfType {
-                            type_id: other.btf_type().unwrap_or(0),
-                        });
-                    }
+                let element = btf.resolve_type(arr.element_type)?;
+                let BtfType::Ptr(ptr) = element.ty() else {
+                    return Err(BtfError::UnexpectedBtfType {
+                        type_id: element.id(),
+                    });
                 };
-                let inner_struct_id = btf.resolve_type(ptr.btf_type)?;
-                let inner_s = match btf.type_by_id(inner_struct_id)? {
-                    BtfType::Struct(s) => s,
-                    other => {
-                        return Err(BtfError::UnexpectedBtfType {
-                            type_id: other.btf_type().unwrap_or(0),
-                        });
-                    }
+                let inner = btf.resolve_type(ptr.btf_type)?;
+                let BtfType::Struct(inner_s) = inner.ty() else {
+                    return Err(BtfError::UnexpectedBtfType {
+                        type_id: inner.id(),
+                    });
                 };
                 let (inner_def, _) = parse_btf_map_struct(btf, inner_s, map_name, true)?;
                 inner_map_def = Some(inner_def);
@@ -1899,6 +1875,13 @@ fn get_func_and_line_info(
 #[cfg(test)]
 mod tests {
     use assert_matches::assert_matches;
+    use object::{
+        elf::{
+            STB_GLOBAL, STB_GNU_UNIQUE, STB_WEAK, STT_FUNC, STT_HIPROC, STT_NOTYPE, SymbolBind,
+            SymbolType,
+        },
+        write::SymbolSection,
+    };
     use rstest::rstest;
 
     use super::*;
@@ -1948,7 +1931,7 @@ mod tests {
                 size,
                 is_definition: false,
                 kind: SymbolKind::Text,
-                is_weak: false,
+                extern_binding: None,
             },
         );
         obj.symbols_by_section
@@ -1984,6 +1967,41 @@ mod tests {
     }
 
     #[test]
+    fn test_unexpected_btf_type() {
+        use crate::btf::{Int, IntEncoding, Ptr, Typedef, Var, VarLinkage};
+
+        let mut btf = Btf::new();
+        let int = btf.add_type(BtfType::Int(Int::new(0, 4, IntEncoding::None, 0)));
+        let pointer = btf.add_type(BtfType::Ptr(Ptr::new(0, int)));
+        let typedef = btf.add_type(BtfType::Typedef(Typedef::new(0, pointer)));
+        let var = btf.add_type(BtfType::Var(Var::new(0, typedef, VarLinkage::Global)));
+        let map_def = |btf_type| {
+            let entry = DataSecEntry {
+                btf_type,
+                offset: 0,
+                size: 0,
+            };
+            parse_btf_map_def(&btf, &entry).unwrap_err()
+        };
+
+        for (error, expected) in [
+            // This should be a pointer.
+            (get_map_field(&btf, int).unwrap_err(), int),
+            // This should point to an array.
+            (get_map_field(&btf, pointer).unwrap_err(), int),
+            // This should be a variable.
+            (map_def(typedef), typedef),
+            // The type of this should be a struct.
+            (map_def(var), pointer),
+        ] {
+            assert_matches!(
+                error,
+                BtfError::UnexpectedBtfType { type_id } => assert_eq!(type_id, expected)
+            );
+        }
+    }
+
+    #[test]
     fn test_parse_generic_error() {
         assert_matches!(Object::parse(&b"foo"[..]), Err(ParseError::ElfError(_)))
     }
@@ -2008,13 +2026,111 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_ksym_without_elf_symbol() {
+    #[rstest]
+    #[case::strong(
+        SymbolSection::Undefined,
+        STB_GLOBAL,
+        STT_NOTYPE,
+        Some(ExternBinding::Strong)
+    )]
+    #[case::weak(
+        SymbolSection::Undefined,
+        STB_WEAK,
+        STT_NOTYPE,
+        Some(ExternBinding::Weak)
+    )]
+    #[case::absolute(SymbolSection::Absolute, STB_GLOBAL, STT_NOTYPE, None)]
+    #[case::other_binding(SymbolSection::Undefined, STB_GNU_UNIQUE, STT_NOTYPE, None)]
+    #[case::function(SymbolSection::Undefined, STB_GLOBAL, STT_FUNC, None)]
+    // `object` has no `SymbolKind` for this type.
+    #[case::other_type(SymbolSection::Undefined, STB_GLOBAL, SymbolType(STT_HIPROC), None)]
+    fn test_extern_symbol(
+        #[case] section: SymbolSection,
+        #[case] binding: SymbolBind,
+        #[case] symbol_type: SymbolType,
+        #[case] expected: Option<ExternBinding>,
+    ) {
+        use object::{
+            Architecture, BinaryFormat, SymbolFlags, SymbolScope,
+            elf::{STV_DEFAULT, SymbolInfo},
+            write,
+        };
+
+        let mut elf = write::Object::new(BinaryFormat::Elf, Architecture::Bpf, Endianness::Little);
+        let _id = elf.add_symbol(write::Symbol {
+            name: b"init_task".to_vec(),
+            value: 0,
+            size: 0,
+            // The flags override these.
+            kind: SymbolKind::Unknown,
+            scope: SymbolScope::Dynamic,
+            weak: false,
+            section,
+            flags: SymbolFlags::Elf {
+                st_info: SymbolInfo::new(binding, symbol_type),
+                st_other: STV_DEFAULT.into(),
+            },
+        });
+        let data = elf.write().unwrap();
+
+        let obj = Object::parse(&data).unwrap();
+        let externs: Vec<_> = obj
+            .symbol_table
+            .values()
+            .filter_map(Symbol::as_extern)
+            .collect();
+        assert_eq!(
+            externs,
+            Vec::from_iter(expected.map(|binding| ("init_task", binding)))
+        );
+    }
+
+    #[rstest]
+    fn test_conflicting_extern_symbols(
+        #[values(
+            [ExternBinding::Strong, ExternBinding::Weak],
+            [ExternBinding::Weak, ExternBinding::Strong]
+        )]
+        bindings: [ExternBinding; 2],
+    ) {
+        use crate::btf::DataSec;
+
+        let mut obj = fake_obj();
+        for (index, binding) in bindings.into_iter().enumerate() {
+            let symbol = Symbol {
+                index,
+                section_index: None,
+                name: Some("init_task".to_owned()),
+                address: 0,
+                size: 0,
+                is_definition: false,
+                kind: SymbolKind::Unknown,
+                extern_binding: Some(binding),
+            };
+            assert_matches!(obj.symbol_table.insert(index, symbol), None);
+        }
+        let btf = obj.btf.insert(Btf::new());
+        let section = btf.add_string(".ksyms");
+        btf.add_type(BtfType::DataSec(DataSec::new(section, Vec::new(), 0)));
+
+        assert_matches!(
+            obj.collect_ksyms_from_btf(),
+            Err(BtfError::ConflictingSymbolBindings { name }) => assert_eq!(name, "init_task")
+        );
+    }
+
+    #[rstest]
+    #[case::no_symbol(false)]
+    #[case::local_symbol(true)]
+    fn test_ksym_without_elf_symbol(#[case] local: bool) {
         use crate::btf::{DataSec, Var, VarLinkage};
 
         let mut obj = fake_obj();
+        if local {
+            fake_sym(&mut obj, 0, 0, "init_task", 0);
+        }
         let btf = obj.btf.insert(Btf::new());
-        // Declare init_task in .ksyms without a corresponding ELF symbol.
+        // Declare init_task in .ksyms without an undefined ELF symbol.
         let name = btf.add_string("init_task");
         let var = btf.add_type(BtfType::Var(Var::new(name, 0, VarLinkage::Extern)));
         let section = btf.add_string(".ksyms");
@@ -3273,7 +3389,7 @@ mod tests {
             size: replacement.len() as u64,
             is_definition: true,
             kind: SymbolKind::Data,
-            is_weak: false,
+            extern_binding: None,
         };
         obj.symbol_table.insert(symbol.index, symbol);
         obj.parse_section(section).unwrap();

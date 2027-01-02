@@ -4,7 +4,7 @@ use crate::{
     Object,
     btf::{Btf, BtfError, BtfType, DataSec, DataSecEntry},
     extern_types::{ExternDesc, ExternType},
-    relocation::Symbol,
+    relocation::{ExternBinding, Symbol},
     util::HashMap,
 };
 
@@ -73,19 +73,19 @@ impl Btf {
     pub(crate) fn extern_entries<'a>(
         &'a self,
         datasec: &'a DataSec,
-        symbols_by_name: &'a HashMap<&'a str, &'a Symbol>,
+        bindings_by_name: &'a HashMap<&'a str, ExternBinding>,
     ) -> impl Iterator<Item = Result<ExternDesc, BtfError>> + 'a {
         datasec
             .entries
             .iter()
-            .map(move |entry| self.process_datasec_entry(entry, symbols_by_name))
+            .map(move |entry| self.process_datasec_entry(entry, bindings_by_name))
     }
 
     /// Processes a single datasec entry into an [`ExternDesc`].
     fn process_datasec_entry(
         &self,
         entry: &DataSecEntry,
-        symbols_by_name: &HashMap<&str, &Symbol>,
+        bindings_by_name: &HashMap<&str, ExternBinding>,
     ) -> Result<ExternDesc, BtfError> {
         let btf_type = self.type_by_id(entry.btf_type)?;
 
@@ -101,20 +101,20 @@ impl Btf {
             _ => return Err(BtfError::InvalidDatasec),
         };
 
-        let Some(symbol) = symbols_by_name.get(name.as_str()) else {
+        let Some(&binding) = bindings_by_name.get(name.as_str()) else {
             return Err(BtfError::SymbolNotFound { name });
         };
 
         // Resolve through modifiers (const, volatile, typedef, etc.)
         // Type ID 0 represents void in BTF
-        let resolved_type_id = self.resolve_type(var_btf_type)?;
+        let resolved_type = self.resolve_type(var_btf_type)?;
+        let resolved_type_id = resolved_type.id();
 
         // Typeless ksyms are declared as `extern const void symbol __ksym`
         // They resolve to void (type_id 0) and are resolved via /proc/kallsyms
         let is_typeless = !is_func && resolved_type_id == 0;
 
-        let mut extern_desc =
-            ExternDesc::new(name, ExternType::Ksym, entry.btf_type, symbol.is_weak);
+        let mut extern_desc = ExternDesc::new(name, ExternType::Ksym, entry.btf_type, binding);
 
         // For typeless ksyms, don't set type_id so they skip kernel BTF resolution
         if !is_typeless {
@@ -140,25 +140,19 @@ impl Object<'_> {
             btf.externs.set_ksym_func_placeholder_id(placeholder_id);
         }
 
-        let mut symbols_by_name = HashMap::new();
-        for symbol in self.symbol_table.values() {
-            let Symbol {
-                index: _,
-                section_index: _,
-                name,
-                address: _,
-                size: _,
-                is_definition: _,
-                kind: _,
-                is_weak: _,
-            } = symbol;
-            if let Some(name) = name.as_deref() {
-                symbols_by_name.entry(name).or_insert(symbol);
+        let mut bindings_by_name = HashMap::new();
+        for (name, binding) in self.symbol_table.values().filter_map(Symbol::as_extern) {
+            if let Some(other) = bindings_by_name.insert(name, binding)
+                && other != binding
+            {
+                return Err(BtfError::ConflictingSymbolBindings {
+                    name: name.to_owned(),
+                });
             }
         }
 
         let collected: Vec<ExternDesc> = btf
-            .extern_entries(&datasec, &symbols_by_name)
+            .extern_entries(&datasec, &bindings_by_name)
             .collect::<Result<Vec<_>, _>>()?;
 
         for extern_desc in collected {
