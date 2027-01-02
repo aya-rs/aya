@@ -5341,7 +5341,8 @@ impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where core::num::
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub enum aya::programs::tc::TcError
-pub aya::programs::tc::TcError::AlreadyAttached
+pub aya::programs::tc::TcError::ClsactAlreadyAttached
+pub aya::programs::tc::TcError::IngressAlreadyAttached
 pub aya::programs::tc::TcError::InvalidLinkOperation
 pub aya::programs::tc::TcError::IoError(core::io::error::Error)
 pub aya::programs::tc::TcError::NetlinkError(aya::sys::NetlinkError)
@@ -6661,7 +6662,8 @@ impl core::marker::UnsafeUnpin for aya::programs::tc::TcAttach where core::num::
 impl core::panic::unwind_safe::RefUnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::RefUnwindSafe, InternalBitFlags: core::panic::unwind_safe::RefUnwindSafe
 impl core::panic::unwind_safe::UnwindSafe for aya::programs::tc::TcAttach where core::num::niche_types::I32NotAllOnes: core::panic::unwind_safe::UnwindSafe, InternalBitFlags: core::panic::unwind_safe::UnwindSafe
 pub enum aya::programs::TcError
-pub aya::programs::TcError::AlreadyAttached
+pub aya::programs::TcError::ClsactAlreadyAttached
+pub aya::programs::TcError::IngressAlreadyAttached
 pub aya::programs::TcError::InvalidLinkOperation
 pub aya::programs::TcError::IoError(core::io::error::Error)
 pub aya::programs::TcError::NetlinkError(aya::sys::NetlinkError)

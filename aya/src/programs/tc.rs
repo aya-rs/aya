@@ -19,7 +19,7 @@ use crate::{
     sys::{
         BpfLinkCreateArgs, LinkTarget, NetlinkError, NetlinkSocket, ProgQueryTarget, SyscallError,
         bpf_link_create, bpf_link_update, bpf_prog_get_fd_by_id, netlink_find_filter_with_name,
-        netlink_qdisc_add_clsact, netlink_qdisc_attach, netlink_qdisc_detach,
+        netlink_qdisc_add_clsact, netlink_qdisc_attach, netlink_qdisc_detach, netlink_qdisc_get,
     },
     util::{KernelVersion, tc_handler_make},
 };
@@ -83,7 +83,10 @@ pub enum TcError {
     IoError(#[from] io::Error),
     /// the clsact qdisc is already attached.
     #[error("the clsact qdisc is already attached")]
-    AlreadyAttached,
+    ClsactAlreadyAttached,
+    /// the ingress qdisc, which has no egress hook, is already attached.
+    #[error("the ingress qdisc is already attached")]
+    IngressAlreadyAttached,
     /// operation not supported for programs loaded via tcx.
     #[error("operation not supported for programs loaded via tcx")]
     InvalidLinkOperation,
@@ -718,9 +721,32 @@ impl SchedClassifierLink {
 /// Names are resolved in the calling thread's network namespace at the time of
 /// this call. Indices are used without an interface lookup and must refer to an
 /// interface in the same namespace.
+///
+/// # Errors
+///
+/// Returns [`TcError::ClsactAlreadyAttached`] if the interface already has a
+/// `clsact` qdisc. Callers that share the interface with other users of the
+/// qdisc can ignore this error.
+///
+/// Returns [`TcError::IngressAlreadyAttached`] if the interface already has an
+/// `ingress` qdisc, which occupies the same place as `clsact` but has no egress
+/// hook. Callers that only attach programs to [`TcAttachType::Ingress`] can
+/// ignore this error too.
 pub fn qdisc_add_clsact<'a>(interface: impl Into<NetworkInterface<'a>>) -> Result<(), TcError> {
     let if_index = interface.into().if_index()?;
-    netlink_qdisc_add_clsact(if_index).map_err(TcError::NetlinkError)
+    netlink_qdisc_add_clsact(if_index).map_err(|err| {
+        // The kernel returns EEXIST for both clsact and ingress qdiscs, which have
+        // the same parent and handle, so check which of them is attached.
+        if err.raw_os_error() != Some(libc::EEXIST) {
+            TcError::NetlinkError(err)
+        } else if netlink_qdisc_get(if_index, c"clsact").is_ok() {
+            TcError::ClsactAlreadyAttached
+        } else if netlink_qdisc_get(if_index, c"ingress").is_ok() {
+            TcError::IngressAlreadyAttached
+        } else {
+            TcError::NetlinkError(err)
+        }
+    })
 }
 
 /// Detaches the programs with the given name.

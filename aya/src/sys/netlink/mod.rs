@@ -131,10 +131,9 @@ pub(crate) fn netlink_set_xdp_fd(
     Ok(())
 }
 
-pub(crate) fn netlink_qdisc_add_clsact(if_index: NonZeroU32) -> Result<(), NetlinkError> {
-    let sock = NetlinkSocket::open()?;
-
-    request::Tc::add_clsact(tcmsg {
+/// Addresses the place that clsact and ingress qdiscs share.
+const fn clsact_tcmsg(if_index: NonZeroU32) -> tcmsg {
+    tcmsg {
         tcm_family: AF_UNSPEC as u8,
         tcm__pad1: 0,
         tcm__pad2: 0,
@@ -142,11 +141,34 @@ pub(crate) fn netlink_qdisc_add_clsact(if_index: NonZeroU32) -> Result<(), Netli
         tcm_handle: tc_handler_make(TC_H_CLSACT, TC_H_UNSPEC),
         tcm_parent: tc_handler_make(TC_H_CLSACT, TC_H_INGRESS),
         tcm_info: 0,
-    })
-    .send(
+    }
+}
+
+pub(crate) fn netlink_qdisc_add_clsact(if_index: NonZeroU32) -> Result<(), NetlinkError> {
+    let sock = NetlinkSocket::open()?;
+
+    request::Tc::add_clsact(clsact_tcmsg(if_index)).send(
         &sock,
         (NLM_F_REQUEST | NLM_F_ACK | NLM_F_EXCL | NLM_F_CREATE) as u16,
     )?;
+    for msg in sock.recv() {
+        msg?;
+    }
+
+    Ok(())
+}
+
+/// Succeeds if the interface has a qdisc of the given kind, which must be clsact
+/// or ingress.
+///
+/// The kernel returns an error if there is no qdisc at the parent and handle
+/// that these kinds use, or if its kind isn't the one in the request:
+/// <https://github.com/torvalds/linux/blob/7d0a66e4b/net/sched/sch_api.c#L1514-L1517>
+pub(crate) fn netlink_qdisc_get(if_index: NonZeroU32, kind: &CStr) -> Result<(), NetlinkError> {
+    let sock = NetlinkSocket::open()?;
+
+    request::Tc::get_qdisc(clsact_tcmsg(if_index), kind)
+        .send(&sock, (NLM_F_REQUEST | NLM_F_ACK) as u16)?;
     for msg in sock.recv() {
         msg?;
     }
