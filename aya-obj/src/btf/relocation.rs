@@ -336,6 +336,7 @@ fn relocate_btf_functions<'target>(
         let access_str = &*local_btf.string_at(access_str_offset)?;
         let local_spec = AccessSpec::new(local_btf, type_id, access_str, *rel)?;
 
+        let mut matched_candidates = Vec::new();
         let matches = if matches!(kind, RelocationKind::TypeIdLocal) {
             // we don't need to look at target types to relocate this value
             Vec::new()
@@ -359,7 +360,8 @@ fn relocate_btf_functions<'target>(
                 if let Some(candidate_spec) = match_candidate(&local_spec, candidate)? {
                     let comp_rel =
                         ComputedRelocation::new(rel, &local_spec, Some(&candidate_spec))?;
-                    matches.push((name.as_ref(), candidate_spec, comp_rel));
+                    matches.push((Cow::clone(name), candidate_spec, comp_rel));
+                    matched_candidates.push(candidate.clone());
                 }
             }
 
@@ -380,13 +382,13 @@ fn relocate_btf_functions<'target>(
             let conflicts = matches
                 .filter_map(|(cand_name, cand_spec, cand_comp_rel)| {
                     if cand_spec.bit_offset != target_spec.bit_offset {
-                        return Some(cand_name.to_string());
+                        return Some(cand_name.into_owned());
                     } else if let (Some(cand_comp_rel_target), Some(target_comp_rel_target)) = (
                         cand_comp_rel.target.as_ref(),
                         target_comp_rel.target.as_ref(),
                     ) && cand_comp_rel_target.value != target_comp_rel_target.value
                     {
-                        return Some(cand_name.to_string());
+                        return Some(cand_name.into_owned());
                     }
 
                     None
@@ -400,6 +402,12 @@ fn relocate_btf_functions<'target>(
             }
             target_comp_rel
         };
+
+        if !matched_candidates.is_empty()
+            && let Some(candidates) = candidates_cache.get_mut(&type_id)
+        {
+            *candidates = matched_candidates;
+        }
 
         comp_rel.apply(function, rel, local_btf, target_btf)?;
 
@@ -1388,5 +1396,118 @@ impl ComputedRelocation {
             size: 0,
             type_id: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::btf::Int;
+
+    fn ins(bytes: &[u8]) -> bpf_insn {
+        unsafe { ptr::read_unaligned(bytes.as_ptr().cast()) }
+    }
+
+    #[test]
+    fn relocation_candidates_stay_consistent_for_one_local_type() {
+        let mut local = Btf::new();
+        let u64_name = local.add_string("u64");
+        let u64_type = local.add_type(BtfType::Int(Int::new(u64_name, 8, IntEncoding::None, 0)));
+        let ptp_name = local.add_string("ptp_delta");
+        let gotcl_name = local.add_string("gotcl_old");
+        let adapter_name = local.add_string("e1000_adapter");
+        let local_id = local.add_type(BtfType::Struct(Struct::new(
+            adapter_name,
+            vec![
+                BtfMember {
+                    name_offset: ptp_name,
+                    btf_type: u64_type,
+                    offset: 0,
+                },
+                BtfMember {
+                    name_offset: gotcl_name,
+                    btf_type: u64_type,
+                    offset: 64,
+                },
+            ],
+            16,
+        )));
+        let gotcl_access = local.add_string("0:1");
+        let ptp_access = local.add_string("0:0");
+
+        let target = {
+            let mut btf = Btf::new();
+            let u64_name = btf.add_string("u64");
+            let u64_type = btf.add_type(BtfType::Int(Int::new(u64_name, 8, IntEncoding::None, 0)));
+            let gotcl_name = btf.add_string("gotcl_old");
+            let ptp_name = btf.add_string("ptp_delta");
+            let adapter_name = btf.add_string("e1000_adapter");
+            btf.add_type(BtfType::Struct(Struct::new(
+                adapter_name,
+                vec![BtfMember {
+                    name_offset: gotcl_name,
+                    btf_type: u64_type,
+                    offset: 608 * 8,
+                }],
+                2480,
+            )));
+            btf.add_type(BtfType::Struct(Struct::new(
+                adapter_name,
+                vec![BtfMember {
+                    name_offset: ptp_name,
+                    btf_type: u64_type,
+                    offset: 12512 * 8,
+                }],
+                12544,
+            )));
+            btf
+        };
+
+        let alu = ins(&[(BPF_ALU64 | BPF_K) as u8, 0, 0, 0, 0, 0, 0, 0]);
+        let function = Function {
+            address: 0,
+            name: "prog".to_string(),
+            section_index: SectionIndex(0),
+            section_offset: 0,
+            instructions: vec![alu, alu],
+            func_info: Default::default(),
+            line_info: Default::default(),
+            func_info_rec_size: 0,
+            line_info_rec_size: 0,
+        };
+        let mut functions = BTreeMap::from([((0, 0), function)]);
+        let relos = [
+            Relocation {
+                kind: RelocationKind::FieldByteOffset,
+                ins_offset: 0,
+                type_id: local_id,
+                access_str_offset: gotcl_access,
+                number: 0,
+            },
+            Relocation {
+                kind: RelocationKind::FieldByteOffset,
+                ins_offset: size_of::<bpf_insn>(),
+                type_id: local_id,
+                access_str_offset: ptp_access,
+                number: 1,
+            },
+        ];
+        let mut kind_indexes = HashMap::new();
+        let mut candidates_cache = HashMap::new();
+
+        relocate_btf_functions(
+            SectionIndex(0),
+            &mut functions,
+            &relos,
+            &local,
+            &target,
+            &mut kind_indexes,
+            &mut candidates_cache,
+        )
+        .unwrap();
+
+        let function = &functions[&(0, 0)];
+        assert_eq!(function.instructions[0].imm, 608);
+        assert_eq!(function.instructions[1].imm, 0x0BAD2310);
     }
 }
