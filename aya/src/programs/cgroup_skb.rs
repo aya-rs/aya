@@ -6,7 +6,6 @@ use aya_obj::generated::bpf_prog_type::BPF_PROG_TYPE_CGROUP_SKB;
 pub use aya_obj::programs::CgroupSkbAttachType;
 
 use crate::{
-    VerifierLogLevel,
     programs::{
         CgroupAttachMode, FdLink, Link, ProgAttachLink, ProgramData, ProgramError, ProgramType,
         define_link_wrapper, id_as_key, impl_try_into_fdlink, load_program,
@@ -133,7 +132,7 @@ impl CgroupSkb {
         path: P,
         expected_attach_type: CgroupSkbAttachType,
     ) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self {
             data,
             attach_type: Some(expected_attach_type),

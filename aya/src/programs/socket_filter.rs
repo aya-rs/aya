@@ -12,11 +12,8 @@ use aya_obj::generated::{
 use libc::{SO_ATTACH_REUSEPORT_EBPF, SO_DETACH_REUSEPORT_BPF, SOL_SOCKET, setsockopt};
 use thiserror::Error;
 
-use crate::{
-    VerifierLogLevel,
-    programs::{
-        ProgramData, ProgramError, ProgramType, links::FdLink, load_program_without_attach_type,
-    },
+use crate::programs::{
+    ProgramData, ProgramError, ProgramType, links::FdLink, load_program_without_attach_type,
 };
 
 macro_rules! setsockopt_socket_filter {
@@ -192,7 +189,7 @@ impl SocketFilter {
     /// detach the filter from any socket. This will also not unload the program
     /// from the kernel while it remains pinned.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data })
     }
 }
@@ -373,7 +370,7 @@ impl ReusePortSocketFilter {
     /// detach the selector from any reuseport group. This will also not unload
     /// the program from the kernel while it remains pinned.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data })
     }
 }

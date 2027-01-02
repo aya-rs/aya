@@ -8,10 +8,9 @@ use aya_obj::{
 };
 
 use crate::{
-    VerifierLogLevel,
     programs::{
-        FdLink, FdLinkId, ProgramData, ProgramError, define_link_wrapper,
-        load_program_with_attach_type,
+        FdLink, FdLinkId, LsmAttachType, ProgramData, ProgramError, ProgramType,
+        define_link_wrapper, load_program_with_attach_type,
     },
     sys::{LinkTarget, SyscallError, bpf_link_create},
 };
@@ -62,6 +61,8 @@ pub struct LsmCgroup {
 }
 
 impl LsmCgroup {
+    pub(super) const PROGRAM_TYPE: ProgramType = ProgramType::Lsm(LsmAttachType::Cgroup);
+
     /// Loads the program inside the kernel.
     ///
     /// # Arguments
@@ -84,7 +85,7 @@ impl LsmCgroup {
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data })
     }
 

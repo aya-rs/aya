@@ -10,7 +10,6 @@ use thiserror::Error;
 
 use super::{FdLink, ProgramInfo};
 use crate::{
-    VerifierLogLevel,
     programs::{
         Link, LinkError, LinkOrder, NetworkInterface, ProgramData, ProgramError, ProgramType,
         define_link_wrapper, id_as_key, impl_try_from_fdlink, impl_try_into_fdlink,
@@ -443,7 +442,7 @@ impl SchedClassifier {
     /// On drop, any managed links are detached and the program is unloaded. This will not result in
     /// the program being unloaded from the kernel if it is still pinned.
     pub fn from_pin<P: AsRef<Path>>(path: P) -> Result<Self, ProgramError> {
-        let data = ProgramData::from_pinned_path(path, VerifierLogLevel::default())?;
+        let data = ProgramData::from_pinned_path(path, Self::PROGRAM_TYPE)?;
         Ok(Self { data })
     }
 
