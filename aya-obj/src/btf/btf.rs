@@ -2,7 +2,7 @@ use std::{
     borrow::{Cow, ToOwned as _},
     cell::OnceCell,
     ffi::{CStr, FromBytesUntilNulError},
-    format, mem, ptr,
+    format, mem,
 };
 
 use bytes::BufMut as _;
@@ -25,6 +25,8 @@ use crate::{
 
 pub(crate) const MAX_RESOLVE_DEPTH: usize = 32;
 pub(crate) const MAX_SPEC_LEN: usize = 64;
+const BTF_MAGIC: u16 = 0xeb9f;
+const BTF_VERSION: u8 = 1;
 
 /// The error type returned when `BTF` operations fail.
 #[derive(thiserror::Error, Debug)]
@@ -322,20 +324,19 @@ impl Btf {
 
     /// Parses BTF from binary data of the given endianness
     pub fn parse(data: &[u8], endianness: Endianness) -> Result<Self, BtfError> {
-        if data.len() < size_of::<btf_header>() {
-            return Err(BtfError::InvalidHeader);
-        }
+        let header = read_btf_header(data, endianness)?;
 
-        // safety: btf_header is POD so read_unaligned is safe
-        let header = unsafe { read_btf_header(data) };
-
-        let str_off = header.hdr_len as usize + header.str_off as usize;
-        let str_len = header.str_len as usize;
-        if str_off + str_len > data.len() {
-            return Err(BtfError::InvalidHeader);
-        }
-
-        let strings = data[str_off..str_off + str_len].to_vec();
+        let hdr_len = header.hdr_len as usize;
+        let str_off = hdr_len
+            .checked_add(header.str_off as usize)
+            .ok_or(BtfError::InvalidHeader)?;
+        let str_end = str_off
+            .checked_add(header.str_len as usize)
+            .ok_or(BtfError::InvalidHeader)?;
+        let strings = data
+            .get(str_off..str_end)
+            .ok_or(BtfError::InvalidHeader)?
+            .to_vec();
         let types = Self::read_type_info(&header, data, endianness)?;
 
         Ok(Self {
@@ -353,14 +354,13 @@ impl Btf {
         endianness: Endianness,
     ) -> Result<BtfTypes, BtfError> {
         let hdr_len = header.hdr_len as usize;
-        let type_off = header.type_off as usize;
-        let type_len = header.type_len as usize;
-        let base = hdr_len + type_off;
-        if base + type_len > data.len() {
-            return Err(BtfError::InvalidTypeInfo);
-        }
-
-        let mut data = &data[base..base + type_len];
+        let base = hdr_len
+            .checked_add(header.type_off as usize)
+            .ok_or(BtfError::InvalidTypeInfo)?;
+        let end = base
+            .checked_add(header.type_len as usize)
+            .ok_or(BtfError::InvalidTypeInfo)?;
+        let mut data = data.get(base..end).ok_or(BtfError::InvalidTypeInfo)?;
         let mut types = BtfTypes::default();
         while !data.is_empty() {
             // Safety:
@@ -967,9 +967,87 @@ impl Object<'_> {
     }
 }
 
-const unsafe fn read_btf_header(data: &[u8]) -> btf_header {
-    // Safety: Btf_header is POD so read_unaligned is safe
-    unsafe { ptr::read_unaligned(data.as_ptr().cast()) }
+fn read_btf_header(data: &[u8], endianness: Endianness) -> Result<btf_header, BtfError> {
+    let (magic, rest) = data.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let ([version, flags], rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (hdr_len, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (type_off, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (type_len, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (str_off, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (str_len, _rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+
+    let header = btf_header {
+        magic: endianness.read_u16(*magic),
+        version: *version,
+        flags: *flags,
+        hdr_len: endianness.read_u32(*hdr_len),
+        type_off: endianness.read_u32(*type_off),
+        type_len: endianness.read_u32(*type_len),
+        str_off: endianness.read_u32(*str_off),
+        str_len: endianness.read_u32(*str_len),
+    };
+
+    if header.magic != BTF_MAGIC
+        || header.version != BTF_VERSION
+        || header.flags != 0
+        || (header.hdr_len as usize) < size_of::<btf_header>()
+        || (header.hdr_len as usize) > data.len()
+    {
+        return Err(BtfError::InvalidHeader);
+    }
+
+    Ok(header)
+}
+
+fn read_btf_ext_header(data: &[u8], endianness: Endianness) -> Result<btf_ext_header, BtfError> {
+    const MIN_HDR_LEN: usize = mem::offset_of!(btf_ext_header, core_relo_off);
+
+    let (magic, rest) = data.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let ([version, flags], rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (hdr_len, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (func_info_off, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (func_info_len, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (line_info_off, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+    let (line_info_len, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+
+    let magic = endianness.read_u16(*magic);
+    let hdr_len = endianness.read_u32(*hdr_len);
+    let hdr_len_usize = hdr_len as usize;
+
+    if magic != BTF_MAGIC
+        || *version != BTF_VERSION
+        || *flags != 0
+        || hdr_len_usize < MIN_HDR_LEN
+        || hdr_len_usize > data.len()
+    {
+        return Err(BtfError::InvalidHeader);
+    }
+
+    let (core_relo_off, core_relo_len) = if hdr_len_usize == MIN_HDR_LEN {
+        (0, 0)
+    } else if hdr_len_usize >= size_of::<btf_ext_header>() {
+        let (core_relo_off, rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+        let (core_relo_len, _rest) = rest.split_first_chunk().ok_or(BtfError::InvalidHeader)?;
+        (
+            endianness.read_u32(*core_relo_off),
+            endianness.read_u32(*core_relo_len),
+        )
+    } else {
+        return Err(BtfError::InvalidHeader);
+    };
+
+    Ok(btf_ext_header {
+        magic,
+        version: *version,
+        flags: *flags,
+        hdr_len,
+        func_info_off: endianness.read_u32(*func_info_off),
+        func_info_len: endianness.read_u32(*func_info_len),
+        line_info_off: endianness.read_u32(*line_info_off),
+        line_info_len: endianness.read_u32(*line_info_len),
+        core_relo_off,
+        core_relo_len,
+    })
 }
 
 /// Data in the `.BTF.ext` section
@@ -988,51 +1066,7 @@ pub struct BtfExt {
 
 impl BtfExt {
     pub(crate) fn parse(data: &[u8], endianness: Endianness, btf: &Btf) -> Result<Self, BtfError> {
-        #[repr(C)]
-        #[derive(Debug, Copy, Clone)]
-        struct MinimalHeader {
-            pub magic: u16,
-            pub version: u8,
-            pub flags: u8,
-            pub hdr_len: u32,
-        }
-
-        if data.len() < size_of::<MinimalHeader>() {
-            return Err(BtfError::InvalidHeader);
-        }
-
-        let header = {
-            // first find the actual size of the header by converting into the minimal valid header
-            // Safety: MinimalHeader is POD so read_unaligned is safe
-            let minimal_header = unsafe {
-                ptr::read_unaligned::<MinimalHeader>(data.as_ptr().cast::<MinimalHeader>())
-            };
-
-            let len_to_read = minimal_header.hdr_len as usize;
-
-            // prevent invalid input from causing UB
-            if data.len() < len_to_read {
-                return Err(BtfError::InvalidHeader);
-            }
-
-            // forwards compatibility: if newer headers are bigger
-            // than the pre-generated btf_ext_header we should only
-            // read up to btf_ext_header
-            let len_to_read = len_to_read.min(size_of::<btf_ext_header>());
-
-            // now create our full-fledge header; but start with it
-            // zeroed out so unavailable fields stay as zero on older
-            // BTF.ext sections
-            let mut header = mem::MaybeUninit::<btf_ext_header>::zeroed();
-            // Safety: we have checked that len_to_read is less than
-            // size_of::<btf_ext_header> and less than
-            // data.len(). Additionally, we know that the header has
-            // been initialized so it's safe to call for assume_init.
-            unsafe {
-                ptr::copy(data.as_ptr(), header.as_mut_ptr().cast::<u8>(), len_to_read);
-                header.assume_init()
-            }
-        };
+        let header = read_btf_ext_header(data, endianness)?;
 
         let btf_ext_header {
             magic: _,
@@ -1147,7 +1181,7 @@ impl BtfExt {
                     let relos = data
                         .chunks(rec_size)
                         .enumerate()
-                        .map(|(n, rec)| unsafe { Relocation::parse(rec, n) })
+                        .map(|(n, rec)| Relocation::parse(rec, n, endianness))
                         .collect::<Result<Vec<_>, _>>()?;
                     Ok((name_offset, relos))
                 })
@@ -1662,7 +1696,7 @@ mod tests {
             str_len: 0x1c6410,
         };
         let data = unsafe { bytes_of::<btf_header>(&header).to_vec() };
-        let header = unsafe { read_btf_header(&data) };
+        let header = read_btf_header(&data, Endianness::default()).unwrap();
         assert_eq!(header.magic, 0xeb9f);
         assert_eq!(header.version, 0x01);
         assert_eq!(header.flags, 0x00);
@@ -2492,5 +2526,197 @@ mod tests {
         // Ensure we can convert to bytes and back again.
         let raw = btf.to_bytes();
         Btf::parse(&raw, Endianness::default()).unwrap();
+    }
+
+    fn encode_btf_header(endianness: Endianness, header: &btf_header) -> Vec<u8> {
+        let mut data = Vec::with_capacity(size_of::<btf_header>());
+        data.extend_from_slice(&endianness.write_u16(header.magic));
+        data.push(header.version);
+        data.push(header.flags);
+        for word in [
+            header.hdr_len,
+            header.type_off,
+            header.type_len,
+            header.str_off,
+            header.str_len,
+        ] {
+            data.extend_from_slice(&endianness.write_u32(word));
+        }
+        data
+    }
+
+    #[test]
+    fn test_btf_parse_header_validation() {
+        let endianness = Endianness::default();
+        let valid = btf_header {
+            magic: BTF_MAGIC,
+            version: BTF_VERSION,
+            flags: 0,
+            hdr_len: 24,
+            type_off: 0,
+            type_len: 0,
+            str_off: 0,
+            str_len: 0,
+        };
+        let invalid_cases = [
+            btf_header {
+                magic: 0x1234,
+                ..valid
+            },
+            btf_header {
+                version: 2,
+                ..valid
+            },
+            btf_header { flags: 1, ..valid },
+            btf_header {
+                hdr_len: 16,
+                ..valid
+            },
+            btf_header {
+                hdr_len: 64,
+                ..valid
+            },
+            btf_header {
+                str_off: u32::MAX,
+                str_len: 16,
+                ..valid
+            },
+        ];
+
+        for header in invalid_cases {
+            let data = encode_btf_header(endianness, &header);
+            assert_matches!(Btf::parse(&data, endianness), Err(BtfError::InvalidHeader));
+        }
+
+        let bad_types = encode_btf_header(
+            endianness,
+            &btf_header {
+                type_off: u32::MAX,
+                type_len: 16,
+                ..valid
+            },
+        );
+        assert_matches!(
+            Btf::parse(&bad_types, endianness),
+            Err(BtfError::InvalidTypeInfo)
+        );
+    }
+
+    #[rstest]
+    fn test_btf_parse_endianness(
+        #[values(Endianness::Little, Endianness::Big)] endianness: Endianness,
+    ) {
+        let strings = b"\0foo\0";
+        let mut data = encode_btf_header(
+            endianness,
+            &btf_header {
+                magic: BTF_MAGIC,
+                version: BTF_VERSION,
+                flags: 0,
+                hdr_len: 24,
+                type_off: 0,
+                type_len: 0,
+                str_off: 0,
+                str_len: strings.len() as u32,
+            },
+        );
+        data.extend_from_slice(strings);
+
+        let btf = Btf::parse(&data, endianness).unwrap();
+        assert_eq!(btf.string_at(0).unwrap(), "");
+        assert_eq!(btf.string_at(1).unwrap(), "foo");
+    }
+
+    fn encode_btf_ext_header(
+        endianness: Endianness,
+        magic: u16,
+        version: u8,
+        flags: u8,
+        hdr_len: u32,
+        fields: &[u32],
+    ) -> Vec<u8> {
+        let mut data = Vec::with_capacity(8 + fields.len() * 4);
+        data.extend_from_slice(&endianness.write_u16(magic));
+        data.push(version);
+        data.push(flags);
+        data.extend_from_slice(&endianness.write_u32(hdr_len));
+        for &word in fields {
+            data.extend_from_slice(&endianness.write_u32(word));
+        }
+        data
+    }
+
+    #[test]
+    fn test_btf_ext_header_validation() {
+        let endianness = Endianness::default();
+        let btf = Btf::new();
+        let invalid_cases = [
+            encode_btf_ext_header(endianness, 0x1234, 1, 0, 32, &[0, 0, 0, 0, 0, 0]),
+            encode_btf_ext_header(endianness, BTF_MAGIC, 2, 0, 32, &[0, 0, 0, 0, 0, 0]),
+            encode_btf_ext_header(endianness, BTF_MAGIC, 1, 1, 32, &[0, 0, 0, 0, 0, 0]),
+            encode_btf_ext_header(endianness, BTF_MAGIC, 1, 0, 0, &[0, 0, 0, 0, 0, 0]),
+            encode_btf_ext_header(endianness, BTF_MAGIC, 1, 0, 20, &[0, 0, 0, 0, 0, 0]),
+            encode_btf_ext_header(endianness, BTF_MAGIC, 1, 0, 28, &[0, 0, 0, 0, 0, 0]),
+            encode_btf_ext_header(endianness, BTF_MAGIC, 1, 0, 64, &[0, 0, 0, 0, 0, 0]),
+        ];
+
+        for data in invalid_cases {
+            assert_matches!(
+                BtfExt::parse(&data, endianness, &btf),
+                Err(BtfError::InvalidHeader)
+            );
+        }
+    }
+
+    #[rstest]
+    fn test_btf_ext_endianness_and_relocation(
+        #[values(Endianness::Little, Endianness::Big)] endianness: Endianness,
+    ) {
+        let mut btf = Btf::new();
+        let sec_name_off = btf.add_string("xdp");
+
+        let func: Vec<_> = [8u32, sec_name_off, 1, 16, 42]
+            .into_iter()
+            .flat_map(|w| endianness.write_u32(w))
+            .collect();
+        let line: Vec<_> = [16u32, sec_name_off, 1, 24, 1, 2, 3]
+            .into_iter()
+            .flat_map(|w| endianness.write_u32(w))
+            .collect();
+        let core: Vec<_> = [16u32, sec_name_off, 1, 8, 7, 1, 1]
+            .into_iter()
+            .flat_map(|w| endianness.write_u32(w))
+            .collect();
+
+        let func_len = func.len() as u32;
+        let line_len = line.len() as u32;
+        let core_len = core.len() as u32;
+
+        let mut data = encode_btf_ext_header(
+            endianness,
+            BTF_MAGIC,
+            BTF_VERSION,
+            0,
+            32,
+            &[
+                0,
+                func_len,
+                func_len,
+                line_len,
+                func_len + line_len,
+                core_len,
+            ],
+        );
+        data.extend_from_slice(&func);
+        data.extend_from_slice(&line);
+        data.extend_from_slice(&core);
+
+        let ext = BtfExt::parse(&data, endianness, &btf).unwrap();
+        assert_eq!(ext.func_info_rec_size(), 8);
+        assert_eq!(ext.line_info_rec_size(), 16);
+        assert_eq!(ext.func_info.data["xdp"].func_info[0].type_id, 42);
+        assert_eq!(ext.relocations().len(), 1);
+        assert_eq!(ext.relocations()[0].0, sec_name_off);
+        assert_eq!(ext.relocations()[0].1.len(), 1);
     }
 }

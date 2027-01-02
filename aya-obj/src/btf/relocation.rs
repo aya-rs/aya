@@ -4,11 +4,10 @@ use std::{
     format,
     num::ParseIntError,
     ops::Bound::Included,
-    ptr,
     string::ToString as _,
 };
 
-use object::SectionIndex;
+use object::{Endian as _, Endianness, SectionIndex};
 
 use crate::{
     Function, Object,
@@ -18,7 +17,7 @@ use crate::{
     },
     generated::{
         BPF_ALU, BPF_ALU64, BPF_B, BPF_CALL, BPF_DW, BPF_H, BPF_JMP, BPF_K, BPF_LD, BPF_LDX,
-        BPF_ST, BPF_STX, BPF_W, BTF_INT_SIGNED, bpf_core_relo, bpf_core_relo_kind, bpf_insn,
+        BPF_ST, BPF_STX, BPF_W, BTF_INT_SIGNED, bpf_core_relo_kind, bpf_insn,
     },
     util::HashMap,
 };
@@ -200,18 +199,29 @@ pub(crate) struct Relocation {
 }
 
 impl Relocation {
-    pub(crate) unsafe fn parse(data: &[u8], number: usize) -> Result<Self, BtfError> {
-        if size_of::<bpf_core_relo>() > data.len() {
-            return Err(BtfError::InvalidRelocationInfo);
-        }
-
-        let rel = unsafe { ptr::read_unaligned::<bpf_core_relo>(data.as_ptr().cast()) };
+    pub(crate) fn parse(
+        data: &[u8],
+        number: usize,
+        endianness: Endianness,
+    ) -> Result<Self, BtfError> {
+        let (insn_off, rest) = data
+            .split_first_chunk()
+            .ok_or(BtfError::InvalidRelocationInfo)?;
+        let (type_id, rest) = rest
+            .split_first_chunk()
+            .ok_or(BtfError::InvalidRelocationInfo)?;
+        let (access_str_off, rest) = rest
+            .split_first_chunk()
+            .ok_or(BtfError::InvalidRelocationInfo)?;
+        let (kind, _rest) = rest
+            .split_first_chunk()
+            .ok_or(BtfError::InvalidRelocationInfo)?;
 
         Ok(Self {
-            kind: rel.kind.try_into()?,
-            ins_offset: rel.insn_off as usize,
-            type_id: rel.type_id,
-            access_str_offset: rel.access_str_off,
+            kind: endianness.read_u32(*kind).try_into()?,
+            ins_offset: endianness.read_u32(*insn_off) as usize,
+            type_id: endianness.read_u32(*type_id),
+            access_str_offset: endianness.read_u32(*access_str_off),
             number,
         })
     }
