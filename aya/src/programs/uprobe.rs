@@ -21,21 +21,21 @@ use std::{
 use aya_obj::generated::{
     bpf_attach_type::BPF_TRACE_UPROBE_MULTI, bpf_link_type, bpf_prog_type::BPF_PROG_TYPE_KPROBE,
 };
-use libc::{EINVAL, ENOTSUP, EOPNOTSUPP};
+use libc::{EINVAL, EOPNOTSUPP};
 use object::{Object as _, ObjectSection as _, ObjectSymbol as _, Symbol};
 use thiserror::Error;
 
 use crate::{
     VerifierLogLevel,
     programs::{
-        FdLink, LinkError, PerfLinkInner, ProgramData, ProgramError, ProgramType,
+        FdLink, KProbe, LinkError, PerfLinkInner, ProgramData, ProgramError, ProgramType,
         define_link_wrapper, load_program_with_attach_type, load_program_without_attach_type,
         probe::{
-            self, ManyProbeLinks, OsStringExt as _, Probe, ProbeEventArgs, ProbeKind,
-            ProbeLinkIdInner, ProbeLinkInner,
+            self, ManyProbeLinks, OsStringExt as _, Probe, ProbeAttachMode, ProbeEventArgs,
+            ProbeKind, ProbeLinkIdInner, ProbeLinkInner,
         },
     },
-    sys::{SyscallError, bpf_link_create_uprobe_multi},
+    sys::{SyscallError, bpf_link_create_uprobe_multi, probe_uprobe_multi_link_fd},
     util::{KernelVersion, MMap},
 };
 
@@ -58,20 +58,13 @@ const LD_SO_CACHE_HEADER_NEW: &str = "glibc-ld.so.cache1.1";
 pub struct UProbe {
     pub(crate) data: ProgramData<UProbeLink>,
     pub(crate) kind: ProbeKind,
-    pub(crate) attach_mode: AttachMode,
+    pub(crate) attach_mode: Option<ProbeAttachMode>,
 }
 
 pub(crate) struct UProbeAttachTarget<'a> {
     path: &'a OsStr,
     offset: u64,
     pid: Option<u32>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum AttachMode {
-    Single,
-    Multi,
-    Unknown,
 }
 
 /// The location in the target object file to which the uprobe is to be
@@ -236,13 +229,14 @@ enum ResolvedPoints {
         offset: u64,
         cookie: Option<u64>,
     },
-    // Keep these as separate arrays to match the uprobe_multi kernel ABI,
-    // which takes offsets and cookies separately. This is private internal
-    // state, so keeping the arrays aligned is controlled here and avoids
-    // splitting a point-oriented representation before link_create.
+    // The uprobe_multi ABI takes separate offset and cookie arrays. Keeping
+    // them separate here lets link_create use the offsets directly.
+    // Per-point attachment distinguishes None from Some(0), so fill in
+    // zeros only when building the native multi-link cookie array.
     Many {
         offsets: Vec<u64>,
-        cookies: Option<Vec<u64>>,
+        // Empty if no point requested a cookie, otherwise aligned with offsets.
+        cookies: Vec<Option<u64>>,
     },
 }
 
@@ -252,23 +246,10 @@ enum PendingOffset<'a> {
 }
 
 impl ResolvedPoints {
-    fn offsets(&self) -> &[u64] {
+    fn as_slices(&self) -> (&[u64], &[Option<u64>]) {
         match self {
-            Self::One { offset, cookie: _ } => slice::from_ref(offset),
-            Self::Many {
-                offsets,
-                cookies: _,
-            } => offsets,
-        }
-    }
-
-    fn cookies(&self) -> Option<&[u64]> {
-        match self {
-            Self::One { offset: _, cookie } => cookie.as_ref().map(slice::from_ref),
-            Self::Many {
-                offsets: _,
-                cookies,
-            } => cookies.as_deref(),
+            Self::One { offset, cookie } => (slice::from_ref(offset), slice::from_ref(cookie)),
+            Self::Many { offsets, cookies } => (offsets, cookies),
         }
     }
 }
@@ -314,10 +295,7 @@ where
     // Preserve caller order across mixed absolute and symbolic locations so the resolved offsets
     // remain aligned with cookies.
     let mut pending_offsets = Vec::with_capacity(lower);
-    // `bpf_link_create()` expects either no cookie array at all or a full `u64`
-    // array aligned with the requested attach points (`cnt == offsets.len()`).
-    // Once any point has a cookie, fill in `0` for points that do not.
-    let mut cookies: Option<Vec<u64>> = None;
+    let mut cookies = Vec::new();
     for UProbeAttachPoint { location, cookie } in points {
         let index = pending_offsets.len();
         let offset = match location {
@@ -332,15 +310,10 @@ where
         };
 
         pending_offsets.push(offset);
-        match (&mut cookies, cookie) {
-            (Some(values), Some(cookie)) => values.push(cookie),
-            (Some(values), None) => values.push(0),
-            (slot @ None, Some(cookie)) => {
-                let mut values = vec![0; index];
-                values.push(cookie);
-                *slot = Some(values);
-            }
-            (None, None) => {}
+        // Backfill earlier points only when we see the first cookie.
+        if cookie.is_some() || !cookies.is_empty() {
+            cookies.resize(index, None);
+            cookies.push(cookie);
         }
     }
 
@@ -363,12 +336,13 @@ impl UProbe {
             attach_mode,
         } = self;
         match attach_mode {
-            AttachMode::Multi => {
+            Some(ProbeAttachMode::Multi) => {
                 load_program_with_attach_type(BPF_PROG_TYPE_KPROBE, BPF_TRACE_UPROBE_MULTI, data)
             }
-            AttachMode::Single | AttachMode::Unknown => {
+            Some(ProbeAttachMode::Single) => {
                 load_program_without_attach_type(BPF_PROG_TYPE_KPROBE, data)
             }
+            None => Err(ProgramError::AlreadyLoaded),
         }
     }
 
@@ -409,9 +383,9 @@ impl UProbe {
     ///
     /// For handles created via `Ebpf::load*`, `attach_mode` is initialized
     /// from the ELF section kind (`uprobe` or `uprobe.multi`). Handles created
-    /// via `from_pin` or `from_program_info` start in unknown mode, so this
-    /// method first attempts the multi path and falls back to the per-point
-    /// path on mode-related failures.
+    /// via [`Self::from_pin`] or [`Self::from_program_info`] determine the mode
+    /// before attaching any points on first use. An attachment failure never
+    /// causes a retry in the other mode.
     ///
     /// Callers that must select or generate the ELF section before loading can use
     /// [`is_uprobe_multi_supported`](crate::sys::is_uprobe_multi_supported) with the
@@ -483,31 +457,20 @@ impl UProbe {
             .as_ref()
             .map(|file| PathBuf::from(format!("/proc/thread-self/fd/{}", file.as_raw_fd())));
         let resolved_path = descriptor_path.as_deref().unwrap_or(resolved_path);
-        match self.attach_mode {
-            AttachMode::Single => self.attach_single_impl(resolved_path, &resolved, perf_event_pid),
-            AttachMode::Multi => self.attach_multi_impl(resolved_path, &resolved, multi_link_pid),
-            AttachMode::Unknown => {
-                let multi_result = self.attach_multi_impl(resolved_path, &resolved, multi_link_pid);
-                match multi_result {
-                    Ok(link_id) => {
-                        self.attach_mode = AttachMode::Multi;
-                        Ok(link_id)
-                    }
-                    Err(multi_error) if should_fallback_to_single(&multi_error) => {
-                        match self.attach_single_impl(resolved_path, &resolved, perf_event_pid) {
-                            Ok(link_id) => {
-                                self.attach_mode = AttachMode::Single;
-                                Ok(link_id)
-                            }
-                            Err(single_error) => Err(UProbeError::AttachModeSelectionFailed {
-                                multi_error: Box::new(multi_error),
-                                single_error: Box::new(single_error),
-                            }
-                            .into()),
-                        }
-                    }
-                    Err(error) => Err(error),
-                }
+        let mode = if let Some(mode) = self.attach_mode {
+            mode
+        } else {
+            let fd = self.data.fd()?;
+            let mode = ProbeAttachMode::detect::<Self>(fd.as_fd())?;
+            self.attach_mode = Some(mode);
+            mode
+        };
+        match mode {
+            ProbeAttachMode::Single => {
+                self.attach_single_impl(resolved_path, &resolved, perf_event_pid)
+            }
+            ProbeAttachMode::Multi => {
+                self.attach_multi_impl(resolved_path, &resolved, multi_link_pid)
             }
         }
     }
@@ -530,7 +493,7 @@ impl UProbe {
         Ok(Self {
             data,
             kind,
-            attach_mode: AttachMode::Unknown,
+            attach_mode: None,
         })
     }
 
@@ -577,9 +540,7 @@ impl UProbe {
                         attach_error: Box::new(attach_error),
                     })
                 };
-                let first_cookie = cookies
-                    .as_ref()
-                    .and_then(|cookies| cookies.first().copied());
+                let first_cookie = cookies.first().copied().flatten();
                 let first_link = probe::attach_impl::<Self>(
                     prog_fd,
                     ProbeEventArgs {
@@ -596,9 +557,7 @@ impl UProbe {
                 let mut links = ManyProbeLinks::from_first_link(first_link, offsets.len());
 
                 for (index, offset) in offsets.iter().copied().enumerate().skip(1) {
-                    let cookie = cookies
-                        .as_ref()
-                        .and_then(|cookies| cookies.get(index).copied());
+                    let cookie = cookies.get(index).copied().flatten();
                     match links.attach_point::<Self>(
                         prog_fd,
                         ProbeEventArgs {
@@ -639,14 +598,21 @@ impl UProbe {
             ProgramError::IOError(io::Error::new(io::ErrorKind::InvalidInput, error))
         })?;
 
-        let link = try_attach_uprobe_multi_link(
-            prog_fd,
-            &path_cstr,
-            resolved.offsets(),
-            pid,
-            *kind,
-            resolved.cookies(),
-        )?;
+        let (offsets, cookies) = resolved.as_slices();
+        let batch: Vec<_>;
+        let cookies = match cookies {
+            [] => None,
+            [cookie] => cookie.as_ref().map(slice::from_ref),
+            cookies => {
+                batch = cookies
+                    .iter()
+                    .copied()
+                    .map(Option::unwrap_or_default)
+                    .collect();
+                Some(batch.as_slice())
+            }
+        };
+        let link = try_attach_uprobe_multi_link(prog_fd, &path_cstr, offsets, pid, *kind, cookies)?;
         data.links
             .insert(UProbeLink::from(ProbeLinkInner::from(link)))
     }
@@ -658,6 +624,33 @@ impl Probe for UProbe {
     const PMU: &'static str = "uprobe";
 
     type Error = UProbeError;
+
+    fn is_multi(fd: BorrowedFd<'_>) -> Result<bool, ProgramError> {
+        let is_multi = probe_uprobe_multi_link_fd(fd).map_err(|io_error| SyscallError {
+            call: "bpf_link_create",
+            io_error,
+        })?;
+        if is_multi {
+            return Ok(true);
+        }
+
+        // `UProbe::from_pin` can open a `kprobe.multi` program because both
+        // probe families use `BPF_PROG_TYPE_KPROBE`. `KProbe::is_multi` checks
+        // for `BPF_TRACE_KPROBE_MULTI` [1], an `expected_attach_type` that
+        // uprobes never use.
+        //
+        // Reject `kprobe.multi` before the perf check. Older kernels accepted
+        // perf links for these programs, but calling `bpf_get_attach_cookie`
+        // with a perf context could crash the kernel [2].
+        //
+        // [1]: https://github.com/torvalds/linux/blob/830b3c68c/kernel/trace/bpf_trace.c#L2678-L2729
+        // [2]: https://github.com/torvalds/linux/commit/db8eae6bc
+        let is_kprobe_multi = KProbe::is_multi(fd)?;
+        if is_kprobe_multi {
+            return Err(ProgramError::UnexpectedProgramType);
+        }
+        Ok(false)
+    }
 
     fn into_common_target(target: Self::AttachTarget<'_>) -> (&OsStr, u64, Option<u32>) {
         let UProbeAttachTarget { path, offset, pid } = target;
@@ -958,7 +951,7 @@ fn try_attach_uprobe_multi_link(
     .map_err(|io_error| {
         let errno = io_error.raw_os_error();
         let is_unsupported = match errno {
-            Some(code) if code == ENOTSUP || code == EOPNOTSUPP => true,
+            Some(EOPNOTSUPP) => true,
             // Multi-uprobe landed in Linux 6.6, older kernels may return EINVAL
             // for the unknown attach type (see BPF_TRACE_UPROBE_MULTI in
             // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042).
@@ -980,48 +973,9 @@ fn try_attach_uprobe_multi_link(
     Ok(PerfLinkInner::Fd(FdLink::new(link_fd)))
 }
 
-// In AttachMode::Unknown we probe whether the loaded program should attach via
-// BPF_TRACE_UPROBE_MULTI or the legacy single-point perf path.
-//
-// Fallback is appropriate in two cases:
-// - MultiLinkNotSupported: try_attach_uprobe_multi_link() uses this for
-//   kernels that do not implement multi-uprobe links, including older kernels
-//   (< 6.6) that may report the unknown attach type as EINVAL.
-// - bpf_link_create(...)=EINVAL: on kernels that do support multi-uprobe links,
-//   a handle loaded from pin/program info can still hit EINVAL when the loaded
-//   program expects the legacy per-point attach path rather than the multi
-//   attach type. In that case we intentionally retry via the per-point path
-//   instead of surfacing the mode-probing error.
-//
-// Other errors indicate a real multi-attach failure and are propagated.
-fn should_fallback_to_single(error: &ProgramError) -> bool {
-    match error {
-        ProgramError::UProbeError(UProbeError::MultiLinkNotSupported) => true,
-        ProgramError::SyscallError(SyscallError {
-            call: "bpf_link_create",
-            io_error,
-        }) => io_error.raw_os_error() == Some(EINVAL),
-        _ => false,
-    }
-}
-
 /// The type returned when attaching an [`UProbe`] fails.
 #[derive(Debug, Error)]
 pub enum UProbeError {
-    /// Automatic attach-mode selection failed in both multi and legacy perf paths.
-    #[error(
-        "automatic uprobe attach-mode selection failed: multi={multi_error}; \
-         legacy perf={single_error}"
-    )]
-    // Box the nested ProgramError values to avoid the recursive
-    // `ProgramError -> UProbeError -> ProgramError` type.
-    AttachModeSelectionFailed {
-        /// Error returned by the multi-uprobe path.
-        multi_error: Box<ProgramError>,
-        /// Error returned by the legacy perf path.
-        single_error: Box<ProgramError>,
-    },
-
     /// There was an error parsing `/etc/ld.so.cache`.
     #[error("error reading `{}` file", LD_SO_CACHE_FILE)]
     InvalidLdSoCache {
@@ -1537,49 +1491,93 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_points_one_preserves_cookie() {
-        let mut points = iter::once(UProbeAttachPoint {
-            location: UProbeAttachLocation::AbsoluteOffset(0x42),
-            cookie: Some(0x42),
+    fn restored_multi_caches_mode_across_attach_errors() {
+        use std::{cell::Cell, ptr};
+
+        use aya_obj::generated::{bpf_cmd, bpf_prog_info};
+
+        use crate::{
+            MockableFd,
+            sys::{Syscall, TEST_FD_LINK, override_syscall},
+        };
+
+        thread_local! {
+            static LINK_CALLS: Cell<u32> = const { Cell::new(0) };
+        }
+
+        TEST_FD_LINK.set(Some(Ok("anon_inode:bpf-prog")));
+        override_syscall(|call| match call {
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_OBJ_GET,
+                ..
+            } => Ok(MockableFd::mock_signed_fd().into()),
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_OBJ_GET_INFO_BY_FD,
+                attr,
+            } => {
+                // SAFETY: from_pin supplied a writable bpf_prog_info buffer.
+                let info = unsafe {
+                    &mut *ptr::with_exposed_provenance_mut::<bpf_prog_info>(attr.info.info as usize)
+                };
+                info.type_ = BPF_PROG_TYPE_KPROBE as u32;
+                // A nonempty name avoids a separate BPF name support probe.
+                info.name[0] = 1;
+                Ok(0)
+            }
+            Syscall::Ebpf {
+                cmd: bpf_cmd::BPF_LINK_CREATE,
+                attr,
+            } => {
+                // SAFETY: BPF_LINK_CREATE uses the link_create union member.
+                let link = unsafe { &attr.link_create };
+                assert_eq!(link.attach_type, BPF_TRACE_UPROBE_MULTI as u32);
+                // SAFETY: The attach type selects the uprobe_multi member.
+                let count = unsafe { link.__bindgen_anon_3.uprobe_multi.cnt };
+                LINK_CALLS.set(LINK_CALLS.get() + 1);
+                let errno = match (LINK_CALLS.get(), count) {
+                    (1, 1) => libc::EBADF, // The probe confirms multi mode.
+                    (2 | 3, 2) => EINVAL,  // Both attachments fail without another probe.
+                    request => panic!("unexpected (link call, point count): {request:?}"),
+                };
+                Err((-1, io::Error::from_raw_os_error(errno)))
+            }
+            call => panic!("unexpected syscall: {call:?}"),
         });
-        let first = points.next().unwrap();
-        let (resolved, target_file) =
-            resolve_points(Path::new("/proc/self/exe"), first, points).unwrap();
-        assert!(target_file.is_none());
-        match resolved {
-            ResolvedPoints::One {
-                offset: 0x42,
-                cookie: Some(0x42),
-            } => {}
-            ResolvedPoints::One { .. } => panic!("unexpected points"),
-            ResolvedPoints::Many { .. } => panic!("unexpected points"),
+
+        let mut prog = UProbe::from_pin("/sys/fs/bpf/test", ProbeKind::Entry).unwrap();
+        for expected_calls in [2, 3] {
+            let result = prog.attach([1u64, 2], "/proc/self/exe", UProbeScope::AllProcesses);
+            assert_eq!(LINK_CALLS.get(), expected_calls);
+            match result {
+                Err(ProgramError::SyscallError(SyscallError { call, io_error })) => {
+                    assert_eq!(call, "bpf_link_create");
+                    assert_eq!(io_error.raw_os_error(), Some(EINVAL));
+                }
+                Err(ProgramError::UProbeError(UProbeError::MultiLinkNotSupported)) => {
+                    assert!(KernelVersion::current().unwrap() < KernelVersion::new(6, 6, 0));
+                }
+                other => panic!("unexpected multi-uprobe attach result: {other:?}"),
+            }
         }
     }
 
-    #[test]
-    fn test_resolve_points_many_fills_missing_cookies_with_zero() {
-        let mut points = [
-            UProbeAttachPoint {
-                location: UProbeAttachLocation::AbsoluteOffset(0x11),
-                cookie: Some(0x22),
-            },
-            UProbeAttachPoint {
-                location: UProbeAttachLocation::AbsoluteOffset(0x33),
-                cookie: None,
-            },
-        ]
-        .into_iter();
+    #[rstest]
+    #[case::single(&[0x42], &[Some(7)])]
+    #[case::explicit_zero(&[0x10, 0x11, 0x22], &[None, Some(0), None])]
+    #[case::batch(&[0x10, 0x11, 0x22, 0x33], &[None, Some(0), Some(7), None])]
+    fn resolve_points_preserves_cookies(#[case] offsets: &[u64], #[case] cookies: &[Option<u64>]) {
+        let mut points = offsets
+            .iter()
+            .zip(cookies)
+            .map(|(&offset, &cookie)| UProbeAttachPoint {
+                location: UProbeAttachLocation::AbsoluteOffset(offset),
+                cookie,
+            });
         let first = points.next().unwrap();
         let (resolved, target_file) =
             resolve_points(Path::new("/proc/self/exe"), first, points).unwrap();
         assert!(target_file.is_none());
-        match resolved {
-            ResolvedPoints::Many { offsets, cookies } => {
-                assert_eq!(offsets, vec![0x11, 0x33]);
-                assert_eq!(cookies, Some(vec![0x22, 0]));
-            }
-            ResolvedPoints::One { .. } => panic!("unexpected points"),
-        }
+        assert_eq!(resolved.as_slices(), (offsets, cookies));
     }
 
     fn create_elf_with_text_symbols(
@@ -1629,13 +1627,9 @@ mod tests {
         let first = points.next().unwrap();
         let (resolved, target_file) = resolve_points(&path, first, points).unwrap();
         assert!(target_file.is_some());
-        match resolved {
-            ResolvedPoints::Many { offsets, cookies } => {
-                assert_eq!(offsets, vec![0x14, 0x88, 0x24, 0x18]);
-                assert_eq!(cookies, None);
-            }
-            ResolvedPoints::One { .. } => panic!("unexpected points"),
-        }
+        let (offsets, cookies) = resolved.as_slices();
+        assert_eq!(offsets, &[0x14, 0x88, 0x24, 0x18]);
+        assert_eq!(cookies, &[]);
     }
 
     #[test]

@@ -9,10 +9,10 @@ use aya::{
     maps::{MapType, ring_buf::RingBuf},
     programs::{
         ProbeKind, ProgramError, UProbe,
-        links::{FdLink, LinkError},
+        links::{FdLink, LinkError, LinkType},
         uprobe::{UProbeAttachLocation, UProbeAttachPoint, UProbeError, UProbeScope},
     },
-    util::KernelVersion,
+    sys::{UProbeMultiFeature, is_uprobe_multi_supported},
 };
 use rstest::rstest;
 
@@ -55,6 +55,40 @@ fn tracefs_cleanup(#[values(1, 2)] count: usize) {
                 FdLink::try_from(link),
                 Err(LinkError::InvalidLink)
             ));
+        },
+    );
+}
+
+#[rstest]
+fn tracefs_rolls_back_at_first_requested_cookie(#[values(0, 7)] cookie: u64) {
+    let mut bpf = Ebpf::load(crate::TEST).unwrap();
+    let program: &mut UProbe = bpf.program_mut("test_uprobe").unwrap().try_into().unwrap();
+    program.load().unwrap();
+    let points = [
+        UProbeAttachPoint {
+            location: UProbeAttachLocation::Symbol(PROG_A),
+            cookie: None,
+        },
+        UProbeAttachPoint {
+            location: UProbeAttachLocation::Symbol(PROG_B),
+            cookie: Some(cookie),
+        },
+    ];
+
+    // The second point fails, so the first must leave no tracefs event behind.
+    super::check_tracefs_cleanup(
+        "uprobe",
+        0,
+        || program.attach(points, "/proc/self/exe", UProbeScope::CallingProcess),
+        |result| {
+            assert_matches!(
+                result,
+                Err(ProgramError::UProbeError(UProbeError::LegacyPerfAttachPointError {
+                    index: 1,
+                    attach_error,
+                    ..
+                })) => assert_matches!(*attach_error, ProgramError::AttachCookieNotSupported)
+            );
         },
     );
 }
@@ -130,21 +164,16 @@ fn test_uprobe_attach_multi() {
         Path::new("/proc/self/exe"),
         UProbeScope::CallingProcess,
     );
-    // BPF_TRACE_UPROBE_MULTI was added in 6.6:
-    // https://github.com/torvalds/linux/blob/ffc253263/include/uapi/linux/bpf.h#L1042
-    let Some(link_id) =
-        super::ok_or_expect_before(attach_res, KernelVersion::new(6, 6, 0), |error| {
-            assert_matches!(
-                error,
-                ProgramError::UProbeError(UProbeError::MultiLinkNotSupported)
-            );
-        })
-    else {
+    if !is_uprobe_multi_supported(UProbeMultiFeature::LinkCreation).unwrap() {
+        assert_matches!(
+            attach_res,
+            Err(ProgramError::UProbeError(
+                UProbeError::MultiLinkNotSupported
+            ))
+        );
         return;
-    };
-
-    // Drain any stale events emitted by other tests before we generate fresh ones.
-    while ring_buf.next().is_some() {}
+    }
+    let link_id = attach_res.unwrap();
 
     // CallingProcess must ignore events from another process.
     run_scope_child();
@@ -169,10 +198,27 @@ fn test_uprobe_attach_multi() {
         }
     }
     assert_eq!(seen, EXP);
+
+    let pins = tempfile::Builder::new()
+        .prefix("aya_uprobe_multi_")
+        .tempdir_in("/sys/fs/bpf")
+        .unwrap();
+    let pin = pins.path().join("program");
+    prog.pin(&pin).unwrap();
+    let mut restored = UProbe::from_pin(&pin, ProbeKind::Entry).unwrap();
+    let id = restored
+        .attach([PROG_A], "/proc/self/exe", UProbeScope::CallingProcess)
+        .unwrap();
+    let link = FdLink::try_from(restored.take_link(id).unwrap()).unwrap();
+    assert_eq!(
+        link.info().unwrap().link_type().unwrap(),
+        LinkType::UProbeMulti
+    );
+    pins.close().unwrap();
 }
 
 #[test_log::test]
-fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
+fn restored_single_attaches_to_multiple_points() {
     let Some(mut bpf) = load_uprobe_multi() else {
         return;
     };
@@ -185,8 +231,7 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
         }
         prog.info().unwrap()
     };
-    // Handles reconstructed from program info do not know whether the original
-    // section was `uprobe` or `uprobe.multi`, so attach must probe and fall back.
+    // SAFETY: The program above was loaded from a single uprobe entry section.
     let mut prog =
         unsafe { UProbe::from_program_info(info, UPROBE_SINGLE.into(), ProbeKind::Entry) }.unwrap();
 
@@ -208,13 +253,9 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
             Path::new("/proc/self/exe"),
             UProbeScope::CallingProcess,
         )
-        .expect("unknown-mode multi-point attach should fall back to single attach");
+        .unwrap();
 
-    // Drain any stale events emitted by other tests before we generate fresh ones.
-    while ring_buf.next().is_some() {}
-
-    // CallingProcess must be preserved when unknown mode falls back to the
-    // legacy per-point attach path.
+    // Restoring a program must preserve the requested scope.
     run_scope_child();
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
@@ -224,16 +265,14 @@ fn test_uprobe_unknown_program_falls_back_to_multiple_single_points() {
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
 
-    // Attach the same unknown-mode handle again. The first attach should have
-    // selected the legacy per-point mode for this ordinary `uprobe` program; a
-    // second attach verifies the handle remains usable after fallback and detach.
+    // Reattach using the mode determined on first use.
     let link_id = prog
         .attach(
             points,
             Path::new("/proc/self/exe"),
             UProbeScope::CallingProcess,
         )
-        .expect("unknown-mode fallback should allow attaching again");
+        .unwrap();
 
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
@@ -284,9 +323,6 @@ fn test_uprobe_single_program_composite_link_drop_detaches_all_points() {
             UProbeScope::CallingProcess,
         )
         .expect("legacy single-mode multi-point attach should succeed");
-
-    // Drain any stale events emitted by other tests before we generate fresh ones.
-    while ring_buf.next().is_some() {}
 
     uprobe_multi_trigger_program_a();
     uprobe_multi_trigger_program_b();
