@@ -1373,6 +1373,7 @@ mod test_utils {
             section_index: 0,
             section_kind: EbpfSectionKind::Maps,
             data: Vec::new(),
+            btf_value_type_id: None,
             symbol_index: None,
         })
     }
@@ -1393,6 +1394,7 @@ mod test_utils {
             section_index: 0,
             section_kind: EbpfSectionKind::Maps,
             data: Vec::new(),
+            btf_value_type_id: None,
             symbol_index: None,
         })
     }

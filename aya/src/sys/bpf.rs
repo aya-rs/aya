@@ -27,8 +27,8 @@ use aya_obj::{
     maps::{LegacyMap, bpf_map_def},
 };
 use libc::{
-    E2BIG, EBADF, EINVAL, ENOENT, ENOMEM, ENOSPC, EOPNOTSUPP, EPERM, RLIM_INFINITY, RLIMIT_MEMLOCK,
-    getrlimit, rlim_t, rlimit, setrlimit,
+    E2BIG, EACCES, EBADF, EINVAL, ENOENT, ENOMEM, ENOSPC, EOPNOTSUPP, EPERM, RLIM_INFINITY,
+    RLIMIT_MEMLOCK, getrlimit, rlim_t, rlimit, setrlimit,
 };
 use log::warn;
 
@@ -118,6 +118,25 @@ pub(crate) fn bpf_create_map(
         }
     }
 
+    // A legacy map that backs a data section, unlike one defined in a `maps`
+    // section, can have BTF: the DATASEC that describes the section. The
+    // kernel looks in it for the global variables it gives a meaning to, such
+    // as a `bpf_spin_lock`, and the verifier refuses programs that use one in
+    // a map created without BTF.
+    //
+    // Such a map has no key type. The kernel accepts that for a data section:
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/arraymap.c#L547-L557
+    let retry_rodata_without_btf = if let aya_obj::Map::Legacy(m) = def
+        && let Some(btf_value_type_id) = m.btf_value_type_id
+        && let Some(btf_fd) = btf_fd
+    {
+        u.btf_fd = btf_fd.as_raw_fd() as u32;
+        u.btf_value_type_id = btf_value_type_id;
+        m.section_kind == EbpfSectionKind::Rodata
+    } else {
+        false
+    };
+
     // https://github.com/torvalds/linux/commit/ad5b177bd
     // The map name was added as a parameter in kernel 4.15+ so we skip adding it on
     // older kernels for compatibility
@@ -128,7 +147,35 @@ pub(crate) fn bpf_create_map(
             .copy_from_slice(unsafe { mem::transmute::<&[u8], &[c_char]>(&name_bytes[..len]) });
     }
 
-    bpf_map_create(&mut attr)
+    // `map_check_btf` rejects `BPF_F_RDONLY_PROG` maps whose `DATASEC`
+    // contains a kernel-managed field such as `bpf_spin_lock` or `bpf_timer`
+    // with `EACCES`:
+    // https://github.com/torvalds/linux/blob/7d0a66e4b/kernel/bpf/syscall.c#L1280-L1283
+    //
+    // It has found such a field among a section's variables since Linux 5.15,
+    // and nested in a variable's struct since Linux 6.11:
+    // https://github.com/torvalds/linux/commit/68134668c
+    // https://github.com/torvalds/linux/commit/64e8ee814
+    //
+    // An immutable `static` in Rust lands in `.rodata` without a
+    // `BTF_KIND_CONST` wrapper (for instance, a read-only template value used
+    // to initialize a map entry without allocating on the BPF stack). Retry
+    // `.rodata` creation without BTF in that case so loading succeeds; the
+    // verifier still rejects any program that tries to lock or arm a field in
+    // `.rodata`.
+    match bpf_map_create(&mut attr) {
+        Err(err) if retry_rodata_without_btf && err.raw_os_error() == Some(EACCES) => {
+            warn!(
+                "failed to create map `{}` with BTF ({err}), retrying without BTF",
+                name.to_string_lossy(),
+            );
+            let u = unsafe { &mut attr.__bindgen_anon_1 };
+            u.btf_fd = 0;
+            u.btf_value_type_id = 0;
+            bpf_map_create(&mut attr)
+        }
+        res => res,
+    }
 }
 
 pub(crate) fn bpf_pin_object(fd: BorrowedFd<'_>, path: &CStr) -> io::Result<()> {
@@ -1350,6 +1397,7 @@ pub(crate) fn probe_bpf_global_data() -> io::Result<bool> {
             section_kind: EbpfSectionKind::Maps,
             symbol_index: None,
             data: Vec::new(),
+            btf_value_type_id: None,
         }),
         "aya_global",
         None,

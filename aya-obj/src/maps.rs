@@ -271,6 +271,7 @@ impl Map {
                     section_kind: EbpfSectionKind::Undefined,
                     symbol_index: None,
                     data: Vec::new(),
+                    btf_value_type_id: None,
                 })
             }),
             Self::Btf(m) => m.inner_def.as_ref().map(|inner_def| {
@@ -308,6 +309,7 @@ impl Map {
             section_kind: EbpfSectionKind::Undefined,
             symbol_index: None,
             data: Vec::new(),
+            btf_value_type_id: None,
         })
     }
 }
@@ -334,6 +336,12 @@ pub struct LegacyMap {
     pub symbol_index: Option<usize>,
     /// The map data
     pub data: Vec<u8>,
+    /// The BTF type id of the [`DATASEC`] that lists the variables in the data
+    /// section (`.bss`, `.data` or `.rodata`) the map was created from, if the
+    /// object's BTF has one.
+    ///
+    /// [`DATASEC`]: https://docs.kernel.org/bpf/btf.html#btf-kind-datasec
+    pub btf_value_type_id: Option<u32>,
 }
 
 /// A BTF-defined map, most likely from a `.maps` section.
